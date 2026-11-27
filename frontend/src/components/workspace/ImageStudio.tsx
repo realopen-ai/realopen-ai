@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import "./image-compare-slider.css";
 import { useSearchParams } from "react-router-dom";
 import {
   Download,
@@ -821,7 +822,10 @@ function CreateImages() {
                 {mode === "compare" && (
                   <div dir="ltr" className="space-y-1 px-4 py-3">
                     <input
-                      className="w-full"
+                      className="image-compare-slider"
+                      style={
+                        { "--compare-position": `${split}%` } as CSSProperties
+                      }
                       type="range"
                       min={0}
                       max={100}
