@@ -474,6 +474,10 @@ pull_models() {
             if [[ -z "$model" ]]; then
                 continue
             fi
+            if [[ "$model" == diffusers:* || "$model" == mflux:* ]]; then
+                info "Install '$model' from web setup or Settings → Modules → Image Generation."
+                continue
+            fi
             if ollama list 2>/dev/null | awk '{print $1}' | grep -Fxq "$model"; then
                 ok "Module model '$model' is already available"
             else

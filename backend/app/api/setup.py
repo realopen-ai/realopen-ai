@@ -45,6 +45,7 @@ from pydantic import BaseModel, StrictBool
 
 from app.agent.base import get_tool_registry
 from app.config import settings, VALID_PROFILES
+from app.services import diffusion
 from app.services import voice_model_installer
 from app.services import search_services
 from app.services.lens.install import lens_setup_entries, stream_install_lens
@@ -80,7 +81,8 @@ async def connect_huggingface(request: HuggingFaceConnectRequest):
         ) from None
     if response.status_code in {401, 403}:
         raise HTTPException(
-            400, "This token is invalid or expired. Create a new read token and try again."
+            400,
+            "This token is invalid or expired. Create a new read token and try again.",
         )
     if response.status_code != 200:
         raise HTTPException(
@@ -288,8 +290,14 @@ def _get_models_to_pull(profile: str, enabled_modules: List[str]) -> List[dict]:
                         "description": m.description,
                         "size": m.size,
                         "module": module_name,
-                        "provider": "ollama",
-                        "kind": "ollama",
+                        "provider": "mflux"
+                        if m.id.startswith("mflux:")
+                        else "diffusers"
+                        if m.id.startswith("diffusers:")
+                        else "ollama",
+                        "kind": "image_model"
+                        if m.id.startswith(("diffusers:", "mflux:"))
+                        else "ollama",
                     }
                 )
 
@@ -754,6 +762,18 @@ async def pull_setup_models(request: InstallSetupModelsRequest):
                 )
             ) as lens_stream:
                 async for event in lens_stream:
+                    yield f"data: {json.dumps(event)}\n\n"
+
+        image_models = [m for m in models_to_pull if m.get("kind") == "image_model"]
+        if image_models:
+            async with aclosing(
+                diffusion.install_events(
+                    request.profile,
+                    index_offset=total_models - len(image_models),
+                    total_models=total_models,
+                )
+            ) as image_stream:
+                async for event in image_stream:
                     yield f"data: {json.dumps(event)}\n\n"
 
         # All models done

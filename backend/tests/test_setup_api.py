@@ -79,12 +79,8 @@ def settings_guard():
 def no_persist(monkeypatch):
     """Neutralize settings persistence (.env / state file) and record calls."""
     calls: list = []
-    monkeypatch.setattr(
-        settings, "_update_env_file", lambda key, value: calls.append((key, value))
-    )
-    monkeypatch.setattr(
-        settings, "_persist_module_state", lambda: calls.append(("persist", None))
-    )
+    monkeypatch.setattr(settings, "_update_env_file", lambda key, value: calls.append((key, value)))
+    monkeypatch.setattr(settings, "_persist_module_state", lambda: calls.append(("persist", None)))
     return calls
 
 
@@ -384,7 +380,9 @@ async def test_apply_pipeline_response_contract(client, data_dir, monkeypatch):
         lambda profile, modules: applied.update(profile=profile, modules=modules),
     )
     monkeypatch.setattr(
-        setup_api, "_apply_module_tools_for_setup", lambda mods: tools_modules.append(mods)
+        setup_api,
+        "_apply_module_tools_for_setup",
+        lambda mods: tools_modules.append(mods),
     )
     monkeypatch.setattr(
         setup_api,
@@ -438,24 +436,18 @@ async def test_apply_wraps_value_error_from_pipeline_in_400(client, data_dir, mo
         raise ValueError("profiles.yml vanished mid-apply")
 
     monkeypatch.setattr(setup_api, "_apply_profile_and_modules", _raise)
-    r = await client.post(
-        "/api/setup/apply", json={"profile": "cpu_small", "enabled_modules": []}
-    )
+    r = await client.post("/api/setup/apply", json={"profile": "cpu_small", "enabled_modules": []})
     assert r.status_code == 400
     assert "profiles.yml vanished mid-apply" in r.json()["detail"]
 
 
 @pytest.mark.asyncio
-async def test_apply_wraps_unexpected_error_in_500(
-    client, data_dir, settings_guard, monkeypatch
-):
+async def test_apply_wraps_unexpected_error_in_500(client, data_dir, settings_guard, monkeypatch):
     def _boom(profile, modules):
         raise OSError("disk full")
 
     monkeypatch.setattr(setup_api, "_apply_profile_and_modules", _boom)
-    r = await client.post(
-        "/api/setup/apply", json={"profile": "cpu_small", "enabled_modules": []}
-    )
+    r = await client.post("/api/setup/apply", json={"profile": "cpu_small", "enabled_modules": []})
     assert r.status_code == 500
     assert r.json()["detail"] == "Failed to apply setup. Check server logs."
     assert "disk full" not in r.text
@@ -477,9 +469,7 @@ def test_apply_module_tools_registers_and_unregisters(monkeypatch):
     setup_api._apply_module_tools_for_setup(["assistant"])
 
     restored = {tuple(call.args[0]) for call in registry.restore_many.call_args_list}
-    unregistered = {
-        tuple(call.args[0]) for call in registry.unregister_many.call_args_list
-    }
+    unregistered = {tuple(call.args[0]) for call in registry.unregister_many.call_args_list}
     modules = settings.get_modules()
     # Every module gets exactly one restore/unregister decision
     assert len(restored | unregistered) == len(modules)
@@ -529,16 +519,12 @@ def test_get_models_to_pull_includes_profile_and_voice_entries(monkeypatch):
 def test_get_models_to_pull_includes_available_optional_module(monkeypatch):
     # image_generation is optional and HAS models for apple_medium → its
     # models are appended with module="image_generation".
-    monkeypatch.setattr(
-        vmi, "voice_enabled_for_profile", lambda profile, modules=None: False
-    )
+    monkeypatch.setattr(vmi, "voice_enabled_for_profile", lambda profile, modules=None: False)
     models = setup_api._get_models_to_pull("apple_medium", ["image_generation"])
     module_entries = [m for m in models if m["module"] == "image_generation"]
     assert module_entries, "optional module models must be in the pull plan"
-    assert all(
-        m["kind"] == "ollama" and m["provider"] == "ollama" for m in module_entries
-    )
-    assert module_entries[0]["id"] == "x/flux2-klein:4b"
+    assert all(m["kind"] == "image_model" and m["provider"] == "mflux" for m in module_entries)
+    assert module_entries[0]["id"] == "mflux:lesliemore/z-image-turbo-nsfw-v2-GGUF"
     assert module_entries[0]["role"] == "default_image_gen"
 
 
@@ -553,7 +539,9 @@ def test_get_models_to_pull_skips_unavailable_module(monkeypatch):
 
 def test_get_models_to_pull_unknown_profile_still_adds_voice(monkeypatch):
     monkeypatch.setattr(
-        vmi, "voice_runtime_entries", lambda profile: [{"id": "pip-x", "kind": "voice_runtime"}]
+        vmi,
+        "voice_runtime_entries",
+        lambda profile: [{"id": "pip-x", "kind": "voice_runtime"}],
     )
     monkeypatch.setattr(vmi, "voice_model_entries", lambda profile: [])
     models = setup_api._get_models_to_pull("definitely_not_a_profile", [])
@@ -573,9 +561,7 @@ def test_voice_entries_omitted_when_voice_module_disabled(monkeypatch, settings_
     # settings_guard restores Pydantic private attributes in their own storage.
     settings._modules = fake_modules
     settings._enabled_modules_set = {"assistant"}
-    monkeypatch.setattr(
-        vmi, "voice_runtime_entries", lambda profile: [{"kind": "voice_runtime"}]
-    )
+    monkeypatch.setattr(vmi, "voice_runtime_entries", lambda profile: [{"kind": "voice_runtime"}])
     monkeypatch.setattr(vmi, "voice_model_entries", lambda profile: [{"kind": "voice_model"}])
     models = setup_api._get_models_to_pull("cpu_small", [])
     assert {m["kind"] for m in models} == {"ollama", "lens_model"}
@@ -610,8 +596,18 @@ async def test_pull_models_sse_happy_path(client, data_dir, monkeypatch, fake_ol
         setup_api,
         "_get_models_to_pull",
         lambda profile, modules: [
-            {"id": "chat:4b", "module": "assistant", "provider": "ollama", "kind": "ollama"},
-            {"id": "torch-cpu", "module": "voice", "provider": "pip", "kind": "voice_runtime"},
+            {
+                "id": "chat:4b",
+                "module": "assistant",
+                "provider": "ollama",
+                "kind": "ollama",
+            },
+            {
+                "id": "torch-cpu",
+                "module": "voice",
+                "provider": "pip",
+                "kind": "voice_runtime",
+            },
         ],
     )
     FakeAsyncClient.pull_stream = _FakePullStream(
@@ -625,14 +621,20 @@ async def test_pull_models_sse_happy_path(client, data_dir, monkeypatch, fake_ol
     )
 
     async def fake_voice_stream(*args, **kwargs):
-        yield {"event": "pull_start", "model": "torch-cpu", "provider": "pip",
-               "kind": "voice_runtime"}
-        yield {"event": "pull_done", "model": "torch-cpu", "provider": "pip",
-               "kind": "voice_runtime"}
+        yield {
+            "event": "pull_start",
+            "model": "torch-cpu",
+            "provider": "pip",
+            "kind": "voice_runtime",
+        }
+        yield {
+            "event": "pull_done",
+            "model": "torch-cpu",
+            "provider": "pip",
+            "kind": "voice_runtime",
+        }
 
-    monkeypatch.setattr(
-        vmi, "stream_install_voice_dependencies", fake_voice_stream
-    )
+    monkeypatch.setattr(vmi, "stream_install_voice_dependencies", fake_voice_stream)
 
     r = await client.post(
         "/api/setup/pull-models",
@@ -670,7 +672,12 @@ async def test_pull_models_ollama_unreachable_reports_error_per_model(
         setup_api,
         "_get_models_to_pull",
         lambda profile, modules: [
-            {"id": "chat:4b", "module": "assistant", "provider": "ollama", "kind": "ollama"},
+            {
+                "id": "chat:4b",
+                "module": "assistant",
+                "provider": "ollama",
+                "kind": "ollama",
+            },
         ],
     )
     FakeAsyncClient.probe_exc = httpx.ConnectError("refused")
@@ -715,9 +722,7 @@ async def test_pull_models_stream_http_error_status(client, data_dir, monkeypatc
             {"id": "m", "module": "assistant", "provider": "ollama", "kind": "ollama"},
         ],
     )
-    FakeAsyncClient.pull_stream = _FakePullStream(
-        status_code=404, error_body=b"model not found"
-    )
+    FakeAsyncClient.pull_stream = _FakePullStream(status_code=404, error_body=b"model not found")
     r = await client.post(
         "/api/setup/pull-models",
         json={"profile": "cpu_small", "enabled_modules": []},
@@ -765,10 +770,18 @@ async def test_pull_models_voice_only_plan_never_probes_ollama(
         setup_api,
         "_get_models_to_pull",
         lambda profile, modules: [
-            {"id": "torch-cpu", "module": "voice", "provider": "pip",
-             "kind": "voice_runtime"},
-            {"id": "qwen3-asr", "module": "voice", "provider": "qwen3-asr",
-             "kind": "voice_model"},
+            {
+                "id": "torch-cpu",
+                "module": "voice",
+                "provider": "pip",
+                "kind": "voice_runtime",
+            },
+            {
+                "id": "qwen3-asr",
+                "module": "voice",
+                "provider": "qwen3-asr",
+                "kind": "voice_model",
+            },
         ],
     )
 
@@ -776,9 +789,7 @@ async def test_pull_models_voice_only_plan_never_probes_ollama(
         yield {"event": "pull_done", "model": "torch-cpu", "kind": "voice_runtime"}
         yield {"event": "pull_done", "model": "qwen3-asr", "kind": "voice_model"}
 
-    monkeypatch.setattr(
-        vmi, "stream_install_voice_dependencies", fake_voice_stream
-    )
+    monkeypatch.setattr(vmi, "stream_install_voice_dependencies", fake_voice_stream)
     r = await client.post(
         "/api/setup/pull-models",
         json={"profile": "cpu_small", "enabled_modules": []},
@@ -830,7 +841,9 @@ async def test_setup_streams_lens_progress_skips_existing_model_and_keeps_profil
     entries = lens_install.lens_setup_entries("apple_large")
     monkeypatch.setattr(setup_api, "_get_models_to_pull", lambda *_: entries)
     monkeypatch.setattr(
-        lens_install, "model_paths", lambda ident, precision: {"e5": "cached"} if ident == "e5" else {}
+        lens_install,
+        "model_paths",
+        lambda ident, precision: {"e5": "cached"} if ident == "e5" else {},
     )
     downloaded = []
 
@@ -852,9 +865,7 @@ async def test_setup_streams_lens_progress_skips_existing_model_and_keeps_profil
     )
     assert response.status_code == 200
     events = _parse_sse(response.text)
-    assert [
-        (event["event"], event.get("index")) for event in events
-    ] == [
+    assert [(event["event"], event.get("index")) for event in events] == [
         ("pull_start_all", None),
         ("pull_start", 0),
         ("pull_progress", 0),
