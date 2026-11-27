@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.services import apple_image, diffusion
@@ -150,10 +152,42 @@ def test_install_manifest_does_not_accept_outside_files(tmp_path, monkeypatch):
     assert not apple_image.installed()
 
 
+@pytest.fixture
+def client(monkeypatch):
+    from app.api import images
+
+    monkeypatch.setattr(images.settings, "HARDWARE_PROFILE", "apple_medium")
+    monkeypatch.setattr(images.image_gen, "_providers_config", lambda: {})
+    app = FastAPI()
+    app.include_router(images.router)
+    return TestClient(app), images
 
 
+def test_enhancement_endpoint_rejects_already_enlarged_source(client, monkeypatch):
+    api, images = client
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("Worker must not run")
+
+    monkeypatch.setattr(images.diffusion, "events", unexpected)
+    response = api.post(
+        "/images/upscale", files={"file": ("large.png", png(3072, 3072), "image/png")}
+    )
+    assert response.status_code == 422
+    assert "original" in response.json()["detail"]
 
 
+def test_enhancement_endpoint_returns_new_image(client, monkeypatch):
+    api, images = client
+
+    async def events(operation, model, **kwargs):
+        assert operation == "upscale" and kwargs["upscaler"] == "realesrgan"
+        yield {"event": "done", "image": base64.b64encode(png(64, 64)).decode()}
+
+    monkeypatch.setattr(images.diffusion, "events", events)
+    response = api.post("/images/upscale", files={"file": ("source.png", png(), "image/png")})
+    assert response.status_code == 200 and response.headers["content-type"] == "image/png"
+    assert response.content == png(64, 64)
 
 
 @pytest.mark.asyncio

@@ -25,6 +25,7 @@ from app.api.frontend import install_frontend  # noqa: E402
 from app.api.coder_tasks import router as coder_tasks_router  # noqa: E402
 from app.services.coder_tasks import recover_interrupted_tasks  # noqa: E402
 from app.api.chat import router as chat_router  # noqa: E402
+from app.api.images import router as images_router
 from app.api.lens import router as lens_router  # noqa: E402
 from app.services.lens import index as lens_index  # noqa: E402
 from app.api.model_manager import router as model_manager_router  # noqa: E402
@@ -62,9 +63,7 @@ logger = logging.getLogger(__name__)
 try:
     from app.voice.manager import voice_manager
 except Exception as _voice_import_error:  # noqa: BLE001 — voice is optional
-    logger.warning(
-        "Voice package unavailable — /ws/voice disabled: %s", _voice_import_error
-    )
+    logger.warning("Voice package unavailable — /ws/voice disabled: %s", _voice_import_error)
     voice_manager = None
 
 
@@ -187,9 +186,7 @@ async def _seed_default_templates():
                 try:
                     from app.services.thumbnail_gen import generate_schematic_thumbnail
 
-                    thumbnail_b64 = generate_schematic_thumbnail(
-                        pptx_path, meta["display_name"]
-                    )
+                    thumbnail_b64 = generate_schematic_thumbnail(pptx_path, meta["display_name"])
                 except Exception as e:
                     logger.warning("Thumbnail generation failed for %s: %s", slug, e)
 
@@ -448,6 +445,8 @@ app.include_router(coder_tasks_router, prefix="/api")
 app.include_router(models_router, prefix="/api", tags=["models"])
 app.include_router(model_manager_router, prefix="/api", tags=["model-manager"])
 app.include_router(lens_router, prefix="/api")
+app.include_router(images_router, prefix="/api")
+
 app.include_router(modules_router, prefix="/api", tags=["modules"])
 app.include_router(setup_router, prefix="/api", tags=["setup"])
 app.include_router(memory_router, prefix="/api", tags=["memory"])
@@ -500,10 +499,7 @@ if voice_manager is not None:
             return
         try:
             if temporary:
-                if (
-                    session.temporary_chat.discarded
-                    or session.temporary_chat.lock.locked()
-                ):
+                if session.temporary_chat.discarded or session.temporary_chat.lock.locked():
                     await websocket.send_json(
                         {
                             "type": "error",
