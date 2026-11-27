@@ -46,6 +46,7 @@ from search_runtime import SearchRuntime  # noqa: E402
 from native.services import NativeSearchRuntime  # noqa: E402
 from app.services.model_manager.jobs import ModelJobs  # noqa: E402
 from app.services.model_manager.host_api import model_host_router  # noqa: E402
+from app.services.diffusion_host import router as diffusion_router  # noqa: E402
 
 cfg = settings.get_voice_config()
 # This process is the native endpoint; never select the remote adapters even
@@ -97,6 +98,7 @@ async def lifespan(_app: FastAPI):
 model_jobs = ModelJobs()
 app = FastAPI(title="RealOpen Host Runtime", lifespan=lifespan)
 app.include_router(model_host_router(model_jobs))
+app.include_router(diffusion_router)
 sandbox_runtime = None
 search_runtime = (
     NativeSearchRuntime() if settings.REALOPEN_RUNTIME == "native" else SearchRuntime()
