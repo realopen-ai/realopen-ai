@@ -56,7 +56,7 @@ export async function fetchModels(): Promise<{
 /** A model entry in the Settings ▸ AI ▸ Models dropdowns. */
 export interface AvailableModel {
   id: string;
-  provider: "ollama" | "groq";
+  provider: "ollama" | "groq" | "diffusers" | "mflux";
   installed: boolean;
   description: string;
   size: string;
@@ -68,7 +68,7 @@ export interface ModelTaskSlot {
   task: string;
   label: string;
   model: string;
-  provider: "ollama" | "groq";
+  provider: "ollama" | "groq" | "diffusers" | "mflux";
   default_model: string;
   is_default: boolean;
   local_only: boolean;

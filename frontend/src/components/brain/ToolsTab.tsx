@@ -412,12 +412,22 @@ function ToolDetail({ tool, onBack }: { tool: ToolInfo; onBack: () => void }) {
                       </li>
                     ))}
                   </ul>
-                  <Link
-                    to="/brain/models"
-                    className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
-                  >
-                    {t("brain.tools.manageModels")}
-                  </Link>
+                  {tool.tool === "use_image_gen" ? (
+                    <span className="text-xs text-muted-foreground">
+                      {tool.profile_models?.some(
+                        (model) => model.precision === "Q8",
+                      )
+                        ? "MLX · local image generation"
+                        : "Diffusers · local image generation"}
+                    </span>
+                  ) : (
+                    <Link
+                      to="/brain/models"
+                      className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                    >
+                      {t("brain.tools.manageModels")}
+                    </Link>
+                  )}
                 </div>
               </SettingRow>
             ) : (

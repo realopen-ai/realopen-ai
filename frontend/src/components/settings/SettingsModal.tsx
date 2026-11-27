@@ -248,8 +248,19 @@ function ModuleRow({
                 </div>
                 <div className="h-1 w-full overflow-hidden rounded-full bg-secondary">
                   <div
-                    className="h-full rounded-full bg-primary transition-all duration-300"
-                    style={{ width: `${progress.percent}%` }}
+                    className={cn(
+                      "h-full rounded-full bg-primary transition-all duration-300",
+                      module.name === "image_generation" &&
+                        progress.percent === 0 &&
+                        "animate-pulse",
+                    )}
+                    style={{
+                      width:
+                        module.name === "image_generation" &&
+                        progress.percent === 0
+                          ? "100%"
+                          : `${progress.percent}%`,
+                    }}
                   />
                 </div>
               </div>
@@ -403,6 +414,14 @@ export function SettingsModal({
             [moduleName]: {
               percent: 0,
               status: `${t("modules.pullingModel")}: ${event.model}`,
+            },
+          }));
+        } else if (evt === "pull_status") {
+          setInstallProgress((prev) => ({
+            ...prev,
+            [moduleName]: {
+              percent: prev[moduleName]?.percent ?? 0,
+              status: String(event.status || event.output || ""),
             },
           }));
         } else if (evt === "pull_progress") {

@@ -138,14 +138,17 @@ export function ModelSelect({
   const { localModels, cloudModels } = useMemo(() => {
     const q = query.trim().toLowerCase();
     const matches = (m: AvailableModel) =>
-      !q ||
-      m.description.toLowerCase().includes(q) ||
-      m.id.toLowerCase().includes(q);
+      (task === "image"
+        ? ["diffusers", "mflux"].includes(m.provider)
+        : !["diffusers", "mflux"].includes(m.provider)) &&
+      (!q ||
+        m.description.toLowerCase().includes(q) ||
+        m.id.toLowerCase().includes(q));
     return {
-      localModels: models.filter((m) => m.provider === "ollama" && matches(m)),
+      localModels: models.filter((m) => m.provider !== "groq" && matches(m)),
       cloudModels: models.filter((m) => m.provider === "groq" && matches(m)),
     };
-  }, [models, query]);
+  }, [models, query, task]);
 
   return (
     <div ref={rootRef} className="relative">

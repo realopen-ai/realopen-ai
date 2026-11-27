@@ -133,8 +133,16 @@ export interface PullModelEvent {
   error?: string;
   error_details?: string;
   reason?: string;
-  provider?: "ollama" | "qwen3-asr" | "pocket-tts" | "pip" | "lens-onnx";
-  kind?: "ollama" | "voice_model" | "voice_runtime" | "lens_model";
+  provider?:
+    | "ollama"
+    | "qwen3-asr"
+    | "pocket-tts"
+    | "pip"
+    | "lens-onnx"
+    | "diffusers"
+    | "mflux";
+  kind?:
+    "ollama" | "voice_model" | "voice_runtime" | "lens_model" | "image_model";
   output?: string;
   already_installed?: boolean;
 }
