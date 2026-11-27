@@ -251,7 +251,9 @@ export function ImagesSection() {
                 className="aspect-4/3 w-full bg-background/60 object-contain"
               />
               <span className="block truncate px-3 py-2 text-sm">
-                {image.filename}
+                {image.generation_id
+                  ? t("images.createdInImages") + " · " + image.filename
+                  : image.filename}
               </span>
             </button>
           ))}

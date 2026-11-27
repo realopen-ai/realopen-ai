@@ -14,7 +14,7 @@ import { PageContainer, PageHeader } from "@/components/ui/primitives";
 import { TemplatesSection } from "@/components/workspace/TemplatesSection";
 import { GeneratedFilesSection } from "@/components/workspace/GeneratedFilesSection";
 import { AssetsSection } from "@/components/workspace/AssetsSection";
-import { ImagesSection } from "@/components/workspace/ImagesSection";
+import { ImageStudio } from "@/components/workspace/ImageStudio";
 import { DocumentsSection } from "@/components/workspace/DocumentsSection";
 import { SandboxesSection } from "@/components/workspace/SandboxesSection";
 import { ArtifactsSection } from "@/components/workspace/ArtifactsSection";
@@ -53,7 +53,7 @@ const folders: {
     labelKey: "lens.title",
     icon: FileImage,
     iconClass: "text-violet-600 dark:text-violet-400",
-    descKey: "lens.description",
+    descKey: "images.description",
   },
   {
     key: "documents",
@@ -97,7 +97,7 @@ const sectionMeta: Record<
     titleKey: "workspace.sandboxes",
     descriptionKey: "workspace.sandboxes.description",
   },
-  images: { titleKey: "lens.title", descriptionKey: "lens.description" },
+  images: { titleKey: "lens.title", descriptionKey: "images.description" },
   documents: {
     titleKey: "workspace.documents",
     descriptionKey: "workspace.documents.description",
@@ -182,7 +182,7 @@ export function WorkspacePage() {
   if (view === "images") {
     return (
       <SectionShell view="images" onBack={() => navigate("/workspace")}>
-        <ImagesSection />
+        <ImageStudio />
       </SectionShell>
     );
   }
