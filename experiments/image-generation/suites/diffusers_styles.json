@@ -1,0 +1,54 @@
+{
+  "name": "diffusers_styles",
+  "cases": [
+    {
+      "id": "portrait",
+      "title": "Photographic portrait",
+      "prompt": "Photorealistic close-up portrait of a 35-year-old woman with freckles and curly brown hair, looking into the camera, soft window light, natural skin texture, shallow depth of field, 85mm lens.",
+      "criteria": "Skin texture, eyes, hair, and photographic realism."
+    },
+    {
+      "id": "full-body",
+      "title": "Full-body fashion",
+      "prompt": "Full-body editorial photograph of an adult woman wearing a flowing emerald-green evening dress and black heels, standing on a marble staircase, both feet visible, natural proportions, elegant pose, cinematic lighting.",
+      "criteria": "Body proportions, pose, feet, clothing, and fabric detail."
+    },
+    {
+      "id": "two-people",
+      "title": "People and object relationships",
+      "prompt": "Candid photograph of two adult friends at an outdoor cafe. The man on the left wears a red jacket and holds a white coffee cup. The woman on the right wears a blue sweater and reads a yellow book. Their hands are clearly visible, morning sunlight.",
+      "criteria": "Two distinct people, hands, left/right placement, and correct object colors."
+    },
+    {
+      "id": "landscape",
+      "title": "Cinematic landscape",
+      "prompt": "Wide cinematic photograph of a small wooden cabin beside a turquoise alpine lake, snow-capped mountains reflected in still water, pine forest, early morning mist, golden sunrise, intricate natural detail.",
+      "criteria": "Composition, reflections, lighting, and distant detail."
+    },
+    {
+      "id": "watercolor",
+      "title": "Watercolor illustration",
+      "prompt": "Loose watercolor illustration of a narrow street in a Mediterranean coastal village, white houses, blue doors, terracotta pots, pink bougainvillea, a sleeping orange cat, visible paper grain, translucent washes, expressive brushwork.",
+      "criteria": "Watercolor medium, paper texture, palette, and requested details."
+    },
+    {
+      "id": "anime",
+      "title": "Anime illustration",
+      "prompt": "Anime-style illustration of an adult female space pilot in a white flight suit, standing inside a spacecraft cockpit, short dark hair, confident expression, colorful nebula through the window, crisp line art, cel shading, dynamic composition.",
+      "criteria": "Line work, cel shading, anatomy, and scene coherence."
+    },
+    {
+      "id": "product",
+      "title": "Product photography",
+      "prompt": "Premium studio product photograph of a transparent amber perfume bottle with a brushed gold cap, placed on pale beige stone beside a sliced orange and a green leaf, soft directional light, realistic glass refraction, elegant minimal composition, no lettering.",
+      "criteria": "Glass, metal, reflections, small objects, and surface textures."
+    },
+    {
+      "id": "typography",
+      "title": "Poster and text rendering",
+      "prompt": "A clean travel poster with the exact headline \"VISIT PARIS\" and the subtitle \"SUMMER 2027\". The Eiffel Tower centered beneath the headline, flat geometric illustration, cream background, navy blue and coral palette, balanced professional graphic design.",
+      "criteria": "Exact spelling, layout, legibility, and graphic-design style."
+    }
+  ],
+  "default_size": 512
+}
