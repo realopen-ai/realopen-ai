@@ -1,0 +1,145 @@
+# Local image generation
+
+Apple Silicon medium/large/xlarge profiles use the tested Z-Image Turbo v2 Q8
+model through MFLUX/MLX. The default is **768 × 768, nine steps**, followed by
+**SPAN 4× enhancement to 3072 × 3072**. NVIDIA profiles retain the existing
+Diffusers SD-Turbo/SDXL-Turbo defaults. CPU-only and 8 GB Apple profiles remain
+unavailable. Model revisions and defaults are configured in `modules.yml`.
+
+## Setup
+
+Enable Image Generation in Settings → Modules and install its model. Selecting
+this optional module during setup installs the image runtimes and weights too.
+Existing Apple installations should restart the native runtime, then use
+**Brain → Tools → Image Generation → Install / repair image model** once.
+Old Apple SD-Turbo task preferences fall back to the current MLX profile default.
+
+Apple generation uses three isolated environments under
+`data/image-generation/<platform-and-python-tag>/apple/`: `encoder`, `mlx`, and
+`upscale`. Their pinned requirements are the `apple-*-requirements.txt` files
+next to the service. Quanto conditioning requires a different Transformers
+version from MFLUX, so the environments deliberately remain separate.
+
+Managed models are in that folder's `models/` directory. Installation pins the
+source Hugging Face revisions, verifies the original GGUF and upscaler SHA-256
+checksums, strictly converts the transformer to MLX affine Q8, and prepares an
+INT8 Quanto text encoder. Source GGUF Q8 and MLX affine Q8 are different formats.
+Public downloads do not inherit an account token. New installations can download
+all required assets; benchmark folders are not required.
+
+When checksum-verified experimental weights exist under `data/model-tests/`,
+installation can reuse the converted transformer, encoder and upscalers. It
+hard-links them on the same filesystem, otherwise copies them. It does not move
+or delete those experiments. Temporary full-precision encoder copies are removed
+after verified conversion; shared Hugging Face cache files remain intact.
+Model licenses still apply to their use and redistribution.
+
+## Generation and memory
+
+The agent uses `use_image_gen`; `/imagine` selects the same tool. A prompt and an
+optional seed are accepted. The native host handles Metal inference, including
+when the API itself runs in Docker.
+
+The Apple pipeline runs these stages sequentially, with each process exiting
+before the next model loads:
+
+1. Quanto INT8 text encoding.
+2. MLX Q8 diffusion and native MFLUX VAE decoding.
+3. Tiled SPAN 4× enhancement.
+
+Only installation downloads models. Generation reads local files with Hub
+network access disabled. A shared worker lock serializes installation, generation
+and enhancement. Cancellation and timeout release the worker and lock. By
+default, the initiating Ollama chat model is unloaded before generation; it
+reloads when the agent continues. This can be disabled in tool settings.
+
+The saved image result contains the SPAN output, original image, seed, model,
+dimensions and upscaler. The original survives conversation reloads, and image
+bytes are excluded from the textual tool receipt sent to the agent. Temporary
+chat image results retain their existing temporary-storage behavior. Lens indexes
+the displayed generated image.
+
+## RealESRGAN on demand
+
+Open a newly generated image in the chat viewer, then choose
+**More → Enhance with RealESRGAN**. This processes the original 768px image,
+not the SPAN output. The viewer switches to the RealESRGAN result, offers
+**Show saved version**, and downloads whichever version is displayed. Download
+the RealESRGAN version to retain it; it does not replace the saved SPAN image.
+Closing or changing the image cancels an outstanding enhancement.
+
+Both upscalers use contextual tiles to limit GPU memory. RealESRGAN weights are
+installed alongside SPAN, but RealESRGAN inference only runs on explicit request.
+The endpoint rejects inputs over 2048 pixels per side or four megapixels to avoid
+repeatedly enlarging already-upscaled images. Outputs are capped at 20 MiB.
+Older images without a retained original do not expose this viewer action.
+
+## Validation
+
+The production workers completed a real 768 × 768, nine-step Apple Silicon smoke
+test using the existing local weights. Separate SPAN and RealESRGAN passes both
+produced valid 3072 × 3072 PNGs, and the SPAN result was visually inspected.
+Backend tests cover stage ordering, original preservation, cancellation cleanup,
+lock release, provider migration, setup registration, and enhancement validation.
+The frontend type check and production build passed. Fresh dependency downloads
+and fresh model conversion were not repeated during this integration; the
+conversion and runtime versions match the earlier validated experiments.
+CUDA/Windows/Linux still need their own hardware validation.
+
+## Manual checks
+
+1. Restart the native runtime, then install/repair the image model. Confirm MLX
+   appears in the image task picker and is absent from chat/vision pickers.
+2. Generate through `/imagine` and an ordinary image request. Confirm progress
+   passes through encoding, generation and SPAN enhancement.
+3. Download the result: default dimensions should be 3072 × 3072. The retained
+   original should be 768 × 768.
+4. Reload the chat, open the image and select RealESRGAN. Confirm another
+   3072 × 3072 image appears; switch back to SPAN and download both versions.
+5. Close the viewer during enhancement, then try again. No worker should remain
+   stuck holding the queue lock.
+6. Stop generation and start a new one. Check that memory is released and the
+   next request can start.
+7. Generate offline after installation. Existing weights should suffice.
+8. Find the saved generated image through Lens. Temporary chats should keep
+   their existing save/discard behavior.
+
+Diagnostics are written to `data/logs/image-generation.log`.
+
+
+## Images workspace
+
+Open **Workspace → Images → Create** for direct generation without an LLM tool
+call. The Library tab retains the existing Lens image browser. Create exposes
+installed models and their readiness, prompt history, square/portrait/landscape
+presets, custom dimensions, steps, random/fixed seeds, and supported enhancement
+choices. Apple defaults remain 768×768, nine steps and SPAN. Original-only and
+RealESRGAN are selectable for an individual direct generation.
+
+Server-side limits constrain dimensions to multiples of 16 on MLX (8 on
+Diffusers), 256–1024 pixels per side, and 1–20 steps. The 16 GB Apple profile is
+limited to 768×1024 source pixels, so portrait/landscape requests fit its budget;
+larger profiles permit 1024×1024. Unsupported controls are not offered.
+
+Generation streams actual stage progress and elapsed time. Cancel, leaving the
+Images workspace, or reloading cancels an active request. Switching between
+Create and Library keeps the active generation mounted. Completed results
+persist across reloads, with original/enhanced downloads, a comparison slider,
+seed-preserving reruns and random-seed variations.
+
+Direct generation metadata lives in the `image_generations` PostgreSQL table;
+original/enhanced PNGs and preview thumbnails live in
+`data/image-generations/<generation UUID>/`. Back up both the database and that
+folder. Completed generations are separate Lens sources linked by
+`generation_id`; no chat message or fake conversation is created. Lens labels
+them “Created in Images” and links back to the saved workspace result.
+
+The additive Alembic migration `b4d19f287c60` follows `abc690ab4e21`. Native startup
+applies migrations; restart the native app before using the new page. Failed or
+cancelled generation does not publish a history entry. File staging is cleaned
+up if database publication fails.
+
+
+## Experimental benchmarks
+
+The standalone testing toolkit lives in [experiments/image-generation](../experiments/image-generation/README.md), separate from development/setup scripts. Its [measurement notes](../experiments/image-generation/RESULTS.md) describe the original comparisons and limitations. Production code does not import experiment helpers.
