@@ -1855,3 +1855,29 @@ async def test_image_scope_receipts_override_model_guess(agent, monkeypatch, sco
     assert receipt["match_count"] == (None if failed else 0)
     if failed:
         assert "Do not claim" in receipt["guidance"]
+
+
+@pytest.mark.asyncio
+async def test_imagine_command_loads_generation_tool_and_streams_progress(agent, monkeypatch):
+    from app.agent.tools import image_gen, config_store
+    service.get_tool_registry().register(image_gen.ImageGenTool())
+    monkeypatch.setattr(service, "_select_tools", lambda _: set())
+    monkeypatch.setattr(config_store, "get_all_tool_configs", lambda: {})
+    monkeypatch.setattr(config_store, "get_tool_config", lambda _: {})
+    monkeypatch.setattr(config_store, "resolve_tool_model", AsyncMock(return_value="diffusers:test"))
+    monkeypatch.setattr(config_store, "tool_model_override", AsyncMock(return_value="diffusers:test"))
+    async def generate(*args, **kwargs):
+        kwargs["on_progress"]({"event": "progress", "stage": "Generating image", "completed": 1, "total": 4})
+        return {"image": b"png", "provider": "Diffusers", "seed": 7}
+    monkeypatch.setattr(image_gen.image_gen_service, "generate", generate)
+    captured = script(monkeypatch, [
+        [{"tool_calls": [call({"prompt": "a cat"}, name="use_image_gen")], "done": True}],
+        [{"content": "Generated.", "done": True}],
+    ])
+    events = await run([{"role": "user", "content": "/imagine a cat"}])
+    assert "use_image_gen" in str(captured[0])
+    calls = [event["tool_call"] for event in events if event.get("event") == "tool_call"]
+    assert any(call.get("progress", {}).get("completed") == 1 for call in calls)
+    assert any(call.get("genResults") for call in calls)
+
+    assert captured[1]["model"] == captured[0]["model"] == "qwen3:4b"

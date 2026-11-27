@@ -372,8 +372,8 @@ class TestApi:
             for f in s["fields"]
             if f["key"].startswith("providers.")
         ]
-        assert "providers.ollama.enabled" in provider_fields
-        assert img["config"]["custom"]["providers"]["ollama"]["enabled"] is True
+        assert "providers.diffusers.enabled" in provider_fields
+        assert img["config"]["custom"]["providers"]["diffusers"]["enabled"] is True
 
     def test_get_single_tool(self, client):
         r = client.get("/api/tools/use_websearch")
@@ -1318,9 +1318,8 @@ class TestSchemaContract:
         for key in keys:
             assert key.startswith("providers."), key
             assert key.count(".") == 2, key
-        assert "providers.ollama.enabled" in keys
-        assert "providers.ollama.base_url" in keys
-        assert "providers.ollama.timeout_s" in keys
+        assert "providers.diffusers.enabled" in keys
+        assert "providers.diffusers.timeout_s" in keys
 
 
 # ─── 5b. ArXiv: subject-based query construction ──────────────────

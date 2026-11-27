@@ -156,6 +156,27 @@ def test_install_manifest_does_not_accept_outside_files(tmp_path, monkeypatch):
 
 
 
+@pytest.mark.asyncio
+async def test_old_apple_selection_migrates_and_uses_mlx_configuration(monkeypatch):
+    from unittest.mock import AsyncMock
+    from app.services import image_gen
+
+    monkeypatch.setattr(image_gen.settings, "HARDWARE_PROFILE", "apple_medium")
+    monkeypatch.setattr(
+        type(image_gen.settings), "resolve_model", lambda self, role: apple_image.MODEL
+    )
+    generate = AsyncMock(return_value={"image": b"png"})
+    monkeypatch.setattr(diffusion, "generate", generate)
+    await image_gen.generate(
+        "mug",
+        model="diffusers:stabilityai/sd-turbo",
+        providers_cfg={
+            "diffusers": {"enabled": False},
+            "mflux": {"enabled": True, "timeout_s": 300},
+        },
+    )
+    assert generate.await_args.args[1] == apple_image.MODEL
+    assert generate.await_args.kwargs["timeout"] == 300
 
 
 @pytest.mark.asyncio
