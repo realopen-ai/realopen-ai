@@ -1,0 +1,193 @@
+"""Staged memory lifecycle, original preservation, provider routing and explicit enhancement."""
+
+import asyncio
+import base64
+import io
+import json
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from app.services import apple_image, diffusion
+
+
+def png(width=16, height=16):
+    output = io.BytesIO()
+    Image.new("RGB", (width, height), "red").save(output, "PNG")
+    return output.getvalue()
+
+
+@pytest.fixture
+def local(tmp_path, monkeypatch):
+    monkeypatch.setattr(apple_image, "root", lambda: tmp_path)
+    monkeypatch.setattr(diffusion, "environment", lambda: tmp_path)
+    monkeypatch.setattr(apple_image, "installed", lambda: True)
+    return tmp_path
+
+
+def test_apple_defaults_and_other_hardware():
+    for profile in ("apple_medium", "apple_large", "apple_xlarge"):
+        spec = diffusion.specification(apple_image.MODEL, profile)
+        assert (spec["width"], spec["height"], spec["steps"], spec["upscaler"]) == (
+            768,
+            768,
+            9,
+            "span",
+        )
+        assert diffusion.setup_entries(profile)[0]["provider"] == "mflux"
+    assert apple_image.MODEL not in diffusion.specifications("nvidia_small")
+    assert not diffusion.specifications("apple_small")
+
+
+@pytest.mark.asyncio
+async def test_stages_release_before_next_and_preserve_original(local, monkeypatch):
+    calls = []
+    active = []
+
+    async def stage(runtime, payload, timeout):
+        assert not active, "Heavy stages must never overlap"
+        active.append(runtime)
+        calls.append((runtime, payload["operation"]))
+        try:
+            if payload["operation"] == "encode":
+                Path(payload["embedding"]).write_bytes(b"embedding")
+            elif payload["operation"] == "generate":
+                Path(payload["output"]).write_bytes(png(768, 768))
+            else:
+                Path(payload["output"]).write_bytes(png(3072, 3072))
+            yield {"event": "progress", "stage": runtime}
+        finally:
+            active.pop()
+
+    monkeypatch.setattr(apple_image, "_stage", stage)
+    events = [
+        e
+        async for e in apple_image.local_events(
+            "generate",
+            apple_image.MODEL,
+            prompt="a red mug",
+            seed=42,
+            profile="apple_medium",
+        )
+    ]
+    assert calls == [("encoder", "encode"), ("mlx", "generate"), ("upscale", "upscale")]
+    result = events[-1]
+    assert (
+        result["upscaler"] == "span" and result["width"] == 3072 and result["original_width"] == 768
+    )
+    with Image.open(io.BytesIO(base64.b64decode(result["original_data"]))) as original:
+        assert original.size == (768, 768)
+    assert not list(local.glob("image-job-*"))
+    lock = await asyncio.wait_for(diffusion._lock(), 1)
+    lock.release()
+
+
+@pytest.mark.asyncio
+async def test_real_esrgan_only_upscales_given_original(local, monkeypatch):
+    operations = []
+    original = png(16, 16)
+
+    async def stage(runtime, payload, timeout):
+        operations.append(payload["operation"])
+        assert payload["upscaler"] == "realesrgan"
+        assert Path(payload["input"]).read_bytes() == original
+        Path(payload["output"]).write_bytes(png(64, 64))
+        yield {"event": "progress"}
+
+    monkeypatch.setattr(apple_image, "_stage", stage)
+    events = [
+        e
+        async for e in apple_image.local_events(
+            "upscale",
+            apple_image.MODEL,
+            image=base64.b64encode(original).decode(),
+            upscaler="realesrgan",
+            profile="apple_medium",
+        )
+    ]
+    assert operations == ["upscale"]
+    assert events[-1]["width"] == 64
+
+
+@pytest.mark.asyncio
+async def test_cancellation_cleans_job_and_releases_lock(local, monkeypatch):
+    entered = asyncio.Event()
+
+    async def stage(*args):
+        entered.set()
+        await asyncio.Future()
+        yield
+
+    monkeypatch.setattr(apple_image, "_stage", stage)
+
+    async def run():
+        return [
+            e
+            async for e in apple_image.local_events(
+                "generate", apple_image.MODEL, prompt="mug", profile="apple_medium"
+            )
+        ]
+
+    task = asyncio.create_task(run())
+    await entered.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert not list(local.glob("image-job-*"))
+    lock = await asyncio.wait_for(diffusion._lock(), 1)
+    lock.release()
+
+
+def test_install_manifest_does_not_accept_outside_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(apple_image, "root", lambda: tmp_path)
+    monkeypatch.setattr(apple_image, "runtime_ready", lambda stage: True)
+    apple_image.assets().mkdir()
+    (tmp_path / "outside").write_bytes(b"abc")
+    (apple_image.assets() / "installed.json").write_text(
+        json.dumps({"version": 1, "files": {"../outside": 3}})
+    )
+    assert not apple_image.installed()
+
+
+
+
+
+
+
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("upscaler", ["none", "realesrgan"])
+async def test_direct_generation_honors_selected_enhancement(local, monkeypatch, upscaler):
+    calls = []
+
+    async def stage(runtime, payload, timeout):
+        calls.append(payload["operation"])
+        if payload["operation"] == "encode":
+            Path(payload["embedding"]).write_bytes(b"embedding")
+        elif payload["operation"] == "generate":
+            assert payload["width"] == 768 and payload["height"] == 1024 and payload["steps"] == 12
+            Path(payload["output"]).write_bytes(png(768, 1024))
+        else:
+            assert payload["upscaler"] == "realesrgan"
+            Path(payload["output"]).write_bytes(png(3072, 4096))
+        yield {"event": "progress"}
+
+    monkeypatch.setattr(apple_image, "_stage", stage)
+    events = [
+        event
+        async for event in apple_image.local_events(
+            "generate",
+            apple_image.MODEL,
+            prompt="landscape",
+            profile="apple_medium",
+            options={"width": 768, "height": 1024, "steps": 12, "upscaler": upscaler},
+        )
+    ]
+    assert calls == (
+        ["encode", "generate"] if upscaler == "none" else ["encode", "generate", "upscale"]
+    )
+    assert events[-1]["upscaler"] == upscaler
+    assert events[-1]["height"] == (1024 if upscaler == "none" else 4096)

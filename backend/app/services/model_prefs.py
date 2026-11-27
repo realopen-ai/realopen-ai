@@ -113,6 +113,10 @@ def _save_prefs(prefs: Dict[str, str]) -> None:
 
 async def _is_valid_model(model_id: str) -> bool:
     """A pref target is valid when its provider can actually run it."""
+    if model_id.startswith(("diffusers:", "mflux:")):
+        from app.services.diffusion import specifications
+
+        return model_id in specifications()
     if providers.is_groq_model(model_id):
         # Cloud model — requires a saved (validated-on-connect) key
         return providers.get_groq_key() is not None
@@ -147,6 +151,11 @@ async def resolve_task_model(task: str) -> str:
     if slot is None:
         raise KeyError(f"Unknown task slot: {task!r}")
     pref = get_prefs().get(task)
+    if task == "image" and pref:
+        from app.services.diffusion import specifications
+
+        if pref not in specifications():
+            pref = None
     if pref and await _is_valid_model(pref):
         return pref
     return settings.resolve_model(slot["fallback_role"])
@@ -161,6 +170,8 @@ async def resolve_chat_request_model(raw_model: str) -> str:
     already concrete.
     """
     raw = (raw_model or "default").strip()
+    if raw == "default_image_gen" or raw.startswith(("diffusers:", "mflux:")):
+        return await resolve_task_model("chat")
     if raw in _CHAT_ROLE_ALIASES:
         return await resolve_task_model("chat")
     return settings.resolve_model(raw)
@@ -186,6 +197,15 @@ async def set_task_model(task: str, model: Optional[str]) -> Dict[str, Any]:
         return await task_row(task)
 
     model = model.strip()
+    if task == "image":
+        if providers.is_groq_model(model):
+            raise ValueError("Image generation runs locally; choose a local image model.")
+        from app.services.diffusion import specifications
+
+        if model not in specifications():
+            raise ValueError("Choose an image model available for this hardware profile.")
+    elif model.startswith(("diffusers:", "mflux:")):
+        raise ValueError("Image generation models cannot be used for text or vision tasks.")
     if providers.is_groq_model(model):
         if TASK_SLOTS[task]["local_only"]:
             raise ValueError(
@@ -202,8 +222,7 @@ async def set_task_model(task: str, model: Optional[str]) -> Dict[str, Any]:
         reachable = providers._tags_cache.get("reachable", False)
         if reachable and model not in (installed_ids | known_ids):
             raise ValueError(
-                f"Model {model!r} is not installed in Ollama "
-                "(pull it first or pick another model)."
+                f"Model {model!r} is not installed in Ollama (pull it first or pick another model)."
             )
 
     with _prefs_lock:
