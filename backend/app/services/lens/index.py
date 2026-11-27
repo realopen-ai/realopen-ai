@@ -10,7 +10,7 @@ from sqlalchemy import delete, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from app.config import settings
-from app.db.models import Document, DocumentChunk, LensImage, LensPassage
+from app.db.models import Document, DocumentChunk, LensImage, LensPassage, ImageGeneration
 from app.db.session import async_session_factory
 from app.services import ocr
 from app.services.safe_paths import confined_path
@@ -20,11 +20,25 @@ from .encoders import image_vectors, model_version, text_vectors, thumbnail
 
 logger = logging.getLogger(__name__)
 BATCH_SIZE = 4
-OUTPUTS_PATH = '$[*].tool_call.genResults[*] ? (@.type == "image" && @.data.type() == "string").data'
+OUTPUTS_PATH = (
+    '$[*].tool_call.genResults[*] ? (@.type == "image" && @.data.type() == "string").data'
+)
 ENCODED_LIMIT = (ocr.MAX_IMAGE_BYTES + 2) // 3 * 4
 
 
 async def discover(db):
+    generations = (
+        select(ImageGeneration.id)
+        .where(~select(LensImage.id).where(LensImage.generation_id == ImageGeneration.id).exists())
+        .order_by(ImageGeneration.created_at, ImageGeneration.id)
+        .limit(32)
+    )
+    await db.execute(
+        insert(LensImage)
+        .from_select(["generation_id"], generations, include_defaults=False)
+        .on_conflict_do_nothing()
+    )
+
     documents = (
         select(Document.id)
         .where(
@@ -44,9 +58,7 @@ async def discover(db):
         .where(
             DocumentChunk.chunk_type == "image_description",
             DocumentChunk.image_path.is_not(None),
-            ~select(LensImage.id)
-            .where(LensImage.document_chunk_id == DocumentChunk.id)
-            .exists(),
+            ~select(LensImage.id).where(LensImage.document_chunk_id == DocumentChunk.id).exists(),
         )
         .order_by(DocumentChunk.id)
         .limit(32)
@@ -85,9 +97,7 @@ async def discover(db):
 def _read_image(relative_path: str, document_id) -> bytes:
     root = settings.get_data_dir()
     path = confined_path(root, relative_path)
-    document_dir = confined_path(
-        root, Path(settings.RAG_DOCUMENTS_DIR) / str(document_id)
-    )
+    document_dir = confined_path(root, Path(settings.RAG_DOCUMENTS_DIR) / str(document_id))
     if not path.is_relative_to(document_dir):
         raise ValueError("Image is outside its document directory.")
     with path.open("rb") as file:
@@ -98,6 +108,11 @@ def _read_image(relative_path: str, document_id) -> bytes:
 
 
 async def source_bytes(db, image: LensImage) -> bytes:
+    if getattr(image, "generation_id", None) is not None:
+        from app.services.image_studio import read_image
+
+        return await asyncio.to_thread(read_image, image.generation_id, "enhanced")
+
     if image.document_chunk_id is not None:
         chunk = await db.get(DocumentChunk, image.document_chunk_id)
         if not chunk or chunk.chunk_type != "image_description" or not chunk.image_path:
@@ -211,8 +226,7 @@ async def index_batch() -> bool:
             version = model_version("e5", config.e5)
             semantic = await _recoverable_job(
                 db,
-                (LensImage.ocr_text != "")
-                & LensImage.semantic_version.is_distinct_from(version),
+                (LensImage.ocr_text != "") & LensImage.semantic_version.is_distinct_from(version),
             )
             if semantic:
                 embeddings = await text_vectors(
@@ -220,9 +234,7 @@ async def index_batch() -> bool:
                 )
                 if embeddings is not None:
                     for row, vectors in zip(semantic, embeddings, strict=True):
-                        await db.execute(
-                            delete(LensPassage).where(LensPassage.image_id == row.id)
-                        )
+                        await db.execute(delete(LensPassage).where(LensPassage.image_id == row.id))
                         if vectors:
                             await db.execute(
                                 insert(LensPassage)

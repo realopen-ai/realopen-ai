@@ -58,18 +58,10 @@ class NotebookItem(Base):
         nullable=False,
         index=True,
     )
-    document_id = Column(
-        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE")
-    )
-    artifact_id = Column(
-        UUID(as_uuid=True), ForeignKey("artifacts.id", ondelete="CASCADE")
-    )
-    note_id = Column(
-        UUID(as_uuid=True), ForeignKey("study_notes.id", ondelete="CASCADE")
-    )
-    deck_id = Column(
-        UUID(as_uuid=True), ForeignKey("flashcard_decks.id", ondelete="CASCADE")
-    )
+    document_id = Column(UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"))
+    artifact_id = Column(UUID(as_uuid=True), ForeignKey("artifacts.id", ondelete="CASCADE"))
+    note_id = Column(UUID(as_uuid=True), ForeignKey("study_notes.id", ondelete="CASCADE"))
+    deck_id = Column(UUID(as_uuid=True), ForeignKey("flashcard_decks.id", ondelete="CASCADE"))
     quiz_id = Column(UUID(as_uuid=True), ForeignKey("quizzes.id", ondelete="CASCADE"))
     selected = Column(Boolean, nullable=False, default=True)
     created_at = Column(
@@ -99,9 +91,7 @@ class Quiz(Base):
     source_conversation_id = Column(
         UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL")
     )
-    source_note_id = Column(
-        UUID(as_uuid=True), ForeignKey("study_notes.id", ondelete="SET NULL")
-    )
+    source_note_id = Column(UUID(as_uuid=True), ForeignKey("study_notes.id", ondelete="SET NULL"))
     created_at = Column(
         DateTime(timezone=True),
         nullable=False,
@@ -341,9 +331,7 @@ class Sandbox(Base):
     image = Column(String(255), nullable=False, default="realopenai-sandbox:latest")
     cpu_limit = Column(Float, nullable=False, default=2.0)
     memory_limit_mb = Column(Integer, nullable=False, default=2048)
-    workspace_quota_bytes = Column(
-        BigInteger, nullable=False, default=2 * 1024 * 1024 * 1024
-    )
+    workspace_quota_bytes = Column(BigInteger, nullable=False, default=2 * 1024 * 1024 * 1024)
     usage_bytes = Column(BigInteger, nullable=False, default=0)
     idle_timeout_seconds = Column(Integer, nullable=False, default=1800)
     # Desired preview processes are sandbox state, not container state. The
@@ -459,9 +447,7 @@ class Message(Base):
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    conversation_id = Column(
-        UUID(as_uuid=True), ForeignKey("conversations.id"), nullable=False
-    )
+    conversation_id = Column(UUID(as_uuid=True), ForeignKey("conversations.id"), nullable=False)
     role = Column(String(20), nullable=False)  # "user", "assistant", "system"
     content = Column(Text, nullable=False)
     model = Column(String(100), nullable=True)
@@ -594,9 +580,7 @@ class Document(Base):
     file_size_bytes = Column(Integer, nullable=False, default=0)
     content_hash = Column(String(64), nullable=True, index=True)  # sha256 hex
 
-    scope = Column(
-        String(16), nullable=False, default="private"
-    )  # "private" | "public"
+    scope = Column(String(16), nullable=False, default="private")  # "private" | "public"
     conversation_id = Column(
         UUID(as_uuid=True),
         ForeignKey("conversations.id", ondelete="CASCADE"),
@@ -653,9 +637,7 @@ class DocumentChunk(Base):
         Index(
             "ix_document_chunks_lens_images",
             "id",
-            postgresql_where=text(
-                "chunk_type = 'image_description' AND image_path IS NOT NULL"
-            ),
+            postgresql_where=text("chunk_type = 'image_description' AND image_path IS NOT NULL"),
         ),
     )
 
@@ -672,9 +654,7 @@ class DocumentChunk(Base):
     line_start = Column(Integer, nullable=True)
     line_end = Column(Integer, nullable=True)
 
-    chunk_type = Column(
-        String(32), nullable=False, default="text"
-    )  # "text" | "image_description"
+    chunk_type = Column(String(32), nullable=False, default="text")  # "text" | "image_description"
     # For chunk_type="image_description": relative path to the saved image.
     image_path = Column(String(1024), nullable=True)
 
@@ -701,9 +681,7 @@ class Memory(Base):
     source = Column(String(20), default="auto")  # "auto" | "user" | "ai_agent"
     pinned = Column(Boolean, default=False)
     uses = Column(Integer, default=0)
-    conversation_id = Column(
-        UUID(as_uuid=True), ForeignKey("conversations.id"), nullable=True
-    )
+    conversation_id = Column(UUID(as_uuid=True), ForeignKey("conversations.id"), nullable=True)
     # 768-dim to match nomic-embed-text (see migration a8f3c2e1b7d4).
     # Populated by app.services.embeddings.get_embedding() on insert/update.
     embedding = Column(Vector(768), nullable=True)
@@ -776,11 +754,29 @@ class Template(Base):
     description = Column(Text, nullable=True)
     tags = Column(JSONB, nullable=True)  # ["corporate", "minimal", ...]
     thumbnail = Column(Text, nullable=True)  # base64-encoded small preview image
-    path = Column(
-        String(1024), nullable=False
-    )  # relative path: "research_template.pptx"
+    path = Column(String(1024), nullable=False)  # relative path: "research_template.pptx"
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class ImageGeneration(Base):
+    """A direct Images workspace generation, independent of chat messages."""
+
+    __tablename__ = "image_generations"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    prompt = Column(Text, nullable=False)
+    model = Column(String(200), nullable=False)
+    seed = Column(BigInteger, nullable=False)
+    parameters = Column(JSONB, nullable=False)
+    width = Column(Integer, nullable=False)
+    height = Column(Integer, nullable=False)
+    elapsed_seconds = Column(Float, nullable=False)
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        index=True,
+    )
 
 
 class LensImage(Base):
@@ -789,19 +785,14 @@ class LensImage(Base):
     __tablename__ = "lens_images"
     __table_args__ = (
         CheckConstraint(
-            "(document_id IS NOT NULL AND document_chunk_id IS NULL AND message_id IS NULL AND output_index IS NULL)"
-            " OR (document_id IS NULL AND document_chunk_id IS NOT NULL AND message_id IS NULL AND output_index IS NULL)"
-            " OR (document_id IS NULL AND document_chunk_id IS NULL AND message_id IS NOT NULL"
-            " AND output_index IS NOT NULL AND output_index >= 0)",
+            "num_nonnulls(document_id, document_chunk_id, message_id, generation_id) = 1 AND ((message_id IS NULL AND output_index IS NULL) OR (message_id IS NOT NULL AND output_index IS NOT NULL AND output_index >= 0))",
             name="lens_image_one_source",
         ),
         UniqueConstraint("message_id", "output_index"),
         UniqueConstraint("document_chunk_id", name="uq_lens_images_document_chunk"),
     )
 
-    id = Column(
-        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
-    )
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
     document_id = Column(
         UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), unique=True
     )
@@ -813,8 +804,9 @@ class LensImage(Base):
             ondelete="CASCADE",
         ),
     )
-    message_id = Column(
-        UUID(as_uuid=True), ForeignKey("messages.id", ondelete="CASCADE")
+    message_id = Column(UUID(as_uuid=True), ForeignKey("messages.id", ondelete="CASCADE"))
+    generation_id = Column(
+        UUID(as_uuid=True), ForeignKey("image_generations.id", ondelete="CASCADE"), unique=True
     )
     output_index = Column(Integer)
     thumbnail = Column(LargeBinary)
