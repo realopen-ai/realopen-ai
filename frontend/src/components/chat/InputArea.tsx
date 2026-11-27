@@ -96,7 +96,6 @@ export const slashCommands: SlashCommand[] = [
     name: "imagine",
     descriptionKey: "input.slash.imagine",
     icon: <Sparkles className="w-4 h-4" />,
-    modelOverride: "default_image_gen",
   },
   {
     name: "library",
@@ -779,6 +778,7 @@ export function InputArea({
   };
 
   const modelGroups = models.reduce<Record<string, typeof models>>((acc, m) => {
+    if (m.id.startsWith("diffusers:") || m.type === "image") return acc;
     const type = m.type || "other";
     if (!acc[type]) acc[type] = [];
     acc[type].push(m);

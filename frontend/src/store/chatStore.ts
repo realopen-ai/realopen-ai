@@ -73,6 +73,10 @@ export interface ToolCallResult {
   genResults?: {
     type: string;
     data?: string;
+    original_data?: string;
+    original_width?: number;
+    original_height?: number;
+    upscaler?: string;
     filename?: string;
     format?: string;
     download_url?: string;

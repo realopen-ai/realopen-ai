@@ -4,6 +4,7 @@ export interface ViewerImage {
   src: string;
   filename: string;
   downloadSrc?: string;
+  originalSrc?: string;
   lensId?: string;
   file?: File;
   ocrText?: string | null;

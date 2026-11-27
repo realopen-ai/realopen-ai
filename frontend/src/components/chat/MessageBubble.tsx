@@ -1,3 +1,4 @@
+import { useImageViewerStore } from "@/store/imageViewerStore";
 import type { PinnedArtifact } from "@/api/artifactsClient";
 import { useState, useRef, useCallback, useEffect } from "react";
 import {
@@ -1550,11 +1551,29 @@ function CoderOutputSection({
 
 function ImageGenDetail({ tc }: { tc: ToolCallResult }) {
   const translate = useT();
+  const openViewer = useImageViewerStore((s) => s.open);
+  const images = (tc.genResults ?? [])
+    .filter((r) => r.type === "image" && r.data)
+    .map((r, i) => ({
+      src: `data:image/png;base64,${r.data}`,
+      originalSrc: r.original_data
+        ? `data:image/png;base64,${r.original_data}`
+        : undefined,
+      filename: r.filename || `generated-${i + 1}.png`,
+    }));
   return (
     <div className="space-y-2">
       {tc.status === "warning" && tc.output && (
         <p className="text-[11.5px] text-muted-foreground whitespace-pre-wrap">
           {tc.output}
+        </p>
+      )}
+      {tc.status === "running" && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {tc.progress?.stage || tc.output || translate("tool.image.running")}
+          {tc.progress &&
+            tc.progress.total > 0 &&
+            ` · ${tc.progress.completed}/${tc.progress.total}`}
         </p>
       )}
       {tc.imageDescription && (
@@ -1579,11 +1598,31 @@ function ImageGenDetail({ tc }: { tc: ToolCallResult }) {
                     </span>
                   </div>
                   <div className="p-3 text-center bg-sandbox-bg">
-                    <img
-                      src={`data:image/png;base64,${r.data}`}
-                      alt={tc.imageDescription || translate("tool.image.done")}
-                      className="mx-auto rounded-md max-h-64"
-                    />
+                    <button
+                      type="button"
+                      className="cursor-zoom-in rounded-md focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-label={translate("chat.image.open", {
+                        filename: r.filename || "generated.png",
+                      })}
+                      onClick={(event) =>
+                        openViewer(
+                          images,
+                          images.findIndex(
+                            (image) =>
+                              image.src === `data:image/png;base64,${r.data}`,
+                          ),
+                          event.currentTarget,
+                        )
+                      }
+                    >
+                      <img
+                        src={`data:image/png;base64,${r.data}`}
+                        alt={
+                          tc.imageDescription || translate("tool.image.done")
+                        }
+                        className="mx-auto rounded-md max-h-64"
+                      />
+                    </button>
                   </div>
                 </div>
               ),
