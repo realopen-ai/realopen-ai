@@ -61,6 +61,7 @@ def capabilities(model, profile=None):
     spec = specification(model, profile)
     apple = model.startswith("mflux:")
     return {
+        "img2img": True,
         "min_dimension": 256,
         "max_dimension": 1024,
         "dimension_step": 16 if apple else 8,
@@ -262,7 +263,14 @@ async def local_events(
     image=None,
     upscaler="span",
     options=None,
+    strength=0.6,
 ):
+    if operation == "generate" and image is not None:
+        from app.services.image_input import prepare, validate_strength
+
+        chosen = generation_options(model, options, profile)
+        strength = validate_strength(strength, chosen["steps"])
+        image = base64.b64encode(prepare(image, (chosen["width"], chosen["height"]))).decode()
     if model.startswith("mflux:"):
         from app.services import apple_image
 
@@ -277,6 +285,7 @@ async def local_events(
                 image=image,
                 upscaler=upscaler,
                 options=options,
+                strength=strength,
             )
         ) as stream:
             async for event in stream:
@@ -347,6 +356,7 @@ async def local_events(
             if (profile or settings.HARDWARE_PROFILE).startswith("apple")
             else "cuda",
             "prompt": prompt,
+            **({"image": image, "strength": strength} if image is not None else {}),
             "seed": secrets.randbelow(2**32) if seed is None else seed,
         }
         done = False
@@ -411,7 +421,17 @@ async def events(operation, model, **kwargs):
         ) from None
 
 
-async def generate(prompt, model, *, seed=None, timeout=600, on_progress=None, options=None):
+async def generate(
+    prompt,
+    model,
+    *,
+    seed=None,
+    timeout=600,
+    on_progress=None,
+    options=None,
+    image=None,
+    strength=0.6,
+):
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 4000:
         raise ValueError("Describe the image in 1–4000 characters.")
     result = None
@@ -420,6 +440,7 @@ async def generate(prompt, model, *, seed=None, timeout=600, on_progress=None, o
             "generate",
             model,
             prompt=prompt.strip(),
+            **({"image": image, "strength": strength} if image is not None else {}),
             seed=seed,
             timeout=timeout,
             **({"options": options} if options is not None else {}),

@@ -589,8 +589,8 @@ def generate(root, request):
             emit(
                 "progress",
                 stage="Generating image",
-                completed=t + 1,
-                total=request["steps"],
+                completed=t - config.init_time_step + 1,
+                total=config.num_inference_steps - config.init_time_step,
             )
 
     model.callbacks.register(Progress())
@@ -601,6 +601,11 @@ def generate(root, request):
         height=request["height"],
         num_inference_steps=request["steps"],
         guidance=0.0,
+        **(
+            {"image_path": request["source"], "image_strength": 1.0 - request["strength"]}
+            if request.get("source")
+            else {}
+        ),
     )
     result.image.convert("RGB").save(request["output"])
     emit("done")

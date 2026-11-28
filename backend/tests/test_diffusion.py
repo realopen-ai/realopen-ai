@@ -211,3 +211,31 @@ def test_progress_counts_actual_scheduler_timesteps(monkeypatch):
     callback_kwargs = {}
     assert diffusion_worker.report_step(pipeline, 2, None, callback_kwargs) is callback_kwargs
     assert events[-1]["completed"] == events[-1]["total"] == 3
+
+
+@pytest.mark.asyncio
+async def test_img2img_host_payload_contains_normalized_source_and_strength(local, monkeypatch):
+    monkeypatch.setattr(diffusion, "installed", lambda *args: True)
+    payloads = []
+
+    async def process(command, payload, **kwargs):
+        payloads.append(payload)
+        yield {"event": "done", "image": "cG5n"}
+
+    monkeypatch.setattr(diffusion, "_process", process)
+    buffer = io.BytesIO()
+    Image.new("RGB", (32, 16)).save(buffer, "PNG")
+    events = [
+        e
+        async for e in diffusion.local_events(
+            "generate",
+            MODEL,
+            prompt="a house",
+            image=base64.b64encode(buffer.getvalue()).decode(),
+            strength=0.5,
+        )
+    ]
+    assert events[-1]["event"] == "done"
+    assert payloads[0]["strength"] == 0.5
+    with Image.open(io.BytesIO(base64.b64decode(payloads[0]["image"]))) as image:
+        assert image.size == (512, 512)

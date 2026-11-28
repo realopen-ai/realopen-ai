@@ -154,6 +154,7 @@ async def local_events(
     image=None,
     upscaler="span",
     options=None,
+    strength=0.6,
 ):
     from app.services import diffusion
 
@@ -191,6 +192,13 @@ async def local_events(
                 original = folder / "original.png"
                 output = folder / "upscaled.png"
                 if operation == "generate":
+                    source = None
+                    if image is not None:
+                        from app.services.image_input import prepare, validate_strength
+
+                        strength = validate_strength(strength, spec["steps"])
+                        source = folder / "source.png"
+                        source.write_bytes(prepare(image, (spec["width"], spec["height"])))
                     embedding = folder / "prompt.safetensors"
                     for stage, payload in (
                         (
@@ -212,6 +220,7 @@ async def local_events(
                                 "height": spec["height"],
                                 "steps": spec["steps"],
                                 "seed": seed,
+                                **({"source": str(source), "strength": strength} if source else {}),
                             },
                         ),
                     ):

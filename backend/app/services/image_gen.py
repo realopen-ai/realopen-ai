@@ -42,6 +42,8 @@ async def generate(
     seed=None,
     chat_model=None,
     options=None,
+    image=None,
+    strength=0.6,
 ):
     providers_cfg = _providers_config() if providers_cfg is None else providers_cfg
     resolved = model or settings.resolve_model("default_image_gen")
@@ -72,5 +74,6 @@ async def generate(
         seed=seed,
         on_progress=on_progress,
         timeout=float(config.get("timeout_s", DEFAULT_TIMEOUT_S)),
+        **({"image": image, "strength": strength} if image is not None else {}),
         **({"options": options} if options is not None else {}),
     )

@@ -22,6 +22,7 @@ class ImageRequest(BaseModel):
     image: str | None = Field(default=None, max_length=28_000_000)
     upscaler: Literal["span", "realesrgan"] = "span"
     options: dict | None = None
+    strength: float = Field(default=0.6, ge=0.1, le=1)
 
 
 @router.get("/status")

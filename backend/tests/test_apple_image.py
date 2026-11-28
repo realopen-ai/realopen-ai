@@ -246,3 +246,36 @@ async def test_direct_generation_honors_selected_enhancement(local, monkeypatch,
     )
     assert events[-1]["upscaler"] == upscaler
     assert events[-1]["height"] == (1024 if upscaler == "none" else 4096)
+
+
+@pytest.mark.asyncio
+async def test_img2img_source_reaches_mlx_after_encoder_and_is_cleaned(local, monkeypatch):
+    calls = []
+    source_paths = []
+
+    async def stage(runtime, payload, timeout):
+        calls.append(runtime)
+        if runtime == "mlx":
+            source_paths.append(Path(payload["source"]))
+            with Image.open(payload["source"]) as image:
+                assert image.size == (256, 256)
+            assert payload["strength"] == 0.6
+            Path(payload["output"]).write_bytes(png(256, 256))
+        yield {"event": "progress"}
+
+    monkeypatch.setattr(apple_image, "_stage", stage)
+    events = [
+        event
+        async for event in apple_image.local_events(
+            "generate",
+            apple_image.MODEL,
+            prompt="a red house",
+            profile="apple_medium",
+            image=base64.b64encode(png()).decode(),
+            strength=0.6,
+            options={"width": 256, "height": 256, "steps": 4, "upscaler": "none"},
+        )
+    ]
+    assert events[-1]["event"] == "done"
+    assert calls == ["encoder", "mlx"]
+    assert source_paths and not source_paths[0].exists()

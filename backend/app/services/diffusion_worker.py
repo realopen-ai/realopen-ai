@@ -1,6 +1,8 @@
 """Standalone Diffusers worker. Only the managed environment imports ML packages."""
 
 import base64
+from PIL import Image
+
 import io
 import json
 import os
@@ -61,7 +63,7 @@ def main(request):
         return
 
     import torch
-    from diffusers import AutoPipelineForText2Image
+    from diffusers import AutoPipelineForText2Image, AutoPipelineForImage2Image
 
     device = request["device"]
     if device == "cuda" and not torch.cuda.is_available():
@@ -73,7 +75,8 @@ def main(request):
             "Metal acceleration is unavailable. Image generation requires native Apple Silicon execution."
         )
     emit("status", message="Loading image model")
-    pipe = AutoPipelineForText2Image.from_pretrained(
+    pipeline = AutoPipelineForImage2Image if request.get("image") else AutoPipelineForText2Image
+    pipe = pipeline.from_pretrained(
         spec["repo"],
         revision=spec["revision"],
         variant="fp16",
@@ -89,9 +92,15 @@ def main(request):
     pipe.vae.enable_slicing()
     steps = spec["steps"]
     seed = request["seed"]
+    image_options = {}
+    if request.get("image"):
+        # The host normalizes source orientation, mode and dimensions before inference.
+        with Image.open(io.BytesIO(base64.b64decode(request["image"], validate=True))) as source:
+            image_options = {"image": source.convert("RGB"), "strength": request["strength"]}
     with torch.inference_mode():
         result = pipe(
             prompt=request["prompt"],
+            **image_options,
             width=spec["width"],
             height=spec["height"],
             num_inference_steps=steps,
