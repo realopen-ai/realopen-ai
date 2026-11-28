@@ -139,3 +139,348 @@ python3 -m unittest discover -s experiments/image-generation/tests -v
 These checks use only Python's standard library. They verify isolated CLI use,
 suite validation, multi-seed forwarding, stage ordering, cached resume, and both
 upscaler report layouts without loading a model or downloading anything.
+
+
+## NSFW Q8 + ControlNet inpainting experiment
+
+This is an isolated quality/memory experiment, not an app backend change. It
+reuses the installed MLX NSFW v2 Q8 transformer, VAE and Quanto INT8 encoder.
+It downloads only the public **Fun ControlNet Union 2.1 Lite 2602 8-step**
+checkpoint (~2.02 GB), pinned to an immutable revision and SHA-256 in
+`benchmark_inpainting.py`. No full-precision base transformer is downloaded and
+installed model files are read only. The encoder runs and exits before inference. Each heavy phase takes the same
+image-worker lock as the app, refusing to compete with an active image job.
+For consistent memory measurements, leave other model tasks idle; the app itself
+does not need to run. `make native-stop` can free its loaded model memory first.
+
+Inspect the plan without downloads or GPU work:
+
+```bash
+python3 experiments/image-generation/benchmark_inpainting.py --dry-run
+```
+
+Run the bottle comparison using the **latest saved inpainting source and mask**:
+
+```bash
+python3 experiments/image-generation/benchmark_inpainting.py
+```
+
+The default product prompt replaces the selected bottle with a Coca-Cola bottle.
+Check `--dry-run` selects the intended saved image; use `--generation UUID` to
+select a particular record, or `--source /path/source.png --mask /path/mask.png`
+for your own case. Masks must match the oriented source dimensions: white edits,
+black preserves. Inputs are center-cropped together to the working square.
+The default is **512×512, eight steps, seed 42**, with three outputs:
+
+- Current-style latent blending at full strength, without ControlNet.
+- Genuine ControlNet inpainting at control scale 0.65.
+- Genuine ControlNet inpainting at control scale 0.9.
+
+All use the same prompt, working source/mask, base model and noise seed. The
+ControlNet condition is **33 channels: zero structural-control latents (16),
+inverse keep-mask (1), and VAE latents of the masked normalized source (16)**.
+Masked normalized pixels are zero/midgray, not black RGB. This follows the
+[VideoX-Fun conditioning reference](https://github.com/aigc-apps/VideoX-Fun/blob/98fffa929bb373edcbfa3620e9aa05cd65a53103/videox_fun/pipeline/pipeline_z_image_control.py).
+It does not use MFLUX's structural-control helper that pads the extra channels
+with zeros. The Lite architecture is checked strictly (three main blocks at
+base layers 0/10/20, plus two refiner blocks); partial weight loading is rejected.
+The adapter is quantized to affine Q8 **before** sharing base-model modules, so
+existing quantized base weights are not quantized twice. Compare `--control-bits 0`
+for BF16 adapter weights if desired; that needs more memory. This is an additional
+quantization experiment, not evidence that Q8 and BF16 control quality are equal.
+
+Results go to `data/model-tests/z-image-controlnet-inpaint/results/<timestamp>/`:
+`index.html` shows source, mask, baseline, both controlled edits and raw predictions
+before final compositing. Reports record exact input/checkpoint/code hashes,
+package versions, timings, sampled process RSS, MLX peak allocation and system-wide
+swap delta. RSS and Metal overlap and must not be added together. `review.csv`
+keeps manual scores across reruns. Passing the pixel-preservation check is not a
+visual-quality pass: inspect complete object shape, cap/neck, opacity, seams,
+lighting, label and instruction fidelity. The bottle case does **not** establish
+adult-content quality; use appropriate user-supplied inputs and `--prompt-file`
+for additional subject cases with the same provenance and review process.
+
+```bash
+# Download and verify the adapter without inference:
+python3 experiments/image-generation/benchmark_inpainting.py --download-only
+
+# Higher-resolution comparison after checking the 512px run's memory report:
+python3 experiments/image-generation/benchmark_inpainting.py --size 768 --seeds 42 123
+
+# Resume: repeat identical settings and select the printed output directory:
+python3 experiments/image-generation/benchmark_inpainting.py --output /absolute/path/to/run
+
+# A different input/prompt, with model assets at a non-default location:
+python3 experiments/image-generation/benchmark_inpainting.py \
+  --assets /path/to/apple/models --source /path/source.png --mask /path/mask.png \
+  --prompt-file /path/prompt.txt
+```
+
+Completed cases survive failures, timeouts and Ctrl+C. Changing inputs, settings
+or worker code requires a new output directory. Each heavy inference case gets
+its own process, so timings include its own model load separately from denoising.
+The adapter is a standard control model, **not** an NSFW-specific ControlNet;
+compatibility and retained subject capabilities of the NSFW base remain things
+to evaluate rather than assumptions.
+
+The experiment wiring tests do not download models:
+
+```bash
+python3 -m unittest discover -s experiments/image-generation/tests -v
+# Optional tiny CPU tensor check with the installed MLX environment:
+data/image-generation/cpython-312-darwin-arm64/apple/mlx/bin/python \
+  -m unittest discover -s experiments/image-generation/tests -p test_inpainting_context.py -v
+```
+
+
+### Compare inward feathering of saved inpainting results
+
+After the ControlNet experiment completes, run:
+
+```bash
+python3 experiments/image-generation/compare_inpaint_feather.py
+```
+
+This reuses the latest run’s completed ControlNet raw predictions. It performs
+CPU-only compositing with existing NumPy/Pillow; no model loading, GPU inference,
+or downloads. It compares hard masking against 2, 4, 8, and 16 pixel inward
+feathers at the saved working resolution. Every pixel outside the painted mask
+must remain identical to the source.
+
+The printed `feather-<timestamp>/index.html` contains full images, boundary
+close-ups, and alpha maps for both control strengths. `report.json` records
+preservation checks and input/output hashes; `review.csv` holds manual scores.
+The saved predictions and original run are preserved. Feathering may soften the
+halo but can reintroduce the old object at the boundary; inspect both effects.
+It cannot repair missing geometry or generate a better replacement.
+
+```bash
+# Inspect selected inputs without creating files:
+python3 experiments/image-generation/compare_inpaint_feather.py --dry-run
+
+# Choose an earlier run or a single case:
+python3 experiments/image-generation/compare_inpaint_feather.py \
+  --run /absolute/path/to/run --cases control-42-0.65 --widths 0 2 4 8 16
+```
+
+
+### Compare colour matching before compositing
+
+```bash
+python3 experiments/image-generation/compare_inpaint_colour.py
+```
+
+This CPU-only experiment reuses the latest completed ControlNet predictions;
+no models, generation or downloads. For each case it compares the unchanged
+prediction with a median RGB offset and a locally smoothed RGB correction, each
+with 0, 2 and 4 pixel inward feathering. The colour estimate uses only source and
+prediction pixels in a 16px ring **outside** the painted mask. Corrections fade
+to zero over 32px **inside** the mask; a local Gaussian estimate uses sigma 24px
+and falls back to the median offset where samples are sparse. All dimensions
+are in working-resolution pixels.
+
+These methods do not identify background versus foreground. Corrections can tint
+parts of the new object near the boundary; inspect colour fidelity as well as
+seams and old-object ghosting. This does not repair replacement geometry.
+The mask never expands, and unpainted output pixels are checked for exact equality.
+
+The printed `colour-<timestamp>/index.html` contains full comparisons, close-ups
+and sampling-ring images. Reports include estimates, hashes, versions and
+preservation checks. Manual scores in `review.csv` survive identical reruns.
+Use `--run /absolute/path/to/run`, `--cases control-42-0.65`, `--output /path/to/new/folder`
+or `--dry-run` as needed. Existing input images remain unchanged.
+
+
+### Compare crop/context and generation-mask expansion
+
+```bash
+python3 experiments/image-generation/compare_inpaint_context.py
+```
+
+Uses the latest saved original ControlNet experiment as input and performs four
+**fresh** ControlNet generations: full image / crop, each with original / expanded
+generation mask. Defaults: seed 42, control 0.65, eight steps, Q8 Lite adapter,
+512px inference, expansion 16px and crop context 32px. Expansion and context are
+measured at the saved source resolution. Both cropped cases share the same square
+crop around the expanded selection plus available context. At image boundaries
+padding is limited to available pixels. Crops are resized for inference and then
+mapped back to the saved source resolution; identical seeds do not imply aligned
+noise in original coordinates across full-image and cropped cases.
+
+The prompt encodes once in a separate process; every generation runs in its own
+process with the existing worker lock, timeout and memory/timing reports. The
+installed verified adapter, transformer, encoder and VAE are reused. **No downloads
+or changes to production behavior.** Expect roughly four generation runs, rather
+than the seconds needed by the previous post-processing comparisons.
+
+Final compositing always uses the **original painted selection**, never the
+expanded generation mask. Outside pixels must remain exact. Each case compares
+hard compositing, 2px inward feathering, and local colour correction with 2px
+feathering. Strict preservation can still leave the old object's edge visible;
+expanding the generation mask alone does not promise to solve that. Inspect full
+images, close-ups, working crops, generation masks and mapped raw predictions in
+the printed gallery. `review.csv` preserves manual scores on resume.
+
+```bash
+# Inspect the plan without model loading, downloads or output files:
+python3 experiments/image-generation/compare_inpaint_context.py --dry-run
+
+# Select saved inputs and/or vary context, expansion or control strength:
+python3 experiments/image-generation/compare_inpaint_context.py \
+  --run /absolute/path/to/original/run --context 48 --expand 16 --scale 0.9
+
+# Resume completed cases using identical inputs, settings and code:
+python3 experiments/image-generation/compare_inpaint_context.py --output /absolute/path/to/context/run
+```
+
+Outputs are separate under `data/model-tests/z-image-context-inpaint/results/`.
+Hashes bind source/mask, model manifests, VAE weights and experiment/worker code.
+Completed cases survive interrupted runs; review the gallery after all four cases.
+
+
+### Compare explicitly expanded final edit areas
+
+```bash
+python3 experiments/image-generation/compare_inpaint_margin.py
+```
+
+Reuses the latest crop/context experiment's saved expanded-generation predictions;
+no fresh generation, model loading or downloads. Compares final paste margins
+**0, 8 and 16 original-resolution pixels** for full-image and cropped cases. Unlike
+the previous experiment, the added ring is explicitly editable. Pixels outside
+each expanded boundary remain exact; pixels outside the original selection may
+now change inside that ring. Original files and production behavior are unchanged.
+
+The gallery shows the original boundary in cyan, added area shaded pink, and final
+editable boundary in yellow (yellow replaces cyan where they overlap). Binary
+masks are linked. Full images and common close-ups compare hard compositing,
+2px inward feathering, and local colour matching with 2px feathering. Inspect cap
+completeness, newly changed background, seam, ghosting and bottle colour. Every
+margin is limited to the saved generation expansion; the script rejects a paste
+mask extending beyond its saved generation mask rather than pretending to generate
+new content. Local colour correction can tint foreground near boundaries.
+
+Reports distinguish added editable pixels, actually changed pixels in that ring,
+and changes outside the expanded boundary (must be zero). Input/code/output hashes
+are recorded. Results go to `paste-margin-<timestamp>/` inside the context run;
+`review.csv` keeps manual scores on identical reruns.
+
+```bash
+python3 experiments/image-generation/compare_inpaint_margin.py --dry-run
+python3 experiments/image-generation/compare_inpaint_margin.py \
+  --run /absolute/path/to/context/run --margins 0 4 8 16
+```
+
+
+For a focused native 768px comparison, provide the original 768px source and mask
+(rather than the saved 512px normalized pair) and select a single case. To keep
+the same relative margins, 16px at 512 becomes 24px at 768:
+
+```bash
+python3 experiments/image-generation/compare_inpaint_context.py \
+  --size 768 --expand 24 --context 48 --cases full-expand24 \
+  --source /absolute/path/to/original/source.png --mask /absolute/path/to/original/mask.png
+# Then compare final paste margins using the newly printed run directory:
+python3 experiments/image-generation/compare_inpaint_margin.py \
+  --run /absolute/path/to/new/context/run --margins 0 12 24
+```
+
+Original-resolution overrides require a matching square source/mask pair. The
+source paths and hashes are recorded. At 768px the same numeric seed generates a
+different-size noise tensor; it is not an identical-noise resolution comparison.
+
+
+### Compare normal Poisson blending
+
+```bash
+python3 experiments/image-generation/compare_inpaint_poisson.py \
+  --run data/model-tests/z-image-context-inpaint/results/bottle-768 --margin 24
+```
+
+CPU-only comparison of hard paste, local colour correction + 2px feather, and
+normal Poisson blending of the **same saved raw prediction**. No dependencies are
+installed and no models run. Uses existing NumPy/Pillow; the script can select an
+existing project Python automatically. Defaults to latest context run and 24px
+margin, which must fit its saved generation expansion.
+
+This implementation solves the discrete four-neighbour normal Poisson problem:
+inside the expanded mask, output = prediction + a harmonic RGB correction whose
+exterior boundary is original minus prediction. Uses preconditioned conjugate
+gradients with an FFT/DST rectangular inverse preconditioner; records iterations,
+true relative residual per channel, clipping counts and elapsed time. Residuals
+must converge before publishing an output. This is not OpenCV's implementation
+and does not mix in the destination's old-object gradients. RGB calculations use
+byte/sRGB coordinates, not linear light. A one-pixel protected image border is
+required; masks touching the canvas edge are rejected in this experiment.
+
+The expanded ring is explicitly editable. Everything outside it is copied exactly
+from the source and verified. Input/code/output hashes and package versions are
+recorded. `poisson-<timestamp>/index.html` shows the allowed boundary, full images
+and common close-ups; `review.csv` preserves manual scores on identical reruns.
+Compare seam quality **and** possible colour drift in the red label/dark cola.
+Clipped highlights, altered colour or texture discontinuities remain possible;
+solver convergence is not a visual-quality pass. `--dry-run` only prints the plan.
+
+
+### Compare the actual OpenCV implementations
+
+Run in a separate dependency environment, keeping production packages unchanged:
+
+```bash
+uv run --no-project \
+  --python data/native/envs/darwin-arm64-py312/backend/bin/python \
+  --with opencv-python-headless==4.12.0.88 \
+  --with numpy==2.2.6 --with Pillow==11.2.1 \
+  python -I experiments/image-generation/compare_inpaint_opencv.py \
+  --run data/model-tests/z-image-context-inpaint/results/bottle-768 --margin 24
+```
+
+This downloads only the isolated experiment dependencies if missing; no model
+weights, inference, GPU use or production dependency changes. All five variants
+are recomputed with the same NumPy/Pillow versions: hard paste, local colour
+matching + 2px feather, our NumPy normal Poisson solver, actual OpenCV
+`NORMAL_CLONE`, and actual OpenCV `MIXED_CLONE`.
+
+RGB arrays are explicitly converted to/from OpenCV BGR. `NORMAL_CLONE` and
+`MIXED_CLONE` centre the mask bounding box, so the placement point is the bounding
+box centre in original coordinates (not blindly the image centre). A mask copy
+is passed to OpenCV, which may mutate it. Inputs and masks are shared across all
+variants. OpenCV solves a rectangular region; final pixels outside the allowed
+mask are restored to the exact original. Unrestricted OpenCV results are retained
+separately for audit, and reports count changes before and after restoration.
+
+The `opencv-<timestamp>/index.html` gallery shows all five methods, boundary
+preview, full images, common close-ups and links to unrestricted audit images.
+Reports record code/input/output hashes, package versions, clone flags, placement
+and timings. `opencv-review.csv` preserves five-method manual scores on reruns.
+Normal cloning may shift colour; mixed cloning can transfer old-object structure.
+Outside restoration can reveal a seam hidden by unrestricted changes. Judge final
+outputs, not just the audit images. Source files and production behavior remain
+unchanged. Use `--dry-run` without OpenCV to inspect the input plan.
+
+
+### Validate the integrated production inpainting path
+
+```bash
+python3 experiments/image-generation/validate_inpaint_production.py \
+  --source /path/to/source.png --mask /path/to/allowed-edit-mask.png \
+  --prompt-file /path/to/prompt.txt --size 768
+```
+
+Runs the actual managed pipeline: guided ControlNet generation with outside
+latent preservation, CPU SAM2 foreground segmentation, and background-only
+harmonization. It uses installed weights and never installs/downloads models or
+writes chat/history records. The mask is the full allowed edit footprint, not
+just the old object's outline; include room for the new object's shape and shadow.
+Source and mask are normalized together to the requested square resolution.
+
+The backend interpreter is selected automatically from the existing native setup.
+Default: seed 42, eight steps, strength 1, no upscaling, Apple medium profile.
+`--dry-run` prints hashes/settings without dependencies or inference. Use
+`--profile apple_large`/`apple_xlarge` only for the corresponding machine.
+`--output` can resume identical settings/code; completed reports are not rerun.
+
+The printed gallery retains source, allowed mask, raw prediction, SAM2 foreground,
+final original, pixel-preservation and solver reports, and manual review scores.
+Passing numerical checks is not a visual-quality pass: inspect seam, object
+completeness, colours and prompt fidelity before accepting the result.
