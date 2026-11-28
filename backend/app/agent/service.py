@@ -2502,6 +2502,8 @@ async def run_agent_stream(
                 exec_args["_images"] = images or ()
             elif tool_name == "use_image_gen":
                 exec_args["_chat_model"] = resolved_model
+                exec_args["_images"] = images or ()
+                exec_args["_lens_matches"] = lens_matches
             elif tool_name == "use_vision":
                 exec_args["_lens_matches"] = lens_matches
 

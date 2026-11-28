@@ -116,3 +116,65 @@ async def test_original_is_retained_for_enhancement_but_not_sent_to_model(genera
     assert result.tool_call.gen_results[0]["original_data"] == "original-image-base64"
     assert "original-image-base64" not in result.output
     assert '"upscaler": "span"' in result.output
+
+
+@pytest.mark.asyncio
+async def test_img2img_uses_only_explicit_current_turn_reference(generate, monkeypatch):
+    monkeypatch.setattr(image_gen.diffusion, "specification", lambda model: {"steps": 9})
+    encoded = base64.b64encode(generate.return_value["image"]).decode()
+    result = await image_gen.ImageGenTool().execute(
+        prompt="a watercolor house", reference_image=1, strength=0.5, _images=[encoded]
+    )
+    assert result.success
+    assert generate.await_args.kwargs["strength"] == 0.5
+    assert generate.await_args.kwargs["image"] == encoded
+    assert result.tool_call.gen_results[0]["mode"] == "img2img"
+    generate.reset_mock()
+    for arguments in (
+        {"reference_image": 2},
+        {"reference_image": True},
+        {"lens_image_id": "unseen"},
+        {"reference_image": 1, "lens_image_id": "unseen"},
+        {"reference_image": 1, "strength": True},
+    ):
+        assert not (
+            await image_gen.ImageGenTool().execute(prompt="a house", _images=[encoded], **arguments)
+        ).success
+    generate.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_img2img_accepts_authorized_lens_source(generate, monkeypatch):
+    from uuid import uuid4
+    from app.db import session
+    from app.services.lens import index
+
+    monkeypatch.setattr(image_gen.diffusion, "specification", lambda model: {"steps": 9})
+    image_id = str(uuid4())
+    row = object()
+
+    class DB:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def get(self, model, ident):
+            assert str(ident) == image_id
+            return row
+
+    monkeypatch.setattr(session, "async_session_factory", DB)
+    monkeypatch.setattr(
+        index, "source_bytes", AsyncMock(return_value=generate.return_value["image"])
+    )
+    result = await image_gen.ImageGenTool().execute(
+        prompt="a watercolor house",
+        lens_image_id=image_id,
+        _lens_matches={image_id: {"image_id": image_id}},
+    )
+    assert result.success
+    assert (
+        generate.await_args.kwargs["image"]
+        == base64.b64encode(generate.return_value["image"]).decode()
+    )

@@ -5,6 +5,7 @@ import logging
 import json
 import time
 from base64 import b64encode
+from uuid import UUID
 from uuid import uuid4
 
 from app.agent.base import BaseTool, ToolResult, ToolCall, ToolType, tool_registry
@@ -13,7 +14,7 @@ from app.agent.tools.config_base import (
     ToolConfigDefinition,
     register_config,
 )
-from app.services import image_gen as image_gen_service, diffusion
+from app.services import image_gen as image_gen_service, diffusion, image_input
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +22,7 @@ logger = logging.getLogger(__name__)
 class ImageGenTool(BaseTool):
     name = "use_image_gen"
     display_name = "Image Generation"
-    description = "Generate an image locally from a text description. Use a concise English visual prompt describing the subject, composition, and style. Preserve any text the user wants drawn verbatim."
+    description = "Generate an image locally from a text description. Use a concise English visual prompt describing the subject, composition, and style. Preserve any text the user wants drawn verbatim. To transform an existing image, select its 1-based reference_image from this turn or a lens_image_id returned by search_images in this turn. Describe the entire desired result; img2img is guided regeneration, not precise instruction editing. Higher strength changes the source more."
     tool_type = ToolType.IMAGE_GEN
 
     def get_parameters(self):
@@ -30,6 +31,21 @@ class ImageGenTool(BaseTool):
                 "type": "string",
                 "maxLength": 4000,
                 "description": "Detailed description of the image to generate",
+            },
+            "reference_image": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Optional 1-based image attached to this turn to transform.",
+            },
+            "lens_image_id": {
+                "type": "string",
+                "description": "Optional image_id returned by search_images in this turn to transform. Use this OR reference_image.",
+            },
+            "strength": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 1,
+                "description": "Change strength for img2img, default 0.6. Lower preserves more of the source; higher changes it more.",
             },
             "seed": {
                 "type": "integer",
@@ -42,7 +58,18 @@ class ImageGenTool(BaseTool):
     def get_required_params(self):
         return ["prompt"]
 
-    async def execute(self, *, prompt, seed=None, **kwargs):
+    async def execute(
+        self,
+        *,
+        prompt,
+        seed=None,
+        reference_image=None,
+        lens_image_id=None,
+        strength=0.6,
+        _images=(),
+        _lens_matches=(),
+        **kwargs,
+    ):
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 4000:
             return self.invalid_arguments("Describe the image in 1–4000 characters.")
         if seed is not None and (type(seed) is not int or not 0 <= seed < 2**32):
@@ -50,6 +77,37 @@ class ImageGenTool(BaseTool):
         from app.agent.tools import config_store
 
         resolved_model = await config_store.resolve_tool_model(self.name, task="image")
+        source = None
+        if reference_image is not None and lens_image_id is not None:
+            return self.invalid_arguments("Choose one source image.")
+        if reference_image is not None:
+            if type(reference_image) is not int or not 1 <= reference_image <= len(_images):
+                return self.invalid_arguments("Choose a reference_image attached to this turn.")
+            source = _images[reference_image - 1]
+            if source.startswith("data:"):
+                source = source.partition(",")[2]
+        if lens_image_id is not None:
+            if not isinstance(lens_image_id, str) or lens_image_id not in _lens_matches:
+                return self.invalid_arguments("Choose a Lens image returned in this turn.")
+            from app.db.models import LensImage
+            from app.db.session import async_session_factory
+            from app.services.lens.index import source_bytes
+
+            try:
+                async with async_session_factory() as db:
+                    image = await db.get(LensImage, UUID(lens_image_id))
+                    if image is None:
+                        raise FileNotFoundError
+                    source = b64encode(await source_bytes(db, image)).decode()
+            except (OSError, ValueError):
+                return self.invalid_arguments("The source image is no longer available.")
+        if source is not None:
+            try:
+                steps = diffusion.specification(resolved_model)["steps"]
+                image_input.validate_strength(strength, steps)
+                source = b64encode(await asyncio.to_thread(image_input.prepare, source)).decode()
+            except ValueError as exc:
+                return self.invalid_arguments(str(exc))
         start = time.time()
         parent_id = kwargs.get("_parent_tool_call_id", f"tc-image-{uuid4().hex}")
         tool_call = ToolCall(
@@ -85,6 +143,7 @@ class ImageGenTool(BaseTool):
                 prompt,
                 model=resolved_model,
                 seed=seed,
+                **({"image": source, "strength": strength} if source is not None else {}),
                 on_progress=progress,
                 chat_model=kwargs.get("_chat_model"),
             )
@@ -100,6 +159,7 @@ class ImageGenTool(BaseTool):
                     "id": ident,
                     "created_at": time.time(),
                     "model": outcome.get("model", resolved_model),
+                    **({"mode": "img2img", "strength": strength} if source is not None else {}),
                     **{
                         key: outcome[key]
                         for key in (
