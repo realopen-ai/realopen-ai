@@ -193,3 +193,49 @@ def test_capabilities_follow_profile_and_original_only_is_supported(monkeypatch)
         diffusion.generation_options(
             "diffusers:stabilityai/sd-turbo", {"upscaler": "span"}, "nvidia_small"
         )
+
+
+def test_img2img_source_survives_save_reload_and_rerun(setup, monkeypatch):
+    _, _, api = setup
+    worker = AsyncMock(return_value={"image": png(64), "width": 64, "height": 64, "seed": 42})
+    monkeypatch.setattr(images.image_gen, "generate", worker)
+    request = {**body(), "source_image": base64.b64encode(png(16)).decode(), "strength": 0.6}
+    response = api.post("/images/generate", json=request)
+    assert response.status_code == 200
+    saved = json.loads(response.text.splitlines()[-1])["generation"]
+    assert saved["parameters"]["mode"] == "img2img"
+    assert saved["parameters"]["strength"] == 0.6
+    source = api.get(saved["source_url"].removeprefix("/api")).content
+    with Image.open(io.BytesIO(source)) as picture:
+        assert picture.size == (16, 16)
+    assert base64.b64decode(worker.await_args.kwargs["image"]) == source
+    assert worker.await_args.kwargs["strength"] == 0.6
+    assert "mode" not in worker.await_args.kwargs["options"]
+    again = api.post(
+        "/images/generate",
+        json={
+            **body(),
+            "source_generation_id": saved["id"],
+            "source_variant": "source",
+            "strength": 0.6,
+        },
+    )
+    assert json.loads(again.text.splitlines()[-1])["event"] == "completed"
+    assert base64.b64decode(worker.await_args.kwargs["image"]) == source
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"source_image": "bad!"},
+        {"source_image": "bad!", "strength": 0},
+        {"source_image": "bad!", "strength": True},
+        {"source_generation_id": "00000000-0000-0000-0000-000000000000"},
+        {"source_image": "bad!", "source_generation_id": "00000000-0000-0000-0000-000000000000"},
+    ],
+)
+def test_invalid_img2img_never_starts_generation(setup, monkeypatch, extra):
+    worker = AsyncMock()
+    monkeypatch.setattr(images.image_gen, "generate", worker)
+    assert setup[2].post("/images/generate", json={**body(), **extra}).status_code in {404, 422}
+    worker.assert_not_awaited()

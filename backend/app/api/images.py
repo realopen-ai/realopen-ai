@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ImageGeneration
 from app.db.session import get_db
-from app.services import image_studio, prompt_enhancer
+from app.services import image_studio, prompt_enhancer, image_input
 from PIL import Image, UnidentifiedImageError
 
 from app.config import settings
@@ -151,6 +151,10 @@ class GenerateRequest(BaseModel):
     model: str = Field(min_length=1, max_length=200)
     seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
     options: GenerationSettings
+    source_image: str | None = Field(default=None, max_length=28_000_000)
+    source_generation_id: UUID | None = Field(default=None, strict=False)
+    source_variant: Literal["original", "source"] = "original"
+    strength: float = Field(default=0.6, ge=0.1, le=1)
 
 
 @router.get("/config")
@@ -197,7 +201,7 @@ async def generation(ident: UUID, db: AsyncSession = Depends(get_db)):
 @router.get("/generations/{ident}/image")
 async def generation_image(
     ident: UUID,
-    variant: Literal["original", "enhanced", "thumbnail"] = "enhanced",
+    variant: Literal["original", "enhanced", "thumbnail", "source"] = "enhanced",
     download: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
@@ -218,7 +222,7 @@ async def generation_image(
 
 
 @router.post("/generate")
-async def generate_direct(body: GenerateRequest):
+async def generate_direct(body: GenerateRequest, db: AsyncSession = Depends(get_db)):
     if not body.prompt.strip():
         raise HTTPException(422, "Describe the image you want to create.")
     if not settings.is_module_enabled("image_generation"):
@@ -227,6 +231,27 @@ async def generate_direct(body: GenerateRequest):
         options = diffusion.generation_options(body.model, body.options.model_dump())
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+    source = None
+    if body.source_image is not None and body.source_generation_id is not None:
+        raise HTTPException(422, "Choose one source image.")
+    encoded = body.source_image
+    if body.source_generation_id is not None:
+        row = await db.get(ImageGeneration, body.source_generation_id)
+        if row is None:
+            raise HTTPException(404, "The source generation is no longer available.")
+        try:
+            encoded = base64.b64encode(
+                await asyncio.to_thread(image_studio.read_image, row.id, body.source_variant)
+            ).decode()
+        except (OSError, ValueError) as exc:
+            raise HTTPException(404, "The source image is no longer available.") from exc
+    if encoded is not None:
+        try:
+            image_input.validate_strength(body.strength, options["steps"])
+            source = await asyncio.to_thread(image_input.prepare, encoded)
+            encoded = base64.b64encode(source).decode()
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
     if not await diffusion.is_installed(body.model):
         raise HTTPException(409, "Install or repair the selected image model first.")
 
@@ -244,6 +269,7 @@ async def generate_direct(body: GenerateRequest):
                     model=body.model,
                     seed=body.seed,
                     options=options,
+                    **({"image": encoded, "strength": body.strength} if source is not None else {}),
                     on_progress=lambda event: (
                         queue.put_nowait(event)
                         if event.get("event") in {"status", "progress"}
@@ -252,7 +278,19 @@ async def generate_direct(body: GenerateRequest):
                     chat_model=chat_model,
                 )
                 saved = await image_studio.save(
-                    body.prompt.strip(), body.model, options, result, time.monotonic() - started
+                    body.prompt.strip(),
+                    body.model,
+                    {
+                        **options,
+                        **(
+                            {"mode": "img2img", "strength": body.strength}
+                            if source is not None
+                            else {}
+                        ),
+                    },
+                    result,
+                    time.monotonic() - started,
+                    **({"source": source} if source is not None else {}),
                 )
                 queue.put_nowait({"event": "completed", "generation": saved})
             except asyncio.CancelledError:
