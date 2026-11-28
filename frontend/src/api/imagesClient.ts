@@ -100,6 +100,20 @@ export async function readImageEvents(
   }
 }
 export const imagesClient = {
+  enhancePrompt: async (
+    prompt: string,
+    signal: AbortSignal,
+  ): Promise<{ prompt: string; model: string }> =>
+    (
+      await check(
+        await fetch("/api/images/enhance-prompt", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt }),
+          signal,
+        }),
+      )
+    ).json(),
   config: async (signal?: AbortSignal): Promise<ImageConfig> =>
     (await check(await fetch("/api/images/config", { signal }))).json(),
   history: async (

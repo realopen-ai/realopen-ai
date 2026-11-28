@@ -1287,5 +1287,13 @@
   "images.style.design": "تصميم",
   "images.example.photo": "ركن قراءة مشمس مع كرسي من الكتان ورفوف من خشب البلوط وكوب شاي، صورة داخلية عفوية بضوء طبيعي ناعم.",
   "images.example.illustration": "رسم بالألوان المائية لمنارة صغيرة تحيط بها أزهار برية، ألوان ساحلية هادئة وضربات فرشاة معبّرة وملمس ورق واضح.",
-  "images.example.design": "ملصق هندسي بسيط بعنوان مطابق \"SLOW MORNINGS\"، وشمس تشرق فوق تلال، بألوان الطين والكريمي وطباعة متوازنة."
+  "images.example.design": "ملصق هندسي بسيط بعنوان مطابق \"SLOW MORNINGS\"، وشمس تشرق فوق تلال، بألوان الطين والكريمي وطباعة متوازنة.",
+  "images.enhancePrompt": "تحسين الوصف",
+  "images.enhancingPrompt": "جارٍ التحسين محليًا…",
+  "images.undoPrompt": "التراجع عن التحسين",
+  "images.promptSuggestion": "الوصف المقترح",
+  "images.reviewPrompt": "راجع الاقتراح وعدّله قبل تطبيقه. يبقى وصفك الأصلي كما هو حتى تطبّقه.",
+  "images.applyPrompt": "تطبيق",
+  "images.discardPrompt": "تجاهل",
+  "images.enhanceFailed": "تعذّر تحسين الوصف. حاول مجددًا."
 }

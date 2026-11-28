@@ -23,6 +23,7 @@ import {
   type GenerationInput,
 } from "@/api/imagesClient";
 import { installModuleModels, toggleModule } from "@/api/client";
+import { PromptEnhancer } from "./PromptEnhancer";
 import { ImagesSection } from "./ImagesSection";
 import { useImageViewerStore } from "@/store/imageViewerStore";
 import { useT } from "@/store/settingsStore";
@@ -161,6 +162,7 @@ function CreateImages() {
   const [selected, setSelected] = useState<ImageGeneration | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [enhancingPrompt, setEnhancingPrompt] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [status, setStatus] = useState("");
   const [progress, setProgress] = useState({ done: 0, total: 0 });
@@ -249,7 +251,7 @@ function CreateImages() {
     setParams(next);
   }
   async function start(input?: GenerationInput) {
-    if (busy || !model) return;
+    if (busy || enhancingPrompt || !model) return;
     const request = input ?? {
       prompt: draft.prompt.trim(),
       model: draft.model,
@@ -369,6 +371,7 @@ function CreateImages() {
     !!config?.module_enabled &&
     !busy &&
     !installing &&
+    !enhancingPrompt &&
     !invalid &&
     !!draft.prompt.trim();
   const displayed = selected
@@ -430,6 +433,12 @@ function CreateImages() {
                   void start();
                 }
               }}
+            />
+            <PromptEnhancer
+              prompt={draft.prompt}
+              disabled={busy}
+              onApply={(prompt) => patch({ prompt })}
+              onBusyChange={setEnhancingPrompt}
             />
             {history.length > 0 && (
               <label className="block space-y-1.5 text-xs text-muted-foreground">

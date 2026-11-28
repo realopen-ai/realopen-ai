@@ -1287,5 +1287,13 @@
   "images.style.design": "Design",
   "images.example.photo": "Un coin lecture ensoleillé avec un fauteuil en lin, des étagères en chêne et une tasse de thé, photographie d’intérieur, lumière naturelle douce.",
   "images.example.illustration": "Illustration à l’aquarelle d’un petit phare entouré de fleurs sauvages, couleurs douces du littoral, coups de pinceau expressifs et papier texturé.",
-  "images.example.design": "Une affiche géométrique minimaliste avec le titre exact « SLOW MORNINGS », un soleil levant au-dessus des collines, palette terre cuite et crème, typographie équilibrée."
+  "images.example.design": "Une affiche géométrique minimaliste avec le titre exact « SLOW MORNINGS », un soleil levant au-dessus des collines, palette terre cuite et crème, typographie équilibrée.",
+  "images.enhancePrompt": "Améliorer le prompt",
+  "images.enhancingPrompt": "Amélioration en local…",
+  "images.undoPrompt": "Annuler l’amélioration",
+  "images.promptSuggestion": "Prompt suggéré",
+  "images.reviewPrompt": "Vérifiez et modifiez la suggestion avant de l’appliquer. Votre original reste inchangé jusque-là.",
+  "images.applyPrompt": "Appliquer",
+  "images.discardPrompt": "Ignorer",
+  "images.enhanceFailed": "Impossible d’améliorer ce prompt. Réessayez."
 }

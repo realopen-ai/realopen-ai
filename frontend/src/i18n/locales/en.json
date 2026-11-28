@@ -1287,5 +1287,13 @@
   "images.style.design": "Design",
   "images.example.photo": "A sunlit reading corner with a linen armchair, warm oak shelves and a cup of tea, candid interior photograph, soft natural light.",
   "images.example.illustration": "Watercolor illustration of a small lighthouse surrounded by wildflowers, soft coastal colors, expressive brushwork and textured paper.",
-  "images.example.design": "A minimal geometric poster with the exact headline \"SLOW MORNINGS\", a rising sun above rolling hills, terracotta and cream palette, balanced typography."
+  "images.example.design": "A minimal geometric poster with the exact headline \"SLOW MORNINGS\", a rising sun above rolling hills, terracotta and cream palette, balanced typography.",
+  "images.enhancePrompt": "Enhance prompt",
+  "images.enhancingPrompt": "Enhancing locally…",
+  "images.undoPrompt": "Undo enhancement",
+  "images.promptSuggestion": "Suggested prompt",
+  "images.reviewPrompt": "Review and edit before applying. Your original stays unchanged until you apply.",
+  "images.applyPrompt": "Apply",
+  "images.discardPrompt": "Discard",
+  "images.enhanceFailed": "Could not enhance this prompt. Please try again."
 }

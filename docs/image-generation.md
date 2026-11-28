@@ -116,6 +116,18 @@ presets, custom dimensions, steps, random/fixed seeds, and supported enhancement
 choices. Apple defaults remain 768×768, nine steps and SPAN. Original-only and
 RealESRGAN are selectable for an individual direct generation.
 
+**Enhance prompt** uses the configured local chat model (or the profile's local
+chat default when chat uses a cloud provider). It makes one bounded rewrite,
+without tools, and unloads the model after replying. The suggestion is editable:
+Apply replaces the prompt, Discard leaves it alone, and Undo restores the original
+until you edit the applied prompt. It never starts generation or changes its
+settings. Changing the source prompt or cancelling discards an in-flight response.
+The rewrite targets English descriptions while retaining text intended for the
+image in its original language. Review subject counts, positions, colors and
+wording before applying; a small model can still change details. No additional
+model download is introduced. Suggestions and Undo are temporary; only the applied
+prompt is saved with the draft and any subsequent generation.
+
 Server-side limits constrain dimensions to multiples of 16 on MLX (8 on
 Diffusers), 256–1024 pixels per side, and 1–20 steps. The 16 GB Apple profile is
 limited to 768×1024 source pixels, so portrait/landscape requests fit its budget;
