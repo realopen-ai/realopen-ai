@@ -5,6 +5,8 @@ import base64
 import io
 import json
 import time
+
+import httpx
 from uuid import UUID
 from typing import Literal
 from contextlib import aclosing, suppress
@@ -17,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ImageGeneration
 from app.db.session import get_db
-from app.services import image_studio
+from app.services import image_studio, prompt_enhancer
 from PIL import Image, UnidentifiedImageError
 
 from app.config import settings
@@ -25,6 +27,33 @@ from app.services import diffusion, image_gen
 from app.services.apple_image import MODEL
 
 router = APIRouter(prefix="/images", tags=["images"])
+
+
+class EnhancePromptRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    prompt: str = Field(min_length=1, max_length=4000)
+
+
+@router.post("/enhance-prompt")
+async def enhance_prompt(body: EnhancePromptRequest, request: Request):
+    job = asyncio.create_task(prompt_enhancer.enhance(body.prompt))
+    try:
+        while not job.done():
+            if await request.is_disconnected():
+                raise HTTPException(499, "Prompt enhancement cancelled.")
+            await asyncio.wait({job}, timeout=0.25)
+        return await job
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except (TimeoutError, OSError, RuntimeError, httpx.HTTPError) as exc:
+        raise HTTPException(
+            503, "The local chat model could not enhance this prompt. Please try again."
+        ) from exc
+    finally:
+        if not job.done():
+            job.cancel()
+            with suppress(asyncio.CancelledError):
+                await job
 
 
 @router.post("/upscale")
