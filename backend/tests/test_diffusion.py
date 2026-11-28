@@ -239,3 +239,115 @@ async def test_img2img_host_payload_contains_normalized_source_and_strength(loca
     assert payloads[0]["strength"] == 0.5
     with Image.open(io.BytesIO(base64.b64decode(payloads[0]["image"]))) as image:
         assert image.size == (512, 512)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("capability", ["img2img", "inpainting"])
+async def test_outdated_host_cannot_silently_ignore_image_inputs(local, monkeypatch, capability):
+    import httpx
+
+    monkeypatch.setattr(diffusion, "host_url", lambda: "http://host")
+    paths = []
+
+    def respond(request):
+        paths.append(request.url.path)
+        return httpx.Response(200, json={"installed": True})
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(
+        diffusion.httpx,
+        "AsyncClient",
+        lambda **kwargs: original(transport=httpx.MockTransport(respond), **kwargs),
+    )
+    with pytest.raises(RuntimeError, match="outdated"):
+        async for _ in diffusion.events(
+            "generate",
+            MODEL,
+            image="input",
+            **({"mask": "mask"} if capability == "inpainting" else {}),
+        ):
+            pass
+    assert paths == ["/v1/images/status"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", [MODEL, "mflux:lesliemore/z-image-turbo-nsfw-v2-GGUF"])
+async def test_current_host_keeps_source_and_mask_in_request(local, monkeypatch, model):
+    import httpx
+
+    monkeypatch.setattr(diffusion, "host_url", lambda: "http://host")
+    paths = []
+
+    def respond(request):
+        paths.append(request.url.path)
+        if request.url.path.endswith("status"):
+            return httpx.Response(
+                200,
+                json={
+                    "installed": True,
+                    "capabilities": {
+                        "img2img": True,
+                        "inpainting": True,
+                        "inpainting_version": diffusion.INPAINTING_VERSION,
+                    },
+                },
+            )
+        body = json.loads(request.content)
+        assert (
+            body["image"] == "source" and body["mask"] == "selection" and body["strength"] == 0.85
+        )
+        return httpx.Response(200, text='{"event":"done","image":"output"}\n')
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(
+        diffusion.httpx,
+        "AsyncClient",
+        lambda **kwargs: original(transport=httpx.MockTransport(respond), **kwargs),
+    )
+    events = [
+        e
+        async for e in diffusion.events(
+            "generate", model, image="source", mask="selection", strength=0.85
+        )
+    ]
+    assert events[-1]["event"] == "done"
+    assert paths == ["/v1/images/status", "/v1/images/generate"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("legacy_version", [None, 1, 2])
+async def test_legacy_mlx_inpainting_host_is_rejected_before_generation(
+    local, monkeypatch, legacy_version
+):
+    import httpx
+
+    monkeypatch.setattr(diffusion, "host_url", lambda: "http://host")
+
+    def respond(request):
+        assert request.url.path.endswith("/status")
+        return httpx.Response(
+            200,
+            json={
+                "capabilities": {
+                    "img2img": True,
+                    "inpainting": True,
+                    "inpainting_version": legacy_version,
+                }
+            },
+        )
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(
+        diffusion.httpx,
+        "AsyncClient",
+        lambda **kwargs: original(transport=httpx.MockTransport(respond), **kwargs),
+    )
+    with pytest.raises(RuntimeError, match="outdated"):
+        await anext(
+            diffusion.events(
+                "generate",
+                "mflux:lesliemore/z-image-turbo-nsfw-v2-GGUF",
+                image="source",
+                mask="mask",
+            )
+        )

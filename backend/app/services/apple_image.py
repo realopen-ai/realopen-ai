@@ -18,7 +18,7 @@ from app.voice.hf_cache import hf_home
 HERE = Path(__file__).parent
 MODEL = "mflux:lesliemore/z-image-turbo-nsfw-v2-GGUF"
 REVISION = "7567e753c45bdd16ea9c1c052af97c27a8a4a071"
-STAGES = ("encoder", "mlx", "upscale")
+STAGES = ("encoder", "mlx", "upscale", "blend")
 
 
 def root():
@@ -58,6 +58,8 @@ def installed():
             manifest["version"] != 1
             or manifest.get("revision") != REVISION
             or not manifest["files"]
+            or not any(name.startswith("inpaint/") for name in manifest["files"])
+            or "segmenter/model.safetensors" not in manifest["files"]
         ):
             return False
         return all(
@@ -119,6 +121,8 @@ async def _install():
         ("mlx", "prepare"),
         ("encoder", "prepare_encoder"),
         ("mlx", "convert"),
+        ("mlx", "prepare_inpainting"),
+        ("mlx", "prepare_segmenter"),
     ):
         async with aclosing(
             _stage(
@@ -155,6 +159,7 @@ async def local_events(
     upscaler="span",
     options=None,
     strength=0.6,
+    mask=None,
 ):
     from app.services import diffusion
 
@@ -193,10 +198,22 @@ async def local_events(
                 output = folder / "upscaled.png"
                 if operation == "generate":
                     source = None
+                    mask_path = None
+                    if mask is not None and image is None:
+                        raise ValueError("Inpainting requires a source image.")
                     if image is not None:
-                        from app.services.image_input import prepare, validate_strength
+                        from app.services.image_input import (
+                            prepare,
+                            prepare_mask,
+                            validate_strength,
+                        )
 
                         strength = validate_strength(strength, spec["steps"])
+                        if mask is not None:
+                            mask_path = folder / "mask.png"
+                            mask_path.write_bytes(
+                                prepare_mask(mask, prepare(image), (spec["width"], spec["height"]))
+                            )
                         source = folder / "source.png"
                         source.write_bytes(prepare(image, (spec["width"], spec["height"])))
                     embedding = folder / "prompt.safetensors"
@@ -220,13 +237,55 @@ async def local_events(
                                 "height": spec["height"],
                                 "steps": spec["steps"],
                                 "seed": seed,
-                                **({"source": str(source), "strength": strength} if source else {}),
+                                **(
+                                    {
+                                        "source": str(source),
+                                        "strength": strength,
+                                        **({"mask": str(mask_path)} if mask_path else {}),
+                                    }
+                                    if source
+                                    else {}
+                                ),
                             },
                         ),
                     ):
                         async with aclosing(_stage(stage, payload, timeout)) as stream:
                             async for event in stream:
                                 yield event
+                    if mask_path is not None:
+                        foreground = folder / "foreground.png"
+                        async with aclosing(
+                            _stage(
+                                "mlx",
+                                {
+                                    "operation": "segment_inpaint",
+                                    "input": str(original),
+                                    "mask": str(mask_path),
+                                    "output": str(foreground),
+                                },
+                                120,
+                            )
+                        ) as stream:
+                            async for event in stream:
+                                yield event
+                        blended = folder / "blended.png"
+                        async with aclosing(
+                            _stage(
+                                "blend",
+                                {
+                                    "operation": "blend_inpaint",
+                                    "foreground_mask": str(foreground),
+                                    "input": str(original),
+                                    "source": str(source),
+                                    "mask": str(mask_path),
+                                    "output": str(blended),
+                                },
+                                120,
+                            )
+                        ) as stream:
+                            async for event in stream:
+                                yield event
+                        blended.replace(original)
                 elif operation == "upscale":
                     data = base64.b64decode(image or "", validate=True)
                     if not data or len(data) > 20 * 1024**2:

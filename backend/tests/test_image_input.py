@@ -55,8 +55,8 @@ def test_valid_strength_extremes():
     assert image_input.validate_strength(1, 1) == 1
 
 
-@pytest.mark.parametrize("with_image", [False, True])
-def test_diffusers_selects_correct_pipeline_and_forwards_strength(monkeypatch, capsys, with_image):
+@pytest.mark.parametrize("mode", ["text", "image", "inpaint"])
+def test_diffusers_selects_correct_pipeline_and_forwards_strength(monkeypatch, capsys, mode):
     import sys
 
     calls = []
@@ -72,7 +72,7 @@ def test_diffusers_selects_correct_pipeline_and_forwards_strength(monkeypatch, c
 
         def __call__(self, **kwargs):
             calls.append(kwargs)
-            return SimpleNamespace(images=[Image.new("RGB", (256, 256))])
+            return SimpleNamespace(images=[Image.new("RGB", (256, 256), "blue")])
 
     def factory(kind):
         def load(*args, **kwargs):
@@ -92,7 +92,9 @@ def test_diffusers_selects_correct_pipeline_and_forwards_strength(monkeypatch, c
         sys.modules,
         "diffusers",
         SimpleNamespace(
-            AutoPipelineForText2Image=factory("text"), AutoPipelineForImage2Image=factory("image")
+            AutoPipelineForText2Image=factory("text"),
+            AutoPipelineForImage2Image=factory("image"),
+            AutoPipelineForInpainting=factory("inpaint"),
         ),
     )
     request = {
@@ -110,12 +112,59 @@ def test_diffusers_selects_correct_pipeline_and_forwards_strength(monkeypatch, c
             "guidance_scale": 0,
         },
     }
-    if with_image:
-        request.update(image=encode(Image.new("RGB", (256, 256))), strength=0.6)
+    if mode != "text":
+        request.update(image=encode(Image.new("RGB", (256, 256), "red")), strength=0.6)
+    if mode == "inpaint":
+        from PIL import ImageDraw
+
+        mask = Image.new("L", (256, 256), 0)
+        ImageDraw.Draw(mask).rectangle((0, 0, 127, 255), fill=255)
+        request["mask"] = encode(mask)
     diffusion_worker.main(request)
-    assert calls[0] == ("image" if with_image else "text")
-    assert ("image" in calls[1]) == with_image
-    if with_image:
+    assert calls[0] == mode
+    assert ("image" in calls[1]) == (mode != "text")
+    if mode != "text":
         assert calls[1]["strength"] == 0.6
         assert calls[1]["image"].size == (256, 256)
-    assert '"event": "done"' in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert '"event": "done"' in output
+    if mode == "inpaint":
+        import json
+
+        result = json.loads(output.splitlines()[-1])
+        image = Image.open(io.BytesIO(base64.b64decode(result["image"])))
+        assert image.getpixel((200, 128)) == (255, 0, 0)
+        assert image.getpixel((40, 128)) == (0, 0, 255)
+
+
+def test_mask_requires_source_dimensions_and_nonempty_edit_area():
+    source = base64.b64decode(encode(Image.new("RGB", (40, 20))))
+    with pytest.raises(ValueError, match="dimensions"):
+        image_input.prepare_mask(encode(Image.new("L", (20, 20), 255)), source)
+    with pytest.raises(ValueError, match="Paint"):
+        image_input.prepare_mask(encode(Image.new("L", (40, 20))), source)
+    result = image_input.prepare_mask(encode(Image.new("L", (40, 20), 180)), source, (32, 32))
+    with Image.open(io.BytesIO(result)) as mask:
+        assert mask.mode == "L" and mask.size == (32, 32)
+        assert mask.getextrema() == (255, 255)
+
+
+def test_transparent_mask_pixels_preserve_source():
+    source = base64.b64decode(encode(Image.new("RGB", (20, 20))))
+    with pytest.raises(ValueError, match="Paint"):
+        image_input.prepare_mask(encode(Image.new("RGBA", (20, 20), (255, 255, 255, 0))), source)
+
+
+def test_inpainting_cannot_publish_a_result_that_changes_protected_pixels():
+    from PIL import ImageDraw
+
+    source = Image.new("RGB", (32, 32), "red")
+    mask = Image.new("L", (32, 32))
+    ImageDraw.Draw(mask).rectangle((0, 0, 15, 31), fill=255)
+    invalid = base64.b64decode(encode(Image.new("RGB", (32, 32), "blue")))
+    with pytest.raises(RuntimeError, match="unpainted"):
+        image_input.verify_preserved(encode(source), encode(mask), invalid, (32, 32))
+    valid = Image.composite(Image.new("RGB", (32, 32), "blue"), source, mask)
+    image_input.verify_preserved(
+        encode(source), encode(mask), base64.b64decode(encode(valid)), (32, 32)
+    )

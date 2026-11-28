@@ -279,3 +279,44 @@ async def test_img2img_source_reaches_mlx_after_encoder_and_is_cleaned(local, mo
     assert events[-1]["event"] == "done"
     assert calls == ["encoder", "mlx"]
     assert source_paths and not source_paths[0].exists()
+
+
+@pytest.mark.asyncio
+async def test_inpainting_blends_after_mlx_before_upscale(local, monkeypatch):
+    calls = []
+    mask_stream = io.BytesIO()
+    Image.new("L", (256, 256), 255).save(mask_stream, "PNG")
+
+    async def stage(runtime, payload, timeout):
+        calls.append((runtime, payload["operation"]))
+        if payload["operation"] == "generate":
+            Path(payload["output"]).write_bytes(png(256, 256))
+        elif payload["operation"] == "segment_inpaint":
+            Path(payload["output"]).write_bytes(png(256, 256))
+        elif payload["operation"] == "blend_inpaint":
+            assert Path(payload["input"]).exists()
+            assert Path(payload["source"]).exists() and Path(payload["mask"]).exists()
+            Path(payload["output"]).write_bytes(png(256, 256))
+        yield {"event": "progress"}
+
+    monkeypatch.setattr(apple_image, "_stage", stage)
+    events = [
+        event
+        async for event in apple_image.local_events(
+            "generate",
+            apple_image.MODEL,
+            image=base64.b64encode(png(256, 256)).decode(),
+            mask=base64.b64encode(mask_stream.getvalue()).decode(),
+            prompt="a red mug",
+            profile="apple_medium",
+            strength=1,
+            options={"width": 256, "height": 256, "steps": 8, "upscaler": "none"},
+        )
+    ]
+    assert calls == [
+        ("encoder", "encode"),
+        ("mlx", "generate"),
+        ("mlx", "segment_inpaint"),
+        ("blend", "blend_inpaint"),
+    ]
+    assert events[-1]["event"] == "done"

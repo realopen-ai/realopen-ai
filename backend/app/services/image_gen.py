@@ -44,6 +44,7 @@ async def generate(
     options=None,
     image=None,
     strength=0.6,
+    mask=None,
 ):
     providers_cfg = _providers_config() if providers_cfg is None else providers_cfg
     resolved = model or settings.resolve_model("default_image_gen")
@@ -75,5 +76,6 @@ async def generate(
         on_progress=on_progress,
         timeout=float(config.get("timeout_s", DEFAULT_TIMEOUT_S)),
         **({"image": image, "strength": strength} if image is not None else {}),
+        **({"mask": mask} if mask is not None else {}),
         **({"options": options} if options is not None else {}),
     )

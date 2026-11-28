@@ -63,7 +63,11 @@ def main(request):
         return
 
     import torch
-    from diffusers import AutoPipelineForText2Image, AutoPipelineForImage2Image
+    from diffusers import (
+        AutoPipelineForText2Image,
+        AutoPipelineForImage2Image,
+        AutoPipelineForInpainting,
+    )
 
     device = request["device"]
     if device == "cuda" and not torch.cuda.is_available():
@@ -75,7 +79,13 @@ def main(request):
             "Metal acceleration is unavailable. Image generation requires native Apple Silicon execution."
         )
     emit("status", message="Loading image model")
-    pipeline = AutoPipelineForImage2Image if request.get("image") else AutoPipelineForText2Image
+    pipeline = (
+        AutoPipelineForInpainting
+        if request.get("mask")
+        else AutoPipelineForImage2Image
+        if request.get("image")
+        else AutoPipelineForText2Image
+    )
     pipe = pipeline.from_pretrained(
         spec["repo"],
         revision=spec["revision"],
@@ -97,6 +107,9 @@ def main(request):
         # The host normalizes source orientation, mode and dimensions before inference.
         with Image.open(io.BytesIO(base64.b64decode(request["image"], validate=True))) as source:
             image_options = {"image": source.convert("RGB"), "strength": request["strength"]}
+    if request.get("mask"):
+        with Image.open(io.BytesIO(base64.b64decode(request["mask"], validate=True))) as mask_image:
+            image_options["mask_image"] = mask_image.convert("L")
     with torch.inference_mode():
         result = pipe(
             prompt=request["prompt"],
@@ -113,7 +126,10 @@ def main(request):
             "The image model declined this request. Please try a different description."
         )
     buffer = io.BytesIO()
-    result.images[0].convert("RGB").save(buffer, format="PNG")
+    output = result.images[0].convert("RGB")
+    if request.get("mask"):
+        output = Image.composite(output, image_options["image"], image_options["mask_image"])
+    output.save(buffer, format="PNG")
     if buffer.tell() > 20 * 1024 * 1024:
         raise RuntimeError(
             "The generated image exceeds the supported size. Try a smaller resolution."

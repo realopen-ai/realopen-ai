@@ -23,6 +23,9 @@ HERE = Path(__file__).parent
 REQUIREMENTS = HERE / "image-generation-requirements.txt"
 
 
+INPAINTING_VERSION = 3
+
+
 def specifications(profile=None):
     module = settings.get_modules().get("image_generation")
     if module is None:
@@ -62,6 +65,7 @@ def capabilities(model, profile=None):
     apple = model.startswith("mflux:")
     return {
         "img2img": True,
+        "inpainting": True,
         "min_dimension": 256,
         "max_dimension": 1024,
         "dimension_step": 16 if apple else 8,
@@ -264,12 +268,20 @@ async def local_events(
     upscaler="span",
     options=None,
     strength=0.6,
+    mask=None,
 ):
+    if mask is not None and (operation != "generate" or image is None):
+        raise ValueError("Inpainting requires a source image.")
     if operation == "generate" and image is not None:
-        from app.services.image_input import prepare, validate_strength
+        from app.services.image_input import prepare, prepare_mask, validate_strength
 
         chosen = generation_options(model, options, profile)
         strength = validate_strength(strength, chosen["steps"])
+        if mask is not None:
+            source = prepare(image)
+            mask = base64.b64encode(
+                prepare_mask(mask, source, (chosen["width"], chosen["height"]))
+            ).decode()
         image = base64.b64encode(prepare(image, (chosen["width"], chosen["height"]))).decode()
     if model.startswith("mflux:"):
         from app.services import apple_image
@@ -286,6 +298,7 @@ async def local_events(
                 upscaler=upscaler,
                 options=options,
                 strength=strength,
+                mask=mask,
             )
         ) as stream:
             async for event in stream:
@@ -357,6 +370,7 @@ async def local_events(
             else "cuda",
             "prompt": prompt,
             **({"image": image, "strength": strength} if image is not None else {}),
+            **({"mask": mask} if mask is not None else {}),
             "seed": secrets.randbelow(2**32) if seed is None else seed,
         }
         done = False
@@ -403,6 +417,23 @@ async def events(operation, model, **kwargs):
                 connect=10,
             )
         ) as client:
+            if operation == "generate" and kwargs.get("image") is not None:
+                response = await client.get(
+                    f"{host_url()}/v1/images/status",
+                    params={"model": model, "profile": kwargs["profile"]},
+                )
+                response.raise_for_status()
+                capability = "inpainting" if kwargs.get("mask") is not None else "img2img"
+                capabilities = response.json().get("capabilities", {})
+                legacy_inpainting = (
+                    kwargs.get("mask") is not None
+                    and model.startswith("mflux:")
+                    and capabilities.get("inpainting_version") != INPAINTING_VERSION
+                )
+                if capabilities.get(capability) is not True or legacy_inpainting:
+                    raise RuntimeError(
+                        "The image runtime is outdated. Restart RealOpen-AI (stop and rerun make native-dev), then retry. Your source and mask have been kept."
+                    )
             async with client.stream(
                 "POST",
                 f"{host_url()}/v1/images/{operation}",
@@ -431,9 +462,13 @@ async def generate(
     options=None,
     image=None,
     strength=0.6,
+    mask=None,
 ):
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 4000:
         raise ValueError("Describe the image in 1–4000 characters.")
+    if mask is not None and image is None:
+        raise ValueError("Inpainting requires a source image.")
+    image_source = image
     result = None
     async with aclosing(
         events(
@@ -441,6 +476,7 @@ async def generate(
             model,
             prompt=prompt.strip(),
             **({"image": image, "strength": strength} if image is not None else {}),
+            **({"mask": mask} if mask is not None else {}),
             seed=seed,
             timeout=timeout,
             **({"options": options} if options is not None else {}),
@@ -461,6 +497,18 @@ async def generate(
 
     with Image.open(io.BytesIO(image)) as decoded:
         decoded.verify()
+    if mask is not None:
+        from app.services.image_input import verify_preserved
+
+        chosen = generation_options(model, options)
+        original = (
+            base64.b64decode(result["original_data"], validate=True)
+            if result.get("original_data")
+            else image
+        )
+        await asyncio.to_thread(
+            verify_preserved, image_source, mask, original, (chosen["width"], chosen["height"])
+        )
     return {"image": image, "provider": "Diffusers", "model": model, **result}
 
 

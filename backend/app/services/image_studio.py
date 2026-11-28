@@ -18,7 +18,7 @@ def directory(ident):
 
 
 def read_image(ident, variant="enhanced"):
-    if variant not in {"original", "enhanced", "thumbnail", "source"}:
+    if variant not in {"original", "enhanced", "thumbnail", "source", "mask"}:
         raise ValueError("Unknown image version.")
     path = directory(ident) / ("thumbnail.webp" if variant == "thumbnail" else variant + ".png")
     data = path.read_bytes()
@@ -42,13 +42,18 @@ def item(row):
         "image_url": f"/api/images/generations/{ident}/image",
         "original_url": f"/api/images/generations/{ident}/image?variant=original",
         "source_url": f"/api/images/generations/{ident}/image?variant=source"
-        if row.parameters.get("mode") == "img2img"
+        if row.parameters.get("mode") in {"img2img", "inpaint"}
+        else None,
+        "mask_url": f"/api/images/generations/{ident}/image?variant=mask"
+        if row.parameters.get("mode") == "inpaint"
         else None,
         "thumbnail_url": f"/api/images/generations/{ident}/image?variant=thumbnail",
     }
 
 
-def _write(folder, result, source=None):
+def _write(folder, result, source=None, mask=None):
+    if mask is not None:
+        (folder / "mask.png").write_bytes(mask)
     if source is not None:
         (folder / "source.png").write_bytes(source)
     original = (
@@ -67,13 +72,13 @@ def _write(folder, result, source=None):
         image.convert("RGB").save(folder / "thumbnail.webp", "WEBP", quality=85)
 
 
-async def save(prompt, model, parameters, result, elapsed, *, source=None):
+async def save(prompt, model, parameters, result, elapsed, *, source=None, mask=None):
     ident = uuid4()
     folder = directory(ident)
     staging = folder.with_name("." + str(ident) + ".part")
     staging.mkdir(parents=True)
     try:
-        writing = asyncio.create_task(asyncio.to_thread(_write, staging, result, source))
+        writing = asyncio.create_task(asyncio.to_thread(_write, staging, result, source, mask))
         try:
             await asyncio.shield(writing)
         except asyncio.CancelledError:

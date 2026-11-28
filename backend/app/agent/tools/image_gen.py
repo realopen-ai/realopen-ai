@@ -4,7 +4,7 @@ import asyncio
 import logging
 import json
 import time
-from base64 import b64encode
+from base64 import b64decode, b64encode
 from uuid import UUID
 from uuid import uuid4
 
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 class ImageGenTool(BaseTool):
     name = "use_image_gen"
     display_name = "Image Generation"
-    description = "Generate an image locally from a text description. Use a concise English visual prompt describing the subject, composition, and style. Preserve any text the user wants drawn verbatim. To transform an existing image, select its 1-based reference_image from this turn or a lens_image_id returned by search_images in this turn. Describe the entire desired result; img2img is guided regeneration, not precise instruction editing. Higher strength changes the source more."
+    description = "Generate an image locally from a text description. Use a concise English visual prompt describing the subject, composition, and style. Preserve any text the user wants drawn verbatim. To transform an existing image, select its 1-based reference_image from this turn or a lens_image_id returned by search_images in this turn. Describe the entire desired result; img2img is guided regeneration, not precise instruction editing. Higher strength changes the source more. For inpainting, also select mask_reference_image from the current attachments: white edits and black preserves. Never invent a mask; ask the user to paint one in Images or attach it when needed."
     tool_type = ToolType.IMAGE_GEN
 
     def get_parameters(self):
@@ -31,6 +31,11 @@ class ImageGenTool(BaseTool):
                 "type": "string",
                 "maxLength": 4000,
                 "description": "Detailed description of the image to generate",
+            },
+            "mask_reference_image": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Optional 1-based attached black-and-white edit mask matching the source dimensions. White edits, black preserves. Requires a source image.",
             },
             "reference_image": {
                 "type": "integer",
@@ -45,7 +50,7 @@ class ImageGenTool(BaseTool):
                 "type": "number",
                 "minimum": 0.1,
                 "maximum": 1,
-                "description": "Change strength for img2img, default 0.6. Lower preserves more of the source; higher changes it more.",
+                "description": "Change strength: defaults to 1 for painted-area replacement, 0.6 for whole-image img2img. Lower preserves more of the source; higher changes it more.",
             },
             "seed": {
                 "type": "integer",
@@ -65,7 +70,8 @@ class ImageGenTool(BaseTool):
         seed=None,
         reference_image=None,
         lens_image_id=None,
-        strength=0.6,
+        strength=None,
+        mask_reference_image=None,
         _images=(),
         _lens_matches=(),
         **kwargs,
@@ -101,11 +107,32 @@ class ImageGenTool(BaseTool):
                     source = b64encode(await source_bytes(db, image)).decode()
             except (OSError, ValueError):
                 return self.invalid_arguments("The source image is no longer available.")
+        if strength is None:
+            strength = 1.0 if mask_reference_image is not None else 0.6
         if source is not None:
             try:
                 steps = diffusion.specification(resolved_model)["steps"]
                 image_input.validate_strength(strength, steps)
                 source = b64encode(await asyncio.to_thread(image_input.prepare, source)).decode()
+            except ValueError as exc:
+                return self.invalid_arguments(str(exc))
+        mask = None
+        if mask_reference_image is not None:
+            if source is None:
+                return self.invalid_arguments("Inpainting requires a source image.")
+            if type(mask_reference_image) is not int or not 1 <= mask_reference_image <= len(
+                _images
+            ):
+                return self.invalid_arguments("Choose an edit mask attached to this turn.")
+            encoded_mask = _images[mask_reference_image - 1]
+            if encoded_mask.startswith("data:"):
+                encoded_mask = encoded_mask.partition(",")[2]
+            try:
+                mask = b64encode(
+                    await asyncio.to_thread(
+                        image_input.prepare_mask, encoded_mask, b64decode(source)
+                    )
+                ).decode()
             except ValueError as exc:
                 return self.invalid_arguments(str(exc))
         start = time.time()
@@ -144,6 +171,7 @@ class ImageGenTool(BaseTool):
                 model=resolved_model,
                 seed=seed,
                 **({"image": source, "strength": strength} if source is not None else {}),
+                **({"mask": mask} if mask is not None else {}),
                 on_progress=progress,
                 chat_model=kwargs.get("_chat_model"),
             )
@@ -159,7 +187,11 @@ class ImageGenTool(BaseTool):
                     "id": ident,
                     "created_at": time.time(),
                     "model": outcome.get("model", resolved_model),
-                    **({"mode": "img2img", "strength": strength} if source is not None else {}),
+                    **(
+                        {"mode": "inpaint" if mask is not None else "img2img", "strength": strength}
+                        if source is not None
+                        else {}
+                    ),
                     **{
                         key: outcome[key]
                         for key in (

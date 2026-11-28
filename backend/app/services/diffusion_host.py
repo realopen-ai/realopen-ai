@@ -5,7 +5,7 @@ from contextlib import aclosing
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from typing import Literal
 
 from app.services import diffusion
@@ -14,6 +14,7 @@ router = APIRouter(prefix="/v1/images")
 
 
 class ImageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     model: str = Field(min_length=1, max_length=200)
     prompt: str = Field(default="", max_length=4000)
     seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
@@ -22,12 +23,20 @@ class ImageRequest(BaseModel):
     image: str | None = Field(default=None, max_length=28_000_000)
     upscaler: Literal["span", "realesrgan"] = "span"
     options: dict | None = None
+    mask: str | None = Field(default=None, max_length=28_000_000)
     strength: float = Field(default=0.6, ge=0.1, le=1)
 
 
 @router.get("/status")
 async def status(model: str, profile: str | None = None):
-    return {"installed": diffusion.installed(model, profile)}
+    return {
+        "installed": diffusion.installed(model, profile),
+        "capabilities": {
+            "img2img": True,
+            "inpainting": True,
+            "inpainting_version": diffusion.INPAINTING_VERSION,
+        },
+    }
 
 
 def response(operation, request):

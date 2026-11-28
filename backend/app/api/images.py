@@ -154,6 +154,8 @@ class GenerateRequest(BaseModel):
     source_image: str | None = Field(default=None, max_length=28_000_000)
     source_generation_id: UUID | None = Field(default=None, strict=False)
     source_variant: Literal["original", "source"] = "original"
+    mask_image: str | None = Field(default=None, max_length=28_000_000)
+    mask_generation_id: UUID | None = Field(default=None, strict=False)
     strength: float = Field(default=0.6, ge=0.1, le=1)
 
 
@@ -201,7 +203,7 @@ async def generation(ident: UUID, db: AsyncSession = Depends(get_db)):
 @router.get("/generations/{ident}/image")
 async def generation_image(
     ident: UUID,
-    variant: Literal["original", "enhanced", "thumbnail", "source"] = "enhanced",
+    variant: Literal["original", "enhanced", "thumbnail", "source", "mask"] = "enhanced",
     download: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
@@ -231,6 +233,11 @@ async def generate_direct(body: GenerateRequest, db: AsyncSession = Depends(get_
         options = diffusion.generation_options(body.model, body.options.model_dump())
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+    strength = body.strength
+    if "strength" not in body.model_fields_set and (
+        body.mask_image is not None or body.mask_generation_id is not None
+    ):
+        strength = 1.0
     source = None
     if body.source_image is not None and body.source_generation_id is not None:
         raise HTTPException(422, "Choose one source image.")
@@ -247,9 +254,31 @@ async def generate_direct(body: GenerateRequest, db: AsyncSession = Depends(get_
             raise HTTPException(404, "The source image is no longer available.") from exc
     if encoded is not None:
         try:
-            image_input.validate_strength(body.strength, options["steps"])
+            image_input.validate_strength(strength, options["steps"])
             source = await asyncio.to_thread(image_input.prepare, encoded)
             encoded = base64.b64encode(source).decode()
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+    mask = None
+    mask_encoded = body.mask_image
+    if body.mask_image is not None and body.mask_generation_id is not None:
+        raise HTTPException(422, "Choose one edit mask.")
+    if body.mask_generation_id is not None:
+        row = await db.get(ImageGeneration, body.mask_generation_id)
+        if row is None:
+            raise HTTPException(404, "The saved edit mask is no longer available.")
+        try:
+            mask_encoded = base64.b64encode(
+                await asyncio.to_thread(image_studio.read_image, row.id, "mask")
+            ).decode()
+        except (OSError, ValueError) as exc:
+            raise HTTPException(404, "The saved edit mask is no longer available.") from exc
+    if mask_encoded is not None:
+        if source is None:
+            raise HTTPException(422, "Choose a source image before painting an edit mask.")
+        try:
+            mask = await asyncio.to_thread(image_input.prepare_mask, mask_encoded, source)
+            mask_encoded = base64.b64encode(mask).decode()
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
     if not await diffusion.is_installed(body.model):
@@ -269,7 +298,8 @@ async def generate_direct(body: GenerateRequest, db: AsyncSession = Depends(get_
                     model=body.model,
                     seed=body.seed,
                     options=options,
-                    **({"image": encoded, "strength": body.strength} if source is not None else {}),
+                    **({"image": encoded, "strength": strength} if source is not None else {}),
+                    **({"mask": mask_encoded} if mask is not None else {}),
                     on_progress=lambda event: (
                         queue.put_nowait(event)
                         if event.get("event") in {"status", "progress"}
@@ -283,7 +313,10 @@ async def generate_direct(body: GenerateRequest, db: AsyncSession = Depends(get_
                     {
                         **options,
                         **(
-                            {"mode": "img2img", "strength": body.strength}
+                            {
+                                "mode": "inpaint" if mask is not None else "img2img",
+                                "strength": strength,
+                            }
                             if source is not None
                             else {}
                         ),
@@ -291,6 +324,7 @@ async def generate_direct(body: GenerateRequest, db: AsyncSession = Depends(get_
                     result,
                     time.monotonic() - started,
                     **({"source": source} if source is not None else {}),
+                    **({"mask": mask} if mask is not None else {}),
                 )
                 queue.put_nowait({"event": "completed", "generation": saved})
             except asyncio.CancelledError:

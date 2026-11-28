@@ -57,6 +57,15 @@ UPSCALERS = {
 }
 
 
+def service_module(name):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def emit(event, **data):
     print(json.dumps({"event": event, **data}), flush=True)
 
@@ -582,6 +591,10 @@ def generate(root, request):
     emit("status", message="Loading MLX image model")
     model = CachedPromptZImage()
 
+    if request.get("mask"):
+        service_module("apple_inpaint_worker").generate(model, root, request, emit)
+        return
+
     class Progress:
         def call_in_loop(self, t, seed, prompt, latents, config, time_steps):
             if not bool(mx.all(mx.isfinite(latents)).item()):
@@ -607,7 +620,8 @@ def generate(root, request):
             else {}
         ),
     )
-    result.image.convert("RGB").save(request["output"])
+    output = result.image.convert("RGB")
+    output.save(request["output"])
     emit("done")
 
 
@@ -658,7 +672,13 @@ def upscale(root, request):
 
 
 def main(request):
-    online = request["operation"] in {"prepare", "prepare_encoder", "convert"}
+    online = request["operation"] in {
+        "prepare",
+        "prepare_encoder",
+        "convert",
+        "prepare_inpainting",
+        "prepare_segmenter",
+    }
     os.environ.update(
         HF_HOME=request["hf_home"],
         HF_HUB_OFFLINE="0" if online else "1",
@@ -673,6 +693,16 @@ def main(request):
     elif operation == "convert":
         convert(SimpleNamespace(bundle=root, experiment=root))
         emit("done")
+    elif operation == "prepare_inpainting":
+        service_module("apple_inpaint_worker").prepare(root, request.get("reuse"), emit)
+    elif operation == "prepare_segmenter":
+        service_module("image_segmentation_worker").prepare(root, emit)
+    elif operation == "segment_inpaint":
+        service_module("image_segmentation_worker").segment(root, request, emit)
+    elif operation == "blend_inpaint":
+        emit("status", message="Matching the edited background while preserving object colours")
+        metrics = service_module("image_blending_worker").main(request)
+        emit("done", blending=metrics)
     elif operation == "encode":
         encode(root, request)
     elif operation == "generate":

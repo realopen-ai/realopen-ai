@@ -178,3 +178,29 @@ async def test_img2img_accepts_authorized_lens_source(generate, monkeypatch):
         generate.await_args.kwargs["image"]
         == base64.b64encode(generate.return_value["image"]).decode()
     )
+
+
+@pytest.mark.asyncio
+async def test_inpainting_requires_explicit_attached_mask(generate, monkeypatch):
+    monkeypatch.setattr(image_gen.diffusion, "specification", lambda model: {"steps": 9})
+    source = base64.b64encode(generate.return_value["image"]).decode()
+    buffer = io.BytesIO()
+    Image.new("L", (2, 2), 255).save(buffer, "PNG")
+    mask = base64.b64encode(buffer.getvalue()).decode()
+    result = await image_gen.ImageGenTool().execute(
+        prompt="a blue house", reference_image=1, mask_reference_image=2, _images=[source, mask]
+    )
+    assert result.success
+    assert generate.await_args.kwargs["mask"] == mask
+    assert generate.await_args.kwargs["strength"] == 1.0
+    assert result.tool_call.gen_results[0]["mode"] == "inpaint"
+    generate.reset_mock()
+    for args in (
+        {"mask_reference_image": 2},
+        {"reference_image": 1, "mask_reference_image": 3},
+        {"reference_image": 1, "mask_reference_image": True},
+    ):
+        assert not (
+            await image_gen.ImageGenTool().execute(prompt="a house", _images=[source, mask], **args)
+        ).success
+    generate.assert_not_awaited()

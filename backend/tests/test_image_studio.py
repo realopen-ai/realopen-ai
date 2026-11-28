@@ -239,3 +239,70 @@ def test_invalid_img2img_never_starts_generation(setup, monkeypatch, extra):
     monkeypatch.setattr(images.image_gen, "generate", worker)
     assert setup[2].post("/images/generate", json={**body(), **extra}).status_code in {404, 422}
     worker.assert_not_awaited()
+
+
+def test_inpainting_retains_source_and_mask_for_reruns(setup, monkeypatch):
+    _, _, api = setup
+    worker = AsyncMock(return_value={"image": png(16), "seed": 42, "width": 16, "height": 16})
+    monkeypatch.setattr(images.image_gen, "generate", worker)
+    mask_file = io.BytesIO()
+    Image.new("L", (16, 16), 255).save(mask_file, "PNG")
+    encoded_mask = base64.b64encode(mask_file.getvalue()).decode()
+    response = api.post(
+        "/images/generate",
+        json={
+            **body(),
+            "source_image": base64.b64encode(png(16)).decode(),
+            "mask_image": encoded_mask,
+            "strength": 0.85,
+        },
+    )
+    assert response.status_code == 200
+    saved = json.loads(response.text.splitlines()[-1])["generation"]
+    assert saved["parameters"]["mode"] == "inpaint"
+    assert saved["source_url"] and saved["mask_url"]
+    assert api.get(saved["mask_url"].removeprefix("/api")).content == mask_file.getvalue()
+    assert worker.await_args.kwargs["mask"] == encoded_mask
+    rerun = api.post(
+        "/images/generate",
+        json={
+            **body(),
+            "source_generation_id": saved["id"],
+            "source_variant": "source",
+            "mask_generation_id": saved["id"],
+            "strength": 0.85,
+        },
+    )
+    assert rerun.status_code == 200
+    assert json.loads(rerun.text.splitlines()[-1])["generation"]["parameters"]["mode"] == "inpaint"
+    assert worker.await_args.kwargs["mask"] == encoded_mask
+
+
+@pytest.mark.parametrize("mask", ["bad!", base64.b64encode(png(4)).decode()])
+def test_invalid_inpainting_never_starts_worker(setup, monkeypatch, mask):
+    worker = AsyncMock()
+    monkeypatch.setattr(images.image_gen, "generate", worker)
+    for payload in (
+        {"mask_image": mask},
+        {"source_image": base64.b64encode(png(16)).decode(), "mask_image": mask},
+    ):
+        assert setup[2].post("/images/generate", json={**body(), **payload}).status_code == 422
+    worker.assert_not_awaited()
+
+
+@pytest.mark.parametrize("inpaint,expected", [(True, 1.0), (False, 0.6)])
+def test_default_strength_is_full_for_masked_replacement_only(
+    setup, monkeypatch, inpaint, expected
+):
+    worker = AsyncMock(return_value={"image": png(16), "seed": 42, "width": 16, "height": 16})
+    monkeypatch.setattr(images.image_gen, "generate", worker)
+    request = {**body(), "source_image": base64.b64encode(png(16)).decode()}
+    if inpaint:
+        stream = io.BytesIO()
+        Image.new("L", (16, 16), 255).save(stream, "PNG")
+        request["mask_image"] = base64.b64encode(stream.getvalue()).decode()
+    response = setup[2].post("/images/generate", json=request)
+    assert response.status_code == 200
+    assert worker.await_args.kwargs["strength"] == expected
+    saved = json.loads(response.text.splitlines()[-1])["generation"]
+    assert saved["parameters"]["strength"] == expected
