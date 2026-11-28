@@ -106,17 +106,18 @@ CUDA/Windows/Linux still need their own hardware validation.
 
 Diagnostics are written to `data/logs/image-generation.log`.
 
+## Studio and image library
 
-## Images workspace
-
-Open **Workspace → Images → Create** for direct generation without an LLM tool
-call. The Library tab retains the existing Lens image browser. Create exposes
+Open **Studio** from the sidebar for direct generation without an LLM tool call.
+Studio is a single compact view: prompt and source settings on the left, a live
+preview and recent generations on the right. **Workspace → Images** keeps only
+the Lens library for browsing and searching saved images. Studio exposes
 installed models and their readiness, prompt history, square/portrait/landscape
 presets, custom dimensions, steps, random/fixed seeds, and supported enhancement
 choices. Apple defaults remain 768×768, nine steps and SPAN. Original-only and
 RealESRGAN are selectable for an individual direct generation.
 
-**Image-to-image:** switch Create from **Text** to **Image**, upload a PNG, JPEG
+**Image-to-image:** switch Studio from **Text** to **Image**, upload a PNG, JPEG
 or WebP, or use the current result's original. Describe the complete desired
 result and choose **Change strength** (10–100%, default 60%). Lower values retain
 more of the source; higher values change it more. This is guided regeneration,
@@ -128,7 +129,7 @@ worker so the control has the same direction across providers.
 
 The oriented source image is retained as `source.png` alongside completed direct
 generations; history restores its strength and input for reruns and variations.
-The original pre-upscale *output* remains `original.png`. A new upload stays in
+The original pre-upscale _output_ remains `original.png`. A new upload stays in
 memory until generation finishes and must be reselected after reloading an
 unfinished draft. Source inputs are limited to 20 MiB and 16 megapixels;
 transparency is composited on white. Existing text-to-image defaults and SPAN
@@ -189,29 +190,27 @@ Diffusers), 256–1024 pixels per side, and 1–20 steps. The 16 GB Apple profil
 limited to 768×1024 source pixels, so portrait/landscape requests fit its budget;
 larger profiles permit 1024×1024. Unsupported controls are not offered.
 
-Generation streams actual stage progress and elapsed time. Cancel, leaving the
-Images workspace, or reloading cancels an active request. Switching between
-Create and Library keeps the active generation mounted. Completed results
-persist across reloads, with original/enhanced downloads, a comparison slider,
-seed-preserving reruns and random-seed variations.
+Generation streams actual stage progress and elapsed time. Cancel, leaving
+Studio, or reloading cancels an active request. Completed results persist across
+reloads, with original/enhanced downloads, a comparison slider, seed-preserving
+reruns and random-seed variations. The compact history strip stays visible
+beside the preview.
 
 Direct generation metadata lives in the `image_generations` PostgreSQL table;
 original/enhanced PNGs and preview thumbnails live in
 `data/image-generations/<generation UUID>/`. Back up both the database and that
 folder. Completed generations are separate Lens sources linked by
 `generation_id`; no chat message or fake conversation is created. Lens labels
-them “Created in Images” and links back to the saved workspace result.
+them “Created in Studio” and links back to the saved Studio result.
 
 The additive Alembic migration `b4d19f287c60` follows `abc690ab4e21`. Native startup
 applies migrations; restart the native app before using the new page. Failed or
 cancelled generation does not publish a history entry. File staging is cleaned
 up if database publication fails.
 
-
 ## Experimental benchmarks
 
 The standalone testing toolkit lives in [experiments/image-generation](../experiments/image-generation/README.md), separate from development/setup scripts. Its [measurement notes](../experiments/image-generation/RESULTS.md) describe the original comparisons and limitations. Production code does not import experiment helpers.
-
 
 ## Guided inpainting on Apple Silicon
 

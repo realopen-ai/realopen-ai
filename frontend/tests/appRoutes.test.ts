@@ -3,9 +3,11 @@ import test from "node:test";
 
 import {
   brainTabPath,
+  legacyStudioUrl,
   getBrainRoute,
   getWorkspaceSection,
   isBrainRoute,
+  isStudioRoute,
   isWorkspaceRoute,
   workspaceSectionPath,
 } from "../src/lib/appRoutes.ts";
@@ -42,4 +44,19 @@ test("recognizes and restores Workspace section routes", () => {
   assert.equal(workspaceSectionPath("documents"), "/workspace/documents");
   assert.equal(getWorkspaceSection("/workspace/images"), "images");
   assert.equal(workspaceSectionPath("images"), "/workspace/images");
+});
+
+test("recognizes the standalone Studio route", () => {
+  assert.equal(isStudioRoute("/studio"), true);
+  assert.equal(isStudioRoute("/studio/details"), true);
+  assert.equal(isWorkspaceRoute("/studio"), false);
+  assert.equal(isStudioRoute("/workspace/images"), false);
+});
+
+test("old generation links open Studio while library searches stay in Workspace", () => {
+  assert.equal(
+    legacyStudioUrl("/workspace/images", "?generation=saved"),
+    "/studio?generation=saved",
+  );
+  assert.equal(legacyStudioUrl("/workspace/images", "?q=cat"), null);
 });

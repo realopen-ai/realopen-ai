@@ -92,7 +92,7 @@ export function lensViewerImage(image: LensImage): ViewerImage {
     filename: image.filename,
     ocrText: image.ocr_text,
     sourceUrl: image.generation_id
-      ? `/workspace/images?generation=${image.generation_id}`
+      ? `/studio?generation=${image.generation_id}`
       : image.document_chunk_id || !image.conversation_id
         ? sourceLocationUrl({
             documentId: image.document_id,

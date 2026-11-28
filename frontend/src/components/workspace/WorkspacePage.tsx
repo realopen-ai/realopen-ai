@@ -9,17 +9,18 @@ import {
   Package,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { PageContainer, PageHeader } from "@/components/ui/primitives";
 import { TemplatesSection } from "@/components/workspace/TemplatesSection";
 import { GeneratedFilesSection } from "@/components/workspace/GeneratedFilesSection";
 import { AssetsSection } from "@/components/workspace/AssetsSection";
-import { ImageStudio } from "@/components/workspace/ImageStudio";
+import { ImagesSection } from "@/components/workspace/ImagesSection";
 import { DocumentsSection } from "@/components/workspace/DocumentsSection";
 import { SandboxesSection } from "@/components/workspace/SandboxesSection";
 import { ArtifactsSection } from "@/components/workspace/ArtifactsSection";
 import { useT } from "@/store/settingsStore";
 import {
+  legacyStudioUrl,
   getWorkspaceSection,
   workspaceSectionPath,
   type WorkspaceSection,
@@ -157,9 +158,11 @@ function SectionShell({
 
 export function WorkspacePage() {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const view = getWorkspaceSection(pathname);
   const t = useT();
+  const legacy = legacyStudioUrl(pathname, search);
+  if (legacy) return <Navigate to={legacy} replace />;
 
   const handleOpenConversation = (conversationId: string) => {
     navigate(`/${conversationId}`);
@@ -182,7 +185,7 @@ export function WorkspacePage() {
   if (view === "images") {
     return (
       <SectionShell view="images" onBack={() => navigate("/workspace")}>
-        <ImageStudio />
+        <ImagesSection />
       </SectionShell>
     );
   }

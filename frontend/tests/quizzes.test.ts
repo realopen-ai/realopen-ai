@@ -90,14 +90,17 @@ test("routed utility pages hide chat without unmounting its runtime", () => {
   );
   assert.match(
     layout,
-    /showBrainPage \|\| showWorkspacePage \|\| \(showLearnPage && !showNotebook\)/,
+    /showBrainPage \|\|\s*showWorkspacePage \|\|\s*showStudioPage \|\|\s*\(showLearnPage && !showNotebook\)/,
   );
   assert.match(layout, /hideChatPage \? "invisible"/);
   assert.match(layout, /mobileTab === "chat" && !hideChatPage/);
   assert.equal(
-    (layout.match(/absolute inset-0 z-30 overflow-y-auto bg-background/g) ?? [])
-      .length,
-    6,
+    (
+      layout.match(
+        /absolute inset-0 z-30(?: overflow-y-auto)? bg-background/g,
+      ) ?? []
+    ).length,
+    8,
   );
   assert.equal((layout.match(/<ChatArea/g) ?? []).length, 2);
 });

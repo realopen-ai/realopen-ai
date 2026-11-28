@@ -252,7 +252,7 @@ export function ImagesSection() {
               />
               <span className="block truncate px-3 py-2 text-sm">
                 {image.generation_id
-                  ? t("images.createdInImages") + " · " + image.filename
+                  ? t("images.createdInStudio") + " · " + image.filename
                   : image.filename}
               </span>
             </button>
