@@ -14,9 +14,9 @@ Existing Apple installations should restart the native runtime, then use
 **Brain → Tools → Image Generation → Install / repair image model** once.
 Old Apple SD-Turbo task preferences fall back to the current MLX profile default.
 
-Apple generation uses three isolated environments under
+Apple generation uses four isolated environments under
 `data/image-generation/<platform-and-python-tag>/apple/`: `encoder`, `mlx`, and
-`upscale`. Their pinned requirements are the `apple-*-requirements.txt` files
+`upscale`, plus CPU-only `blend`. Their pinned requirements are the `apple-*-requirements.txt` files
 next to the service. Quanto conditioning requires a different Transformers
 version from MFLUX, so the environments deliberately remain separate.
 
@@ -141,6 +141,37 @@ arbitrary paths or URLs. Ask it to transform an attachment or to find a saved
 image first, then transform that result. The generated result retains its mode
 and strength metadata.
 
+**Inpainting:** after selecting a source, enable **Edit only the painted area**.
+Paint over the object to replace with a little space around its edges. Pink
+means editable; unpainted pixels are protected. The editor includes Paint,
+Erase, brush size, Undo stroke and Clear mask. Describe the desired result and
+surroundings in the prompt; start around 85% change strength for a replacement.
+A mask is required and an empty mask is rejected before generation.
+
+The mask uses white for edits and black for preservation, in the full oriented
+source's coordinates. It is cropped and resized with the source. MLX blends the
+noised original latents back outside the mask at each denoising step; Diffusers
+uses its inpainting pipeline. Both workers composite the source pixels outside
+the mask back into the generated output before upscaling. Choose no upscaler
+when checking exact pixel preservation; SPAN/RealESRGAN can alter pixels during
+enlargement. This approach reuses the installed models and requires no new
+weights. The mask restricts where changes occur, but exact logos and seamless
+object replacement still depend on the model and prompt.
+
+Completed direct generations retain `mask.png`, `source.png`, mode `inpaint`,
+and strength. Reload, rerun and variation reuse both saved inputs. A mask for an
+unfinished draft remains in memory and must be repainted after reload. Chat can
+use a source attachment or authorized Lens result plus an explicitly attached
+black-and-white mask selected by `mask_reference_image`; the agent cannot
+invent a selection mask or edit without one.
+
+Manual check: upload a bottle photo, paint the bottle and a narrow margin,
+request a red-labelled cola bottle, choose a fixed seed and no upscaler, and
+generate. Verify the unpainted surroundings, reload and rerun, then change the
+mask using Erase/Undo/Clear. Clearing the mask should disable generation. Upload
+an invalid or differently sized mask through the API/chat tool and confirm it
+is rejected before inference.
+
 **Enhance prompt** uses the configured local chat model (or the profile's local
 chat default when chat uses a cloud provider). It makes one bounded rewrite,
 without tools, and unloads the model after replying. The suggestion is editable:
@@ -180,3 +211,71 @@ up if database publication fails.
 ## Experimental benchmarks
 
 The standalone testing toolkit lives in [experiments/image-generation](../experiments/image-generation/README.md), separate from development/setup scripts. Its [measurement notes](../experiments/image-generation/RESULTS.md) describe the original comparisons and limitations. Production code does not import experiment helpers.
+
+
+## Guided inpainting on Apple Silicon
+
+Masked edits use the pinned Lite 2602 eight-step ControlNet, not ordinary masked
+image-to-image sampling. The 33-channel conditioning contains structural zeros,
+the inverse keep mask, and VAE latents of the masked source. Unpainted source latents
+are anchored at every denoising step to constrain surrounding geometry. The adapter is
+strict-loaded and quantized before sharing base modules. Strength changes the
+starting noise/time step; it is not silently ignored. The native runtime exposes
+inpainting version 3 so an old host cannot silently use the former implementation.
+
+The install/repair action prepares the isolated CPU blend runtime and verifies
+or downloads the pinned public adapter. Existing experimental adapters are reused
+without deleting them. Runtime generation never downloads weights.
+
+After guided generation exits, CPU-only SAM2.1 Hiera Tiny estimates the generated
+object boundary using the user's selection bounding box. Its pinned 156MB
+checkpoint and preprocessing configuration are checksum verified and installed
+alongside the editing adapter. It uses the existing Torch/Transformers runtime
+on CPU in a new subprocess, so generation and segmentation do not overlap.
+Preprocessing follows the pinned SAM2 square 1024px bilinear/ImageNet recipe;
+no Torchvision or remote Python code is required. Low-confidence predictions
+are not used to anchor foreground colours.
+
+A separate CPU blend stage holds generated foreground colours exactly and solves
+a Poisson correction on the remaining background, with a narrow background-only
+transition at the edit boundary. It does not borrow the old object's texture.
+The source remains exact outside the displayed selection. Segmentation remains
+an estimate: inspect complex scenes and very fine edges. Full selections use
+the generated result directly; canvas-edge selections use padded boundaries.
+
+In the mask editor, **Expand edit area** visibly enlarges the pink selection by
+about 3% of the shorter source side per click (24px at 768px). It is undoable.
+That displayed selection is saved and is the actual allowed region; the backend
+does not silently enlarge it. Paint enough space for the complete replacement
+and its shadows. Pixels outside the selection are checked for exact preservation
+before upscaling. Upscaling may alter all pixels, so select **Original** when
+checking preservation. New inpainting selections and masked API/chat requests with omitted strength
+start at full change strength;
+lower it for refinements rather than wholesale replacement.
+
+Validation on the Apple Medium runtime used eight steps, seed 42 and no upscaler:
+a 768px clear-glass cola bottle replacement, a 512px cobalt vase replacement,
+and an independently generated 512px lighthouse recolouring. The saved original
+outside each allowed region was byte-exact; blending also preserved the protected
+generated foreground exactly. A wider vase selection resolved shoulder clipping
+seen with the old bottle-shaped selection. The review gallery and raw predictions
+are retained under `data/model-tests/inpainting-validation/results/20261128-guided/`.
+A plain-background object-removal example is also retained: the bottle is removed,
+but the generator can introduce wall texture. Colour blending cannot guarantee
+identical texture in newly generated areas. Segmentation candidates covering
+substantial lengths of three selection-box edges are treated as uncertain
+background rather than a protected object; a grounded object may meet one edge.
+
+Manual checks:
+
+- Replace a selected object with a differently coloured object. Paint the complete
+  intended footprint and shadow; use full strength for a full replacement.
+- Use **Expand edit area**, then **Undo stroke**. The displayed pink area should
+  enlarge and restore exactly; the submitted edit region must match it.
+- Inspect **Original** against the source outside the selection, including with a
+  selection touching the canvas edge. Upscaled comparisons do not test exactness.
+- Recolour an object in a different scene, checking object colour and background
+  continuity. Inspect glass, fine edges and complex backgrounds closely.
+- Try lower strength for a refinement, cancel during editing, and reload a
+  completed result. Verify cancellation clears the worker and completed originals
+  and masks remain available in history.
