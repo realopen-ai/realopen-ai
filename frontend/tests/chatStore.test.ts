@@ -937,3 +937,75 @@ test("getActiveConversation() follows the active id", () => {
   assert.equal(useChatStore.getState().getActiveConversation(), undefined);
   assert.deepEqual(useChatStore.getState().getActiveMessages(), []);
 });
+
+test("reload merges historical image progress into the completed call and keeps images", () => {
+  const result = [
+    {
+      type: "image",
+      data: "saved-png",
+      original_data: "original-png",
+      filename: "image.png",
+    },
+  ];
+  const dto = messageDTO({
+    blocks: [
+      { type: "thinking", content: "Planning" },
+      ...Array.from({ length: 9 }, (_, completed) => ({
+        type: "tool_call",
+        tool_call: {
+          id: "image-1",
+          type: "image_gen",
+          status: "running",
+          startedAt: 1700000000000,
+          progress: { stage: "Upscaling image", completed, total: 9 },
+        },
+      })),
+      {
+        type: "tool_call",
+        tool_call: {
+          id: "image-1",
+          type: "image_gen",
+          status: "completed",
+          genResults: result,
+          durationMs: 138600,
+        },
+      },
+      {
+        type: "tool_call",
+        tool_call: {
+          id: "image-1",
+          type: "image_gen",
+          status: "running",
+          output: "late progress",
+        },
+      },
+      { type: "text", content: "Ready" },
+      {
+        type: "tool_call",
+        tool_call: {
+          id: "image-2",
+          type: "image_gen",
+          status: "error",
+          error: "failed",
+        },
+      },
+    ],
+  });
+  const before = JSON.stringify(dto);
+  const message = dtoToMessage(dto);
+  assert.deepEqual(
+    message.blocks?.map((b) => b.type),
+    ["thinking", "tool_call", "text", "tool_call"],
+  );
+  const call = message.blocks![1].toolCall!;
+  assert.equal(call.status, "completed");
+  assert.deepEqual(call.genResults, result);
+  assert.equal(call.durationMs, 138600);
+  assert.equal(call.output, undefined);
+  assert.equal(message.blocks![3].toolCall!.id, "image-2");
+  assert.equal(
+    JSON.stringify(dto),
+    before,
+    "hydration must not mutate API data",
+  );
+});
