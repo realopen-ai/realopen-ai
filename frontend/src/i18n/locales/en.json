@@ -1295,5 +1295,16 @@
   "images.reviewPrompt": "Review and edit before applying. Your original stays unchanged until you apply.",
   "images.applyPrompt": "Apply",
   "images.discardPrompt": "Discard",
-  "images.enhanceFailed": "Could not enhance this prompt. Please try again."
+  "images.enhanceFailed": "Could not enhance this prompt. Please try again.",
+  "images.generationMode": "Create from",
+  "images.fromText": "Text",
+  "images.fromImage": "Image",
+  "images.sourceImage": "Source image",
+  "images.sourceTooLarge": "Choose an image under 20 MiB.",
+  "images.sourceFailed": "Could not read this image. Try another file.",
+  "images.removeSource": "Remove source",
+  "images.useSelectedImage": "Use current result’s original",
+  "images.changeStrength": "Change strength",
+  "images.strengthHelp": "Lower keeps more of the source; higher changes it more. Describe the complete result you want. The source is center-cropped to your chosen dimensions.",
+  "images.strengthSteps": "Increase strength or steps to allow at least one denoising step."
 }

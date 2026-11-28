@@ -116,6 +116,31 @@ presets, custom dimensions, steps, random/fixed seeds, and supported enhancement
 choices. Apple defaults remain 768×768, nine steps and SPAN. Original-only and
 RealESRGAN are selectable for an individual direct generation.
 
+**Image-to-image:** switch Create from **Text** to **Image**, upload a PNG, JPEG
+or WebP, or use the current result's original. Describe the complete desired
+result and choose **Change strength** (10–100%, default 60%). Lower values retain
+more of the source; higher values change it more. This is guided regeneration,
+not a guarantee of precise edits or identity preservation. The source is
+center-cropped to the selected output aspect ratio before inference. Very low
+strength may need more steps; the UI and server reject combinations with no
+usable generation steps. MLX's inverse strength convention is translated by the
+worker so the control has the same direction across providers.
+
+The oriented source image is retained as `source.png` alongside completed direct
+generations; history restores its strength and input for reruns and variations.
+The original pre-upscale *output* remains `original.png`. A new upload stays in
+memory until generation finishes and must be reselected after reloading an
+unfinished draft. Source inputs are limited to 20 MiB and 16 megapixels;
+transparency is composited on white. Existing text-to-image defaults and SPAN
+upscaling remain unchanged, and no additional model download is needed.
+
+In chat, `use_image_gen` accepts a 1-based `reference_image` from the current
+turn, or a `lens_image_id` returned by `search_images` in that turn, plus optional
+`strength`. The agent receives only those authorized sources; it cannot request
+arbitrary paths or URLs. Ask it to transform an attachment or to find a saved
+image first, then transform that result. The generated result retains its mode
+and strength metadata.
+
 **Enhance prompt** uses the configured local chat model (or the profile's local
 chat default when chat uses a cloud provider). It makes one bounded rewrite,
 without tools, and unloads the model after replying. The suggestion is editable:

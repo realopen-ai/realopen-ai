@@ -38,6 +38,10 @@ interface Draft extends ImageOptions {
   model: string;
   random: boolean;
   seed: string;
+  imageMode: boolean;
+  strength: number;
+  sourceGenerationId: string;
+  sourceVariant: "original" | "source";
 }
 const initial: Draft = {
   prompt: "",
@@ -48,6 +52,10 @@ const initial: Draft = {
   upscaler: "span",
   random: true,
   seed: "42",
+  imageMode: false,
+  strength: 0.6,
+  sourceGenerationId: "",
+  sourceVariant: "original",
 };
 function savedDraft(): Draft {
   try {
@@ -66,6 +74,10 @@ function fromGeneration(value: ImageGeneration): Draft {
     model: value.model,
     random: false,
     seed: String(value.seed),
+    imageMode: !!value.source_url,
+    strength: value.parameters.strength ?? 0.6,
+    sourceGenerationId: value.source_url ? value.id : "",
+    sourceVariant: "source",
   };
 }
 
@@ -156,6 +168,9 @@ function CreateImages() {
   const [params, setParams] = useSearchParams();
   const openViewer = useImageViewerStore((s) => s.open);
   const [draft, setDraft] = useState<Draft>(savedDraft);
+  const [sourceData, setSourceData] = useState<string | null>(null);
+  const [readingSource, setReadingSource] = useState(false);
+  const sourceRead = useRef(0);
   const [config, setConfig] = useState<ImageConfig | null>(null);
   const [history, setHistory] = useState<ImageGeneration[]>([]);
   const [more, setMore] = useState(false);
@@ -223,6 +238,9 @@ function CreateImages() {
       .then((value) => {
         if (!controller.signal.aborted) {
           setSelected(value);
+          sourceRead.current++;
+          setReadingSource(false);
+          setSourceData(null);
           setDraft(fromGeneration(value));
           setMode("enhanced");
         }
@@ -243,6 +261,9 @@ function CreateImages() {
   function choose(value: ImageGeneration) {
     if (busy) return;
     setSelected(value);
+    sourceRead.current++;
+    setReadingSource(false);
+    setSourceData(null);
     setDraft(fromGeneration(value));
     setMode("enhanced");
     const next = new URLSearchParams(params);
@@ -251,11 +272,22 @@ function CreateImages() {
     setParams(next);
   }
   async function start(input?: GenerationInput) {
-    if (busy || enhancingPrompt || !model) return;
+    if (busy || enhancingPrompt || readingSource || !model) return;
     const request = input ?? {
       prompt: draft.prompt.trim(),
       model: draft.model,
       seed: draft.random ? null : Number(draft.seed),
+      ...(draft.imageMode
+        ? {
+            strength: draft.strength,
+            ...(sourceData
+              ? { source_image: sourceData.split(",")[1] }
+              : {
+                  source_generation_id: draft.sourceGenerationId,
+                  source_variant: draft.sourceVariant,
+                }),
+          }
+        : {}),
       options: {
         width: draft.width,
         height: draft.height,
@@ -295,6 +327,8 @@ function CreateImages() {
         ...prev.filter((row) => row.id !== value.id),
       ]);
       setSelected(value);
+      sourceRead.current++;
+      setSourceData(null);
       setDraft({ ...fromGeneration(value), random: request.seed === null });
       setMode("enhanced");
       setStatus(t("images.saved"));
@@ -372,6 +406,11 @@ function CreateImages() {
     !busy &&
     !installing &&
     !enhancingPrompt &&
+    !readingSource &&
+    (!draft.imageMode ||
+      (!!model?.img2img &&
+        !!(sourceData || draft.sourceGenerationId) &&
+        Math.floor(draft.steps * draft.strength) >= 1)) &&
     !invalid &&
     !!draft.prompt.trim();
   const displayed = selected
@@ -386,7 +425,19 @@ function CreateImages() {
     prompt: value.prompt,
     model: value.model,
     seed: variation ? null : value.seed,
-    options: value.parameters,
+    options: {
+      width: value.parameters.width,
+      height: value.parameters.height,
+      steps: value.parameters.steps,
+      upscaler: value.parameters.upscaler,
+    },
+    ...(value.source_url
+      ? {
+          source_generation_id: value.id,
+          source_variant: "source" as const,
+          strength: value.parameters.strength ?? 0.6,
+        }
+      : {}),
   });
   return (
     <div className="mx-auto max-w-300 px-4 py-5 sm:px-6 lg:px-10">
@@ -407,6 +458,149 @@ function CreateImages() {
           }}
         >
           <div className="space-y-4 p-4 sm:p-5">
+            <fieldset className="space-y-3" disabled={busy}>
+              <legend className="mb-2 text-sm font-semibold">
+                {t("images.generationMode")}
+              </legend>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={!draft.imageMode ? "secondary" : "outline"}
+                  aria-pressed={!draft.imageMode}
+                  onClick={() => patch({ imageMode: false })}
+                >
+                  {t("images.fromText")}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={draft.imageMode ? "secondary" : "outline"}
+                  aria-pressed={draft.imageMode}
+                  disabled={!model?.img2img}
+                  onClick={() => patch({ imageMode: true })}
+                >
+                  {t("images.fromImage")}
+                </Button>
+              </div>
+              {draft.imageMode && (
+                <div className="space-y-3 rounded-xl border border-border p-3">
+                  <label className="block space-y-2 text-xs font-medium">
+                    <span>{t("images.sourceImage")}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="block w-full text-xs file:mr-2 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-foreground"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (!file) return;
+                        const version = ++sourceRead.current;
+                        setReadingSource(false);
+                        if (file.size > 20 * 1024 * 1024) {
+                          setError(t("images.sourceTooLarge"));
+                          return;
+                        }
+                        setError(null);
+                        setReadingSource(true);
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          if (
+                            !mounted.current ||
+                            sourceRead.current !== version
+                          )
+                            return;
+                          setSourceData(String(reader.result));
+                          patch({ sourceGenerationId: "" });
+                          setReadingSource(false);
+                        };
+                        reader.onerror = () => {
+                          if (
+                            mounted.current &&
+                            sourceRead.current === version
+                          ) {
+                            setError(t("images.sourceFailed"));
+                            setReadingSource(false);
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
+                  {(sourceData || draft.sourceGenerationId) && (
+                    <>
+                      <img
+                        alt={t("images.sourceImage")}
+                        className="max-h-44 w-full rounded-lg bg-background object-contain"
+                        src={
+                          sourceData
+                            ? sourceData
+                            : `/api/images/generations/${encodeURIComponent(draft.sourceGenerationId)}/image?variant=${draft.sourceVariant}`
+                        }
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          sourceRead.current++;
+                          setReadingSource(false);
+                          setSourceData(null);
+                          patch({ sourceGenerationId: "" });
+                        }}
+                      >
+                        {t("images.removeSource")}
+                      </Button>
+                    </>
+                  )}
+                  {selected && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        sourceRead.current++;
+                        setReadingSource(false);
+                        setSourceData(null);
+                        patch({
+                          sourceGenerationId: selected.id,
+                          sourceVariant: "original",
+                        });
+                      }}
+                    >
+                      {t("images.useSelectedImage")}
+                    </Button>
+                  )}
+                  <label
+                    htmlFor="img2img-strength"
+                    className="flex justify-between text-xs font-medium"
+                  >
+                    <span>{t("images.changeStrength")}</span>
+                    <span>{Math.round(draft.strength * 100)}%</span>
+                  </label>
+                  <input
+                    id="img2img-strength"
+                    type="range"
+                    className="w-full accent-primary"
+                    min="0.1"
+                    max="1"
+                    step="0.05"
+                    value={draft.strength}
+                    onChange={(event) =>
+                      patch({ strength: Number(event.target.value) })
+                    }
+                  />
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {t("images.strengthHelp")}
+                  </p>
+                  {Math.floor(draft.steps * draft.strength) < 1 && (
+                    <p role="alert" className="text-xs text-danger">
+                      {t("images.strengthSteps")}
+                    </p>
+                  )}
+                </div>
+              )}
+            </fieldset>
             <div className="flex items-center justify-between gap-2">
               <label htmlFor="studio-prompt" className="text-sm font-semibold">
                 {t("images.prompt")}

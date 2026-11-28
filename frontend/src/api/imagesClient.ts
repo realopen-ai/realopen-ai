@@ -8,6 +8,7 @@ export interface ImageModel {
   id: string;
   title: string;
   installed: boolean;
+  img2img?: boolean;
   min_dimension: number;
   max_dimension: number;
   dimension_step: number;
@@ -22,7 +23,8 @@ export interface ImageGeneration {
   prompt: string;
   model: string;
   seed: number;
-  parameters: ImageOptions;
+  parameters: ImageOptions & { mode?: "img2img"; strength?: number };
+  source_url?: string | null;
   width: number;
   height: number;
   elapsed_seconds: number;
@@ -40,6 +42,10 @@ export interface GenerationInput {
   model: string;
   seed: number | null;
   options: ImageOptions;
+  source_image?: string;
+  source_generation_id?: string;
+  source_variant?: "original" | "source";
+  strength?: number;
 }
 export interface ImageEvent {
   event: string;

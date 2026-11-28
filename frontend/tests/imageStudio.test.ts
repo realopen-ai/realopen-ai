@@ -82,3 +82,38 @@ test("prompt enhancement sends only the prompt and propagates cancellation", asy
     globalThis.fetch = originalFetch;
   }
 });
+
+test("img2img client forwards the selected source and strength with clean generation options", async () => {
+  const { imagesClient } = await import("../src/api/imagesClient.ts");
+  const originalFetch = globalThis.fetch;
+  const controller = new AbortController();
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.source_generation_id, "saved-id");
+    assert.equal(body.source_variant, "source");
+    assert.equal(body.strength, 0.65);
+    assert.equal(body.options.strength, undefined);
+    return new Response(
+      '{"event":"completed","generation":{"id":"new-id","source_url":"/api/images/generations/new-id/image?variant=source","parameters":{"mode":"img2img","strength":0.65}}}\n',
+    );
+  };
+  try {
+    const result = await imagesClient.generate(
+      {
+        prompt: "a watercolor house",
+        model: "local",
+        seed: 42,
+        options: { width: 768, height: 768, steps: 9, upscaler: "span" },
+        source_generation_id: "saved-id",
+        source_variant: "source",
+        strength: 0.65,
+      },
+      () => {},
+      controller.signal,
+    );
+    assert.equal(result.parameters.mode, "img2img");
+    assert.ok(result.source_url);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

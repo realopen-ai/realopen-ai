@@ -1295,5 +1295,16 @@
   "images.reviewPrompt": "Vérifiez et modifiez la suggestion avant de l’appliquer. Votre original reste inchangé jusque-là.",
   "images.applyPrompt": "Appliquer",
   "images.discardPrompt": "Ignorer",
-  "images.enhanceFailed": "Impossible d’améliorer ce prompt. Réessayez."
+  "images.enhanceFailed": "Impossible d’améliorer ce prompt. Réessayez.",
+  "images.generationMode": "Créer à partir de",
+  "images.fromText": "Texte",
+  "images.fromImage": "Image",
+  "images.sourceImage": "Image source",
+  "images.sourceTooLarge": "Choisissez une image de moins de 20 Mio.",
+  "images.sourceFailed": "Impossible de lire cette image. Essayez un autre fichier.",
+  "images.removeSource": "Retirer la source",
+  "images.useSelectedImage": "Utiliser l’original du résultat actuel",
+  "images.changeStrength": "Intensité du changement",
+  "images.strengthHelp": "Une valeur basse conserve davantage la source ; une valeur haute la transforme davantage. Décrivez le résultat complet souhaité. La source est recadrée au centre aux dimensions choisies.",
+  "images.strengthSteps": "Augmentez l’intensité ou les étapes pour effectuer au moins une étape de débruitage."
 }

@@ -1295,5 +1295,16 @@
   "images.reviewPrompt": "راجع الاقتراح وعدّله قبل تطبيقه. يبقى وصفك الأصلي كما هو حتى تطبّقه.",
   "images.applyPrompt": "تطبيق",
   "images.discardPrompt": "تجاهل",
-  "images.enhanceFailed": "تعذّر تحسين الوصف. حاول مجددًا."
+  "images.enhanceFailed": "تعذّر تحسين الوصف. حاول مجددًا.",
+  "images.generationMode": "الإنشاء انطلاقًا من",
+  "images.fromText": "نص",
+  "images.fromImage": "صورة",
+  "images.sourceImage": "الصورة المصدر",
+  "images.sourceTooLarge": "اختر صورة أصغر من 20 ميبيبايت.",
+  "images.sourceFailed": "تعذّر قراءة الصورة. جرّب ملفًا آخر.",
+  "images.removeSource": "إزالة المصدر",
+  "images.useSelectedImage": "استخدام الصورة الأصلية للنتيجة الحالية",
+  "images.changeStrength": "قوة التغيير",
+  "images.strengthHelp": "القيمة المنخفضة تحافظ على المصدر أكثر، والمرتفعة تغيّره أكثر. صِف النتيجة الكاملة المطلوبة. تُقصّ الصورة من المنتصف لتناسب الأبعاد المختارة.",
+  "images.strengthSteps": "ارفع القوة أو عدد الخطوات لإتاحة خطوة واحدة على الأقل لإزالة الضوضاء."
 }
