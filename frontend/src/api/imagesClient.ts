@@ -9,6 +9,7 @@ export interface ImageModel {
   title: string;
   installed: boolean;
   img2img?: boolean;
+  inpainting?: boolean;
   min_dimension: number;
   max_dimension: number;
   dimension_step: number;
@@ -23,8 +24,12 @@ export interface ImageGeneration {
   prompt: string;
   model: string;
   seed: number;
-  parameters: ImageOptions & { mode?: "img2img"; strength?: number };
+  parameters: ImageOptions & {
+    mode?: "img2img" | "inpaint";
+    strength?: number;
+  };
   source_url?: string | null;
+  mask_url?: string | null;
   width: number;
   height: number;
   elapsed_seconds: number;
@@ -43,6 +48,8 @@ export interface GenerationInput {
   seed: number | null;
   options: ImageOptions;
   source_image?: string;
+  mask_image?: string;
+  mask_generation_id?: string;
   source_generation_id?: string;
   source_variant?: "original" | "source";
   strength?: number;

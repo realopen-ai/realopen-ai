@@ -1306,5 +1306,16 @@
   "images.useSelectedImage": "Utiliser l’original du résultat actuel",
   "images.changeStrength": "Intensité du changement",
   "images.strengthHelp": "Une valeur basse conserve davantage la source ; une valeur haute la transforme davantage. Décrivez le résultat complet souhaité. La source est recadrée au centre aux dimensions choisies.",
-  "images.strengthSteps": "Augmentez l’intensité ou les étapes pour effectuer au moins une étape de débruitage."
+  "images.strengthSteps": "Augmentez l’intensité ou les étapes pour effectuer au moins une étape de débruitage.",
+  "images.inpaint": "Modifier uniquement la zone peinte",
+  "images.maskHelp": "Peignez toute la zone que le nouvel objet pourra occuper, avec ses bords et son ombre. Seules les zones roses changent avant l’agrandissement.",
+  "images.paintMask": "Peindre",
+  "images.eraseMask": "Effacer",
+  "images.undoMask": "Annuler le trait",
+  "images.clearMask": "Vider le masque",
+  "images.brushSize": "Taille du pinceau",
+  "images.maskCanvas": "Peindre la zone à modifier",
+  "images.maskLoadFailed": "Impossible de charger la source ou le masque. Sélectionnez à nouveau l’image.",
+  "images.expandMask": "Agrandir la zone à modifier",
+  "images.expandMaskHelp": "Agrandir la zone laisse de la place à un objet plus grand. Annuler restaure la sélection précédente."
 }

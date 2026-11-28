@@ -117,3 +117,37 @@ test("img2img client forwards the selected source and strength with clean genera
     globalThis.fetch = originalFetch;
   }
 });
+
+test("inpainting requests retain source and mask selections for saved reruns", async () => {
+  const { imagesClient } = await import("../src/api/imagesClient.ts");
+  const original = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.source_generation_id, "saved-source");
+    assert.equal(body.mask_generation_id, "saved-mask");
+    assert.equal(body.source_variant, "source");
+    return new Response(
+      '{"event":"completed","generation":{"id":"new","parameters":{"mode":"inpaint"},"mask_url":"/api/images/generations/new/image?variant=mask"}}\n',
+    );
+  };
+  try {
+    const result = await imagesClient.generate(
+      {
+        prompt: "a blue bottle",
+        model: "local",
+        seed: 42,
+        options: { width: 768, height: 768, steps: 9, upscaler: "none" },
+        source_generation_id: "saved-source",
+        source_variant: "source",
+        mask_generation_id: "saved-mask",
+        strength: 0.85,
+      },
+      () => {},
+      new AbortController().signal,
+    );
+    assert.equal(result.parameters.mode, "inpaint");
+    assert.ok(result.mask_url);
+  } finally {
+    globalThis.fetch = original;
+  }
+});

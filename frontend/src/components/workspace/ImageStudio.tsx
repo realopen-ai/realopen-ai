@@ -23,6 +23,7 @@ import {
   type GenerationInput,
 } from "@/api/imagesClient";
 import { installModuleModels, toggleModule } from "@/api/client";
+import { MaskEditor } from "./MaskEditor";
 import { PromptEnhancer } from "./PromptEnhancer";
 import { ImagesSection } from "./ImagesSection";
 import { useImageViewerStore } from "@/store/imageViewerStore";
@@ -39,6 +40,8 @@ interface Draft extends ImageOptions {
   random: boolean;
   seed: string;
   imageMode: boolean;
+  inpaint: boolean;
+  maskGenerationId: string;
   strength: number;
   sourceGenerationId: string;
   sourceVariant: "original" | "source";
@@ -53,6 +56,8 @@ const initial: Draft = {
   random: true,
   seed: "42",
   imageMode: false,
+  inpaint: false,
+  maskGenerationId: "",
   strength: 0.6,
   sourceGenerationId: "",
   sourceVariant: "original",
@@ -75,6 +80,8 @@ function fromGeneration(value: ImageGeneration): Draft {
     random: false,
     seed: String(value.seed),
     imageMode: !!value.source_url,
+    inpaint: !!value.mask_url,
+    maskGenerationId: value.mask_url ? value.id : "",
     strength: value.parameters.strength ?? 0.6,
     sourceGenerationId: value.source_url ? value.id : "",
     sourceVariant: "source",
@@ -168,6 +175,7 @@ function CreateImages() {
   const [params, setParams] = useSearchParams();
   const openViewer = useImageViewerStore((s) => s.open);
   const [draft, setDraft] = useState<Draft>(savedDraft);
+  const [maskData, setMaskData] = useState<string | null>(null);
   const [sourceData, setSourceData] = useState<string | null>(null);
   const [readingSource, setReadingSource] = useState(false);
   const sourceRead = useRef(0);
@@ -241,6 +249,7 @@ function CreateImages() {
           sourceRead.current++;
           setReadingSource(false);
           setSourceData(null);
+          setMaskData(null);
           setDraft(fromGeneration(value));
           setMode("enhanced");
         }
@@ -264,6 +273,7 @@ function CreateImages() {
     sourceRead.current++;
     setReadingSource(false);
     setSourceData(null);
+    setMaskData(null);
     setDraft(fromGeneration(value));
     setMode("enhanced");
     const next = new URLSearchParams(params);
@@ -280,6 +290,11 @@ function CreateImages() {
       ...(draft.imageMode
         ? {
             strength: draft.strength,
+            ...(draft.inpaint
+              ? maskData
+                ? { mask_image: maskData.split(",")[1] }
+                : { mask_generation_id: draft.maskGenerationId }
+              : {}),
             ...(sourceData
               ? { source_image: sourceData.split(",")[1] }
               : {
@@ -329,6 +344,7 @@ function CreateImages() {
       setSelected(value);
       sourceRead.current++;
       setSourceData(null);
+      setMaskData(null);
       setDraft({ ...fromGeneration(value), random: request.seed === null });
       setMode("enhanced");
       setStatus(t("images.saved"));
@@ -408,6 +424,9 @@ function CreateImages() {
     !enhancingPrompt &&
     !readingSource &&
     (!draft.imageMode ||
+      !draft.inpaint ||
+      (!!model?.inpainting && !!(maskData || draft.maskGenerationId))) &&
+    (!draft.imageMode ||
       (!!model?.img2img &&
         !!(sourceData || draft.sourceGenerationId) &&
         Math.floor(draft.steps * draft.strength) >= 1)) &&
@@ -418,6 +437,11 @@ function CreateImages() {
       ? selected.original_url
       : selected.image_url
     : "";
+  const sourceUrl =
+    sourceData ||
+    (draft.sourceGenerationId
+      ? `/api/images/generations/${encodeURIComponent(draft.sourceGenerationId)}/image?variant=${draft.sourceVariant}`
+      : "");
   const inputFor = (
     value: ImageGeneration,
     variation = false,
@@ -431,6 +455,7 @@ function CreateImages() {
       steps: value.parameters.steps,
       upscaler: value.parameters.upscaler,
     },
+    ...(value.mask_url ? { mask_generation_id: value.id } : {}),
     ...(value.source_url
       ? {
           source_generation_id: value.id,
@@ -511,7 +536,11 @@ function CreateImages() {
                           )
                             return;
                           setSourceData(String(reader.result));
-                          patch({ sourceGenerationId: "" });
+                          setMaskData(null);
+                          patch({
+                            sourceGenerationId: "",
+                            maskGenerationId: "",
+                          });
                           setReadingSource(false);
                         };
                         reader.onerror = () => {
@@ -529,15 +558,17 @@ function CreateImages() {
                   </label>
                   {(sourceData || draft.sourceGenerationId) && (
                     <>
-                      <img
-                        alt={t("images.sourceImage")}
-                        className="max-h-44 w-full rounded-lg bg-background object-contain"
-                        src={
-                          sourceData
-                            ? sourceData
-                            : `/api/images/generations/${encodeURIComponent(draft.sourceGenerationId)}/image?variant=${draft.sourceVariant}`
-                        }
-                      />
+                      {!draft.inpaint && (
+                        <img
+                          alt={t("images.sourceImage")}
+                          className="max-h-44 w-full rounded-lg bg-background object-contain"
+                          src={
+                            sourceData
+                              ? sourceData
+                              : `/api/images/generations/${encodeURIComponent(draft.sourceGenerationId)}/image?variant=${draft.sourceVariant}`
+                          }
+                        />
+                      )}
                       <Button
                         type="button"
                         variant="ghost"
@@ -546,7 +577,11 @@ function CreateImages() {
                           sourceRead.current++;
                           setReadingSource(false);
                           setSourceData(null);
-                          patch({ sourceGenerationId: "" });
+                          setMaskData(null);
+                          patch({
+                            sourceGenerationId: "",
+                            maskGenerationId: "",
+                          });
                         }}
                       >
                         {t("images.removeSource")}
@@ -562,14 +597,53 @@ function CreateImages() {
                         sourceRead.current++;
                         setReadingSource(false);
                         setSourceData(null);
+                        setMaskData(null);
                         patch({
                           sourceGenerationId: selected.id,
                           sourceVariant: "original",
+                          maskGenerationId: "",
                         });
                       }}
                     >
                       {t("images.useSelectedImage")}
                     </Button>
+                  )}
+                  {sourceUrl && (
+                    <>
+                      <label className="flex items-center gap-2 text-xs font-medium">
+                        <input
+                          type="checkbox"
+                          checked={draft.inpaint}
+                          disabled={!model?.inpainting}
+                          onChange={(event) =>
+                            patch({
+                              inpaint: event.target.checked,
+                              ...(event.target.checked && !draft.inpaint
+                                ? { strength: 1 }
+                                : {}),
+                            })
+                          }
+                        />
+                        {t("images.inpaint")}
+                      </label>
+                      {draft.inpaint && (
+                        <MaskEditor
+                          key={sourceUrl}
+                          image={sourceUrl}
+                          value={
+                            maskData ||
+                            (draft.maskGenerationId
+                              ? `/api/images/generations/${encodeURIComponent(draft.maskGenerationId)}/image?variant=mask`
+                              : null)
+                          }
+                          disabled={busy}
+                          onChange={(value) => {
+                            setMaskData(value);
+                            patch({ maskGenerationId: "" });
+                          }}
+                        />
+                      )}
+                    </>
                   )}
                   <label
                     htmlFor="img2img-strength"

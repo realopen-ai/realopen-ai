@@ -1306,5 +1306,16 @@
   "images.useSelectedImage": "Use current result’s original",
   "images.changeStrength": "Change strength",
   "images.strengthHelp": "Lower keeps more of the source; higher changes it more. Describe the complete result you want. The source is center-cropped to your chosen dimensions.",
-  "images.strengthSteps": "Increase strength or steps to allow at least one denoising step."
+  "images.strengthSteps": "Increase strength or steps to allow at least one denoising step.",
+  "images.inpaint": "Edit only the painted area",
+  "images.maskHelp": "Paint the full area the replacement may occupy, including its edges and shadow. Only pink areas can change before upscaling.",
+  "images.paintMask": "Paint",
+  "images.eraseMask": "Erase",
+  "images.undoMask": "Undo stroke",
+  "images.clearMask": "Clear mask",
+  "images.brushSize": "Brush size",
+  "images.maskCanvas": "Paint the area to edit",
+  "images.maskLoadFailed": "Could not load the source or mask. Select the image again.",
+  "images.expandMask": "Expand edit area",
+  "images.expandMaskHelp": "Expand edit area adds room for a larger replacement. Undo restores the previous selection."
 }
