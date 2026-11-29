@@ -763,6 +763,7 @@ class ImageGeneration(Base):
     """A direct Images workspace generation, independent of chat messages."""
 
     __tablename__ = "image_generations"
+    __table_args__ = (Index("ix_image_generations_created_at_id", "created_at", "id"),)
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     prompt = Column(Text, nullable=False)
     model = Column(String(200), nullable=False)

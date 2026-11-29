@@ -26,7 +26,9 @@ from app.config import settings
 from app.services import diffusion, image_gen
 from app.services.apple_image import MODEL
 
-router = APIRouter(prefix="/images", tags=["images"])
+from app.api.image_request_limits import ImageBodyRoute
+
+router = APIRouter(prefix="/images", tags=["images"], route_class=ImageBodyRoute)
 
 
 class EnhancePromptRequest(BaseModel):
@@ -145,12 +147,47 @@ class GenerationSettings(BaseModel):
     upscaler: Literal["none", "span", "realesrgan"]
 
 
+class ReferenceImage(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    image: str | None = Field(default=None, min_length=1, max_length=16_000_000)
+    generation_id: UUID | None = Field(default=None, strict=False)
+    reference_index: int | None = Field(default=None, ge=1, le=3)
+
+
+class PrepareModelRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    model: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/prepare")
+async def prepare_reference_model(body: PrepareModelRequest):
+    from app.services.klein_image import MODEL as KLEIN
+
+    if body.model != KLEIN or not settings.HARDWARE_PROFILE.startswith("apple_"):
+        raise HTTPException(422, "Choose the supported Klein MLX model.")
+    try:
+        image_gen.provider_config(body.model)
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+    async def stream():
+        try:
+            async with aclosing(diffusion.events("install", body.model, timeout=600)) as events:
+                async for event in events:
+                    yield json.dumps(event) + "\n"
+        except (ValueError, RuntimeError, OSError) as exc:
+            yield json.dumps({"event": "error", "message": str(exc)}) + "\n"
+
+    return StreamingResponse(stream(), media_type="application/x-ndjson")
+
+
 class GenerateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     prompt: str = Field(min_length=1, max_length=4000)
     model: str = Field(min_length=1, max_length=200)
     seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
     options: GenerationSettings
+    references: list[ReferenceImage] | None = Field(default=None, min_length=1, max_length=3)
     source_image: str | None = Field(default=None, max_length=28_000_000)
     source_generation_id: UUID | None = Field(default=None, strict=False)
     source_variant: Literal["original", "source"] = "original"
@@ -161,17 +198,7 @@ class GenerateRequest(BaseModel):
 
 @router.get("/config")
 async def generation_config():
-    entries = diffusion.setup_entries(settings.HARDWARE_PROFILE)
-    models = []
-    for entry in entries:
-        models.append(
-            {
-                "id": entry["id"],
-                "title": entry.get("description", entry["id"]),
-                "installed": await diffusion.is_installed(entry["id"]),
-                **diffusion.capabilities(entry["id"]),
-            }
-        )
+    models = await image_gen.catalogue(settings.HARDWARE_PROFILE)
     return {"models": models, "module_enabled": settings.is_module_enabled("image_generation")}
 
 
@@ -200,10 +227,31 @@ async def generation(ident: UUID, db: AsyncSession = Depends(get_db)):
     return image_studio.item(row)
 
 
+@router.delete("/generations/{ident}", status_code=204)
+async def delete_generation(ident: UUID):
+    try:
+        await image_studio.delete(ident)
+    except OSError as exc:
+        raise HTTPException(
+            503,
+            "The generation was removed from history, but its files could not be deleted. Retry deleting this generation.",
+        ) from exc
+    return Response(status_code=204)
+
+
 @router.get("/generations/{ident}/image")
 async def generation_image(
     ident: UUID,
-    variant: Literal["original", "enhanced", "thumbnail", "source", "mask"] = "enhanced",
+    variant: Literal[
+        "original",
+        "enhanced",
+        "thumbnail",
+        "source",
+        "mask",
+        "reference-1",
+        "reference-2",
+        "reference-3",
+    ] = "enhanced",
     download: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
@@ -230,15 +278,93 @@ async def generate_direct(body: GenerateRequest, db: AsyncSession = Depends(get_
     if not settings.is_module_enabled("image_generation"):
         raise HTTPException(409, "Enable Image Generation to create images.")
     try:
-        options = diffusion.generation_options(body.model, body.options.model_dump())
+        options = await image_gen.generation_options(body.model, body.options.model_dump())
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+    try:
+        await image_gen.preflight(body.model)
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if image_gen.backend_for(body.model) == "ollama" and any(
+        value is not None
+        for value in (
+            body.source_image,
+            body.source_generation_id,
+            body.mask_image,
+            body.mask_generation_id,
+        )
+    ):
+        raise HTTPException(
+            422,
+            "This Ollama backend supports text-to-image only. Choose an editing-capable model for source images or masks.",
+        )
+    references = None
+    if body.references is not None:
+        from app.services import klein_image
+
+        if body.model != klein_image.MODEL:
+            raise HTTPException(422, "Choose Klein MLX to combine numbered reference images.")
+        if any(
+            value is not None
+            for value in (
+                body.source_image,
+                body.source_generation_id,
+                body.mask_image,
+                body.mask_generation_id,
+            )
+        ):
+            raise HTTPException(
+                422, "Use numbered references or a source with an edit mask, not both."
+            )
+        encoded_references = []
+        for reference in body.references:
+            if (reference.image is None) == (reference.generation_id is None):
+                raise HTTPException(422, "Choose one image for each numbered reference.")
+            if reference.image is not None:
+                if reference.reference_index is not None:
+                    raise HTTPException(422, "A saved reference index requires a saved generation.")
+                encoded_references.append(reference.image)
+            else:
+                row = await db.get(ImageGeneration, reference.generation_id)
+                if row is None:
+                    raise HTTPException(404, "A reference image is no longer available.")
+                variant = (
+                    f"reference-{reference.reference_index}"
+                    if reference.reference_index is not None
+                    else "original"
+                )
+                try:
+                    data = await asyncio.to_thread(image_studio.read_image, row.id, variant)
+                except (OSError, ValueError) as exc:
+                    raise HTTPException(404, "A saved reference is no longer available.") from exc
+                encoded_references.append(base64.b64encode(data).decode())
+        try:
+            references = await asyncio.to_thread(
+                klein_image.normalize_references, encoded_references
+            )
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+    from app.services.klein_image import MODEL as KLEIN
+
+    if body.model == KLEIN and any(
+        value is not None
+        for value in (
+            body.source_image,
+            body.source_generation_id,
+            body.mask_image,
+            body.mask_generation_id,
+        )
+    ):
+        raise HTTPException(422, "Use Klein's numbered references for image editing.")
     strength = body.strength
     if "strength" not in body.model_fields_set and (
         body.mask_image is not None or body.mask_generation_id is not None
     ):
         strength = 1.0
     source = None
+    working = None
     if body.source_image is not None and body.source_generation_id is not None:
         raise HTTPException(422, "Choose one source image.")
     encoded = body.source_image
@@ -252,13 +378,6 @@ async def generate_direct(body: GenerateRequest, db: AsyncSession = Depends(get_
             ).decode()
         except (OSError, ValueError) as exc:
             raise HTTPException(404, "The source image is no longer available.") from exc
-    if encoded is not None:
-        try:
-            image_input.validate_strength(strength, options["steps"])
-            source = await asyncio.to_thread(image_input.prepare, encoded)
-            encoded = base64.b64encode(source).decode()
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
     mask = None
     mask_encoded = body.mask_image
     if body.mask_image is not None and body.mask_generation_id is not None:
@@ -273,19 +392,30 @@ async def generate_direct(body: GenerateRequest, db: AsyncSession = Depends(get_
             ).decode()
         except (OSError, ValueError) as exc:
             raise HTTPException(404, "The saved edit mask is no longer available.") from exc
-    if mask_encoded is not None:
-        if source is None:
-            raise HTTPException(422, "Choose a source image before painting an edit mask.")
+    if mask_encoded is not None and encoded is None:
+        raise HTTPException(422, "Choose a source image before painting an edit mask.")
+    if encoded is not None:
         try:
-            mask = await asyncio.to_thread(image_input.prepare_mask, mask_encoded, source)
-            mask_encoded = base64.b64encode(mask).decode()
+            image_input.validate_strength(strength, options["steps"])
+            working = await asyncio.to_thread(
+                image_input.normalize, encoded, mask_encoded, (options["width"], options["height"])
+            )
+            source, mask = working.source, working.mask
+            encoded = base64.b64encode(source).decode()
+            mask_encoded = base64.b64encode(mask).decode() if mask is not None else None
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-    if not await diffusion.is_installed(body.model):
-        raise HTTPException(409, "Install or repair the selected image model first.")
 
     async def stream():
-        queue = asyncio.Queue()
+        queue = asyncio.Queue(maxsize=4)
+
+        def progress(event):
+            if event.get("event") not in {"status", "progress"}:
+                return
+            # Only progress is lossy. Terminal events use awaited puts below.
+            if queue.full():
+                queue.get_nowait()
+            queue.put_nowait(event)
 
         async def produce():
             started = time.monotonic()
@@ -300,11 +430,13 @@ async def generate_direct(body: GenerateRequest, db: AsyncSession = Depends(get_
                     options=options,
                     **({"image": encoded, "strength": strength} if source is not None else {}),
                     **({"mask": mask_encoded} if mask is not None else {}),
-                    on_progress=lambda event: (
-                        queue.put_nowait(event)
-                        if event.get("event") in {"status", "progress"}
-                        else None
+                    **({"working": working} if working is not None else {}),
+                    **(
+                        {"references": [base64.b64encode(data).decode() for data in references]}
+                        if references
+                        else {}
                     ),
+                    on_progress=progress,
                     chat_model=chat_model,
                 )
                 saved = await image_studio.save(
@@ -312,6 +444,17 @@ async def generate_direct(body: GenerateRequest, db: AsyncSession = Depends(get_
                     body.model,
                     {
                         **options,
+                        "backend": image_gen.backend_id(body.model),
+                        **(
+                            {"mode": "references", "reference_count": len(references)}
+                            if references
+                            else {}
+                        ),
+                        **(
+                            {"model_digest": result["model_digest"]}
+                            if result.get("model_digest")
+                            else {}
+                        ),
                         **(
                             {
                                 "mode": "inpaint" if mask is not None else "img2img",
@@ -325,14 +468,17 @@ async def generate_direct(body: GenerateRequest, db: AsyncSession = Depends(get_
                     time.monotonic() - started,
                     **({"source": source} if source is not None else {}),
                     **({"mask": mask} if mask is not None else {}),
+                    **({"references": references} if references else {}),
                 )
-                queue.put_nowait({"event": "completed", "generation": saved})
+                await queue.put({"event": "completed", "generation": saved})
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                queue.put_nowait({"event": "error", "message": str(exc)[:500]})
+                await queue.put({"event": "error", "message": str(exc)[:500]})
             finally:
-                queue.put_nowait(None)
+                # Cancellation need not drain a client that has disconnected.
+                if not asyncio.current_task().cancelling():
+                    await queue.put(None)
 
         task = asyncio.create_task(produce())
         try:
