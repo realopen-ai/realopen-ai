@@ -4,6 +4,7 @@ import asyncio
 import base64
 import io
 import json
+import logging
 import time
 
 import httpx
@@ -29,6 +30,7 @@ from app.services.apple_image import MODEL
 from app.api.image_request_limits import ImageBodyRoute
 
 router = APIRouter(prefix="/images", tags=["images"], route_class=ImageBodyRoute)
+logger = logging.getLogger(__name__)
 
 
 class EnhancePromptRequest(BaseModel):
@@ -131,8 +133,9 @@ async def upscale_image(request: Request, file: UploadFile = File(...)):
                 "Content-Disposition": 'attachment; filename="enhanced-realesrgan.png"',
             },
         )
-    except (RuntimeError, ValueError, OSError) as exc:
-        raise HTTPException(503, str(exc)) from exc
+    except (RuntimeError, ValueError, OSError):
+        logger.exception("Image enhancement failed")
+        raise HTTPException(503, "Image enhancement failed. Please try again.") from None
     finally:
         monitor.cancel()
         with suppress(asyncio.CancelledError):
@@ -175,8 +178,14 @@ async def prepare_reference_model(body: PrepareModelRequest):
             async with aclosing(diffusion.events("install", body.model, timeout=600)) as events:
                 async for event in events:
                     yield json.dumps(event) + "\n"
-        except (ValueError, RuntimeError, OSError) as exc:
-            yield json.dumps({"event": "error", "message": str(exc)}) + "\n"
+        except (ValueError, RuntimeError, OSError):
+            logger.exception("Image model preparation failed")
+            yield (
+                json.dumps(
+                    {"event": "error", "message": "Model preparation failed. Please try again."}
+                )
+                + "\n"
+            )
 
     return StreamingResponse(stream(), media_type="application/x-ndjson")
 
@@ -473,8 +482,11 @@ async def generate_direct(body: GenerateRequest, db: AsyncSession = Depends(get_
                 await queue.put({"event": "completed", "generation": saved})
             except asyncio.CancelledError:
                 raise
-            except Exception as exc:
-                await queue.put({"event": "error", "message": str(exc)[:500]})
+            except Exception:
+                logger.exception("Direct image generation failed")
+                await queue.put(
+                    {"event": "error", "message": "Image generation failed. Please try again."}
+                )
             finally:
                 # Cancellation need not drain a client that has disconnected.
                 if not asyncio.current_task().cancelling():

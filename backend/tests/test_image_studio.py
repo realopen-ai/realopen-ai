@@ -167,7 +167,7 @@ def test_failed_worker_never_publishes_history(setup, monkeypatch):
     events = [
         json.loads(line) for line in api.post("/images/generate", json=body()).text.splitlines()
     ]
-    assert events[-1] == {"event": "error", "message": "Not enough memory"}
+    assert events[-1] == {"event": "error", "message": "Image generation failed. Please try again."}
     assert not db.rows
 
 
@@ -572,3 +572,59 @@ def test_reference_modes_are_capability_gated(setup, monkeypatch):
     ):
         assert api.post("/images/generate", json=request).status_code == 422
     worker.assert_not_awaited()
+
+
+@pytest.mark.parametrize("error_type", [ValueError, RuntimeError, OSError])
+def test_preparation_errors_keep_internal_details_in_logs(setup, monkeypatch, caplog, error_type):
+    from app.services.klein_image import MODEL as KLEIN
+
+    secret = "/private/models/checkpoint: secret-access-token"
+
+    async def events(*args, **kwargs):
+        yield {"event": "status", "message": "Preparing model"}
+        raise error_type(secret)
+
+    monkeypatch.setattr(diffusion, "events", events)
+    monkeypatch.setattr(images.image_gen, "_providers_config", lambda: {})
+    response = setup[2].post("/images/prepare", json={"model": KLEIN})
+    assert response.status_code == 200
+    events = [json.loads(line) for line in response.text.splitlines()]
+    assert events[0]["event"] == "status"
+    assert events[-1] == {
+        "event": "error",
+        "message": "Model preparation failed. Please try again.",
+    }
+    assert secret not in response.text
+    assert secret in caplog.text
+    assert any(record.exc_info for record in caplog.records)
+
+
+def test_generation_errors_do_not_expose_worker_details(setup, monkeypatch, caplog):
+    secret = "/private/models/checkpoint: secret-access-token"
+    worker = AsyncMock(side_effect=RuntimeError(secret))
+    monkeypatch.setattr(images.image_gen, "generate", worker)
+    response = setup[2].post("/images/generate", json=body())
+    assert secret not in response.text
+    assert json.loads(response.text.splitlines()[-1]) == {
+        "event": "error",
+        "message": "Image generation failed. Please try again.",
+    }
+    assert secret in caplog.text
+    assert not setup[1].rows
+
+
+@pytest.mark.parametrize("error_type", [ValueError, RuntimeError, OSError])
+def test_upscale_errors_do_not_expose_worker_details(setup, monkeypatch, caplog, error_type):
+    secret = "/private/models/checkpoint: secret-access-token"
+
+    async def events(*args, **kwargs):
+        yield {"event": "status", "message": "Enhancing image"}
+        raise error_type(secret)
+
+    monkeypatch.setattr(diffusion, "events", events)
+    monkeypatch.setattr(images.image_gen, "_providers_config", lambda: {})
+    response = setup[2].post("/images/upscale", files={"file": ("source.png", png(), "image/png")})
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Image enhancement failed. Please try again."
+    assert secret not in response.text
+    assert secret in caplog.text

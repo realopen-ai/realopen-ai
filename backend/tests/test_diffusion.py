@@ -432,3 +432,39 @@ async def test_generation_lock_is_shared_across_runtime_directories(tmp_path, mo
         first.release()
         if not waiting.done():
             waiting.cancel()
+
+
+@pytest.mark.parametrize("operation", ["install", "generate", "upscale"])
+@pytest.mark.parametrize("error_type", [ValueError, RuntimeError, OSError])
+def test_host_stream_errors_keep_internal_details_in_logs(
+    monkeypatch, caplog, operation, error_type
+):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.services import diffusion_host
+
+    secret = "/private/models/checkpoint: secret-access-token"
+
+    async def events(*args, **kwargs):
+        yield {"event": "status", "message": "Preparing image worker"}
+        raise error_type(secret)
+
+    monkeypatch.setattr(diffusion, "local_events", events)
+    app = FastAPI()
+    app.include_router(diffusion_host.router)
+    with TestClient(app) as client:
+        response = client.post(f"/v1/images/{operation}", json={"model": MODEL})
+    assert response.status_code == 200
+    result = [json.loads(line) for line in response.text.splitlines()]
+    assert result[0]["event"] == "status"
+    assert result[-1] == {
+        "event": "error",
+        "message": {
+            "install": "Image model installation failed. Please try again.",
+            "generate": "Image generation failed. Please try again.",
+            "upscale": "Image enhancement failed. Please try again.",
+        }[operation],
+    }
+    assert secret not in response.text
+    assert secret in caplog.text
+    assert any(record.exc_info for record in caplog.records)

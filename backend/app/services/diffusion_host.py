@@ -1,6 +1,7 @@
 """Loopback host API. The container never performs Metal/CUDA inference."""
 
 import json
+import logging
 from contextlib import aclosing
 
 from fastapi import APIRouter
@@ -13,6 +14,7 @@ from app.services import diffusion
 from app.api.image_request_limits import ImageBodyRoute
 
 router = APIRouter(prefix="/v1/images", route_class=ImageBodyRoute)
+logger = logging.getLogger(__name__)
 
 
 class ImageRequest(BaseModel):
@@ -49,8 +51,14 @@ def response(operation, request):
             ) as events:
                 async for event in events:
                     yield json.dumps(event) + "\n"
-        except (ValueError, RuntimeError, OSError) as exc:
-            yield json.dumps({"event": "error", "message": str(exc)}) + "\n"
+        except (ValueError, RuntimeError, OSError):
+            logger.exception("Image runtime %s failed", operation)
+            message = {
+                "install": "Image model installation failed. Please try again.",
+                "generate": "Image generation failed. Please try again.",
+                "upscale": "Image enhancement failed. Please try again.",
+            }.get(operation, "Image processing failed. Please try again.")
+            yield json.dumps({"event": "error", "message": message}) + "\n"
 
     return StreamingResponse(stream(), media_type="application/x-ndjson")
 
