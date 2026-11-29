@@ -1,6 +1,5 @@
 """Optional native packages use the right manager and keep failures actionable."""
 
-from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
@@ -176,11 +175,12 @@ async def test_missing_executable_is_a_streamed_failure(monkeypatch):
 def test_macos_bundle_is_detected_without_path_entry(native, monkeypatch, tmp_path):
     binary = tmp_path / "native/apps/LibreOffice.app/Contents/MacOS/soffice"
     binary.parent.mkdir(parents=True)
-    binary.write_text("test")
+    binary.write_text("#!/bin/sh\necho 'LibreOffice test-version'\n")
+    binary.chmod(0o755)
     monkeypatch.setattr(libreoffice.sys, "platform", "darwin")
     monkeypatch.setattr(libreoffice, "_SOFFICE_PATH", str(tmp_path / "missing"))
     monkeypatch.setattr(libreoffice.shutil, "which", lambda _: None)
-    monkeypatch.setattr(Path, "is_file", lambda path: str(path) == str(binary))
+    monkeypatch.setattr(libreoffice, "_usable_soffice", lambda path: path == binary)
     assert libreoffice._find_soffice() == str(binary)
     assert deps.is_installed(native)
 
