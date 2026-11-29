@@ -1,7 +1,9 @@
 import base64
 import io
+import os
 from contextlib import nullcontext
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from PIL import Image
@@ -120,7 +122,14 @@ def test_diffusers_selects_correct_pipeline_and_forwards_strength(monkeypatch, c
         mask = Image.new("L", (256, 256), 0)
         ImageDraw.Draw(mask).rectangle((0, 0, 127, 255), fill=255)
         request["mask"] = encode(mask)
-    diffusion_worker.main(request)
+    environment_keys = ("HF_HOME", "HF_HUB_OFFLINE", "HF_HUB_DISABLE_TELEMETRY")
+    before = {name: os.environ.get(name) for name in environment_keys}
+    # main normally runs in its own process. Direct unit calls must restore its
+    # environment changes before the next test (including the voice tests).
+    with patch.dict(os.environ):
+        diffusion_worker.main(request)
+        assert os.environ["HF_HUB_OFFLINE"] == "1"
+    assert {name: os.environ.get(name) for name in environment_keys} == before
     assert calls[0] == mode
     assert ("image" in calls[1]) == (mode != "text")
     if mode != "text":
