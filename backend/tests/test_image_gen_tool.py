@@ -204,3 +204,34 @@ async def test_inpainting_requires_explicit_attached_mask(generate, monkeypatch)
             await image_gen.ImageGenTool().execute(prompt="a house", _images=[source, mask], **args)
         ).success
     generate.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_three_attached_references_are_ordered_and_capability_checked(generate, monkeypatch):
+    from app.services.klein_image import MODEL
+
+    monkeypatch.setattr(config_store, "resolve_tool_model", AsyncMock(return_value=MODEL))
+    attached = []
+    for color in ("red", "blue", "green"):
+        buffer = io.BytesIO()
+        Image.new("RGB", (32, 32), color).save(buffer, "PNG")
+        attached.append(base64.b64encode(buffer.getvalue()).decode())
+    result = await image_gen.ImageGenTool().execute(
+        prompt="combine image 1 and image 2 and image 3",
+        reference_images=[3, 1, 2],
+        _images=attached,
+    )
+    assert result.success
+    assert generate.await_args.kwargs["references"] == [attached[i] for i in (2, 0, 1)]
+    assert result.tool_call.gen_results[0]["reference_count"] == 3
+    generate.reset_mock()
+    for references in ([], [0], [True], [4], [1, 2, 3, 1]):
+        result = await image_gen.ImageGenTool().execute(
+            prompt="combine", reference_images=references, _images=attached
+        )
+        assert not result.success
+    generate.assert_not_awaited()
+    result = await image_gen.ImageGenTool().execute(
+        prompt="combine", reference_images=[1], strength=0.8, _images=attached
+    )
+    assert not result.success

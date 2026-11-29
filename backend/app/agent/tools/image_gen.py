@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 class ImageGenTool(BaseTool):
     name = "use_image_gen"
     display_name = "Image Generation"
-    description = "Generate an image locally from a text description. Use a concise English visual prompt describing the subject, composition, and style. Preserve any text the user wants drawn verbatim. To transform an existing image, select its 1-based reference_image from this turn or a lens_image_id returned by search_images in this turn. Describe the entire desired result; img2img is guided regeneration, not precise instruction editing. Higher strength changes the source more. For inpainting, also select mask_reference_image from the current attachments: white edits and black preserves. Never invent a mask; ask the user to paint one in Images or attach it when needed."
+    description = "With the Klein MLX model, combine up to three attached images using reference_images in prompt order (image 1, image 2, image 3). Use this without strength or masks. Generate an image locally from a text description. Use a concise English visual prompt describing the subject, composition, and style. Preserve any text the user wants drawn verbatim. To transform an existing image, select its 1-based reference_image from this turn or a lens_image_id returned by search_images in this turn. Describe the entire desired result; img2img is guided regeneration, not precise instruction editing. Higher strength changes the source more. For inpainting, also select mask_reference_image from the current attachments: white edits and black preserves. Never invent a mask; ask the user to paint one in Images or attach it when needed."
     tool_type = ToolType.IMAGE_GEN
 
     def get_parameters(self):
@@ -36,6 +36,13 @@ class ImageGenTool(BaseTool):
                 "type": "integer",
                 "minimum": 1,
                 "description": "Optional 1-based attached black-and-white edit mask matching the source dimensions. White edits, black preserves. Requires a source image.",
+            },
+            "reference_images": {
+                "type": "array",
+                "items": {"type": "integer", "minimum": 1},
+                "minItems": 1,
+                "maxItems": 3,
+                "description": "Klein MLX only: 1-based attachment indices in the order referred to as image 1, image 2, image 3 in the prompt. Do not combine with strength, reference_image, lens_image_id or a mask.",
             },
             "reference_image": {
                 "type": "integer",
@@ -69,6 +76,7 @@ class ImageGenTool(BaseTool):
         prompt,
         seed=None,
         reference_image=None,
+        reference_images=None,
         lens_image_id=None,
         strength=None,
         mask_reference_image=None,
@@ -83,6 +91,45 @@ class ImageGenTool(BaseTool):
         from app.agent.tools import config_store
 
         resolved_model = await config_store.resolve_tool_model(self.name, task="image")
+        references = None
+        if reference_images is not None:
+            from app.services import klein_image
+
+            if resolved_model != klein_image.MODEL:
+                return self.invalid_arguments(
+                    "Choose Klein MLX in the image model settings to combine numbered references."
+                )
+            if any(
+                value is not None
+                for value in (reference_image, lens_image_id, mask_reference_image, strength)
+            ):
+                return self.invalid_arguments(
+                    "Use numbered references without a mask, strength or a separate source image."
+                )
+            if (
+                not isinstance(reference_images, list)
+                or not 1 <= len(reference_images) <= 3
+                or any(
+                    type(index) is not int or not 1 <= index <= len(_images)
+                    for index in reference_images
+                )
+            ):
+                return self.invalid_arguments(
+                    "Choose one to three attached images in prompt order."
+                )
+            try:
+                data = [
+                    _images[index - 1].partition(",")[2]
+                    if _images[index - 1].startswith("data:")
+                    else _images[index - 1]
+                    for index in reference_images
+                ]
+                references = [
+                    b64encode(value).decode()
+                    for value in await asyncio.to_thread(klein_image.normalize_references, data)
+                ]
+            except ValueError as exc:
+                return self.invalid_arguments(str(exc))
         source = None
         if reference_image is not None and lens_image_id is not None:
             return self.invalid_arguments("Choose one source image.")
@@ -111,6 +158,10 @@ class ImageGenTool(BaseTool):
             strength = 1.0 if mask_reference_image is not None else 0.6
         if source is not None:
             try:
+                if image_gen_service.backend_for(resolved_model) == "ollama":
+                    return self.invalid_arguments(
+                        "This Ollama image API supports text-to-image only. Choose an editing-capable model for source images or masks."
+                    )
                 steps = diffusion.specification(resolved_model)["steps"]
                 image_input.validate_strength(strength, steps)
                 source = b64encode(await asyncio.to_thread(image_input.prepare, source)).decode()
@@ -172,6 +223,7 @@ class ImageGenTool(BaseTool):
                 seed=seed,
                 **({"image": source, "strength": strength} if source is not None else {}),
                 **({"mask": mask} if mask is not None else {}),
+                **({"references": references} if references else {}),
                 on_progress=progress,
                 chat_model=kwargs.get("_chat_model"),
             )
@@ -187,6 +239,11 @@ class ImageGenTool(BaseTool):
                     "id": ident,
                     "created_at": time.time(),
                     "model": outcome.get("model", resolved_model),
+                    **(
+                        {"mode": "references", "reference_count": len(references)}
+                        if references
+                        else {}
+                    ),
                     **(
                         {"mode": "inpaint" if mask is not None else "img2img", "strength": strength}
                         if source is not None
@@ -231,7 +288,7 @@ def _validate_image_gen_custom(custom):
     if not isinstance(custom, dict) or not isinstance(custom.get("providers", {}), dict):
         raise ValueError("Image generation settings must be an object.")
     for name, value in custom.get("providers", {}).items():
-        # Keep old stored Ollama preferences readable during migration. They are not executed.
+        # Provider selection follows the selected model; settings remain backend-specific.
         if name not in {"diffusers", "mflux", "ollama"}:
             raise ValueError("Choose a supported local provider. ComfyUI is not available yet.")
         if not isinstance(value, dict):
@@ -284,20 +341,24 @@ IMAGE_GEN_CONFIG = ToolConfigDefinition(
             "key": "providers",
             "label": "Providers",
             "fields": [
-                ConfigField("providers.diffusers.enabled", "Enabled", "bool").to_dict(),
-                ConfigField(
-                    "providers.diffusers.release_chat_model",
-                    "Free chat model memory",
-                    "bool",
-                    default=True,
-                ).to_dict(),
-                ConfigField(
-                    "providers.diffusers.timeout_s",
-                    "Timeout (s)",
-                    "int",
-                    default=600,
-                    help="Maximum image generation time.",
-                ).to_dict(),
+                field.to_dict()
+                for provider in ("diffusers", "mflux", "ollama")
+                for field in (
+                    ConfigField(f"providers.{provider}.enabled", "Enabled", "bool"),
+                    ConfigField(
+                        f"providers.{provider}.release_chat_model",
+                        "Free chat model memory",
+                        "bool",
+                        default=True,
+                    ),
+                    ConfigField(
+                        f"providers.{provider}.timeout_s",
+                        "Timeout (s)",
+                        "int",
+                        default=600,
+                        help="Maximum image generation time.",
+                    ),
+                )
             ],
         }
     ],

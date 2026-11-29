@@ -10,6 +10,7 @@ Write the image description in English, preserving any text to appear in the ima
 verbatim in its original language. Preserve all explicit subjects, ages, counts,
 colors, left/right positions, actions, framing and artistic style. Do not add
 people, change identity, intensify sexual content, or invent a new scene.
+Preserve every numbered image reference exactly and keep which subject or object comes from each reference. Never invent details about unseen reference images.
 Clarify useful composition, lighting, texture and framing only where unspecified.
 Keep illustration, anime, watercolor and graphic design styles; never force photography.
 For full-body requests explicitly keep the whole body inside the frame.
