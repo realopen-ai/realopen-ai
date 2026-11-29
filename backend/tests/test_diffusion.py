@@ -100,13 +100,15 @@ async def test_missing_install_never_starts_worker(local, monkeypatch):
 @pytest.mark.asyncio
 async def test_png_validation_and_metadata(local, monkeypatch):
     buffer = io.BytesIO()
-    Image.new("RGB", (2, 2)).save(buffer, "PNG")
+    Image.new("RGB", (512, 512)).save(buffer, "PNG")
 
     async def events(*args, **kwargs):
         yield {
             "event": "done",
             "image": base64.b64encode(buffer.getvalue()).decode(),
             "seed": 9,
+            "width": 512,
+            "height": 512,
         }
 
     monkeypatch.setattr(diffusion, "events", events)
@@ -351,3 +353,82 @@ async def test_legacy_mlx_inpainting_host_is_rejected_before_generation(
                 mask="mask",
             )
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "colour,full,error",
+    [("blue", True, None), ("red", True, "unchanged"), ("blue", False, "unpainted")],
+)
+async def test_local_inpainting_normalizes_once_and_reuses_working_bytes(
+    local, monkeypatch, colour, full, error
+):
+    from app.services import image_input
+
+    monkeypatch.setattr(diffusion, "installed", lambda *args: True)
+    source = io.BytesIO()
+    Image.new("RGB", (256, 256), "red").save(source, "PNG")
+    mask = io.BytesIO()
+    selection = Image.new("L", (256, 256), 255)
+    if not full:
+        selection.putpixel((0, 0), 0)
+    selection.save(mask, "PNG")
+    output = io.BytesIO()
+    Image.new("RGB", (256, 256), colour).save(output, "PNG")
+    calls = []
+    original = image_input.normalize
+
+    def normalize(*args):
+        calls.append(True)
+        return original(*args)
+
+    monkeypatch.setattr(image_input, "normalize", normalize)
+
+    async def process(command, payload, **kwargs):
+        assert base64.b64decode(payload["image"]) == source.getvalue()
+        yield {
+            "event": "done",
+            "image": base64.b64encode(output.getvalue()).decode(),
+            "width": 256,
+            "height": 256,
+            "seed": 42,
+        }
+
+    monkeypatch.setattr(diffusion, "_process", process)
+
+    async def generate():
+        result = await diffusion.generate(
+            "a blue object",
+            MODEL,
+            image=base64.b64encode(source.getvalue()).decode(),
+            mask=base64.b64encode(mask.getvalue()).decode(),
+            seed=42,
+            strength=1,
+            options={"width": 256, "height": 256, "steps": 1, "upscaler": "none"},
+        )
+        assert result["image"] == output.getvalue()
+
+    if error:
+        with pytest.raises(RuntimeError, match=error):
+            await generate()
+    else:
+        await generate()
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_generation_lock_is_shared_across_runtime_directories(tmp_path, monkeypatch):
+    monkeypatch.setattr(diffusion, "environment", lambda: tmp_path / "first-runtime")
+    first = await diffusion._lock()
+    monkeypatch.setattr(diffusion, "environment", lambda: tmp_path / "second-runtime")
+    waiting = asyncio.create_task(diffusion._lock())
+    try:
+        await asyncio.sleep(0.02)
+        assert not waiting.done()
+        first.release()
+        second = await asyncio.wait_for(waiting, 1)
+        second.release()
+    finally:
+        first.release()
+        if not waiting.done():
+            waiting.cancel()

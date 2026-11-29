@@ -10,7 +10,9 @@ from typing import Literal
 
 from app.services import diffusion
 
-router = APIRouter(prefix="/v1/images")
+from app.api.image_request_limits import ImageBodyRoute
+
+router = APIRouter(prefix="/v1/images", route_class=ImageBodyRoute)
 
 
 class ImageRequest(BaseModel):
@@ -24,6 +26,7 @@ class ImageRequest(BaseModel):
     upscaler: Literal["span", "realesrgan"] = "span"
     options: dict | None = None
     mask: str | None = Field(default=None, max_length=28_000_000)
+    references: list[str] | None = Field(default=None, min_length=1, max_length=3)
     strength: float = Field(default=0.6, ge=0.1, le=1)
 
 
@@ -32,8 +35,7 @@ async def status(model: str, profile: str | None = None):
     return {
         "installed": diffusion.installed(model, profile),
         "capabilities": {
-            "img2img": True,
-            "inpainting": True,
+            **diffusion.capabilities(model, profile),
             "inpainting_version": diffusion.INPAINTING_VERSION,
         },
     }

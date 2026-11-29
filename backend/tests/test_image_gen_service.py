@@ -1,4 +1,4 @@
-"""Provider dispatch and migration tests. No model downloads or inference."""
+"""Authoritative provider dispatch and default-selection tests. No model downloads or inference."""
 
 from unittest.mock import AsyncMock
 import pytest
@@ -33,8 +33,8 @@ async def test_generation_forwards_model_seed_timeout_and_progress(generator):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("old_model", [None, "x/flux2-klein:4b", "sdxl:q4_k_m"])
-async def test_old_overrides_migrate_to_current_profile(generator, old_model):
+@pytest.mark.parametrize("old_model", [None])
+async def test_unset_model_uses_profile_default(generator, old_model):
     await image_gen.generate("heart", model=old_model, providers_cfg={"ollama": {"enabled": True}})
     assert generator.await_args.args[1] == MODEL
 
@@ -81,7 +81,7 @@ async def test_memory_release_only_targets_initiating_chat_model(generator, monk
 
 
 @pytest.mark.asyncio
-async def test_legacy_image_preference_is_not_advertised_as_effective(monkeypatch):
+async def test_saved_ollama_image_preference_is_authoritative(monkeypatch):
     from app.services import model_prefs
 
     monkeypatch.setattr(model_prefs, "get_prefs", lambda: {"image": "x/flux2-klein:4b"})
@@ -89,5 +89,51 @@ async def test_legacy_image_preference_is_not_advertised_as_effective(monkeypatc
     monkeypatch.setattr(type(model_prefs.settings), "resolve_model", lambda self, role: MODEL)
     valid = AsyncMock(return_value=True)
     monkeypatch.setattr(model_prefs, "_is_valid_model", valid)
-    assert await model_prefs.resolve_task_model("image") == MODEL
+    assert await model_prefs.resolve_task_model("image") == "x/flux2-klein:4b"
     valid.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["x/flux2-klein:4b", "ollama:x/flux2-klein:4b"])
+async def test_ollama_selection_routes_to_ollama_without_substitution(
+    generator, monkeypatch, model
+):
+    from app.services import ollama_image
+
+    info = {"available": True}
+    monkeypatch.setattr(ollama_image, "describe", AsyncMock(return_value=info))
+    ollama = AsyncMock(return_value={"image": b"png", "provider": "Ollama", "model": model})
+    monkeypatch.setattr(ollama_image, "generate", ollama)
+    result = await image_gen.generate(
+        "a red mug", model, providers_cfg={"ollama": {"timeout_s": 90}}
+    )
+    assert result["provider"] == "Ollama"
+    assert ollama.await_args.args[1] == model and ollama.await_args.kwargs["timeout"] == 90
+    generator.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_unavailable_ollama_does_not_fall_back_or_release_chat(generator, monkeypatch):
+    from app.services import ollama_image
+
+    monkeypatch.setattr(
+        ollama_image,
+        "describe",
+        AsyncMock(
+            return_value={"available": False, "unavailable_reason": "Ollama runtime unavailable"}
+        ),
+    )
+    release = AsyncMock()
+    monkeypatch.setattr(image_gen, "release_chat_memory", release)
+    with pytest.raises(RuntimeError, match="Ollama runtime unavailable"):
+        await image_gen.generate("a mug", "x/flux2-klein:4b", chat_model="chat")
+    generator.assert_not_awaited()
+    release.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_mlx_selection_keeps_its_model_and_provider_settings(generator):
+    model = "mflux:example/model"
+    await image_gen.generate("a mug", model, providers_cfg={"mflux": {"timeout_s": 321}})
+    assert generator.await_args.args[1] == model
+    assert generator.await_args.kwargs["timeout"] == 321

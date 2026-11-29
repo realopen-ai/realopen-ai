@@ -31,15 +31,33 @@ def specifications(profile=None):
     if module is None:
         return {}
     models = module.get_models_for_profile(profile or settings.HARDWARE_PROFILE)
-    return {
+    result = {
         m.id: {"repo": m.id.split(":", 1)[1], **m.generation}
         for m in models
         if m.id.startswith(("diffusers:", "mflux:"))
     }
 
+    if (profile or settings.HARDWARE_PROFILE) in {"apple_medium", "apple_large", "apple_xlarge"}:
+        from app.services.klein_image import MODEL, SPEC
+
+        result[MODEL] = SPEC.copy()
+    return result
+
 
 def specification(model, profile=None):
     spec = specifications(profile).get(model)
+    if (
+        not spec
+        and model.startswith("diffusers:")
+        and (profile or settings.HARDWARE_PROFILE).startswith(("apple_", "nvidia_"))
+    ):
+        module = settings.get_modules().get("image_generation")
+        if module:
+            for models in module.get_all_profile_models().values():
+                match = next((entry for entry in models if entry.id == model), None)
+                if match:
+                    spec = {"repo": model.split(":", 1)[1], **match.generation}
+                    break
     if not spec:
         raise ValueError("Choose an image generation model supported by this hardware profile.")
     if not re.fullmatch(r"[0-9a-f]{40}", spec.get("revision", "")):
@@ -63,9 +81,14 @@ def specification(model, profile=None):
 def capabilities(model, profile=None):
     spec = specification(model, profile)
     apple = model.startswith("mflux:")
+    from app.services.klein_image import MODEL
+
+    klein = model == MODEL
     return {
-        "img2img": True,
-        "inpainting": True,
+        "img2img": not klein,
+        "inpainting": not klein,
+        "multi_reference": klein,
+        "max_references": 3 if klein else 0,
         "min_dimension": 256,
         "max_dimension": 1024,
         "dimension_step": 16 if apple else 8,
@@ -142,6 +165,12 @@ def runtime_ready():
 
 
 def installed(model, profile=None):
+    from app.services import klein_image
+
+    if model == klein_image.MODEL:
+        return (profile or settings.HARDWARE_PROFILE).startswith(
+            "apple_"
+        ) and klein_image.installed()
     if model.startswith("mflux:"):
         from app.services import apple_image
 
@@ -232,8 +261,14 @@ async def _process(command, payload=None, timeout=1800):
                         yield event
                 code = await process.wait()
                 if code:
+                    log.write(f"\nImage worker exited with status {code}\n".encode())
+                    log.flush()
+                    if code < 0:
+                        raise RuntimeError(
+                            f"The image worker was stopped unexpectedly (signal {-code}). Close other model tasks to free memory and retry."
+                        )
                     raise RuntimeError(
-                        "The image worker failed. Check data/logs/image-generation.log and retry installation."
+                        "The image worker failed. Check data/logs/image-generation.log for details."
                     )
         except TimeoutError:
             raise RuntimeError(
@@ -246,8 +281,11 @@ async def _process(command, payload=None, timeout=1800):
 
 
 async def _lock():
-    environment().mkdir(parents=True, exist_ok=True)
-    lock = FileLock(environment() / ".worker.lock", timeout=0)
+    # Hardware is shared across backend/Python runtimes. Keep this lock outside
+    # the platform-keyed environment so mounted API/host runtimes coordinate.
+    directory = environment().parent
+    directory.mkdir(parents=True, exist_ok=True)
+    lock = FileLock(directory / ".worker.lock", timeout=0)
     while True:
         try:
             lock.acquire()
@@ -269,20 +307,44 @@ async def local_events(
     options=None,
     strength=0.6,
     mask=None,
+    working=None,
+    references=None,
 ):
+    from app.services import klein_image
+
+    if references and model != klein_image.MODEL:
+        raise ValueError("Select Klein MLX to combine numbered reference images.")
+    if model == klein_image.MODEL:
+        async with aclosing(
+            klein_image.local_events(
+                operation,
+                model,
+                prompt=prompt,
+                seed=seed,
+                timeout=timeout,
+                profile=profile,
+                references=references,
+                options=options,
+                image=image,
+                mask=mask,
+            )
+        ) as stream:
+            async for event in stream:
+                yield event
+        return
     if mask is not None and (operation != "generate" or image is None):
         raise ValueError("Inpainting requires a source image.")
     if operation == "generate" and image is not None:
-        from app.services.image_input import prepare, prepare_mask, validate_strength
+        from app.services.image_input import normalize, validate_strength
 
         chosen = generation_options(model, options, profile)
         strength = validate_strength(strength, chosen["steps"])
-        if mask is not None:
-            source = prepare(image)
-            mask = base64.b64encode(
-                prepare_mask(mask, source, (chosen["width"], chosen["height"]))
-            ).decode()
-        image = base64.b64encode(prepare(image, (chosen["width"], chosen["height"]))).decode()
+        if working is None:
+            working = await asyncio.to_thread(
+                normalize, image, mask, (chosen["width"], chosen["height"])
+            )
+        image = base64.b64encode(working.source).decode()
+        mask = base64.b64encode(working.mask).decode() if working.mask is not None else None
     if model.startswith("mflux:"):
         from app.services import apple_image
 
@@ -299,6 +361,7 @@ async def local_events(
                 options=options,
                 strength=strength,
                 mask=mask,
+                working=working,
             )
         ) as stream:
             async for event in stream:
@@ -354,7 +417,10 @@ async def local_events(
                 ) as stream:
                     async for event in stream:
                         yield event
-                (environment() / ".runtime-ready").write_text(REQUIREMENTS.read_text())
+                marker_path = environment() / ".runtime-ready"
+                temporary = marker_path.with_suffix(".part")
+                temporary.write_text(REQUIREMENTS.read_text())
+                temporary.replace(marker_path)
         elif not installed(model, profile):
             raise RuntimeError(
                 "Install this image model in Settings → Modules → Image Generation first."
@@ -398,15 +464,19 @@ async def local_events(
                 raise RuntimeError(
                     "Model download did not return its files. Please retry installation."
                 )
-            marker(model, profile).write_text(json.dumps(manifest))
+            marker_path = marker(model, profile)
+            temporary = marker_path.with_suffix(".part")
+            temporary.write_text(json.dumps(manifest))
+            temporary.replace(marker_path)
     finally:
         lock.release()
 
 
 async def events(operation, model, **kwargs):
+    working = kwargs.pop("working", None)
     kwargs.setdefault("profile", settings.HARDWARE_PROFILE)
     if not host_url():
-        async with aclosing(local_events(operation, model, **kwargs)) as stream:
+        async with aclosing(local_events(operation, model, working=working, **kwargs)) as stream:
             async for event in stream:
                 yield event
         return
@@ -463,22 +533,35 @@ async def generate(
     image=None,
     strength=0.6,
     mask=None,
+    working=None,
+    references=None,
 ):
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 4000:
         raise ValueError("Describe the image in 1–4000 characters.")
     if mask is not None and image is None:
         raise ValueError("Inpainting requires a source image.")
-    image_source = image
+    if image is not None:
+        from app.services.image_input import normalize
+
+        chosen = generation_options(model, options)
+        if working is None:
+            working = await asyncio.to_thread(
+                normalize, image, mask, (chosen["width"], chosen["height"])
+            )
+        image = base64.b64encode(working.source).decode()
+        mask = base64.b64encode(working.mask).decode() if working.mask is not None else None
     result = None
     async with aclosing(
         events(
             "generate",
             model,
             prompt=prompt.strip(),
+            **({"references": references} if references else {}),
             **({"image": image, "strength": strength} if image is not None else {}),
             **({"mask": mask} if mask is not None else {}),
             seed=seed,
             timeout=timeout,
+            working=working,
             **({"options": options} if options is not None else {}),
         )
     ) as stream:
@@ -489,26 +572,14 @@ async def generate(
                 result = event
     if not result or not result.get("image"):
         raise RuntimeError("The image worker returned no image. Please retry.")
-    image = base64.b64decode(result.pop("image"), validate=True)
-    if not image or len(image) > 20 * 1024 * 1024:
-        raise RuntimeError("The image worker returned an invalid image.")
-    import io
-    from PIL import Image
+    from app.services.image_input import validate_output
 
-    with Image.open(io.BytesIO(image)) as decoded:
-        decoded.verify()
-    if mask is not None:
-        from app.services.image_input import verify_preserved
-
-        chosen = generation_options(model, options)
-        original = (
-            base64.b64decode(result["original_data"], validate=True)
-            if result.get("original_data")
-            else image
-        )
-        await asyncio.to_thread(
-            verify_preserved, image_source, mask, original, (chosen["width"], chosen["height"])
-        )
+    chosen = generation_options(model, options)
+    scale = 4 if model.startswith("mflux:") and chosen["upscaler"] != "none" else 1
+    image, _ = await asyncio.to_thread(
+        validate_output, result, (chosen["width"], chosen["height"]), seed, scale, working
+    )
+    result.pop("image")
     return {"image": image, "provider": "Diffusers", "model": model, **result}
 
 

@@ -14,8 +14,8 @@ Each slot either holds an explicit model id (user selection, persisted at
 from ``profiles.yml`` — i.e. the models chosen at setup.
 
 Slot constraints:
-- ``vision`` and ``image`` are LOCAL-ONLY (they rely on Ollama-native
-  image/generate formats), so cloud (Groq) models are rejected there.
+- ``vision`` and ``image`` are LOCAL-ONLY. Image generation routes the selected
+  model to Ollama, MLX or Diffusers; cloud (Groq) models are rejected there.
 
 Preferences are validated on write AND on read: a pref whose model has
 since been uninstalled (or whose provider was disconnected) is ignored
@@ -152,10 +152,9 @@ async def resolve_task_model(task: str) -> str:
         raise KeyError(f"Unknown task slot: {task!r}")
     pref = get_prefs().get(task)
     if task == "image" and pref:
-        from app.services.diffusion import specifications
-
-        if pref not in specifications():
-            pref = None
+        # Image selections are authoritative. Report an unavailable backend;
+        # never quietly substitute another model/provider after a runtime change.
+        return pref
     if pref and await _is_valid_model(pref):
         return pref
     return settings.resolve_model(slot["fallback_role"])
@@ -200,10 +199,12 @@ async def set_task_model(task: str, model: Optional[str]) -> Dict[str, Any]:
     if task == "image":
         if providers.is_groq_model(model):
             raise ValueError("Image generation runs locally; choose a local image model.")
-        from app.services.diffusion import specifications
+        from app.services import image_gen
 
-        if model not in specifications():
-            raise ValueError("Choose an image model available for this hardware profile.")
+        if not await image_gen.is_image_model(model):
+            raise ValueError(
+                "Choose an installed Ollama image model or a supported managed image model."
+            )
     elif model.startswith(("diffusers:", "mflux:")):
         raise ValueError("Image generation models cannot be used for text or vision tasks.")
     if providers.is_groq_model(model):
@@ -214,7 +215,7 @@ async def set_task_model(task: str, model: Optional[str]) -> Dict[str, Any]:
             )
         if providers.get_groq_key() is None:
             raise ValueError("Connect the Groq provider before selecting its models.")
-    else:
+    elif task != "image":
         # Local model: must be installed in Ollama or a known profile model
         tags = await providers._fetch_ollama_tags()
         installed_ids = {m["id"] for m in tags}
