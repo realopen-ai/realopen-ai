@@ -221,18 +221,20 @@ def prepare_encoder(root):
 
     source = root / "base/text_encoder"
     source.mkdir(parents=True, exist_ok=True)
-    emit("status", message="Downloading text encoder for INT8 conversion")
     names = [
         "model.safetensors.index.json",
         *[f"model-{i:05d}-of-00003.safetensors" for i in range(1, 4)],
     ]
-    for name in names:
-        shutil.copy2(
-            hf_hub_download(BASE_REPO, "text_encoder/" + name, revision=BASE_REVISION, token=False),
-            source / name,
-        )
     staging = Path(tempfile.mkdtemp(prefix=".encoder-", dir=root))
     try:
+        emit("status", message="Downloading text encoder for INT8 conversion")
+        for name in names:
+            shutil.copy2(
+                hf_hub_download(
+                    BASE_REPO, "text_encoder/" + name, revision=BASE_REVISION, token=False
+                ),
+                source / name,
+            )
         quantize_worker(source, staging)
         if not encoder_ready(staging):
             raise RuntimeError("Text encoder verification failed.")
@@ -242,9 +244,8 @@ def prepare_encoder(root):
         staging.replace(target)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
-    # Only temporary managed copies are removed; shared Hub cache and user sources remain intact.
-    for name in names:
-        (source / name).unlink(missing_ok=True)
+        for name in names:
+            (source / name).unlink(missing_ok=True)
     emit("done")
 
 
@@ -416,9 +417,18 @@ def convert(args):
                     "note": "GGUF Q8 dequantization followed by MLX affine Q8; not bit-identical.",
                 },
             )
+        superseded = None
         if target.exists():
-            target.rename(target.with_name(target.name + f".old-{time.time_ns()}"))
-        staging.replace(target)
+            superseded = target.with_name(target.name + f".old-{time.time_ns()}")
+            target.rename(superseded)
+        try:
+            staging.replace(target)
+        except BaseException:
+            if superseded is not None:
+                superseded.replace(target)
+            raise
+        if superseded is not None:
+            shutil.rmtree(superseded)
         print(
             f"Converted {len(seen)} model parameters in {time.monotonic() - started:.1f}s. Saved {len(files)} shards.",
             flush=True,

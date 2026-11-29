@@ -36,6 +36,20 @@ class ContextTests(unittest.TestCase):
             self.assertTrue(bool(mx.all(vae.received[:, :, :, :16] == 1).item()))
             self.assertTrue(bool(mx.all(vae.received[:, :, :, 16:] == 0).item()))
 
+    def test_small_painted_region_is_present_in_latent_conditioning(self):
+        from PIL import Image
+
+        path = Path(__file__).resolve().parents[1] / "app/services/apple_inpaint_worker.py"
+        spec = importlib.util.spec_from_file_location("inpaint", path)
+        worker = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(worker)
+        mask = Image.new("L", (32, 16))
+        mask.putpixel((7, 7), 255)
+        pooled = worker.latent_edit_mask(mask)
+        self.assertEqual(pooled.shape, (2, 4))
+        self.assertEqual(pooled.sum(), 1)
+        self.assertEqual(pooled[0, 0], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

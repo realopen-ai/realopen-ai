@@ -6,6 +6,7 @@ Every heavy stage is a separate process. The API never imports ML frameworks.
 import asyncio
 import base64
 import json
+import shutil
 import secrets
 import sys
 import tempfile
@@ -63,8 +64,12 @@ def installed():
         ):
             return False
         return all(
-            (assets() / name).resolve().is_relative_to(assets().resolve())
-            and (assets() / name).stat().st_size == size
+            bool(Path(name).parts)
+            and (assets() / name).resolve().is_relative_to(assets().resolve())
+            and (
+                Path(name).parts[0].startswith("transformer-mlx-q8.old-")
+                or ((assets() / name).is_file() and (assets() / name).stat().st_size == size)
+            )
             for name, size in manifest["files"].items()
         )
     except (OSError, ValueError, KeyError, TypeError):
@@ -116,7 +121,10 @@ async def _install():
         ) as stream:
             async for event in stream:
                 yield event
-        (root() / stage / ".runtime-ready").write_text(requirements(stage).read_text())
+        marker = root() / stage / ".runtime-ready"
+        temporary = marker.with_suffix(".part")
+        temporary.write_text(requirements(stage).read_text())
+        temporary.replace(marker)
     for stage, operation in (
         ("mlx", "prepare"),
         ("encoder", "prepare_encoder"),
@@ -136,14 +144,22 @@ async def _install():
         ) as stream:
             async for event in stream:
                 yield event
+    # Only superseded trees in the managed conversion directory are eligible.
+    for obsolete in assets().glob("transformer-mlx-q8.old-*"):
+        if obsolete.is_dir() and not obsolete.is_symlink():
+            await asyncio.to_thread(shutil.rmtree, obsolete)
     files = {
         str(path.relative_to(assets())): path.stat().st_size
         for path in assets().rglob("*")
-        if path.is_file() and path.name != "installed.json" and not path.name.endswith(".part")
+        if path.is_file()
+        and path.name != "installed.json"
+        and not path.name.endswith(".part")
+        and not any(".old-" in part or part.startswith(".encoder-") for part in path.parts)
     }
-    (assets() / "installed.json").write_text(
-        json.dumps({"version": 1, "revision": REVISION, "files": files})
-    )
+    manifest = assets() / "installed.json"
+    temporary = manifest.with_suffix(".part")
+    temporary.write_text(json.dumps({"version": 1, "revision": REVISION, "files": files}))
+    temporary.replace(manifest)
     yield {"event": "done"}
 
 
@@ -160,6 +176,7 @@ async def local_events(
     options=None,
     strength=0.6,
     mask=None,
+    working=None,
 ):
     from app.services import diffusion
 
@@ -202,20 +219,18 @@ async def local_events(
                     if mask is not None and image is None:
                         raise ValueError("Inpainting requires a source image.")
                     if image is not None:
-                        from app.services.image_input import (
-                            prepare,
-                            prepare_mask,
-                            validate_strength,
-                        )
+                        from app.services.image_input import normalize, validate_strength
 
                         strength = validate_strength(strength, spec["steps"])
-                        if mask is not None:
-                            mask_path = folder / "mask.png"
-                            mask_path.write_bytes(
-                                prepare_mask(mask, prepare(image), (spec["width"], spec["height"]))
+                        if working is None:
+                            working = await asyncio.to_thread(
+                                normalize, image, mask, (spec["width"], spec["height"])
                             )
+                        if working.mask is not None:
+                            mask_path = folder / "mask.png"
+                            mask_path.write_bytes(working.mask)
                         source = folder / "source.png"
-                        source.write_bytes(prepare(image, (spec["width"], spec["height"])))
+                        source.write_bytes(working.source)
                     embedding = folder / "prompt.safetensors"
                     for stage, payload in (
                         (
@@ -252,7 +267,11 @@ async def local_events(
                         async with aclosing(_stage(stage, payload, timeout)) as stream:
                             async for event in stream:
                                 yield event
-                    if mask_path is not None:
+                    from app.services.image_input import full_selection
+
+                    if mask_path is not None and not await asyncio.to_thread(
+                        full_selection, working.mask
+                    ):
                         foreground = folder / "foreground.png"
                         async with aclosing(
                             _stage(

@@ -191,7 +191,7 @@ def test_enhancement_endpoint_returns_new_image(client, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_old_apple_selection_migrates_and_uses_mlx_configuration(monkeypatch):
+async def test_explicit_diffusers_selection_on_apple_does_not_migrate_to_mlx(monkeypatch):
     from unittest.mock import AsyncMock
     from app.services import image_gen
 
@@ -201,16 +201,16 @@ async def test_old_apple_selection_migrates_and_uses_mlx_configuration(monkeypat
     )
     generate = AsyncMock(return_value={"image": b"png"})
     monkeypatch.setattr(diffusion, "generate", generate)
-    await image_gen.generate(
-        "mug",
-        model="diffusers:stabilityai/sd-turbo",
-        providers_cfg={
-            "diffusers": {"enabled": False},
-            "mflux": {"enabled": True, "timeout_s": 300},
-        },
-    )
-    assert generate.await_args.args[1] == apple_image.MODEL
-    assert generate.await_args.kwargs["timeout"] == 300
+    with pytest.raises(RuntimeError, match="Enable Diffusers"):
+        await image_gen.generate(
+            "mug",
+            model="diffusers:stabilityai/sd-turbo",
+            providers_cfg={
+                "diffusers": {"enabled": False},
+                "mflux": {"enabled": True, "timeout_s": 300},
+            },
+        )
+    generate.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -282,10 +282,14 @@ async def test_img2img_source_reaches_mlx_after_encoder_and_is_cleaned(local, mo
 
 
 @pytest.mark.asyncio
-async def test_inpainting_blends_after_mlx_before_upscale(local, monkeypatch):
+@pytest.mark.parametrize("full", [False, True])
+async def test_inpainting_blends_after_mlx_before_upscale(local, monkeypatch, full):
     calls = []
     mask_stream = io.BytesIO()
-    Image.new("L", (256, 256), 255).save(mask_stream, "PNG")
+    selection = Image.new("L", (256, 256), 255)
+    if not full:
+        selection.putpixel((0, 0), 0)
+    selection.save(mask_stream, "PNG")
 
     async def stage(runtime, payload, timeout):
         calls.append((runtime, payload["operation"]))
@@ -313,10 +317,60 @@ async def test_inpainting_blends_after_mlx_before_upscale(local, monkeypatch):
             options={"width": 256, "height": 256, "steps": 8, "upscaler": "none"},
         )
     ]
-    assert calls == [
-        ("encoder", "encode"),
-        ("mlx", "generate"),
-        ("mlx", "segment_inpaint"),
-        ("blend", "blend_inpaint"),
-    ]
+    expected = [("encoder", "encode"), ("mlx", "generate")]
+    if not full:
+        expected += [("mlx", "segment_inpaint"), ("blend", "blend_inpaint")]
+    assert calls == expected
     assert events[-1]["event"] == "done"
+
+
+def test_failed_encoder_conversion_removes_managed_full_precision_shards(tmp_path, monkeypatch):
+    from app.services import apple_image_worker as worker
+    import huggingface_hub
+
+    cached = tmp_path / "hub"
+    cached.mkdir()
+
+    def download(repo, name, **kwargs):
+        path = cached / Path(name).name
+        path.write_bytes(b"cached source")
+        return str(path)
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    monkeypatch.setattr(worker, "encoder_ready", lambda path: False)
+    monkeypatch.setattr(worker, "emit", lambda *args, **kwargs: None)
+
+    def fail(*args):
+        raise RuntimeError("conversion failed")
+
+    monkeypatch.setattr(worker, "quantize_worker", fail)
+    root = tmp_path / "models"
+    root.mkdir()
+    with pytest.raises(RuntimeError, match="conversion failed"):
+        worker.prepare_encoder(root)
+    assert not list((root / "base/text_encoder").iterdir())
+    assert not list(root.glob(".encoder-*"))
+    assert len(list(cached.iterdir())) == 4  # Shared cache is untouched.
+
+
+def test_obsolete_manifest_entries_do_not_poison_active_runtime(tmp_path, monkeypatch):
+    monkeypatch.setattr(apple_image, "root", lambda: tmp_path)
+    monkeypatch.setattr(apple_image, "runtime_ready", lambda stage: True)
+    assets = apple_image.assets()
+    assets.mkdir()
+    files = {
+        "inpaint/adapter": 1,
+        "segmenter/model.safetensors": 1,
+        "transformer-mlx-q8/weights": 1,
+    }
+    for name in files:
+        path = assets / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(b"x")
+    files["transformer-mlx-q8.old-123/removed-weights"] = 123
+    (assets / "installed.json").write_text(
+        json.dumps({"version": 1, "revision": apple_image.REVISION, "files": files})
+    )
+    assert apple_image.installed()
+    (assets / "transformer-mlx-q8/weights").unlink()
+    assert not apple_image.installed()

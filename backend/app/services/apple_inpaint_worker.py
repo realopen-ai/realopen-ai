@@ -136,6 +136,16 @@ def load_controlnet(path, transformer, bits):
     return control, layout
 
 
+def latent_edit_mask(mask):
+    import numpy as np
+
+    width, height = mask.size
+    # Max occupancy preserves even a small painted area in each latent cell.
+    return (np.array(mask).reshape(height // 8, 8, width // 8, 8).max(axis=(1, 3)) >= 128).astype(
+        np.float32
+    )
+
+
 def conditioning(vae, source, mask):
     import mlx.core as mx
     import numpy as np
@@ -152,13 +162,16 @@ def conditioning(vae, source, mask):
     image = ImageUtil.to_array(source)
     masked = VAEUtil.encode(vae, image * keep.astype(image.dtype))
     latent = ZImageLatentCreator.pack_latents(masked, height, width)
-    small = keep[:, :, ::8, ::8].reshape(1, 1, height // 8, width // 8).astype(latent.dtype)
+    small = (
+        mx.array(1 - latent_edit_mask(mask))
+        .reshape(1, 1, height // 8, width // 8)
+        .astype(latent.dtype)
+    )
     return mx.concatenate([mx.zeros_like(latent), small, latent], axis=0)
 
 
 def generate(model, root, request, emit):
     import mlx.core as mx
-    import numpy as np
     from PIL import Image
     from mflux.models.common.config import ModelConfig
     from mflux.models.common.config.config import Config
@@ -208,13 +221,7 @@ def generate(model, root, request, emit):
     encoded = VAEUtil.encode(vae, ImageUtil.to_array(source))
     clean = ZImageLatentCreator.pack_latents(encoded, height, width)
     edit = (
-        mx.array(
-            (np.array(mask.resize((width // 8, height // 8), Image.Resampling.BOX)) > 0).astype(
-                np.float32
-            )
-        )
-        .reshape(1, 1, height // 8, width // 8)
-        .astype(clean.dtype)
+        mx.array(latent_edit_mask(mask)).reshape(1, 1, height // 8, width // 8).astype(clean.dtype)
     )
     mx.eval(clean, edit)
     del encoded
