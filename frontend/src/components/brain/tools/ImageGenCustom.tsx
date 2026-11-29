@@ -1,4 +1,4 @@
-/** Settings for managed local Diffusers generation. ComfyUI remains a future provider. */
+/** Settings for model-routed Ollama, MLX and Diffusers image generation. */
 
 import { useState } from "react";
 import { installModuleModels } from "@/api/client";
@@ -191,47 +191,64 @@ export function ImageGenCustom({ tool }: { tool: ToolInfo }) {
 
   const useMLX =
     tool.profile_models?.some((model) => model.precision === "Q8") ?? false;
-  const providerName = useMLX ? "mflux" : "diffusers";
-  const diffusers = (providers[providerName] ??
-    providers.diffusers) as ProviderCfg;
+  const backendNames: Array<"mflux" | "diffusers" | "ollama"> = useMLX
+    ? ["mflux", "diffusers", "ollama"]
+    : ["diffusers", "ollama"];
   const enabled = (p: ProviderCfg) => p?.enabled !== false;
 
   return (
     <section>
       <SectionHeader title={t("brain.tools.imagegen.providers")} />
       <div className="space-y-3">
-        <ProviderCard
-          icon={<Cpu className="h-4 w-4" />}
-          title={useMLX ? "MLX · Apple Silicon" : "Diffusers"}
-          subtitle={
-            useMLX
-              ? "768 × 768 generation with automatic SPAN enhancement to 3072 × 3072."
-              : "Generate locally using the image model selected for your hardware."
-          }
-          enabled={enabled(diffusers)}
-          canToggle={true}
-          onToggle={(v) => patchProvider(providerName, { enabled: v })}
-        >
-          <CardField
-            label="Free chat model memory"
-            help="Unload the chat model before generating an image. It reloads when the conversation continues."
-          >
-            <SettingToggle
-              checked={diffusers?.release_chat_model !== false}
-              label="Free chat model memory"
-              onChange={(value) =>
-                patchProvider(providerName, { release_chat_model: value })
+        {backendNames.map((providerName) => {
+          const config = (providers[providerName] ??
+            (providerName === "mflux"
+              ? providers.diffusers
+              : {})) as ProviderCfg;
+          return (
+            <ProviderCard
+              key={providerName}
+              icon={<Cpu className="h-4 w-4" />}
+              title={
+                {
+                  mflux: "MLX · Apple Silicon",
+                  diffusers: "Diffusers",
+                  ollama: "Ollama",
+                }[providerName]
               }
-            />
-          </CardField>
-          <NumberField
-            label={t("brain.tools.imagegen.timeout")}
-            value={Number(diffusers?.timeout_s ?? 600)}
-            min={1}
-            max={7200}
-            onCommit={(v) => patchProvider(providerName, { timeout_s: v })}
-          />
-        </ProviderCard>
+              subtitle={
+                providerName === "mflux"
+                  ? "Generate and edit using managed Apple Silicon models."
+                  : providerName === "ollama"
+                    ? "Use installed Ollama image models when its runtime supports image generation."
+                    : "Use the selected managed Diffusers model on a compatible local runtime."
+              }
+              enabled={enabled(config)}
+              canToggle={true}
+              onToggle={(v) => patchProvider(providerName, { enabled: v })}
+            >
+              <CardField
+                label="Free chat model memory"
+                help="Unload the chat model before generating an image. It reloads when the conversation continues."
+              >
+                <SettingToggle
+                  checked={config?.release_chat_model !== false}
+                  label="Free chat model memory"
+                  onChange={(value) =>
+                    patchProvider(providerName, { release_chat_model: value })
+                  }
+                />
+              </CardField>
+              <NumberField
+                label={t("brain.tools.imagegen.timeout")}
+                value={Number(config?.timeout_s ?? 600)}
+                min={1}
+                max={7200}
+                onCommit={(v) => patchProvider(providerName, { timeout_s: v })}
+              />
+            </ProviderCard>
+          );
+        })}
 
         <div className="space-y-2">
           <button
@@ -240,7 +257,9 @@ export function ImageGenCustom({ tool }: { tool: ToolInfo }) {
             onClick={() => void install()}
             className="rounded-md border border-border px-3 py-2 text-xs hover:bg-accent disabled:opacity-50"
           >
-            {installing ? "Installing…" : "Install / repair image model"}
+            {installing
+              ? "Installing…"
+              : "Install / repair managed image models"}
           </button>
           {installStatus && (
             <p
@@ -254,9 +273,10 @@ export function ImageGenCustom({ tool }: { tool: ToolInfo }) {
 
         {useMLX && (
           <p className="text-xs leading-relaxed text-muted-foreground">
-            SPAN enhances every generated image. For an alternative finish, open
-            an image’s menu and choose “Enhance with RealESRGAN”. Both use the
-            original image.
+            MLX generation defaults to SPAN enhancement. For an alternative
+            finish, open an image’s menu and choose “Enhance with RealESRGAN”.
+            Controls follow the model selected in Studio; Ollama models are
+            managed in Brain → Models.
           </p>
         )}
         {/* ComfyUI — planned provider, not yet configurable */}

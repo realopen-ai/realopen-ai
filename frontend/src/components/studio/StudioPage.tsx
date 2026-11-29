@@ -18,15 +18,18 @@ import {
   Sparkles,
   Square,
   Type,
+  Trash2,
 } from "lucide-react";
 import {
   imagesClient,
+  prepareImageModel,
   type ImageConfig,
   type ImageGeneration,
   type ImageOptions,
   type GenerationInput,
 } from "@/api/imagesClient";
 import { installModuleModels, toggleModule } from "@/api/client";
+import { ReferenceImages } from "./ReferenceImages";
 import { MaskEditor } from "@/components/workspace/MaskEditor";
 import { PromptEnhancer } from "@/components/workspace/PromptEnhancer";
 import { useImageViewerStore } from "@/store/imageViewerStore";
@@ -34,44 +37,22 @@ import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/primitives";
+import { MobileMenuButton } from "@/components/layout/Sidebar";
 
+import {
+  canStartImage,
+  dimensionPreset,
+  initialDraft as initial,
+  normalizeDraft,
+  type StudioDraft as Draft,
+} from "@/lib/studioState";
 const field =
   "w-full min-w-0 rounded-lg border border-border/70 bg-background/70 px-3 py-2.5 text-[13px] outline-none transition-colors focus:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50";
 const draftKey = "realopen-ai-image-studio";
-interface Draft extends ImageOptions {
-  prompt: string;
-  model: string;
-  random: boolean;
-  seed: string;
-  imageMode: boolean;
-  inpaint: boolean;
-  maskGenerationId: string;
-  strength: number;
-  sourceGenerationId: string;
-  sourceVariant: "original" | "source";
-}
-const initial: Draft = {
-  prompt: "",
-  model: "",
-  width: 768,
-  height: 768,
-  steps: 9,
-  upscaler: "span",
-  random: true,
-  seed: "42",
-  imageMode: false,
-  inpaint: false,
-  maskGenerationId: "",
-  strength: 0.6,
-  sourceGenerationId: "",
-  sourceVariant: "original",
-};
 function savedDraft(): Draft {
   try {
     const value = JSON.parse(localStorage.getItem(draftKey) || "null");
-    return value && typeof value.prompt === "string"
-      ? { ...initial, ...value }
-      : initial;
+    return normalizeDraft(value);
   } catch {
     return initial;
   }
@@ -83,6 +64,11 @@ function fromGeneration(value: ImageGeneration): Draft {
     model: value.model,
     random: false,
     seed: String(value.seed),
+    referenceMode: value.parameters.mode === "references",
+    references: (value.reference_urls || []).map((_, index) => ({
+      generation_id: value.id,
+      reference_index: index + 1,
+    })),
     imageMode: !!value.source_url,
     inpaint: !!value.mask_url,
     maskGenerationId: value.mask_url ? value.id : "",
@@ -90,6 +76,22 @@ function fromGeneration(value: ImageGeneration): Draft {
     sourceGenerationId: value.source_url ? value.id : "",
     sourceVariant: "source",
   };
+}
+
+function StudioImage(props: React.ImgHTMLAttributes<HTMLImageElement>) {
+  const t = useT();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [props.src]);
+  return failed ? (
+    <span
+      role="status"
+      className="flex min-h-16 items-center justify-center p-2 text-xs text-muted-foreground"
+    >
+      {t("lens.imageUnavailable")}
+    </span>
+  ) : (
+    <img {...props} onError={() => setFailed(true)} />
+  );
 }
 
 /** The Studio page is a single, focused view for direct image generation.
@@ -105,14 +107,21 @@ function CreateImages() {
   const [draft, setDraft] = useState<Draft>(savedDraft);
   const [maskData, setMaskData] = useState<string | null>(null);
   const [sourceData, setSourceData] = useState<string | null>(null);
+  const [readingReferences, setReadingReferences] = useState(false);
   const [readingSource, setReadingSource] = useState(false);
   const sourceRead = useRef(0);
+  const sourceReader = useRef<FileReader | null>(null);
+  const installingRequest = useRef<AbortController | null>(null);
+  const historyRequest = useRef<AbortController | null>(null);
+  const [loadingHistory, setLoadingHistory] = useState(false);
   const [config, setConfig] = useState<ImageConfig | null>(null);
   const [history, setHistory] = useState<ImageGeneration[]>([]);
   const [more, setMore] = useState(false);
   const [selected, setSelected] = useState<ImageGeneration | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [enhancingPrompt, setEnhancingPrompt] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [status, setStatus] = useState("");
@@ -126,14 +135,37 @@ function CreateImages() {
   const started = useRef(0);
   const mounted = useRef(true);
   const model = config?.models.find((m) => m.id === draft.model);
-  const patch = (value: Partial<Draft>) =>
-    setDraft((prev) => ({ ...prev, ...value }));
-  useEffect(() => {
-    try {
-      localStorage.setItem(draftKey, JSON.stringify(draft));
-    } catch {
-      /* Draft persistence is optional. */
+  const modelReady = !!model?.installed && model.available !== false;
+  const patch = (value: Partial<Draft>) => {
+    setError(null);
+    if (!busy && !installing) setStatus("");
+    if (
+      value.width !== undefined ||
+      value.height !== undefined ||
+      value.model !== undefined
+    ) {
+      setMaskData(null);
+      value = { ...value, maskGenerationId: "" };
     }
+    setDraft((prev) => ({ ...prev, ...value }));
+  };
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(
+          draftKey,
+          JSON.stringify({
+            ...draft,
+            references: draft.references?.some((ref) => ref.image)
+              ? []
+              : draft.references,
+          }),
+        );
+      } catch {
+        /* Optional persistence. */
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
   }, [draft]);
   useEffect(() => {
     mounted.current = true;
@@ -147,14 +179,7 @@ function CreateImages() {
         setConfig(cfg);
         setHistory(recent.items);
         setMore(recent.more);
-        setDraft((prev) => {
-          const found = cfg.models.find((m) => m.id === prev.model);
-          return found
-            ? prev
-            : cfg.models[0]
-              ? { ...prev, model: cfg.models[0].id, ...cfg.models[0].defaults }
-              : prev;
-        });
+        setDraft((prev) => normalizeDraft(prev, cfg));
       })
       .catch((reason) => {
         if (!controller.signal.aborted) setError(reason.message);
@@ -163,11 +188,47 @@ function CreateImages() {
       mounted.current = false;
       controller.abort();
       active.current?.abort();
+      sourceReader.current?.abort();
+      installingRequest.current?.abort();
+      historyRequest.current?.abort();
     };
   }, []);
   const selectedId = params.get("generation");
+  const previousSelectedId = useRef(selectedId);
   useEffect(() => {
-    if (!selectedId || selected?.id === selectedId) return;
+    const changed = previousSelectedId.current !== selectedId;
+    if (busy) {
+      if (changed) active.current?.abort();
+      return;
+    }
+    previousSelectedId.current = selectedId;
+    if (!selectedId) {
+      setRestoring(false);
+      if (changed) {
+        sourceRead.current++;
+        sourceReader.current?.abort();
+        setReadingSource(false);
+        setSelected(null);
+        setSourceData(null);
+        setMaskData(null);
+        setDraft(normalizeDraft(initial, config ?? undefined));
+        setError(null);
+        setStatus("");
+      }
+      return;
+    }
+    if (selected?.id === selectedId) {
+      setRestoring(false);
+      return;
+    }
+    setRestoring(true);
+    setStatus("");
+    setSelected(null);
+    setSourceData(null);
+    setMaskData(null);
+    sourceRead.current++;
+    setReadingSource(false);
+    setError(null);
     const controller = new AbortController();
     void imagesClient
       .detail(selectedId, controller.signal)
@@ -180,13 +241,17 @@ function CreateImages() {
           setMaskData(null);
           setDraft(fromGeneration(value));
           setMode("enhanced");
+          setRestoring(false);
         }
       })
       .catch((reason) => {
-        if (!controller.signal.aborted) setError(reason.message);
+        if (!controller.signal.aborted) {
+          setError(reason.message);
+          setRestoring(false);
+        }
       });
     return () => controller.abort();
-  }, [selectedId, selected?.id]);
+  }, [selectedId, busy]);
   useEffect(() => {
     if (!busy) return;
     const timer = window.setInterval(
@@ -196,8 +261,19 @@ function CreateImages() {
     return () => clearInterval(timer);
   }, [busy]);
   function choose(value: ImageGeneration) {
-    if (busy) return;
+    if (
+      busy ||
+      deleting ||
+      installing ||
+      readingSource ||
+      readingReferences ||
+      enhancingPrompt
+    )
+      return;
     setSelected(value);
+    setError(null);
+    setStatus("");
+    setRestoring(false);
     sourceRead.current++;
     setReadingSource(false);
     setSourceData(null);
@@ -208,13 +284,17 @@ function CreateImages() {
     next.set("generation", value.id);
     setParams(next);
   }
-  async function start(input?: GenerationInput) {
-    if (busy || enhancingPrompt || readingSource || !model) return;
-    const request = input ?? {
+  function draftInput(): GenerationInput {
+    return {
       prompt: draft.prompt.trim(),
       model: draft.model,
-      seed: draft.random ? null : Number(draft.seed),
-      ...(draft.imageMode
+      seed: draft.random
+        ? null
+        : /^\d+$/.test(draft.seed)
+          ? Number(draft.seed)
+          : NaN,
+      ...(draft.referenceMode ? { references: draft.references || [] } : {}),
+      ...(draft.imageMode && !draft.referenceMode
         ? {
             strength: draft.strength,
             ...(draft.inpaint
@@ -237,6 +317,20 @@ function CreateImages() {
         upscaler: draft.upscaler,
       },
     };
+  }
+  const blocked =
+    busy ||
+    enhancingPrompt ||
+    readingSource ||
+    readingReferences ||
+    installing ||
+    restoring ||
+    deleting;
+  const canStart = (input: GenerationInput) =>
+    canStartImage(input, config, blocked);
+  async function start(input?: GenerationInput) {
+    const request = input ?? draftInput();
+    if (active.current || !canStart(request)) return;
     const controller = new AbortController();
     active.current = controller;
     started.current = Date.now();
@@ -291,25 +385,122 @@ function CreateImages() {
     }
   }
   async function install() {
+    if (
+      installingRequest.current ||
+      busy ||
+      enhancingPrompt ||
+      readingSource ||
+      readingReferences
+    )
+      return;
+    const controller = new AbortController();
+    installingRequest.current = controller;
     setInstalling(true);
     setError(null);
     try {
       if (!config?.module_enabled) {
-        const enabled = await toggleModule("image_generation", true);
+        const enabled = await toggleModule(
+          "image_generation",
+          true,
+          controller.signal,
+        );
         if (!enabled) throw new Error(t("images.failed"));
       }
+      if (model?.backend === "ollama") {
+        const cfg = await imagesClient.config(controller.signal);
+        if (!controller.signal.aborted && mounted.current) {
+          setConfig(cfg);
+          setStatus("");
+        }
+        return;
+      }
+      if (model?.multi_reference) {
+        await prepareImageModel(model.id, controller.signal, (message) => {
+          if (mounted.current && !controller.signal.aborted) setStatus(message);
+        });
+        const cfg = await imagesClient.config(controller.signal);
+        if (mounted.current && !controller.signal.aborted) {
+          setConfig(cfg);
+          setStatus(t("images.ready"));
+        }
+        return;
+      }
       let failure = "";
-      const ok = await installModuleModels("image_generation", (event) => {
-        if (event.event === "pull_error") failure = String(event.error);
-        if (event.event === "pull_status") setStatus(String(event.status));
-      });
+      const ok = await installModuleModels(
+        "image_generation",
+        (event) => {
+          if (controller.signal.aborted || !mounted.current) return;
+          if (event.event === "pull_error") failure = String(event.error);
+          if (event.event === "pull_status") setStatus(String(event.status));
+        },
+        controller.signal,
+      );
+      if (controller.signal.aborted || !mounted.current) return;
       if (!ok || failure) throw new Error(failure || t("images.failed"));
-      setConfig(await imagesClient.config());
+      const cfg = await imagesClient.config(controller.signal);
+      if (controller.signal.aborted || !mounted.current) return;
+      setConfig(cfg);
+      setDraft((prev) => normalizeDraft(prev, cfg));
       setStatus(t("images.ready"));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t("images.failed"));
+      if (!controller.signal.aborted && mounted.current)
+        setError(reason instanceof Error ? reason.message : t("images.failed"));
     } finally {
-      setInstalling(false);
+      installingRequest.current = null;
+      if (mounted.current) setInstalling(false);
+    }
+  }
+  async function loadMore() {
+    if (historyRequest.current || !more) return;
+    const controller = new AbortController();
+    historyRequest.current = controller;
+    setLoadingHistory(true);
+    try {
+      const value = await imagesClient.history(
+        history.length,
+        controller.signal,
+      );
+      if (controller.signal.aborted || !mounted.current) return;
+      setHistory((prev) => [
+        ...prev,
+        ...value.items.filter((row) => !prev.some((old) => old.id === row.id)),
+      ]);
+      setMore(value.more);
+    } catch (reason) {
+      if (!controller.signal.aborted && mounted.current)
+        setError(reason instanceof Error ? reason.message : t("images.failed"));
+    } finally {
+      historyRequest.current = null;
+      if (mounted.current) setLoadingHistory(false);
+    }
+  }
+  async function deleteSelected() {
+    if (
+      !selected ||
+      busy ||
+      installing ||
+      deleting ||
+      restoring ||
+      enhancingPrompt ||
+      readingSource ||
+      readingReferences
+    )
+      return;
+    if (!window.confirm(t("images.deleteConfirm"))) return;
+    const id = selected.id;
+    setDeleting(true);
+    try {
+      await imagesClient.delete(id);
+      if (!mounted.current) return;
+      setHistory((prev) => prev.filter((row) => row.id !== id));
+      const next = new URLSearchParams(params);
+      next.delete("generation");
+      setParams(next, { replace: true });
+    } catch (reason) {
+      if (mounted.current)
+        setError(reason instanceof Error ? reason.message : t("images.failed"));
+    } finally {
+      if (mounted.current) setDeleting(false);
     }
   }
   let invalid = "";
@@ -343,22 +534,7 @@ function CreateImages() {
     )
       invalid = t("images.invalidSeed");
   }
-  const canRun =
-    !!model?.installed &&
-    !!config?.module_enabled &&
-    !busy &&
-    !installing &&
-    !enhancingPrompt &&
-    !readingSource &&
-    (!draft.imageMode ||
-      !draft.inpaint ||
-      (!!model?.inpainting && !!(maskData || draft.maskGenerationId))) &&
-    (!draft.imageMode ||
-      (!!model?.img2img &&
-        !!(sourceData || draft.sourceGenerationId) &&
-        Math.floor(draft.steps * draft.strength) >= 1)) &&
-    !invalid &&
-    !!draft.prompt.trim();
+  const canRun = canStart(draftInput());
   const displayed = selected
     ? mode === "original"
       ? selected.original_url
@@ -382,6 +558,14 @@ function CreateImages() {
       steps: value.parameters.steps,
       upscaler: value.parameters.upscaler,
     },
+    ...(value.reference_urls?.length
+      ? {
+          references: value.reference_urls.map((_, index) => ({
+            generation_id: value.id,
+            reference_index: index + 1,
+          })),
+        }
+      : {}),
     ...(value.mask_url ? { mask_generation_id: value.id } : {}),
     ...(value.source_url
       ? {
@@ -395,6 +579,7 @@ function CreateImages() {
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
       <header className="shrink-0 border-b border-border/60 bg-background/95">
         <div className="mx-auto flex w-full max-w-360 items-center gap-3 px-4 py-3 sm:px-6">
+          <MobileMenuButton />
           <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
             <Sparkles className="size-4.5" strokeWidth={1.8} />
           </div>
@@ -406,14 +591,14 @@ function CreateImages() {
               <StatusDot
                 className="hidden sm:inline-flex"
                 tone={
-                  config?.module_enabled && model?.installed
-                    ? "success"
-                    : "neutral"
+                  config?.module_enabled && modelReady ? "success" : "neutral"
                 }
                 label={t(
-                  config?.module_enabled && model?.installed
-                    ? "images.ready"
-                    : "images.notInstalled",
+                  model?.available === false && model.installed
+                    ? "images.backendUnavailable"
+                    : config?.module_enabled && modelReady
+                      ? "images.ready"
+                      : "images.notInstalled",
                 )}
               />
             </div>
@@ -475,7 +660,7 @@ function CreateImages() {
                   )}
                   maxLength={4000}
                   value={draft.prompt}
-                  disabled={busy}
+                  disabled={busy || readingReferences}
                   placeholder={t("images.promptPlaceholder")}
                   onChange={(event) => patch({ prompt: event.target.value })}
                   onKeyDown={(event) => {
@@ -492,7 +677,7 @@ function CreateImages() {
                 <div className="mt-2">
                   <PromptEnhancer
                     prompt={draft.prompt}
-                    disabled={busy}
+                    disabled={busy || readingReferences}
                     onApply={(prompt) => patch({ prompt })}
                     onBusyChange={setEnhancingPrompt}
                   />
@@ -502,7 +687,7 @@ function CreateImages() {
                     aria-label={t("images.recentPrompts")}
                     className={cn(field, "mt-2 h-8 py-0 text-xs")}
                     value=""
-                    disabled={busy}
+                    disabled={busy || readingReferences}
                     onChange={(event) => {
                       const value = history.find(
                         (row) => row.id === event.target.value,
@@ -529,12 +714,14 @@ function CreateImages() {
                   <div className="flex items-center rounded-lg bg-secondary/70 p-0.5">
                     <button
                       type="button"
-                      aria-pressed={!draft.imageMode}
-                      disabled={busy}
-                      onClick={() => patch({ imageMode: false })}
+                      aria-pressed={!draft.imageMode && !draft.referenceMode}
+                      disabled={busy || readingReferences}
+                      onClick={() =>
+                        patch({ imageMode: false, referenceMode: false })
+                      }
                       className={cn(
                         "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] transition-colors disabled:opacity-50",
-                        !draft.imageMode
+                        !draft.imageMode && !draft.referenceMode
                           ? "bg-background text-foreground shadow-sm"
                           : "text-muted-foreground hover:text-foreground",
                       )}
@@ -546,7 +733,9 @@ function CreateImages() {
                       type="button"
                       aria-pressed={draft.imageMode}
                       disabled={busy || !model?.img2img}
-                      onClick={() => patch({ imageMode: true })}
+                      onClick={() =>
+                        patch({ imageMode: true, referenceMode: false })
+                      }
                       className={cn(
                         "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] transition-colors disabled:opacity-50",
                         draft.imageMode
@@ -557,9 +746,47 @@ function CreateImages() {
                       <ImagePlus className="size-3.5" />
                       {t("images.fromImage")}
                     </button>
+                    <button
+                      type="button"
+                      aria-pressed={!!draft.referenceMode}
+                      disabled={
+                        busy || readingReferences || !model?.multi_reference
+                      }
+                      onClick={() =>
+                        patch({
+                          referenceMode: true,
+                          imageMode: false,
+                          inpaint: false,
+                        })
+                      }
+                      className={cn(
+                        "rounded-md px-2.5 py-1 text-[11.5px] disabled:opacity-50",
+                        draft.referenceMode
+                          ? "bg-background text-foreground shadow-sm"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {t("images.references")}
+                    </button>
                   </div>
                 </div>
-                {draft.imageMode && (
+                {draft.referenceMode && (
+                  <ReferenceImages
+                    value={draft.references || []}
+                    onChange={(references) => patch({ references })}
+                    disabled={busy || installing || restoring || deleting}
+                    reading={readingReferences}
+                    onReading={setReadingReferences}
+                    onError={setError}
+                    history={history}
+                  />
+                )}
+                {!model?.multi_reference && !draft.imageMode && (
+                  <p className="mt-2 text-[11px] text-muted-foreground">
+                    {t("images.referencesChooseModel")}
+                  </p>
+                )}
+                {draft.imageMode && !draft.referenceMode && (
                   <div className="mt-3 space-y-2.5 border-t border-border/60 pt-3">
                     <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-border/80 bg-background/40 px-3 py-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
                       <ImagePlus className="size-3.5" />
@@ -570,11 +797,13 @@ function CreateImages() {
                         type="file"
                         accept="image/png,image/jpeg,image/webp"
                         className="sr-only"
+                        disabled={busy || installing || restoring || deleting}
                         onChange={(event) => {
                           const file = event.target.files?.[0];
                           event.target.value = "";
                           if (!file) return;
                           const version = ++sourceRead.current;
+                          sourceReader.current?.abort();
                           setReadingSource(false);
                           if (file.size > 20 * 1024 * 1024) {
                             setError(t("images.sourceTooLarge"));
@@ -583,6 +812,7 @@ function CreateImages() {
                           setError(null);
                           setReadingSource(true);
                           const reader = new FileReader();
+                          sourceReader.current = reader;
                           reader.onload = () => {
                             if (
                               !mounted.current ||
@@ -606,13 +836,20 @@ function CreateImages() {
                               setReadingSource(false);
                             }
                           };
+                          reader.onabort = () => {
+                            if (
+                              mounted.current &&
+                              sourceRead.current === version
+                            )
+                              setReadingSource(false);
+                          };
                           reader.readAsDataURL(file);
                         }}
                       />
                     </label>
                     {(sourceData || draft.sourceGenerationId) && (
                       <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-background/40 p-2">
-                        <img
+                        <StudioImage
                           alt={t("images.sourceImage")}
                           className="size-11 shrink-0 rounded-md border border-border object-cover"
                           src={
@@ -689,6 +926,8 @@ function CreateImages() {
                     {draft.inpaint && sourceUrl && (
                       <div className="overflow-hidden rounded-xl border border-border/70">
                         <MaskEditor
+                          width={draft.width}
+                          height={draft.height}
                           key={sourceUrl}
                           image={sourceUrl}
                           value={
@@ -697,7 +936,7 @@ function CreateImages() {
                               ? `/api/images/generations/${encodeURIComponent(draft.maskGenerationId)}/image?variant=mask`
                               : null)
                           }
-                          disabled={busy}
+                          disabled={busy || readingReferences}
                           onChange={(value) => {
                             setMaskData(value);
                             patch({ maskGenerationId: "" });
@@ -745,21 +984,23 @@ function CreateImages() {
                       <span
                         className={cn(
                           "inline-flex items-center gap-1.5 text-[10px] text-muted-foreground",
-                          model.installed && "text-foreground/70",
+                          modelReady && "text-foreground/70",
                         )}
                       >
                         <span
                           className={cn(
                             "size-1.5 rounded-full",
-                            model.installed
+                            modelReady
                               ? "bg-emerald-500"
                               : "bg-muted-foreground/40",
                           )}
                         />
                         {t(
-                          model.installed
+                          modelReady
                             ? "images.ready"
-                            : "images.notInstalled",
+                            : model.installed
+                              ? "images.backendUnavailable"
+                              : "images.notInstalled",
                         )}
                       </span>
                     )}
@@ -774,9 +1015,21 @@ function CreateImages() {
                           (row) => row.id === event.target.value,
                         );
                         if (value)
-                          patch({ model: value.id, ...value.defaults });
+                          patch({
+                            model: value.id,
+                            ...value.defaults,
+                            referenceMode:
+                              !!value.multi_reference && !!draft.referenceMode,
+                            inpaint: !!value.inpainting && draft.inpaint,
+                            imageMode: !!value.img2img && draft.imageMode,
+                          });
                       }}
                     >
+                      {!model && draft.model && (
+                        <option value={draft.model} disabled>
+                          {draft.model} · {t("images.backendUnavailable")}
+                        </option>
+                      )}
                       {config?.models.map((value) => (
                         <option key={value.id} value={value.id}>
                           {value.title}
@@ -801,6 +1054,34 @@ function CreateImages() {
                       </Button>
                     )}
                   </div>
+                  {!model && draft.model && (
+                    <p
+                      role="status"
+                      className="text-[11px] leading-relaxed text-muted-foreground"
+                    >
+                      {t("images.selectedModelUnavailable")}
+                    </p>
+                  )}
+                  {model?.backend && (
+                    <p className="text-[11px] text-muted-foreground">
+                      {t("images.backend")}:{" "}
+                      {
+                        {
+                          ollama: "Ollama",
+                          mlx: "MLX",
+                          diffusers: "Diffusers",
+                        }[model.backend]
+                      }
+                    </p>
+                  )}
+                  {model?.unavailable_reason && (
+                    <p
+                      role="status"
+                      className="text-[11px] leading-relaxed text-muted-foreground"
+                    >
+                      {model.unavailable_reason}
+                    </p>
+                  )}
                   {config && !config.models.length && (
                     <p className="text-[11px] leading-relaxed text-muted-foreground">
                       {t("images.unavailable")}
@@ -820,19 +1101,9 @@ function CreateImages() {
                   <div className="grid grid-cols-3 gap-1.5">
                     {(["square", "portrait", "landscape"] as const).map(
                       (kind) => {
-                        const base = model?.defaults.width || 768;
-                        const width =
-                          kind === "landscape"
-                            ? base <= 512
-                              ? 768
-                              : 1024
-                            : base;
-                        const height =
-                          kind === "portrait"
-                            ? base <= 512
-                              ? 768
-                              : 1024
-                            : base;
+                        const { width, height } = model
+                          ? dimensionPreset(model, kind)
+                          : initial;
                         const chosen =
                           draft.width === width && draft.height === height;
                         const Icon =
@@ -879,9 +1150,9 @@ function CreateImages() {
                           max={model?.max_dimension}
                           step={model?.dimension_step}
                           disabled={busy || !model}
-                          value={draft[key]}
+                          value={Number.isFinite(draft[key]) ? draft[key] : ""}
                           onChange={(event) =>
-                            patch({ [key]: Number(event.target.value) })
+                            patch({ [key]: event.target.valueAsNumber })
                           }
                         />
                       </label>
@@ -937,9 +1208,9 @@ function CreateImages() {
                         type="number"
                         min={model?.min_steps}
                         max={model?.max_steps}
-                        value={draft.steps}
+                        value={Number.isFinite(draft.steps) ? draft.steps : ""}
                         onChange={(event) =>
-                          patch({ steps: Number(event.target.value) })
+                          patch({ steps: event.target.valueAsNumber })
                         }
                       />
                     </label>
@@ -1139,7 +1410,7 @@ function CreateImages() {
                         maxHeight: "min(58dvh, 680px)",
                       }}
                     >
-                      <img
+                      <StudioImage
                         src={displayed}
                         alt={selected.prompt}
                         className="h-full w-full object-contain"
@@ -1150,7 +1421,7 @@ function CreateImages() {
                           className="pointer-events-none absolute inset-0"
                           style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
                         >
-                          <img
+                          <StudioImage
                             src={selected.original_url}
                             alt=""
                             className="h-full w-full object-contain"
@@ -1238,12 +1509,7 @@ function CreateImages() {
                           type="button"
                           variant="ghost"
                           size="xs"
-                          disabled={
-                            busy ||
-                            !config?.models.some(
-                              (m) => m.id === selected.model && m.installed,
-                            )
-                          }
+                          disabled={!canStart(inputFor(selected))}
                           onClick={() => void start(inputFor(selected))}
                           title={t("images.rerun")}
                         >
@@ -1256,18 +1522,26 @@ function CreateImages() {
                           type="button"
                           variant="ghost"
                           size="xs"
-                          disabled={
-                            busy ||
-                            !config?.models.some(
-                              (m) => m.id === selected.model && m.installed,
-                            )
-                          }
+                          disabled={!canStart(inputFor(selected, true))}
                           onClick={() => void start(inputFor(selected, true))}
                           title={t("images.variation")}
                         >
                           <Shuffle className="size-3.5" />
                           <span className="hidden sm:inline">
                             {t("images.variation")}
+                          </span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          disabled={busy || installing || deleting}
+                          onClick={() => void deleteSelected()}
+                          title={t("images.deleteGeneration")}
+                        >
+                          <Trash2 className="size-3.5" />
+                          <span className="sr-only">
+                            {t("images.deleteGeneration")}
                           </span>
                         </Button>
                       </div>
@@ -1335,20 +1609,8 @@ function CreateImages() {
                       variant="ghost"
                       size="xs"
                       className="ms-auto"
-                      onClick={() =>
-                        void imagesClient
-                          .history(history.length)
-                          .then((value) => {
-                            setHistory((prev) => [
-                              ...prev,
-                              ...value.items.filter(
-                                (row) => !prev.some((old) => old.id === row.id),
-                              ),
-                            ]);
-                            setMore(value.more);
-                          })
-                          .catch((reason) => setError(reason.message))
-                      }
+                      disabled={loadingHistory}
+                      onClick={() => void loadMore()}
                     >
                       {t("lens.loadMore")}
                     </Button>
@@ -1364,7 +1626,7 @@ function CreateImages() {
                       <button
                         key={value.id}
                         type="button"
-                        disabled={busy}
+                        disabled={busy || readingReferences}
                         title={value.prompt}
                         aria-label={value.prompt}
                         onClick={() => choose(value)}
@@ -1375,7 +1637,7 @@ function CreateImages() {
                             : "border-border/70 hover:border-primary/30",
                         )}
                       >
-                        <img
+                        <StudioImage
                           src={value.thumbnail_url}
                           alt=""
                           loading="lazy"
