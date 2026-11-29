@@ -196,7 +196,13 @@ export function AppLayout() {
     <div className="flex h-full w-full overflow-hidden bg-background">
       <Sidebar />
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="relative flex-1 flex flex-col min-w-0">
+        {/* A single Studio stays mounted across responsive layout changes. */}
+        {showStudioPage && (
+          <div className="absolute inset-0 z-30 bg-background">
+            <StudioPage />
+          </div>
+        )}
         {/* Desktop: resizable panes */}
         <div className="hidden md:flex flex-1 min-h-0">
           <Group
@@ -255,11 +261,6 @@ export function AppLayout() {
                     <WorkspacePage />
                   </div>
                 )}
-                {showStudioPage && (
-                  <div className="absolute inset-0 z-30 bg-background">
-                    <StudioPage />
-                  </div>
-                )}
                 {showBrainPage && (
                   <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
                     <BrainPage />
@@ -289,14 +290,14 @@ export function AppLayout() {
                 const open = rightPanelVisibilityAfterResize(
                   size.asPercentage,
                   previousSize?.asPercentage,
-                  showNotebook,
+                  showNotebook || showStudioPage,
                 );
                 if (open !== null) setRightPanelOpen(open);
               }}
             >
               <div
-                className={showNotebook ? "hidden" : "h-full overflow-hidden"}
-                inert={showNotebook}
+                className={fullWidthPage ? "hidden" : "h-full overflow-hidden"}
+                inert={fullWidthPage}
               >
                 <RightPanel
                   routeKey={routeKey}
@@ -386,11 +387,6 @@ export function AppLayout() {
           {showWorkspacePage && (
             <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
               <WorkspacePage />
-            </div>
-          )}
-          {showStudioPage && (
-            <div className="absolute inset-0 z-30 bg-background">
-              <StudioPage />
             </div>
           )}
           {showBrainPage && (

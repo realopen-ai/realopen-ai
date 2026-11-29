@@ -5,13 +5,47 @@ import { useT } from "@/store/settingsStore";
 
 interface Props {
   image: string;
+  width: number;
+  height: number;
   value: string | null;
   disabled: boolean;
   onChange: (mask: string | null) => void;
 }
 
+function drawWorkingCrop(
+  context: CanvasRenderingContext2D,
+  picture: HTMLImageElement,
+  width: number,
+  height: number,
+) {
+  const scale = Math.max(
+    width / picture.naturalWidth,
+    height / picture.naturalHeight,
+  );
+  const sw = width / scale,
+    sh = height / scale;
+  context.drawImage(
+    picture,
+    (picture.naturalWidth - sw) / 2,
+    (picture.naturalHeight - sh) / 2,
+    sw,
+    sh,
+    0,
+    0,
+    width,
+    height,
+  );
+}
+
 /** The overlay is pink; the exported mask is opaque white edits on black. */
-export function MaskEditor({ image, value, disabled, onChange }: Props) {
+export function MaskEditor({
+  image,
+  width,
+  height,
+  value,
+  disabled,
+  onChange,
+}: Props) {
   const t = useT();
   const canvas = useRef<HTMLCanvasElement>(null);
   const mask = useRef<HTMLCanvasElement | null>(null);
@@ -23,6 +57,7 @@ export function MaskEditor({ image, value, disabled, onChange }: Props) {
   const history = useRef<string[]>([]);
   const [eraser, setEraser] = useState(false);
   const [brush, setBrush] = useState(6);
+  const [preview, setPreview] = useState("");
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(false);
   const [undoCount, setUndoCount] = useState(0);
@@ -66,8 +101,28 @@ export function MaskEditor({ image, value, disabled, onChange }: Props) {
         return;
       }
       const internal = document.createElement("canvas");
-      internal.width = canvas.current.width = picture.naturalWidth;
-      internal.height = canvas.current.height = picture.naturalHeight;
+      if (
+        !Number.isInteger(width) ||
+        !Number.isInteger(height) ||
+        width < 1 ||
+        height < 1 ||
+        width * height > 1024 * 1024
+      ) {
+        setError(true);
+        return;
+      }
+      internal.width = canvas.current.width = width;
+      internal.height = canvas.current.height = height;
+      // The working canvas matches the centered inference crop, including white
+      // alpha compositing. Keep all editing and undo buffers at generation size.
+      const working = document.createElement("canvas");
+      working.width = width;
+      working.height = height;
+      const ctx = working.getContext("2d")!;
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, width, height);
+      drawWorkingCrop(ctx, picture, width, height);
+      setPreview(working.toDataURL("image/png"));
       internal
         .getContext("2d")!
         .fillRect(0, 0, internal.width, internal.height);
@@ -84,7 +139,7 @@ export function MaskEditor({ image, value, disabled, onChange }: Props) {
       alive.current = false;
       loadVersion.current++;
     };
-  }, [image]);
+  }, [image, width, height]);
 
   useEffect(() => {
     if (!ready || value === emitted.current) {
@@ -111,15 +166,14 @@ export function MaskEditor({ image, value, disabled, onChange }: Props) {
     const picture = new Image();
     picture.onload = () => {
       if (cancelled || version !== loadVersion.current || !mask.current) return;
-      if (
-        picture.naturalWidth !== mask.current.width ||
-        picture.naturalHeight !== mask.current.height
-      ) {
-        setError(true);
-        setLoadingMask(false);
-        return;
-      }
-      mask.current.getContext("2d")!.drawImage(picture, 0, 0);
+      const context = mask.current.getContext("2d")!;
+      context.imageSmoothingEnabled = false;
+      drawWorkingCrop(
+        context,
+        picture,
+        mask.current.width,
+        mask.current.height,
+      );
       setLoadingMask(false);
       display();
     };
@@ -332,12 +386,15 @@ export function MaskEditor({ image, value, disabled, onChange }: Props) {
           className="min-w-0 flex-1 accent-primary"
         />
       </label>
+      <p className="text-xs text-muted-foreground">
+        {t("images.workingCrop", { width, height })}
+      </p>
       <div
-        className="relative overflow-hidden rounded-lg bg-background"
+        className="relative overflow-hidden rounded-lg bg-white"
         style={{ aspectRatio: `${dimensions.width}/${dimensions.height}` }}
       >
         <img
-          src={image}
+          src={preview}
           alt={t("images.sourceImage")}
           draggable={false}
           className="absolute inset-0 h-full w-full"
