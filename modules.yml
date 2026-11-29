@@ -54,37 +54,98 @@ modules:
     minimum_requirements:
       ram: 8
       vram: 6
-    estimated_size: "5-40 GB depending on model"
-    # Profile-specific models — profiles NOT listed mean the module is unavailable
-    # on that hardware (too slow or insufficient resources).
+    estimated_size: "3–11 GB of model weights, plus isolated runtimes"
+    # Initial curated Diffusers baselines. CPU-only/8 GB Apple profiles are unavailable.
+    # Model revisions and inference settings are pinned per hardware profile.
     models:
+      nvidia_small:
+        - id: diffusers:stabilityai/sd-turbo
+          type: image
+          role: default_image_gen
+          description: "SD-Turbo · Diffusers"
+          size: "3 GB"
+          generation:
+            revision: b261bac6fd2cf515557d5d0707481eafa0485ec2
+            width: 512
+            height: 512
+            steps: 4
+            guidance_scale: 0.0
+            offload: true
       nvidia_medium:
-        - id: sd3-medium:q4_k_m
+        - id: diffusers:stabilityai/sd-turbo
+          type: image
           role: default_image_gen
-          description: "StableDiffusion 3 Medium — optimized for 8-12 GB VRAM"
-          size: "5 GB"
+          description: "SD-Turbo · Diffusers"
+          size: "3 GB"
+          generation:
+            revision: b261bac6fd2cf515557d5d0707481eafa0485ec2
+            width: 512
+            height: 512
+            steps: 4
+            guidance_scale: 0.0
+            offload: true
       nvidia_large:
-        - id: sdxl:q4_k_m
+        - id: diffusers:stabilityai/sdxl-turbo
+          type: image
           role: default_image_gen
-          description: "StableDiffusion XL — high quality for 16-24 GB VRAM"
-          size: "6.5 GB"
+          description: "SDXL-Turbo · Diffusers"
+          size: "8 GB"
+          generation:
+            revision: 71153311d3dbb46851df1931d3ca6e939de83304
+            width: 512
+            height: 512
+            steps: 4
+            guidance_scale: 0.0
+            offload: true
       nvidia_xlarge:
-        - id: sdxl:f16
+        - id: diffusers:stabilityai/sdxl-turbo
+          type: image
           role: default_image_gen
-          description: "StableDiffusion XL — full precision for 32+ GB VRAM"
-          size: "13 GB"
+          description: "SDXL-Turbo · Diffusers"
+          size: "8 GB"
+          generation:
+            revision: 71153311d3dbb46851df1931d3ca6e939de83304
+            width: 512
+            height: 512
+            steps: 4
+            guidance_scale: 0.0
+            offload: true
       apple_medium:
-        - id: x/flux2-klein:4b
+        - id: mflux:lesliemore/z-image-turbo-nsfw-v2-GGUF
+          type: image
           role: default_image_gen
-          description: "Flux Klein 4B"
-          size: "5.7 GB"
+          description: "Z-Image Turbo v2 · MLX Q8 + SPAN"
+          size: "11 GB"
+          generation:
+            revision: 7567e753c45bdd16ea9c1c052af97c27a8a4a071
+            width: 768
+            height: 768
+            steps: 9
+            guidance_scale: 0.0
+            upscaler: span
       apple_large:
-        - id: x/flux2-klein:9b
+        - id: mflux:lesliemore/z-image-turbo-nsfw-v2-GGUF
+          type: image
           role: default_image_gen
-          description: "Flux Klein 9B"
-          size: "12 GB"
+          description: "Z-Image Turbo v2 · MLX Q8 + SPAN"
+          size: "11 GB"
+          generation:
+            revision: 7567e753c45bdd16ea9c1c052af97c27a8a4a071
+            width: 768
+            height: 768
+            steps: 9
+            guidance_scale: 0.0
+            upscaler: span
       apple_xlarge:
-        - id: x/z-image-turbo:bf16
+        - id: mflux:lesliemore/z-image-turbo-nsfw-v2-GGUF
+          type: image
           role: default_image_gen
-          description: "Z-Image Turbo — BF16 precision"
-          size: "33 GB"
+          description: "Z-Image Turbo v2 · MLX Q8 + SPAN"
+          size: "11 GB"
+          generation:
+            revision: 7567e753c45bdd16ea9c1c052af97c27a8a4a071
+            width: 768
+            height: 768
+            steps: 9
+            guidance_scale: 0.0
+            upscaler: span

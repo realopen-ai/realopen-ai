@@ -1,24 +1,7 @@
-/**
- * Image Generation custom configuration (Brain ▸ Tools ▸ Image Generation).
- *
- * The dedicated UI for the image-gen provider matrix. The provider
- * implementation lives in the backend service
- * (app/services/image_gen.py); this component only
- * describes/configures it:
- *
- *   Ollama  — enabled, base URL (empty = the global Ollama URL),
- *             timeout. Local diffusion models are slow, so the
- *             timeout ceiling is generous (up to 7200 s).
- *   ComfyUI — planned provider, NOT yet configurable: rendered as a
- *             static "coming soon" card so users can see the roadmap
- *             (workflow-based local generation) without being able to
- *             change anything.
- *
- * Every change persists through PUT /api/tools/use_image_gen and
- * takes effect at runtime immediately.
- */
+/** Settings for model-routed Ollama, MLX and Diffusers image generation. */
 
 import { useState } from "react";
+import { installModuleModels } from "@/api/client";
 import { Cpu, Workflow } from "lucide-react";
 
 import { useToolsStore } from "@/store/toolsStore";
@@ -167,6 +150,28 @@ type ProviderCfg = Record<string, unknown>;
 export function ImageGenCustom({ tool }: { tool: ToolInfo }) {
   const t = useT();
   const updateConfig = useToolsStore((s) => s.updateConfig);
+  const [installing, setInstalling] = useState(false);
+  const [installStatus, setInstallStatus] = useState("");
+  const install = async () => {
+    setInstalling(true);
+    setInstallStatus("Preparing image generation…");
+    let failed = false;
+    try {
+      const ok = await installModuleModels("image_generation", (event) => {
+        if (event.event === "pull_error") {
+          failed = true;
+          setInstallStatus(String(event.error));
+        } else if (event.event === "pull_status") {
+          setInstallStatus(String(event.status));
+        }
+      });
+      if (ok && !failed) setInstallStatus("Image model is ready.");
+      else if (!failed)
+        setInstallStatus("Installation could not finish. Please retry.");
+    } finally {
+      setInstalling(false);
+    }
+  };
 
   const providers = (tool.config.custom?.providers ?? {}) as Record<
     string,
@@ -184,48 +189,96 @@ export function ImageGenCustom({ tool }: { tool: ToolInfo }) {
     });
   };
 
-  const ollama = providers.ollama as ProviderCfg;
+  const useMLX =
+    tool.profile_models?.some((model) => model.precision === "Q8") ?? false;
+  const backendNames: Array<"mflux" | "diffusers" | "ollama"> = useMLX
+    ? ["mflux", "diffusers", "ollama"]
+    : ["diffusers", "ollama"];
   const enabled = (p: ProviderCfg) => p?.enabled !== false;
 
   return (
     <section>
       <SectionHeader title={t("brain.tools.imagegen.providers")} />
       <div className="space-y-3">
-        {/* Ollama */}
-        <ProviderCard
-          icon={<Cpu className="h-4 w-4" />}
-          title="Ollama"
-          subtitle={t("brain.tools.imagegen.ollamaSubtitle")}
-          enabled={enabled(ollama)}
-          canToggle={true}
-          onToggle={(v) => patchProvider("ollama", { enabled: v })}
-        >
-          <CardField
-            label={t("brain.tools.imagegen.baseUrl")}
-            help={t("brain.tools.imagegen.baseUrlHelp")}
-          >
-            <input
-              type="text"
-              defaultValue={(ollama?.base_url as string) || ""}
-              key={String(ollama?.base_url)}
-              placeholder="http://localhost:11434"
-              onBlur={(e) =>
-                patchProvider("ollama", {
-                  base_url: e.target.value.trim() || null,
-                })
+        {backendNames.map((providerName) => {
+          const config = (providers[providerName] ??
+            (providerName === "mflux"
+              ? providers.diffusers
+              : {})) as ProviderCfg;
+          return (
+            <ProviderCard
+              key={providerName}
+              icon={<Cpu className="h-4 w-4" />}
+              title={
+                {
+                  mflux: "MLX · Apple Silicon",
+                  diffusers: "Diffusers",
+                  ollama: "Ollama",
+                }[providerName]
               }
-              className={`${inputClass} w-48`}
-            />
-          </CardField>
-          <NumberField
-            label={t("brain.tools.imagegen.timeout")}
-            value={Number(ollama?.timeout_s ?? 600)}
-            min={1}
-            max={7200}
-            onCommit={(v) => patchProvider("ollama", { timeout_s: v })}
-          />
-        </ProviderCard>
+              subtitle={
+                providerName === "mflux"
+                  ? "Generate and edit using managed Apple Silicon models."
+                  : providerName === "ollama"
+                    ? "Use installed Ollama image models when its runtime supports image generation."
+                    : "Use the selected managed Diffusers model on a compatible local runtime."
+              }
+              enabled={enabled(config)}
+              canToggle={true}
+              onToggle={(v) => patchProvider(providerName, { enabled: v })}
+            >
+              <CardField
+                label="Free chat model memory"
+                help="Unload the chat model before generating an image. It reloads when the conversation continues."
+              >
+                <SettingToggle
+                  checked={config?.release_chat_model !== false}
+                  label="Free chat model memory"
+                  onChange={(value) =>
+                    patchProvider(providerName, { release_chat_model: value })
+                  }
+                />
+              </CardField>
+              <NumberField
+                label={t("brain.tools.imagegen.timeout")}
+                value={Number(config?.timeout_s ?? 600)}
+                min={1}
+                max={7200}
+                onCommit={(v) => patchProvider(providerName, { timeout_s: v })}
+              />
+            </ProviderCard>
+          );
+        })}
 
+        <div className="space-y-2">
+          <button
+            type="button"
+            disabled={installing}
+            onClick={() => void install()}
+            className="rounded-md border border-border px-3 py-2 text-xs hover:bg-accent disabled:opacity-50"
+          >
+            {installing
+              ? "Installing…"
+              : "Install / repair managed image models"}
+          </button>
+          {installStatus && (
+            <p
+              role="status"
+              className="break-words text-xs text-muted-foreground"
+            >
+              {installStatus}
+            </p>
+          )}
+        </div>
+
+        {useMLX && (
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            MLX generation defaults to SPAN enhancement. For an alternative
+            finish, open an image’s menu and choose “Enhance with RealESRGAN”.
+            Controls follow the model selected in Studio; Ollama models are
+            managed in Brain → Models.
+          </p>
+        )}
         {/* ComfyUI — planned provider, not yet configurable */}
         <ProviderCard
           icon={<Workflow className="h-4 w-4" />}

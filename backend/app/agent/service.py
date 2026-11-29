@@ -730,6 +730,13 @@ async def run_agent_stream(
         and not (message.get("metadata") or {}).get("agent_context")
     ][-8:]
     selected_tools = _select_tools(last_user)
+    if original_user_message.strip().split(maxsplit=1)[:1] == ["/imagine"]:
+        selected_tools.add("use_image_gen")
+        messages.append({"role": "system", "content": (
+            "The user invoked /imagine to generate an image. Use use_image_gen for the "
+            "requested description when available. If it is unavailable, explain how "
+            "to enable Image Generation. Do not claim an image was created without a successful tool result."
+        )})
     selected_tools.intersection_update(available_tools)
     skill_role = "voice" if interaction_mode == "voice" else "general"
     skill_catalog = "" if temporary else skill_store.routing_catalog(skill_role)
@@ -2493,6 +2500,10 @@ async def run_agent_stream(
                     exec_args["_library_query"] = image_library_intent.english_query
                 exec_args["_conversation_id"] = conversation_id
                 exec_args["_images"] = images or ()
+            elif tool_name == "use_image_gen":
+                exec_args["_chat_model"] = resolved_model
+                exec_args["_images"] = images or ()
+                exec_args["_lens_matches"] = lens_matches
             elif tool_name == "use_vision":
                 exec_args["_lens_matches"] = lens_matches
 
@@ -2536,6 +2547,7 @@ async def run_agent_stream(
                         "delegate_to_coder",
                         "summarize_artifact",
                         "use_report_gen",
+                        "use_image_gen",
                     }:
                         event_queue: asyncio.Queue = asyncio.Queue()
                         exec_args["_event_queue"] = event_queue
@@ -2566,7 +2578,7 @@ async def run_agent_stream(
                                         yield _sse_event(nested_event["event"], nested_event)
                                         continue
                                     if (
-                                        tool_name in {"summarize_artifact", "use_report_gen"}
+                                        tool_name in {"summarize_artifact", "use_report_gen", "use_image_gen"}
                                         and on_tool_call_update
                                     ):
                                         on_tool_call_update(tc_id, nested_event)
@@ -2580,7 +2592,7 @@ async def run_agent_stream(
                                 await asyncio.gather(execution, return_exceptions=True)
                     else:
                         result = await tool.execute(**exec_args)
-                if model_override:
+                if model_override and tool_name != "use_image_gen":
                     await _switch_model(model_override)
             except Exception as e:
                 execution_state.record(call, False, type(e).__name__ + ": " + str(e))

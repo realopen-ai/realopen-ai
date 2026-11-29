@@ -38,6 +38,10 @@ export function isWorkspaceRoute(pathname: string): boolean {
   return pathname === "/workspace" || pathname.startsWith("/workspace/");
 }
 
+export function isStudioRoute(pathname: string): boolean {
+  return pathname === "/studio" || pathname.startsWith("/studio/");
+}
+
 export function getBrainRoute(pathname: string): {
   tab: BrainTab;
   toolId: string | null;
@@ -63,4 +67,15 @@ export function brainTabPath(tab: BrainTab): string {
 
 export function workspaceSectionPath(section: WorkspaceSection): string {
   return `/workspace/${section}`;
+}
+
+/** Keep saved links from before Studio was split from the image library. */
+export function legacyStudioUrl(
+  pathname: string,
+  search: string,
+): string | null {
+  const params = new URLSearchParams(search);
+  return pathname === "/workspace/images" && params.has("generation")
+    ? `/studio?${params}`
+    : null;
 }

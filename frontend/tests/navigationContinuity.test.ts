@@ -62,12 +62,12 @@ test("new text and voice conversations become addressable before streaming", () 
   );
 });
 
-test("notebooks collapse ordinary workspace panes and use tabs below wide desktop widths", () => {
+test("notebooks and Studio collapse ordinary workspace panes and use tabs below wide desktop widths", () => {
   assert.match(
     appLayout,
-    /if \(showNotebook\) \{\s*if \(!panel.isCollapsed\(\)\) panel.collapse\(\);\s*return;/,
+    /if \(showNotebook \|\| showStudioPage\) \{\s*if \(!panel.isCollapsed\(\)\) panel.collapse\(\);\s*return;/,
   );
-  assert.match(appLayout, /\[panelOpen, showNotebook\]/);
+  assert.match(appLayout, /\[panelOpen, showNotebook, showStudioPage\]/);
   assert.match(appLayout, /min-width: 1280px/);
   assert.match(appLayout, /xl:ms-64 xl:me-72/);
 });

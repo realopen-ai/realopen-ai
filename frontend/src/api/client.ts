@@ -56,7 +56,9 @@ export async function fetchModels(): Promise<{
 /** A model entry in the Settings ▸ AI ▸ Models dropdowns. */
 export interface AvailableModel {
   id: string;
-  provider: "ollama" | "groq";
+  available?: boolean;
+  unavailable_reason?: string | null;
+  provider: "ollama" | "groq" | "diffusers" | "mflux";
   installed: boolean;
   description: string;
   size: string;
@@ -68,7 +70,7 @@ export interface ModelTaskSlot {
   task: string;
   label: string;
   model: string;
-  provider: "ollama" | "groq";
+  provider: "ollama" | "groq" | "diffusers" | "mflux";
   default_model: string;
   is_default: boolean;
   local_only: boolean;
@@ -274,6 +276,7 @@ export async function fetchModules(): Promise<ModuleInfo[]> {
 export async function toggleModule(
   moduleName: string,
   enabled: boolean,
+  signal?: AbortSignal,
 ): Promise<{
   module: string;
   enabled: boolean;
@@ -285,6 +288,7 @@ export async function toggleModule(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ module: moduleName, enabled }),
+      signal,
     });
     log(`   response  status=${res.status}  ok=${res.ok}`);
     if (res.ok) return await res.json();
@@ -299,6 +303,7 @@ export async function toggleModule(
 export async function installModuleModels(
   moduleName: string,
   onEvent: (event: Record<string, unknown>) => void,
+  signal?: AbortSignal,
 ): Promise<boolean> {
   log(`➡️  installModuleModels  module=${moduleName}`);
   try {
@@ -306,6 +311,7 @@ export async function installModuleModels(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ module: moduleName }),
+      signal,
     });
 
     if (!res.ok || !res.body) {
@@ -317,26 +323,32 @@ export async function installModuleModels(
     const decoder = new TextDecoder();
     let buffer = "";
 
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
+    try {
+      while (true) {
+        signal?.throwIfAborted();
+        const { done, value } = await reader.read();
+        if (done) break;
 
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() || "";
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
 
-      for (const line of lines) {
-        if (!line.startsWith("data: ")) continue;
-        try {
-          const event = JSON.parse(line.slice(6));
-          onEvent(event);
-        } catch {
-          // Skip malformed JSON
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const event = JSON.parse(line.slice(6));
+            if (!signal?.aborted) onEvent(event);
+          } catch {
+            // Skip malformed JSON
+          }
         }
       }
-    }
 
-    return true;
+      return true;
+    } finally {
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
+    }
   } catch (err) {
     dbgError(`   ❌ installModuleModels error: ${err}`);
     return false;
@@ -366,6 +378,10 @@ export interface BackendToolCall {
   genResults?: {
     type: string;
     data?: string;
+    original_data?: string;
+    original_width?: number;
+    original_height?: number;
+    upscaler?: string;
     filename?: string;
     format?: string;
     download_url?: string;

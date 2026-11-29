@@ -1,157 +1,219 @@
-"""Image generation service — provider implementations and dispatch.
+"""Authoritative image-model routing across Ollama, MLX and Diffusers."""
 
-This is the EXECUTION layer for the Image Generation tool
-(use_image_gen), following the same layering as web_search /
-report_gen / pptx_gen / excel_gen:
-
-    TOOL IMPLEMENTATION      → this service (app/services/image_gen.py)
-    TOOL CONFIG DEFINITION   → app/agent/tools/image_gen.py (config_base)
-    TOOL CONFIG DATA         → PostgreSQL (tool_configs, via config_store)
-
-Providers (each independently enable/disable-able and configured via the
-persisted tool configuration — Brain ▸ Tools ▸ Image Generation):
-
-- Ollama   — local image models through the standard /api/generate
-             endpoint (e.g. x/flux2-klein). Base URL defaults to
-             settings.OLLAMA_BASE_URL.
-- ComfyUI  — PLANNED (workflow-based local generation). The provider
-             matrix, config schema and UI structure are already in
-             place; adding it later means: implementing
-             ``generate_comfyui`` here, adding its defaults/schema to
-             the tool's config definition, and a card in the frontend
-             ImageGenCustom component — no architectural change.
-
-``generate()`` reads the persisted provider matrix (config store) and
-runs the enabled provider with the resolved model — UI changes
-therefore change runtime behavior immediately.
-"""
-
-import logging
-from typing import Any, Dict, Optional
-
+import asyncio
 import httpx
 
 from app.config import settings
+from app.services import diffusion
 
-logger = logging.getLogger(__name__)
-
-# Default generation timeout (seconds) — image diffusion is slow on
-# CPU-only machines, so this is generous by design and configurable in
-# the tool UI.
 DEFAULT_TIMEOUT_S = 600.0
 
 
-# ── Provider: Ollama ────────────────────────────────────────────────
-
-
-async def check_model_available(model: str) -> bool:
-    """Whether the image model is installed in Ollama."""
-    from app.config import ModuleConfig
-
-    return await ModuleConfig.check_model_downloaded(model)
-
-
-async def generate_ollama(
-    prompt: str,
-    model: str,
-    base_url: Optional[str] = None,
-    timeout_s: float = DEFAULT_TIMEOUT_S,
-) -> bytes:
-    """Generate an image with an Ollama image model.
-
-    Calls the Ollama /api/generate endpoint which, for image generation
-    models, returns the image as base64 (``images`` list, or a single
-    ``image`` field for x/flux2-klein style models).
-    """
-    url = (base_url or settings.OLLAMA_BASE_URL).rstrip("/")
-    async with httpx.AsyncClient(timeout=float(timeout_s)) as client:
-        response = await client.post(
-            f"{url}/api/generate",
-            json={
-                "model": model,
-                "prompt": prompt,
-                "stream": False,
-            },
-        )
-        response.raise_for_status()
-        data = response.json()
-
-    # Standard image-model response: base64 strings under "images".
-    if "images" in data and data["images"]:
-        raw = data["images"][0]
-        if isinstance(raw, bytes):
-            return raw
-        from base64 import b64decode
-
-        return b64decode(raw)
-
-    # x/flux2-klein style models return a single "image" field.
-    if model.startswith("x/flux2-klein") and "image" in data and data["image"]:
-        from base64 import b64decode
-
-        return b64decode(data["image"])
-
-    # No image payload — the model probably isn't an image model.
-    raise ValueError(
-        f"Model '{model}' did not return image data. "
-        "It may not support image generation."
-    )
-
-
-# ── Provider matrix: read config → run the enabled provider ────────
-
-
-def _providers_config() -> Dict[str, Any]:
-    """The persisted provider matrix (Brain ▸ Tools ▸ Image Generation).
-
-    Local import: keeps this service importable from the tool module
-    during package initialization without circular imports (same
-    pattern as app/services/web_search.py).
-    """
+def _providers_config():
     from app.agent.tools import config_store
 
-    cfg = config_store.get_tool_config("use_image_gen") or {}
-    return (cfg.get("custom") or {}).get("providers") or {}
+    config = config_store.get_tool_config("use_image_gen") or {}
+    return (config.get("custom") or {}).get("providers") or {}
+
+
+async def release_chat_memory(model):
+    from app.services.providers import is_groq_model
+
+    if not model or is_groq_model(model):
+        return
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            response = await client.post(
+                settings.OLLAMA_BASE_URL.rstrip("/") + "/api/generate",
+                json={"model": model, "keep_alive": 0, "stream": False},
+            )
+            response.raise_for_status()
+    except httpx.HTTPError:
+        raise RuntimeError(
+            "Could not free the chat model's GPU memory. Wait for other model tasks to finish and retry, or turn off memory release in Image Generation settings."
+        ) from None
+
+
+def backend_for(model):
+    if not isinstance(model, str) or not model.strip():
+        raise ValueError("Choose an image model.")
+    if model.startswith("mflux:"):
+        return "mflux"
+    if model.startswith("diffusers:"):
+        return "diffusers"
+    if model.startswith(("groq:", "comfyui:")):
+        raise ValueError("Choose a supported local image backend.")
+    return "ollama"
+
+
+def backend_id(model):
+    provider = backend_for(model)
+    return "mlx" if provider == "mflux" else provider
+
+
+def backend_label(model):
+    return {"mflux": "MLX", "diffusers": "Diffusers", "ollama": "Ollama"}[backend_for(model)]
+
+
+async def is_image_model(model):
+    if backend_for(model) != "ollama":
+        try:
+            diffusion.specification(model)
+            return True
+        except ValueError:
+            return False
+    from app.services import ollama_image
+
+    try:
+        await ollama_image.describe(model)
+        return True
+    except ValueError:
+        return False
+
+
+async def generation_options(model, options=None, profile=None):
+    if backend_for(model) != "ollama":
+        return diffusion.generation_options(model, options, profile)
+    from app.services import ollama_image
+
+    return ollama_image.generation_options(options, profile)
+
+
+async def preflight(model):
+    provider_config(model)
+    if backend_for(model) == "ollama":
+        from app.services import ollama_image
+
+        info = await ollama_image.describe(model)
+        if not info["available"]:
+            raise RuntimeError(info["unavailable_reason"])
+    elif not await diffusion.is_installed(model):
+        raise RuntimeError("Install or repair the selected image model first.")
+
+
+async def catalogue(profile=None):
+    from app.services import ollama_image
+
+    entries = diffusion.setup_entries(profile or settings.HARDWARE_PROFILE)
+    if (profile or settings.HARDWARE_PROFILE) in {"apple_medium", "apple_large", "apple_xlarge"}:
+        from app.services.klein_image import MODEL
+
+        entries.append({"id": MODEL, "description": "FLUX.2 Klein 4B · Reference images · MLX"})
+    # A compatible installed Diffusers model remains selectable on Apple Silicon.
+    known = {entry["id"] for entry in entries}
+    module = settings.get_modules().get("image_generation")
+    extras = []
+    if module and (profile or settings.HARDWARE_PROFILE).startswith(("apple_", "nvidia_")):
+        for models in module.get_all_profile_models().values():
+            for entry in models:
+                if entry.id.startswith("diffusers:") and entry.id not in known:
+                    extras.append(entry.to_dict())
+                    known.add(entry.id)
+    readiness, other_readiness, ollama_models = await asyncio.gather(
+        asyncio.gather(*(diffusion.is_installed(entry["id"]) for entry in entries)),
+        asyncio.gather(*(diffusion.is_installed(entry["id"]) for entry in extras)),
+        ollama_image.models(profile),
+    )
+    models = []
+    for entry, ready in [
+        *zip(entries, readiness),
+        *((entry, ready) for entry, ready in zip(extras, other_readiness) if ready),
+    ]:
+        reason = None
+        try:
+            provider_config(entry["id"])
+        except RuntimeError as exc:
+            reason = str(exc)
+        models.append(
+            {
+                "id": entry["id"],
+                "title": entry.get("description", entry["id"]),
+                "backend": backend_id(entry["id"]),
+                "installed": ready,
+                "available": ready and reason is None,
+                "unavailable_reason": reason,
+                **diffusion.capabilities(entry["id"], profile),
+            }
+        )
+    for entry in ollama_models:
+        try:
+            provider_config(entry["id"])
+        except RuntimeError as exc:
+            entry = {**entry, "available": False, "unavailable_reason": str(exc)}
+        models.append(entry)
+    return models
+
+
+def provider_config(model, providers_cfg=None):
+    providers = _providers_config() if providers_cfg is None else providers_cfg
+    provider = backend_for(model)
+    config = (providers or {}).get(
+        provider, (providers or {}).get("diffusers", {}) if provider == "mflux" else {}
+    )
+    if not config.get("enabled", True):
+        raise RuntimeError(f"Enable {backend_label(model)} in Brain → Tools → Image Generation.")
+    return config
 
 
 async def generate(
-    prompt: str,
-    model: Optional[str] = None,
-    providers_cfg: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
-    """Run the enabled image-generation provider.
+    prompt,
+    model=None,
+    providers_cfg=None,
+    *,
+    on_progress=None,
+    seed=None,
+    chat_model=None,
+    options=None,
+    image=None,
+    strength=0.6,
+    mask=None,
+    working=None,
+    references=None,
+):
+    providers_cfg = _providers_config() if providers_cfg is None else providers_cfg
+    resolved = model or settings.resolve_model("default_image_gen")
+    provider = backend_for(resolved)
+    if provider != "ollama":
+        try:
+            diffusion.specification(resolved)
+        except ValueError:
+            raise ValueError(
+                "Choose an image generation model supported by this hardware profile."
+            ) from None
+    if references:
+        from app.services.klein_image import MODEL
 
-    ``model`` is the resolved image model (Brain ▸ Tools override →
-    image task slot) — used by providers that need one (Ollama).
-    ``providers_cfg`` overrides the persisted configuration (tests).
+        if resolved != MODEL:
+            raise ValueError("Select Klein MLX to combine numbered reference images.")
+    config = provider_config(resolved, providers_cfg)
+    if provider == "ollama":
+        from app.services import ollama_image
 
-    Returns ``{"image": bytes, "provider": "Ollama"}`` — or raises
-    RuntimeError when no provider is enabled.
-    """
-    if providers_cfg is None:
-        providers_cfg = _providers_config()
-    providers_cfg = providers_cfg or {}
-
-    ollama = providers_cfg.get("ollama", {})
-    if ollama.get("enabled", True):
-        resolved = model or settings.resolve_model("default_image_gen")
-        if not resolved:
-            raise RuntimeError("No image generation model configured")
-
-        if not await check_model_available(resolved):
-            raise RuntimeError(
-                f"Model '{resolved}' not installed. " f"Run: ollama pull {resolved}"
+        if image is not None or mask is not None or working is not None:
+            raise ValueError(
+                "This Ollama image API supports text-to-image only. Choose an editing-capable model for reference images or masks."
             )
-
-        image = await generate_ollama(
-            prompt,
-            model=resolved,
-            base_url=ollama.get("base_url"),
-            timeout_s=ollama.get("timeout_s", DEFAULT_TIMEOUT_S),
-        )
-        return {"image": image, "provider": "Ollama"}
-
-    raise RuntimeError(
-        "No image generation provider enabled — enable one in "
-        "Brain → Tools → Image Generation."
+        # Check support before unloading chat or starting expensive inference.
+        info = await ollama_image.describe(resolved)
+        if not info["available"]:
+            raise RuntimeError(info["unavailable_reason"])
+    if chat_model and config.get("release_chat_model", True):
+        if on_progress:
+            on_progress({"event": "status", "message": "Freeing memory for image generation"})
+        await release_chat_memory(chat_model)
+    if provider == "ollama":
+        generator = ollama_image.generate
+    else:
+        generator = diffusion.generate
+    return await generator(
+        prompt,
+        resolved,
+        seed=seed,
+        on_progress=on_progress,
+        timeout=float(config.get("timeout_s", DEFAULT_TIMEOUT_S)),
+        **({"image": image, "strength": strength} if image is not None else {}),
+        **({"mask": mask} if mask is not None else {}),
+        **({"working": working} if working is not None else {}),
+        **({"references": references} if references else {}),
+        **({"options": options} if options is not None else {}),
     )

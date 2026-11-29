@@ -73,6 +73,10 @@ export interface ToolCallResult {
   genResults?: {
     type: string;
     data?: string;
+    original_data?: string;
+    original_width?: number;
+    original_height?: number;
+    upscaler?: string;
     filename?: string;
     format?: string;
     download_url?: string;
@@ -402,10 +406,36 @@ function dtoToConversation(dto: ConversationDTO): Conversation {
  * Exported so the voice pipeline can convert the `assistant_message`
  * WebSocket event (same DTO message shape) into final Message fields.
  */
+/** Repair historical progress snapshots saved as separate blocks with the same ID. */
+function coalesceToolCallBlocks(blocks: NonNullable<MessageDTO["blocks"]>) {
+  const result: typeof blocks = [];
+  const calls = new Map<string, (typeof blocks)[number]>();
+  for (const block of blocks) {
+    const id = block.type === "tool_call" ? block.tool_call?.id : undefined;
+    if (!id) {
+      result.push(block);
+      continue;
+    }
+    const existing = calls.get(id);
+    if (existing?.tool_call && block.tool_call) {
+      const terminal = ["completed", "error", "warning"].includes(
+        existing.tool_call.status ?? "",
+      );
+      if (!(terminal && block.tool_call.status === "running"))
+        existing.tool_call = { ...existing.tool_call, ...block.tool_call };
+    } else {
+      const copy = { ...block, tool_call: { ...block.tool_call } };
+      calls.set(id, copy);
+      result.push(copy);
+    }
+  }
+  return result;
+}
+
 export function dtoToMessage(dto: MessageDTO): Message {
   // Convert backend blocks (raw JSON) to frontend MessageBlock[] with IDs.
   const blocks: MessageBlock[] | undefined = dto.blocks
-    ? dto.blocks.map((b, i) => {
+    ? coalesceToolCallBlocks(dto.blocks).map((b, i) => {
         if (b.type === "tool_call" && b.tool_call) {
           return {
             id: `block-${dto.id}-${i}`,

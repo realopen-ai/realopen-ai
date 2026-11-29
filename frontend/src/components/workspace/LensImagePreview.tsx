@@ -51,6 +51,14 @@ export function LensImagePreview({ id }: { id: string }) {
     <section className="h-full space-y-4 overflow-y-auto p-4">
       <header className="space-y-1">
         <h2 className="break-words text-base font-medium">{image.filename}</h2>
+        {image.generation_id && (
+          <Link
+            to={`/studio?generation=${encodeURIComponent(image.generation_id)}`}
+            className="block text-xs text-muted-foreground underline underline-offset-4"
+          >
+            {t("studio.title")}
+          </Link>
+        )}
         {image.conversation_id && (
           <Link
             to={`/${image.conversation_id}`}

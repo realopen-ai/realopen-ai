@@ -7,7 +7,7 @@ from statistics import median
 from sqlalchemy import Text, and_, case, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY
 
-from app.db.models import Document, DocumentChunk, LensImage, LensPassage, Message
+from app.db.models import Document, DocumentChunk, LensImage, LensPassage, Message, ImageGeneration
 from .encoders import image_vectors, model_version, text_vectors, LensEncoderUnavailable
 
 logger = logging.getLogger(__name__)
@@ -37,16 +37,25 @@ def gallery_rows(*, conversation_id=None, source_types=None):
     conversation = func.coalesce(Document.conversation_id, Message.conversation_id)
     source_type = case(
         (LensImage.document_chunk_id.is_not(None), DOCUMENT_IMAGES),
-        (LensImage.message_id.is_not(None), GENERATED_IMAGES),
+        (
+            or_(LensImage.message_id.is_not(None), LensImage.generation_id.is_not(None)),
+            GENERATED_IMAGES,
+        ),
         (Document.message_id.is_not(None), CHAT_ATTACHMENTS),
         else_=WORKSPACE_FILES,
     )
     gallery = (
         select(
             LensImage.id,
-            Document.original_filename.label("filename"),
+            func.coalesce(
+                Document.original_filename,
+                case((ImageGeneration.id.is_not(None), func.left(ImageGeneration.prompt, 80))),
+            ).label("filename"),
+            LensImage.generation_id,
             conversation.label("conversation_id"),
-            func.coalesce(Document.created_at, Message.created_at).label("created_at"),
+            func.coalesce(
+                Document.created_at, Message.created_at, ImageGeneration.created_at
+            ).label("created_at"),
             Document.id.label("document_id"),
             LensImage.document_chunk_id,
             case(
@@ -67,16 +76,17 @@ def gallery_rows(*, conversation_id=None, source_types=None):
         .outerjoin(DocumentChunk, DocumentChunk.id == LensImage.document_chunk_id)
         .outerjoin(
             Document,
-            Document.id
-            == func.coalesce(LensImage.document_id, DocumentChunk.document_id),
+            Document.id == func.coalesce(LensImage.document_id, DocumentChunk.document_id),
         )
         .outerjoin(Message, Message.id == LensImage.message_id)
+        .outerjoin(ImageGeneration, ImageGeneration.id == LensImage.generation_id)
         .where(
             LensImage.thumbnail.is_not(None),
             LensImage.error.is_(None),
             or_(
                 Document.mime_type.startswith("image/"),
                 Message.id.is_not(None),
+                ImageGeneration.id.is_not(None),
                 and_(
                     DocumentChunk.chunk_type == "image_description",
                     DocumentChunk.image_path.is_not(None),
@@ -101,6 +111,7 @@ async def exact_candidates(db, query: str, conversation_id=None, source_types=No
         compact = func.regexp_replace(ocr, r"\s*([_:/.-])\s*", r"\1", "g")
         matches.append(func.strpos(compact, needle) > 0)
     matches.append(func.strpos(func.lower(Document.original_filename), needle) > 0)
+    matches.append(func.strpos(func.lower(ImageGeneration.prompt), needle) > 0)
     phrase_match = or_(*matches)
     terms = list(dict.fromkeys(re.findall(r"[^\W_]{3,}", needle)))
     if len(terms) > 1:
@@ -127,8 +138,7 @@ async def visual_scores(db, config, vector, conversation_id=None, source_types=N
                 gallery_rows(conversation_id=conversation_id, source_types=source_types)
                 .with_only_columns(LensImage.id, literal(1.0) - distance)
                 .where(
-                    LensImage.visual_version
-                    == model_version("siglip2", config.siglip2),
+                    LensImage.visual_version == model_version("siglip2", config.siglip2),
                     LensImage.visual_embedding.is_not(None),
                 )
                 .order_by(distance, LensImage.id)
@@ -141,9 +151,7 @@ async def visual_scores(db, config, vector, conversation_id=None, source_types=N
 async def semantic_scores(db, config, vector, conversation_id=None, source_types=None):
     if vector is None:
         return {}, 0
-    similarity = (1.0 - func.min(LensPassage.embedding.cosine_distance(vector))).label(
-        "similarity"
-    )
+    similarity = (1.0 - func.min(LensPassage.embedding.cosine_distance(vector))).label("similarity")
     ranked = (
         gallery_rows(conversation_id=conversation_id, source_types=source_types)
         .join_from(LensImage, LensPassage, LensPassage.image_id == LensImage.id)
@@ -174,15 +182,11 @@ def rank(exact, visual, semantic, background=None):
     """
     exact_ids = set(exact)
     baseline = (
-        background
-        if background is not None
-        else (median(semantic.values()) if semantic else 0)
+        background if background is not None else (median(semantic.values()) if semantic else 0)
     )
     scores = dict(visual)
     for ident, similarity in semantic.items():
-        strength = max(
-            0, min(1, (similarity - 0.83) / 0.06, (similarity - baseline - 0.04) / 0.06)
-        )
+        strength = max(0, min(1, (similarity - 0.83) / 0.06, (similarity - baseline - 0.04) / 0.06))
         if ident in scores:
             scores[ident] += 0.16 * strength
         elif similarity >= 0.83:
@@ -200,9 +204,7 @@ async def _query_vector(config, ident, query):
     except LensEncoderUnavailable:
         raise
     except Exception as exc:
-        logger.warning(
-            "Lens %s query encoder unavailable (%s)", ident, type(exc).__name__
-        )
+        logger.warning("Lens %s query encoder unavailable (%s)", ident, type(exc).__name__)
         return None
 
 
@@ -223,12 +225,8 @@ async def find_images(
     if reference is not None:
         vectors = await image_vectors(config, [reference])
         if vectors is None:
-            raise LensVisualUnavailable(
-                "Install the profile's SigLIP2 model in Brain → Models."
-            )
-        ids = list(
-            await visual_scores(db, config, vectors[0], conversation_id, source_types)
-        )
+            raise LensVisualUnavailable("Install the profile's SigLIP2 model in Brain → Models.")
+        ids = list(await visual_scores(db, config, vectors[0], conversation_id, source_types))
     else:
         exact = await exact_candidates(db, query, conversation_id, source_types)
         if exact:
@@ -236,9 +234,7 @@ async def find_images(
         else:
             visual_vector = await _query_vector(config, "siglip2", query)
             semantic_vector = await _query_vector(config, "e5", query)
-            visual = await visual_scores(
-                db, config, visual_vector, conversation_id, source_types
-            )
+            visual = await visual_scores(db, config, visual_vector, conversation_id, source_types)
             semantic, background = await semantic_scores(
                 db, config, semantic_vector, conversation_id, source_types
             )
@@ -246,9 +242,9 @@ async def find_images(
     ids = ids[:limit]
     if not ids:
         return []
-    gallery = gallery_rows(
-        conversation_id=conversation_id, source_types=source_types
-    ).where(LensImage.id.in_(ids))
+    gallery = gallery_rows(conversation_id=conversation_id, source_types=source_types).where(
+        LensImage.id.in_(ids)
+    )
     if include_ocr:
         gallery = gallery.add_columns(LensImage.ocr_text)
     rows = (await db.execute(gallery)).mappings()

@@ -1,251 +1,237 @@
-"""Tests for the Image Generation agent tool (app/agent/tools/image_gen.py).
+"""Agent tool tests for generated images, progress, seeds, and provider settings."""
 
-Scope:
-- Tool schema (parameters, required params) and registry entry.
-- execute(): model resolution via the config store, delegation to the
-  image generation service, base64 deliverable in gen_results (verified
-  by decoding it back into a REAL PNG file opened with PIL), and the
-  error branch when the service fails.
-- The _validate_image_gen_custom provider-matrix validator (every error
-  class + accepted shapes).
-
-Mocks:
-- app.services.image_gen.generate is patched through the tool module's
-  service reference — no Ollama call, no model availability check.
-- app.agent.tools.config_store.resolve_tool_model is patched.
-- PIL is used for the fake image fixture and to verify the round trip
-  into a tmp file.
-"""
-
+import asyncio
 import base64
 import io
-import sys
-from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
 import pytest
-
-BACKEND_ROOT = Path(__file__).resolve().parent.parent
-if str(BACKEND_ROOT) not in sys.path:
-    sys.path.insert(0, str(BACKEND_ROOT))
-
-import app.agent.tools  # noqa: E402,F401
-from app.agent.base import ToolType, get_tool_registry  # noqa: E402
-from app.agent.tools.config_base import config_registry  # noqa: E402
-from app.agent.tools.image_gen import (  # noqa: E402
-    IMAGE_GEN_CONFIG,
-    ImageGenTool,
-    _validate_image_gen_custom,
-)
+from PIL import Image
+from app.agent.tools import image_gen, config_store
 
 
 @pytest.fixture
-def png_bytes():
-    """A real 1×1 blue PNG built with PIL."""
-    from PIL import Image
-
+def generate(monkeypatch):
     buffer = io.BytesIO()
-    Image.new("RGB", (1, 1), (0, 0, 255)).save(buffer, format="PNG")
-    return buffer.getvalue()
-
-
-# ── Schema ──────────────────────────────────────────────────────────
-
-
-class TestImageGenSchema:
-    def test_parameters_and_required_params(self):
-        tool = ImageGenTool()
-        params = tool.get_parameters()
-        assert set(params) == {"prompt"}
-        assert params["prompt"]["type"] == "string"
-        assert tool.get_required_params() == ["prompt"]
-
-    def test_tool_metadata_and_registry(self):
-        tool = ImageGenTool()
-        assert tool.name == "use_image_gen"
-        assert tool.display_name == "Image Generation"
-        assert tool.tool_type is ToolType.IMAGE_GEN
-        assert get_tool_registry().has_tool("use_image_gen")
-
-    def test_config_definition_registered(self):
-        definition = config_registry.get("use_image_gen")
-        assert definition is IMAGE_GEN_CONFIG
-        assert definition.model_task_slot == "image"
-        defaults = definition.custom_defaults["providers"]["ollama"]
-        assert defaults["enabled"] is True
-        assert defaults["timeout_s"] == 600
-        assert defaults["base_url"] is None
-
-
-# ── execute() ───────────────────────────────────────────────────────
-
-
-class TestImageGenExecute:
-    @pytest.mark.asyncio
-    async def test_happy_path_returns_base64_deliverable(self, png_bytes):
-        generate = AsyncMock(return_value={"image": png_bytes, "provider": "Ollama"})
-        with (
-            patch("app.agent.tools.image_gen.image_gen_service.generate", generate),
-            patch(
-                "app.agent.tools.config_store.resolve_tool_model",
-                AsyncMock(return_value="img-model"),
-            ),
-        ):
-            result = await ImageGenTool().execute(prompt="a blue dot")
-
-        assert result.success is True
-        assert result.output == "Image generated for: a blue dot"
-
-        generate.assert_awaited_once_with("a blue dot", model="img-model")
-
-        gen = result.tool_call.gen_results
-        assert gen and gen[0]["type"] == "image"
-        assert gen[0]["data"] == base64.b64encode(png_bytes).decode("utf-8")
-        call = result.tool_call
-        assert call.status == "completed"
-        assert call.image_description == "a blue dot"
-        assert call.error is None
-
-    @pytest.mark.asyncio
-    async def test_generated_image_decodes_to_valid_png(self, png_bytes, tmp_path):
-        """The deliverable's base64 payload must be a real openable image."""
-        from PIL import Image
-
-        generate = AsyncMock(return_value={"image": png_bytes, "provider": "Ollama"})
-        with (
-            patch("app.agent.tools.image_gen.image_gen_service.generate", generate),
-            patch(
-                "app.agent.tools.config_store.resolve_tool_model",
-                AsyncMock(return_value="m"),
-            ),
-        ):
-            result = await ImageGenTool().execute(prompt="p")
-
-        data = base64.b64decode(result.tool_call.gen_results[0]["data"])
-        saved = tmp_path / "generated.png"
-        saved.write_bytes(data)
-
-        with Image.open(saved) as image:
-            image.load()
-            assert image.format == "PNG"
-            assert image.size == (1, 1)
-
-    @pytest.mark.asyncio
-    async def test_model_resolution_args(self):
-        generate = AsyncMock(return_value={"image": b"x", "provider": "Ollama"})
-        resolver = AsyncMock(return_value="resolved-img-model")
-        with (
-            patch("app.agent.tools.image_gen.image_gen_service.generate", generate),
-            patch("app.agent.tools.config_store.resolve_tool_model", resolver),
-        ):
-            await ImageGenTool().execute(prompt="p")
-
-        resolver.assert_awaited_once_with("use_image_gen", task="image")
-        assert generate.await_args.kwargs["model"] == "resolved-img-model"
-
-    @pytest.mark.asyncio
-    async def test_service_failure_returns_error(self):
-        generate = AsyncMock(side_effect=RuntimeError("No provider enabled"))
-        with (
-            patch("app.agent.tools.image_gen.image_gen_service.generate", generate),
-            patch(
-                "app.agent.tools.config_store.resolve_tool_model",
-                AsyncMock(return_value="m"),
-            ),
-        ):
-            result = await ImageGenTool().execute(prompt="p")
-
-        assert result.success is False
-        assert result.output == "Image generation failed: No provider enabled"
-        call = result.tool_call
-        assert call.status == "error"
-        assert call.error == "No provider enabled"
-        assert call.gen_results is None
-
-    @pytest.mark.asyncio
-    async def test_missing_prompt_raises_type_error(self):
-        with pytest.raises(TypeError):
-            await ImageGenTool().execute()
-
-
-# ── Provider matrix validator ───────────────────────────────────────
-
-
-class TestImageGenCustomValidator:
-    def test_rejects_non_object(self):
-        with pytest.raises(ValueError, match="'custom' must be an object"):
-            _validate_image_gen_custom("nope")
-
-    def test_rejects_non_object_providers(self):
-        with pytest.raises(ValueError, match="'custom.providers' must be an object"):
-            _validate_image_gen_custom({"providers": ["ollama"]})
-
-    def test_rejects_unknown_provider(self):
-        with pytest.raises(ValueError, match="Unknown image generation provider"):
-            _validate_image_gen_custom({"providers": {"comfyui": {}}})
-
-    def test_rejects_non_object_provider_settings(self):
-        with pytest.raises(ValueError, match="settings must be an object"):
-            _validate_image_gen_custom({"providers": {"ollama": "http://x"}})
-
-    def test_rejects_non_bool_enabled(self):
-        with pytest.raises(ValueError, match="'enabled' must be a boolean"):
-            _validate_image_gen_custom(
-                {"providers": {"ollama": {"enabled": "yes"}}}
-            )
-
-    def test_rejects_non_numeric_timeout(self):
-        with pytest.raises(ValueError, match="'timeout_s' must be a number"):
-            _validate_image_gen_custom(
-                {"providers": {"ollama": {"timeout_s": "soon"}}}
-            )
-
-    @pytest.mark.parametrize("value", [0, -1, 7201])
-    def test_rejects_out_of_range_timeout(self, value):
-        with pytest.raises(ValueError, match="between 1 and 7200"):
-            _validate_image_gen_custom(
-                {"providers": {"ollama": {"timeout_s": value}}}
-            )
-
-    @pytest.mark.parametrize("value", [1, 600, 7200, "90"])
-    def test_accepts_valid_timeout(self, value):
-        cleaned = _validate_image_gen_custom(
-            {"providers": {"ollama": {"timeout_s": value}}}
-        )
-        assert "timeout_s" in cleaned["providers"]["ollama"]
-
-    def test_base_url_none_allowed(self):
-        cleaned = _validate_image_gen_custom(
-            {"providers": {"ollama": {"base_url": None}}}
-        )
-        assert cleaned["providers"]["ollama"]["base_url"] is None
-
-    @pytest.mark.parametrize("base", ["", "   ", "ftp://host", "just-text"])
-    def test_rejects_invalid_base_url(self, base):
-        with pytest.raises(ValueError, match="'base_url' must"):
-            _validate_image_gen_custom(
-                {"providers": {"ollama": {"base_url": base}}}
-            )
-
-    @pytest.mark.parametrize("base", ["http://localhost:11434", "https://gpu.box"])
-    def test_accepts_valid_base_url(self, base):
-        cleaned = _validate_image_gen_custom(
-            {"providers": {"ollama": {"base_url": base}}}
-        )
-        assert cleaned["providers"]["ollama"]["base_url"] == base
-
-    def test_custom_without_providers_passes_through(self):
-        cleaned = _validate_image_gen_custom({"anything": 1})
-        assert cleaned == {"anything": 1}
-
-    def test_full_valid_matrix(self):
-        matrix = {
-            "providers": {
-                "ollama": {
-                    "enabled": True,
-                    "base_url": "http://ollama:11434",
-                    "timeout_s": 120,
-                }
-            }
+    Image.new("RGB", (2, 2)).save(buffer, "PNG")
+    mock = AsyncMock(
+        return_value={
+            "image": buffer.getvalue(),
+            "provider": "Diffusers",
+            "seed": 7,
+            "width": 2,
+            "height": 2,
         }
-        assert _validate_image_gen_custom(matrix) == matrix
+    )
+    monkeypatch.setattr(image_gen.image_gen_service, "generate", mock)
+    monkeypatch.setattr(
+        config_store, "resolve_tool_model", AsyncMock(return_value="diffusers:test")
+    )
+    return mock
+
+
+@pytest.mark.asyncio
+async def test_image_metadata_and_png_survive_tool_result(generate):
+    result = await image_gen.ImageGenTool().execute(prompt="heart diagram", seed=7)
+    assert result.success and result.tool_call.status == "completed"
+    output = result.tool_call.gen_results[0]
+    assert output["filename"].endswith(".png") and output["seed"] == 7
+    Image.open(io.BytesIO(base64.b64decode(output["data"]))).verify()
+    assert result.tool_call.image_description == "heart diagram"
+
+
+@pytest.mark.asyncio
+async def test_real_progress_is_sent_to_parent_tool_call(generate):
+    async def run(*args, **kwargs):
+        kwargs["on_progress"](
+            {
+                "event": "progress",
+                "stage": "Generating image",
+                "completed": 1,
+                "total": 4,
+            }
+        )
+        return generate.return_value
+
+    generate.side_effect = run
+    queue = asyncio.Queue()
+    await image_gen.ImageGenTool().execute(
+        prompt="heart", _event_queue=queue, _parent_tool_call_id="parent"
+    )
+    event = await queue.get()
+    assert event["id"] == "parent" and event["progress"]["completed"] == 1
+    assert event["progress"]["total"] == 4
+
+
+@pytest.mark.asyncio
+async def test_cancel_propagates_instead_of_returning_an_image(generate):
+    generate.side_effect = asyncio.CancelledError
+    with pytest.raises(asyncio.CancelledError):
+        await image_gen.ImageGenTool().execute(prompt="heart")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "prompt,seed", [("", None), ("x" * 4001, None), ("heart", -1), ("heart", True)]
+)
+async def test_invalid_input_never_starts_generation(generate, prompt, seed):
+    result = await image_gen.ImageGenTool().execute(prompt=prompt, seed=seed)
+    assert not result.success
+    generate.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_worker_failure_is_not_reported_as_generated(generate):
+    generate.side_effect = RuntimeError("Not enough GPU memory")
+    result = await image_gen.ImageGenTool().execute(prompt="heart")
+    assert not result.success and result.tool_call.status == "error"
+    assert not result.tool_call.gen_results and "GPU memory" in result.output
+
+
+@pytest.mark.parametrize("value", [0, -1, 7201, True, "90", float("nan")])
+def test_invalid_timeout_is_rejected(value):
+    with pytest.raises(ValueError):
+        image_gen._validate_image_gen_custom({"providers": {"diffusers": {"timeout_s": value}}})
+
+
+def test_config_is_profile_selected_and_comfyui_is_not_enabled():
+    assert image_gen.IMAGE_GEN_CONFIG.profile_models is not None
+    assert image_gen.IMAGE_GEN_CONFIG.custom_defaults == {
+        "providers": {"diffusers": {"enabled": True, "timeout_s": 600, "release_chat_model": True}}
+    }
+    with pytest.raises(ValueError):
+        image_gen._validate_image_gen_custom({"providers": {"comfyui": {"enabled": True}}})
+
+
+@pytest.mark.asyncio
+async def test_original_is_retained_for_enhancement_but_not_sent_to_model(generate):
+    generate.return_value.update(
+        original_data="original-image-base64",
+        original_width=768,
+        original_height=768,
+        upscaler="span",
+    )
+    result = await image_gen.ImageGenTool().execute(prompt="a red mug")
+    assert result.success
+    assert result.tool_call.gen_results[0]["original_data"] == "original-image-base64"
+    assert "original-image-base64" not in result.output
+    assert '"upscaler": "span"' in result.output
+
+
+@pytest.mark.asyncio
+async def test_img2img_uses_only_explicit_current_turn_reference(generate, monkeypatch):
+    monkeypatch.setattr(image_gen.diffusion, "specification", lambda model: {"steps": 9})
+    encoded = base64.b64encode(generate.return_value["image"]).decode()
+    result = await image_gen.ImageGenTool().execute(
+        prompt="a watercolor house", reference_image=1, strength=0.5, _images=[encoded]
+    )
+    assert result.success
+    assert generate.await_args.kwargs["strength"] == 0.5
+    assert generate.await_args.kwargs["image"] == encoded
+    assert result.tool_call.gen_results[0]["mode"] == "img2img"
+    generate.reset_mock()
+    for arguments in (
+        {"reference_image": 2},
+        {"reference_image": True},
+        {"lens_image_id": "unseen"},
+        {"reference_image": 1, "lens_image_id": "unseen"},
+        {"reference_image": 1, "strength": True},
+    ):
+        assert not (
+            await image_gen.ImageGenTool().execute(prompt="a house", _images=[encoded], **arguments)
+        ).success
+    generate.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_img2img_accepts_authorized_lens_source(generate, monkeypatch):
+    from uuid import uuid4
+    from app.db import session
+    from app.services.lens import index
+
+    monkeypatch.setattr(image_gen.diffusion, "specification", lambda model: {"steps": 9})
+    image_id = str(uuid4())
+    row = object()
+
+    class DB:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def get(self, model, ident):
+            assert str(ident) == image_id
+            return row
+
+    monkeypatch.setattr(session, "async_session_factory", DB)
+    monkeypatch.setattr(
+        index, "source_bytes", AsyncMock(return_value=generate.return_value["image"])
+    )
+    result = await image_gen.ImageGenTool().execute(
+        prompt="a watercolor house",
+        lens_image_id=image_id,
+        _lens_matches={image_id: {"image_id": image_id}},
+    )
+    assert result.success
+    assert (
+        generate.await_args.kwargs["image"]
+        == base64.b64encode(generate.return_value["image"]).decode()
+    )
+
+
+@pytest.mark.asyncio
+async def test_inpainting_requires_explicit_attached_mask(generate, monkeypatch):
+    monkeypatch.setattr(image_gen.diffusion, "specification", lambda model: {"steps": 9})
+    source = base64.b64encode(generate.return_value["image"]).decode()
+    buffer = io.BytesIO()
+    Image.new("L", (2, 2), 255).save(buffer, "PNG")
+    mask = base64.b64encode(buffer.getvalue()).decode()
+    result = await image_gen.ImageGenTool().execute(
+        prompt="a blue house", reference_image=1, mask_reference_image=2, _images=[source, mask]
+    )
+    assert result.success
+    assert generate.await_args.kwargs["mask"] == mask
+    assert generate.await_args.kwargs["strength"] == 1.0
+    assert result.tool_call.gen_results[0]["mode"] == "inpaint"
+    generate.reset_mock()
+    for args in (
+        {"mask_reference_image": 2},
+        {"reference_image": 1, "mask_reference_image": 3},
+        {"reference_image": 1, "mask_reference_image": True},
+    ):
+        assert not (
+            await image_gen.ImageGenTool().execute(prompt="a house", _images=[source, mask], **args)
+        ).success
+    generate.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_three_attached_references_are_ordered_and_capability_checked(generate, monkeypatch):
+    from app.services.klein_image import MODEL
+
+    monkeypatch.setattr(config_store, "resolve_tool_model", AsyncMock(return_value=MODEL))
+    attached = []
+    for color in ("red", "blue", "green"):
+        buffer = io.BytesIO()
+        Image.new("RGB", (32, 32), color).save(buffer, "PNG")
+        attached.append(base64.b64encode(buffer.getvalue()).decode())
+    result = await image_gen.ImageGenTool().execute(
+        prompt="combine image 1 and image 2 and image 3",
+        reference_images=[3, 1, 2],
+        _images=attached,
+    )
+    assert result.success
+    assert generate.await_args.kwargs["references"] == [attached[i] for i in (2, 0, 1)]
+    assert result.tool_call.gen_results[0]["reference_count"] == 3
+    generate.reset_mock()
+    for references in ([], [0], [True], [4], [1, 2, 3, 1]):
+        result = await image_gen.ImageGenTool().execute(
+            prompt="combine", reference_images=references, _images=attached
+        )
+        assert not result.success
+    generate.assert_not_awaited()
+    result = await image_gen.ImageGenTool().execute(
+        prompt="combine", reference_images=[1], strength=0.8, _images=attached
+    )
+    assert not result.success

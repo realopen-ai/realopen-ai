@@ -105,6 +105,24 @@ async def get_available_models():
     current selections and their setup defaults.
     """
     listing = await providers.list_available_models()
+    from app.services import image_gen
+
+    by_id = {entry["id"]: entry for entry in listing["models"]}
+    for entry in await image_gen.catalogue():
+        mapped = {
+            "id": entry["id"],
+            "description": entry["title"],
+            "provider": "mflux" if entry["backend"] == "mlx" else entry["backend"],
+            "type": "image",
+            "installed": entry["installed"],
+            "available": entry["available"],
+            "unavailable_reason": entry.get("unavailable_reason"),
+            "size": "",
+        }
+        if entry["id"] in by_id:
+            by_id[entry["id"]].update(mapped)
+        else:
+            listing["models"].append(mapped)
     tasks = await model_prefs.task_overview()
     return {**listing, "tasks": tasks}
 

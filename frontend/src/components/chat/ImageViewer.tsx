@@ -15,6 +15,7 @@ import {
   Search,
   ZoomIn,
   ZoomOut,
+  Sparkles,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -61,6 +62,7 @@ export function ImageViewer() {
     useImageViewerStore();
   const openSideTab = useUIStore((s) => s.openSideTab);
   const current = selected === null ? undefined : images[selected];
+  const [enhanced, setEnhanced] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [action, setAction] = useState<string | null>(null);
@@ -76,6 +78,7 @@ export function ImageViewer() {
   const [viewportSize, setViewportSize] = useState({ width: 800, height: 600 });
 
   useEffect(() => {
+    setEnhanced(null);
     operation.current?.abort();
     operation.current = null;
     setZoom(1);
@@ -119,6 +122,56 @@ export function ImageViewer() {
     return () => observer.disconnect();
   }, [current?.src]);
 
+  useEffect(() => {
+    return () => {
+      if (enhanced) URL.revokeObjectURL(enhanced);
+    };
+  }, [enhanced]);
+
+  async function enhance() {
+    if (!current || action) return;
+    const controller = new AbortController();
+    operation.current = controller;
+    setAction("enhance");
+    setError(null);
+    try {
+      const original = current.originalSrc
+        ? {
+            ...current,
+            src: current.originalSrc,
+            downloadSrc: current.originalSrc,
+            file: undefined,
+          }
+        : current;
+      const file = await imageFile(original, controller.signal);
+      const body = new FormData();
+      body.append("file", file);
+      const response = await fetch("/api/images/upscale", {
+        method: "POST",
+        body,
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        const reason = await response.json().catch(() => null);
+        throw new Error(reason?.detail || t("chat.image.enhanceError"));
+      }
+      const blob = await response.blob();
+      if (controller.signal.aborted) return;
+      setEnhanced(URL.createObjectURL(blob));
+      setZoom(1);
+      setRotation(0);
+    } catch (reason) {
+      if (!controller.signal.aborted)
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : t("chat.image.enhanceError"),
+        );
+    } finally {
+      if (operation.current === controller) setAction(null);
+    }
+  }
+
   async function run(kind: "similar" | "ask" | "text") {
     if (!current || action) return;
     const controller = new AbortController();
@@ -126,7 +179,17 @@ export function ImageViewer() {
     setAction(kind);
     setError(null);
     try {
-      const file = await imageFile(current, controller.signal);
+      const file = await imageFile(
+        enhanced
+          ? {
+              ...current,
+              src: enhanced,
+              downloadSrc: enhanced,
+              file: undefined,
+            }
+          : current,
+        controller.signal,
+      );
       if (controller.signal.aborted) return;
       if (kind === "similar") {
         const result = await lensClient.similar(file, controller.signal);
@@ -247,6 +310,20 @@ export function ImageViewer() {
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                {current.originalSrc && (
+                  <DropdownMenuItem
+                    disabled={!!action}
+                    onSelect={() => void enhance()}
+                  >
+                    <Sparkles />
+                    {t("chat.image.enhance")}
+                  </DropdownMenuItem>
+                )}
+                {enhanced && (
+                  <DropdownMenuItem onSelect={() => setEnhanced(null)}>
+                    {t("chat.image.showSaved")}
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem
                   disabled={!!action}
                   onSelect={() => {
@@ -265,8 +342,12 @@ export function ImageViewer() {
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                   <a
-                    href={current.downloadSrc ?? current.src}
-                    download={current.filename}
+                    href={enhanced ?? current.downloadSrc ?? current.src}
+                    download={
+                      enhanced
+                        ? `realesrgan-${current.filename}`
+                        : current.filename
+                    }
                   >
                     <Download />
                     {t("chat.image.download")}
@@ -286,9 +367,14 @@ export function ImageViewer() {
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-          {(error || action === "text") && (
+          {(error || action === "text" || action === "enhance" || enhanced) && (
             <p role={error ? "alert" : "status"} className="px-4 py-2 text-sm">
-              {error || t("chat.image.extracting")}
+              {error ||
+                (action === "enhance"
+                  ? t("chat.image.enhancing")
+                  : action === "text"
+                    ? t("chat.image.extracting")
+                    : t("chat.image.enhanced"))}
             </p>
           )}
           <div className="flex max-h-[75dvh] flex-col">
@@ -306,7 +392,7 @@ export function ImageViewer() {
                   style={{ width: renderWidth, height: renderHeight }}
                 >
                   <img
-                    src={current.src}
+                    src={enhanced ?? current.src}
                     alt={current.filename}
                     draggable={false}
                     onLoad={(event) =>

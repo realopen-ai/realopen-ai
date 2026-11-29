@@ -14,8 +14,8 @@ Each slot either holds an explicit model id (user selection, persisted at
 from ``profiles.yml`` — i.e. the models chosen at setup.
 
 Slot constraints:
-- ``vision`` and ``image`` are LOCAL-ONLY (they rely on Ollama-native
-  image/generate formats), so cloud (Groq) models are rejected there.
+- ``vision`` and ``image`` are LOCAL-ONLY. Image generation routes the selected
+  model to Ollama, MLX or Diffusers; cloud (Groq) models are rejected there.
 
 Preferences are validated on write AND on read: a pref whose model has
 since been uninstalled (or whose provider was disconnected) is ignored
@@ -113,6 +113,10 @@ def _save_prefs(prefs: Dict[str, str]) -> None:
 
 async def _is_valid_model(model_id: str) -> bool:
     """A pref target is valid when its provider can actually run it."""
+    if model_id.startswith(("diffusers:", "mflux:")):
+        from app.services.diffusion import specifications
+
+        return model_id in specifications()
     if providers.is_groq_model(model_id):
         # Cloud model — requires a saved (validated-on-connect) key
         return providers.get_groq_key() is not None
@@ -147,6 +151,10 @@ async def resolve_task_model(task: str) -> str:
     if slot is None:
         raise KeyError(f"Unknown task slot: {task!r}")
     pref = get_prefs().get(task)
+    if task == "image" and pref:
+        # Image selections are authoritative. Report an unavailable backend;
+        # never quietly substitute another model/provider after a runtime change.
+        return pref
     if pref and await _is_valid_model(pref):
         return pref
     return settings.resolve_model(slot["fallback_role"])
@@ -161,6 +169,8 @@ async def resolve_chat_request_model(raw_model: str) -> str:
     already concrete.
     """
     raw = (raw_model or "default").strip()
+    if raw == "default_image_gen" or raw.startswith(("diffusers:", "mflux:")):
+        return await resolve_task_model("chat")
     if raw in _CHAT_ROLE_ALIASES:
         return await resolve_task_model("chat")
     return settings.resolve_model(raw)
@@ -186,6 +196,17 @@ async def set_task_model(task: str, model: Optional[str]) -> Dict[str, Any]:
         return await task_row(task)
 
     model = model.strip()
+    if task == "image":
+        if providers.is_groq_model(model):
+            raise ValueError("Image generation runs locally; choose a local image model.")
+        from app.services import image_gen
+
+        if not await image_gen.is_image_model(model):
+            raise ValueError(
+                "Choose an installed Ollama image model or a supported managed image model."
+            )
+    elif model.startswith(("diffusers:", "mflux:")):
+        raise ValueError("Image generation models cannot be used for text or vision tasks.")
     if providers.is_groq_model(model):
         if TASK_SLOTS[task]["local_only"]:
             raise ValueError(
@@ -194,7 +215,7 @@ async def set_task_model(task: str, model: Optional[str]) -> Dict[str, Any]:
             )
         if providers.get_groq_key() is None:
             raise ValueError("Connect the Groq provider before selecting its models.")
-    else:
+    elif task != "image":
         # Local model: must be installed in Ollama or a known profile model
         tags = await providers._fetch_ollama_tags()
         installed_ids = {m["id"] for m in tags}
@@ -202,8 +223,7 @@ async def set_task_model(task: str, model: Optional[str]) -> Dict[str, Any]:
         reachable = providers._tags_cache.get("reachable", False)
         if reachable and model not in (installed_ids | known_ids):
             raise ValueError(
-                f"Model {model!r} is not installed in Ollama "
-                "(pull it first or pick another model)."
+                f"Model {model!r} is not installed in Ollama (pull it first or pick another model)."
             )
 
     with _prefs_lock:

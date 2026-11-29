@@ -111,7 +111,15 @@ def is_groq_model(model_id: str) -> bool:
 
 def provider_of(model_id: str) -> str:
     """'groq' | 'ollama' for any model id."""
-    return "groq" if is_groq_model(model_id) else "ollama"
+    return (
+        "mflux"
+        if model_id.startswith("mflux:")
+        else "diffusers"
+        if model_id.startswith("diffusers:")
+        else "groq"
+        if is_groq_model(model_id)
+        else "ollama"
+    )
 
 
 # ─── Ollama status + installed models ───────────────────────────────
@@ -377,11 +385,16 @@ async def list_available_models() -> Dict[str, Any]:
     for m in settings.get_available_models():
         mid = m.get("id", "")
         if mid and mid not in installed_ids:
+            ready = False
+            if mid.startswith(("diffusers:", "mflux:")):
+                from app.services.diffusion import is_installed
+
+                ready = await is_installed(mid)
             profile_models.append(
                 {
                     "id": mid,
-                    "provider": "ollama",
-                    "installed": False,
+                    "provider": provider_of(mid),
+                    "installed": ready,
                     "description": m.get("description") or pretty_model_name(mid),
                     "size": m.get("size", ""),
                     "type": m.get("type", "chat"),
@@ -488,9 +501,7 @@ def _groq_payload(
     }
     if tools:
         payload["tools"] = tools
-    options = (
-        (kwargs.get("options") or {}) if isinstance(kwargs.get("options"), dict) else {}
-    )
+    options = (kwargs.get("options") or {}) if isinstance(kwargs.get("options"), dict) else {}
     if options.get("num_predict") is not None:
         payload["max_tokens"] = int(options["num_predict"])
     if options.get("temperature") is not None:
@@ -540,11 +551,7 @@ async def chat_once(
             "done": True,
             "provider": "groq",
             "finish_reason": choice.get("finish_reason"),
-            **(
-                {"usage": runtime_usage(data, "groq")}
-                if runtime_usage(data, "groq")
-                else {}
-            ),
+            **({"usage": runtime_usage(data, "groq")} if runtime_usage(data, "groq") else {}),
         }
 
     # Ollama path — kwargs pass through unchanged (think/format/options)

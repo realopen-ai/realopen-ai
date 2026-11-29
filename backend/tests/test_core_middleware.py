@@ -382,9 +382,7 @@ def test_truncate_zero_limit():
 
 
 @pytest.mark.asyncio
-async def test_binary_upload_is_streamed_without_buffering_or_logging_contents(
-    monkeypatch, capsys
-):
+async def test_binary_upload_is_streamed_without_buffering_or_logging_contents(monkeypatch, capsys):
     monkeypatch.setattr("app.core.middleware.is_debug", lambda: True)
     app = FastAPI()
     app.add_middleware(DebugLoggingMiddleware)
@@ -412,3 +410,21 @@ async def test_binary_upload_is_streamed_without_buffering_or_logging_contents(
     output = capsys.readouterr().out
     assert "<binary stream>" in output
     assert "private model weights" not in output
+
+
+@pytest.mark.asyncio
+async def test_image_json_is_not_buffered_or_logged_in_debug(monkeypatch, capsys):
+    monkeypatch.setattr("app.core.middleware.is_debug", lambda: True)
+    app = _build_app()
+
+    @app.post("/api/images/generate")
+    async def image_body(request: Request):
+        return await request.json()
+
+    private = {"source_image": "private-base64-image", "prompt": "private description"}
+    async with _client(app) as client:
+        response = await client.post("/api/images/generate", json=private)
+    assert response.json() == private
+    output = capsys.readouterr().out
+    assert "<image request>" in output
+    assert "private-base64-image" not in output and "private description" not in output

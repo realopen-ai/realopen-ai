@@ -96,7 +96,11 @@ class BlockBuilder:
         self._current_text["content"] += token
 
     def on_tool_call_start(self, tc: dict):
-        """Create a new tool_call block (closes any open text/thinking)."""
+        """Register a call once; repeated running frames update its progress."""
+        tc_id = tc.get("id", "")
+        if tc_id and tc_id in self._tool_call_blocks:
+            self.on_tool_call_update(tc_id, {k: v for k, v in tc.items() if k != "id"})
+            return
         self._close_text()
         self._close_thinking()
         tc_id = tc.get("id", "")
@@ -117,6 +121,11 @@ class BlockBuilder:
             self.on_tool_call_start({"id": tc_id, **updates})
             block = self._tool_call_blocks[tc_id]
         if block is not None:
+            if (
+                block["tool_call"].get("status") in {"completed", "error", "warning"}
+                and updates.get("status") == "running"
+            ):
+                return  # A delayed progress frame must not revive a finished call.
             block["tool_call"].update(updates)
         # Extract deliverables from genResults (reports, presentations,
         # excel workbooks, etc.)
@@ -165,9 +174,7 @@ class BlockBuilder:
     def get_text_content(self) -> str:
         """Concatenation of all text block contents (for the `content`
         column + tsvector search)."""
-        return "".join(
-            b.get("content", "") for b in self.blocks if b.get("type") == "text"
-        )
+        return "".join(b.get("content", "") for b in self.blocks if b.get("type") == "text")
 
     def to_db_blocks(self) -> list[dict]:
         """Return the blocks list for DB persistence (strips any internal

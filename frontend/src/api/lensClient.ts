@@ -7,6 +7,7 @@ export interface LensImage {
   conversation_id: string | null;
   document_id: string | null;
   document_chunk_id?: string | null;
+  generation_id?: string | null;
   page_number?: number | null;
   created_at: string;
   ocr_text?: string | null;
@@ -90,8 +91,9 @@ export function lensViewerImage(image: LensImage): ViewerImage {
     lensId: image.id,
     filename: image.filename,
     ocrText: image.ocr_text,
-    sourceUrl:
-      image.document_chunk_id || !image.conversation_id
+    sourceUrl: image.generation_id
+      ? `/studio?generation=${image.generation_id}`
+      : image.document_chunk_id || !image.conversation_id
         ? sourceLocationUrl({
             documentId: image.document_id,
             page: image.page_number,

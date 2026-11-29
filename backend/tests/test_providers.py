@@ -32,9 +32,7 @@ def tmp_state(tmp_path, monkeypatch):
     state.mkdir()
     monkeypatch.setattr(providers, "_state_dir", lambda: state)
     # Reset the tags cache + lock so tests never see each other's data
-    monkeypatch.setattr(
-        providers, "_tags_cache", {"ts": 0.0, "models": [], "reachable": False}
-    )
+    monkeypatch.setattr(providers, "_tags_cache", {"ts": 0.0, "models": [], "reachable": False})
     monkeypatch.setattr(providers, "_tags_lock", None)
     return state
 
@@ -388,9 +386,7 @@ def test_models_available(groq_ok, tmp_state):
 
 def test_put_model_preference(ollama_up, tmp_state):
     client = _make_client()
-    res = client.put(
-        "/api/models/preferences", json={"task": "chat", "model": "qwen3.5:4b-mlx"}
-    )
+    res = client.put("/api/models/preferences", json={"task": "chat", "model": "qwen3.5:4b-mlx"})
     assert res.status_code == 200
     assert res.json()["model"] == "qwen3.5:4b-mlx"
 
@@ -411,9 +407,7 @@ def test_put_model_preference_reset(ollama_up, tmp_state):
 
 def test_put_model_preference_errors(ollama_up, tmp_state):
     client = _make_client()
-    res = client.put(
-        "/api/models/preferences", json={"task": "nope", "model": "qwen3:4b"}
-    )
+    res = client.put("/api/models/preferences", json={"task": "nope", "model": "qwen3:4b"})
     assert res.status_code == 400
     res = client.put(
         "/api/models/preferences",
@@ -433,9 +427,7 @@ OLLAMA_STREAM_LINES = [
     json.dumps(
         {
             "message": {
-                "tool_calls": [
-                    {"function": {"name": "use_websearch", "arguments": '{"q": "x"}'}}
-                ]
+                "tool_calls": [{"function": {"name": "use_websearch", "arguments": '{"q": "x"}'}}]
             },
             "done": False,
         }
@@ -471,10 +463,7 @@ def _streaming_response(lines):
 async def test_stream_chat_ollama(monkeypatch):
     _install_transport(monkeypatch, _streaming_response(OLLAMA_STREAM_LINES))
     chunks = [
-        c
-        async for c in providers.stream_chat(
-            "qwen3:4b", [{"role": "user", "content": "hi"}]
-        )
+        c async for c in providers.stream_chat("qwen3:4b", [{"role": "user", "content": "hi"}])
     ]
     thinking = "".join(c["thinking"] for c in chunks)
     content = "".join(c["content"] for c in chunks)
@@ -526,9 +515,7 @@ async def test_chat_once_groq(monkeypatch, tmp_state):
             200,
             json={
                 "model": "openai/gpt-oss-120b",
-                "choices": [
-                    {"message": {"role": "assistant", "content": '{"ok": true}'}}
-                ],
+                "choices": [{"message": {"role": "assistant", "content": '{"ok": true}'}}],
             },
         )
 
@@ -639,15 +626,11 @@ async def test_stream_error_body_is_readable_for_protocol_negotiation(monkeypatc
         ),
     ],
 )
-async def test_stream_error_frames_are_not_silently_ignored(
-    monkeypatch, model, error_frame
-):
+async def test_stream_error_frames_are_not_silently_ignored(monkeypatch, model, error_frame):
     monkeypatch.setattr(providers, "get_groq_key", lambda: "test-key")
     _install_transport(monkeypatch, _streaming_response([error_frame]))
     with pytest.raises(providers.ProviderStreamError):
-        async for _ in providers.stream_chat(
-            model, [{"role": "user", "content": "Task"}]
-        ):
+        async for _ in providers.stream_chat(model, [{"role": "user", "content": "Task"}]):
             pass
 
 
@@ -663,14 +646,10 @@ async def test_groq_nonstream_preserves_native_calls(monkeypatch):
         monkeypatch,
         lambda req: httpx.Response(
             200,
-            json={
-                "choices": [{"message": {"content": None, "tool_calls": [tool_call]}}]
-            },
+            json={"choices": [{"message": {"content": None, "tool_calls": [tool_call]}}]},
         ),
     )
-    result = await providers.chat_once(
-        "openai/gpt-oss-120b", [{"role": "user", "content": "Task"}]
-    )
+    result = await providers.chat_once("openai/gpt-oss-120b", [{"role": "user", "content": "Task"}])
     assert result["message"]["tool_calls"] == [tool_call]
 
 
@@ -684,3 +663,14 @@ async def test_nonstream_error_payload_is_not_an_empty_success(monkeypatch, mode
     )
     with pytest.raises(providers.ProviderStreamError):
         await providers.chat_once(model, [{"role": "user", "content": "Task"}])
+
+
+@pytest.mark.asyncio
+async def test_image_preference_retains_selected_backend(ollama_up, tmp_state, monkeypatch):
+    from app.services import image_gen
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(image_gen, "is_image_model", AsyncMock(return_value=True))
+    row = await model_prefs.set_task_model("image", "x/flux2-klein:4b")
+    assert row["model"] == "x/flux2-klein:4b" and row["provider"] == "ollama"
+    assert await model_prefs.resolve_task_model("image") == "x/flux2-klein:4b"
