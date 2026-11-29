@@ -1,7 +1,8 @@
 """Find and run local LibreOffice for headless conversion and previews.
 
 Use the system wrapper or PATH entry in containers/Linux; also discover
-macOS app bundles and the standard Windows installation. Native macOS
+macOS app bundles and the standard Windows installation. Prefer the current
+managed macOS bundle over PATH wrappers and verify launcher health. Native macOS
 installs managed by the Dependencies UI live under data/native/apps.
 Container processes must not mistake a shared macOS bundle for a Linux
 executable. Conversions are serialized and use isolated temporary profiles.
@@ -13,8 +14,11 @@ import asyncio
 import logging
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
+import time
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 from app.config import settings
@@ -47,31 +51,55 @@ _SOFFICE_BIN = "/usr/lib/libreoffice/program/soffice.bin"
 
 def is_available() -> bool:
     """Check if LibreOffice (soffice) is installed."""
-    return Path(_SOFFICE_BIN).exists() or _find_soffice() is not None
+    return _find_soffice() is not None
+
+
+@lru_cache(maxsize=32)
+def _probe_soffice_version(binary: str, signature: tuple) -> bool:
+    """Cache a bounded health check, invalidated by file changes or after 30s."""
+    try:
+        result = subprocess.run(
+            [binary, "--headless", "--version"],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=5,
+            check=False,
+        )
+        return result.returncode == 0 and "LibreOffice" in result.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _usable_soffice(path: Path) -> bool:
+    try:
+        if not path.is_file() or not os.access(path, os.X_OK):
+            return False
+        stat = path.stat()
+        signature = (stat.st_ino, stat.st_mtime_ns, stat.st_size, int(time.monotonic() // 30))
+        return _probe_soffice_version(str(path), signature)
+    except OSError:
+        return False
 
 
 def _find_soffice() -> Optional[str]:
-    """Find the soffice wrapper script."""
-    if Path(_SOFFICE_PATH).exists():
-        return _SOFFICE_PATH
+    """Prefer the current managed macOS app and skip broken executable wrappers."""
+    candidates = []
+    if sys.platform == "darwin":
+        candidates.extend(
+            [
+                settings.get_data_dir() / "native/apps/LibreOffice.app/Contents/MacOS/soffice",
+                Path("/Applications/LibreOffice.app/Contents/MacOS/soffice"),
+                Path.home() / "Applications/LibreOffice.app/Contents/MacOS/soffice",
+            ]
+        )
+    candidates.append(Path(_SOFFICE_PATH))
     binary = shutil.which("soffice")
     if binary:
-        return binary
-    candidates = (
-        [
-            Path("/Applications/LibreOffice.app/Contents/MacOS/soffice"),
-            Path.home() / "Applications/LibreOffice.app/Contents/MacOS/soffice",
-            settings.get_data_dir()
-            / "native/apps/LibreOffice.app/Contents/MacOS/soffice",
-        ]
-        if sys.platform == "darwin"
-        else (
-            [Path("C:/Program Files/LibreOffice/program/soffice.exe")]
-            if sys.platform == "win32"
-            else []
-        )
-    )
-    return next((str(path) for path in candidates if path.is_file()), None)
+        candidates.append(Path(binary))
+    if sys.platform == "win32":
+        candidates.append(Path("C:/Program Files/LibreOffice/program/soffice.exe"))
+    return next((str(path) for path in dict.fromkeys(candidates) if _usable_soffice(path)), None)
 
 
 async def _run_soffice(
@@ -80,12 +108,11 @@ async def _run_soffice(
 ) -> tuple[int, str, str]:
     """Run a soffice command. Returns (returncode, stdout, stderr).
 
-    We call the wrapper script (not soffice.bin directly) because the wrapper
-    handles all the environment setup: URE_BOOTSTRAP, LD_LIBRARY_PATH,
-    fundamentalrc resolution, etc. Since LibreOffice is installed to its
-    default location (/usr/lib/libreoffice), all paths are correct by default.
+    Use the discovered platform launcher. On Linux the wrapper supplies runtime
+    paths; on macOS the selected application bundle resolves its own resources.
+    Discovery health checks run in a thread so they do not block the event loop.
     """
-    soffice = _find_soffice()
+    soffice = await asyncio.to_thread(_find_soffice)
     if not soffice:
         return -1, "", "LibreOffice (soffice) not found"
 
