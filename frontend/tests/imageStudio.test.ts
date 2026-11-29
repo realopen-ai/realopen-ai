@@ -1,6 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readImageEvents } from "../src/api/imagesClient.ts";
+function saved(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "saved",
+    prompt: "A red mug",
+    model: "local",
+    seed: 42,
+    width: 768,
+    height: 768,
+    elapsed_seconds: 1,
+    created_at: "2026-11-28T12:00:00Z",
+    image_url: "/api/images/generations/saved/image",
+    original_url: "/api/images/generations/saved/image?variant=original",
+    thumbnail_url: "/api/images/generations/saved/image?variant=thumbnail",
+    ...overrides,
+    parameters: {
+      width: 768,
+      height: 768,
+      steps: 9,
+      upscaler: "none",
+      ...((overrides.parameters as object) ?? {}),
+    },
+  };
+}
 function stream(parts: string[]) {
   const data = new TextEncoder().encode(parts.join(""));
   return new ReadableStream<Uint8Array>({
@@ -17,7 +40,7 @@ test("direct image progress handles split UTF-8 chunks and restores saved result
     stream([
       '{"event":"status","message":"Créer une image"}\n',
       '{"event":"progress","completed":1,"total":9}\n',
-      '{"event":"completed","generation":{"id":"saved","image_url":"/api/images/generations/saved/image","seed":42}}',
+      JSON.stringify({ event: "completed", generation: saved() }),
     ]),
     (event) => events.push(event.event),
   );
@@ -94,7 +117,14 @@ test("img2img client forwards the selected source and strength with clean genera
     assert.equal(body.strength, 0.65);
     assert.equal(body.options.strength, undefined);
     return new Response(
-      '{"event":"completed","generation":{"id":"new-id","source_url":"/api/images/generations/new-id/image?variant=source","parameters":{"mode":"img2img","strength":0.65}}}\n',
+      JSON.stringify({
+        event: "completed",
+        generation: saved({
+          id: "new-id",
+          source_url: "/api/images/generations/new-id/image?variant=source",
+          parameters: { mode: "img2img", strength: 0.65 },
+        }),
+      }) + "\n",
     );
   };
   try {
@@ -127,7 +157,14 @@ test("inpainting requests retain source and mask selections for saved reruns", a
     assert.equal(body.mask_generation_id, "saved-mask");
     assert.equal(body.source_variant, "source");
     return new Response(
-      '{"event":"completed","generation":{"id":"new","parameters":{"mode":"inpaint"},"mask_url":"/api/images/generations/new/image?variant=mask"}}\n',
+      JSON.stringify({
+        event: "completed",
+        generation: saved({
+          id: "new",
+          parameters: { mode: "inpaint" },
+          mask_url: "/api/images/generations/new/image?variant=mask",
+        }),
+      }) + "\n",
     );
   };
   try {
@@ -150,4 +187,47 @@ test("inpainting requests retain source and mask selections for saved reruns", a
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test("wrong-shape events and saved metadata fail before they reach Studio", async () => {
+  for (const value of [
+    { event: "completed", generation: {} },
+    { event: "progress", completed: -1, total: 8 },
+    { event: "status", message: {} },
+    { event: "completed", generation: saved({ seed: -1 }) },
+  ]) {
+    let consumed = false;
+    await assert.rejects(
+      readImageEvents(stream([JSON.stringify(value)]), () => {
+        consumed = true;
+      }),
+      /Invalid/,
+    );
+    assert.equal(consumed, false);
+  }
+});
+test("abort cancels a pending reader and discards buffered completion", async () => {
+  const controller = new AbortController();
+  let cancelled = false;
+  const pending = new ReadableStream<Uint8Array>({
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const result = readImageEvents(
+    pending,
+    () => assert.fail("No events after abort"),
+    controller.signal,
+  );
+  controller.abort();
+  await assert.rejects(result, { name: "AbortError" });
+  assert.equal(cancelled, true);
+  await assert.rejects(
+    readImageEvents(
+      stream([JSON.stringify({ event: "completed", generation: saved() })]),
+      () => assert.fail(),
+      controller.signal,
+    ),
+    { name: "AbortError" },
+  );
 });
