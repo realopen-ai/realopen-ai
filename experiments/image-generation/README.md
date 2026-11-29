@@ -484,3 +484,93 @@ The printed gallery retains source, allowed mask, raw prediction, SAM2 foregroun
 final original, pixel-preservation and solver reports, and manual review scores.
 Passing numerical checks is not a visual-quality pass: inspect seam, object
 completeness, colours and prompt fidelity before accepting the result.
+
+
+## Klein multi-reference adherence
+
+Investigate the missing perfume bottle with a six-case, offline experiment:
+
+```bash
+python3 experiments/image-generation/compare_klein_references.py --dry-run
+python3 experiments/image-generation/compare_klein_references.py
+```
+
+Defaults reproduce the 768×768 setting, four steps and seed 42. The script uses
+our saved café/woman/perfume references from `data/model-tests/klein-reference-validation/`
+and the already prepared Klein MLX model. It downloads nothing, performs no
+upscaling, and writes no Studio/chat history. It reuses the existing native/MLX
+Python environments automatically. Avoid running other image or chat inference
+while the suite is running; it holds the app's shared image-worker lock.
+
+Cases: bottle alone; woman plus bottle; the original three-reference request;
+the same three references reordered with prompt numbers updated; a tightly
+cropped bottle reference; and the original request through the installed native
+MFLUX editing class/loop. Each runs in a fresh process with the same seed,
+resolution, four-step Euler scheduler, and reference-cache setting. The final
+comparison shares the production checkpoint importer and prompt template: it
+isolates the generation wrapper/encoder lifecycle, **not** importer correctness,
+quantization quality or a second backend.
+
+The script prints its results folder and `index.html` gallery, and refreshes the
+gallery after each case. `report.json` records the actual images prepared by the
+model, their pixel/latent checksums, actual and expected token counts, reference
+position IDs at each denoising step, prompt/initial-noise hashes, time and peak
+MLX memory. These checks establish that every reference reached denoising;
+**they do not establish that the bottle is present**. Score that visually using
+`review.csv`. The crop changes context, relative object size and token count;
+treat it as a practical diagnostic rather than a perfectly isolated variable.
+
+For a faster initial run, add `--size 512`. Restrict cases using, for example,
+`--only three-original three-native-loop`. Resume with the same command and
+`--output <printed-folder>`; completed images are reused only when inputs,
+settings, model manifest and relevant code match. Interrupted/failed workers
+are terminated and completed results remain available.
+
+Custom references can be passed with `--woman`, `--scene`, and `--bottle`.
+When changing the bottle, also pass `--bottle-box 0.32,0.15,0.68,0.85` with your
+own bottle bounds as fractions of the EXIF-oriented source. The supplied default
+box fits our saved perfume image. All exact normalized inputs are retained.
+
+The Klein experiment raises each isolated worker's soft open-file limit to at
+least 4096 before importing/loading MLX weights; terminal defaults such as 256
+are too low for the checkpoint's roughly 1,500 tensor files. This changes only
+the child process, not your shell or system settings. Original failures are
+printed even if writing the partial diagnostic report fails. Following a script
+fix, use a new default results folder: the resume guard intentionally rejects
+results created with different experiment code.
+
+
+### Follow-up: order × prompt × seed
+
+```bash
+python3 experiments/image-generation/compare_klein_references.py --study order-prompt
+```
+
+This runs **12 images**: seeds **42, 123, 2026**, each paired across four conditions:
+
+| Reference order | Prompt |
+| --- | --- |
+| Café, woman, bottle | Original request |
+| Bottle, café, woman | Original request with image numbers updated |
+| Café, woman, bottle | Same request plus explicit book replacement |
+| Bottle, café, woman | Same request plus explicit book replacement |
+
+The explicit addition is identical in both orders: replace the yellow book with
+the perfume bottle, hold the bottle rather than a book, and keep it clearly
+visible above the table. All conditions use the same three complete references;
+there is no crop or native-loop rerun in this follow-up. Defaults remain 768px,
+four steps, original outputs without upscaling. This compares order **with its
+necessary prompt-number changes**; it does not isolate those two effects.
+
+The gallery includes a seed-by-condition comparison table, and `review.csv`
+contains seed/order/prompt columns plus blank scores for bottle presence,
+book removal, recognisability, identities and hand placement. Keep those visual
+outcomes separate from the automatic conditioning checks. A single seed can
+show a difference without establishing a reliable improvement.
+
+Inspect without inference using `--study order-prompt --dry-run`. Set custom
+seeds with `--seeds 42 123 2026`, or restrict a condition across all seeds with
+`--only bottle-first-explicit-replacement`. Resume using the same study/seeds
+and its newly printed `--output` folder. The earlier six-case baseline remains
+the default when `--study` is omitted. Run this as a new experiment folder;
+previous galleries/results remain intact.
