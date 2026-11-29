@@ -168,3 +168,72 @@ def test_inpainting_cannot_publish_a_result_that_changes_protected_pixels():
     image_input.verify_preserved(
         encode(source), encode(mask), base64.b64decode(encode(valid)), (32, 32)
     )
+
+
+def test_mask_exif_rotation_matches_source_even_for_square_images():
+    source = Image.new("RGB", (8, 8), "red")
+    mask = Image.new("L", (8, 8))
+    from PIL import ImageDraw
+
+    ImageDraw.Draw(mask).rectangle((0, 0, 3, 7), fill=255)
+    mask.getexif()[274] = 6
+    stream = io.BytesIO()
+    mask.save(stream, "PNG", exif=mask.getexif())
+    working = image_input.normalize(
+        encode(source), base64.b64encode(stream.getvalue()).decode(), (8, 8)
+    )
+    with Image.open(io.BytesIO(working.mask)) as result:
+        assert result.getpixel((4, 1)) == 255
+        assert result.getpixel((4, 6)) == 0
+
+
+def test_working_mask_and_source_share_center_crop_and_white_transparency():
+    source = Image.new("RGBA", (64, 32), (255, 0, 0, 0))
+    mask = Image.new("L", (32, 32))
+    mask.putpixel((16, 16), 255)
+    working = image_input.normalize(encode(source), encode(mask), (32, 32))
+    with Image.open(io.BytesIO(working.source)) as result:
+        assert result.size == (32, 32) and result.getpixel((16, 16)) == (255, 255, 255)
+    with Image.open(io.BytesIO(working.mask)) as result:
+        assert result.size == (32, 32) and result.getpixel((16, 16)) == 255
+
+
+@pytest.mark.parametrize("full", [False, True])
+def test_unchanged_inpainting_is_not_published(full):
+    source = Image.new("RGB", (16, 16), "red")
+    mask = Image.new("L", source.size, 255 if full else 0)
+    if not full:
+        mask.putpixel((4, 4), 255)
+    with pytest.raises(RuntimeError, match="unchanged"):
+        image_input.verify_preserved(
+            encode(source), encode(mask), base64.b64decode(encode(source)), source.size
+        )
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"width": 17},
+        {"seed": True},
+        {"seed": -1},
+        {"seed": 2},
+        {"original_width": 20},
+        {"image": "bad!"},
+    ],
+)
+def test_worker_output_metadata_cannot_disagree_with_pixels_or_requested_seed(bad):
+    encoded = encode(Image.new("RGB", (16, 16), "red"))
+    result = {"image": encoded, "width": 16, "height": 16, "seed": 42, **bad}
+    with pytest.raises(RuntimeError):
+        image_input.validate_output(result, (16, 16), 42, 1)
+
+
+def test_rgb_png_colour_key_transparency_is_composited_on_white():
+    image = Image.new("RGB", (8, 8), "black")
+    stream = io.BytesIO()
+    image.save(stream, "PNG", transparency=(0, 0, 0))
+    encoded = base64.b64encode(stream.getvalue()).decode()
+    working = image_input.normalize(encoded, None, (8, 8))
+    with Image.open(io.BytesIO(working.source)) as result:
+        assert "transparency" not in result.info
+        assert result.getpixel((4, 4)) == (255, 255, 255)
