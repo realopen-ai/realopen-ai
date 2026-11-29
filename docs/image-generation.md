@@ -12,7 +12,7 @@ Enable Image Generation in Settings → Modules and install its model. Selecting
 this optional module during setup installs the image runtimes and weights too.
 Existing Apple installations should restart the native runtime, then use
 **Brain → Tools → Image Generation → Install / repair image model** once.
-Old Apple SD-Turbo task preferences fall back to the current MLX profile default.
+Explicit model selections keep their own backend. Select the MLX profile model to use the Apple default.
 
 Apple generation uses four isolated environments under
 `data/image-generation/<platform-and-python-tag>/apple/`: `encoder`, `mlx`, and
@@ -127,7 +127,7 @@ strength may need more steps; the UI and server reject combinations with no
 usable generation steps. MLX's inverse strength convention is translated by the
 worker so the control has the same direction across providers.
 
-The oriented source image is retained as `source.png` alongside completed direct
+The oriented, center-cropped working source is retained as `source.png` alongside completed direct
 generations; history restores its strength and input for reruns and variations.
 The original pre-upscale _output_ remains `original.png`. A new upload stays in
 memory until generation finishes and must be reselected after reloading an
@@ -204,9 +204,9 @@ folder. Completed generations are separate Lens sources linked by
 them “Created in Studio” and links back to the saved Studio result.
 
 The additive Alembic migration `b4d19f287c60` follows `abc690ab4e21`. Native startup
-applies migrations; restart the native app before using the new page. Failed or
-cancelled generation does not publish a history entry. File staging is cleaned
-up if database publication fails.
+applies migrations; restart the native app before using the new page. Failures before publication do not create a history entry. Cancellation during
+commit may still finish publication; completed image files are retained in that
+case. Unpublished staging files are cleaned safely.
 
 ## Experimental benchmarks
 
@@ -278,3 +278,133 @@ Manual checks:
 - Try lower strength for a refinement, cancel during editing, and reload a
   completed result. Verify cancellation clears the worker and completed originals
   and masks remain available in history.
+
+## Studio lifecycle and input consistency
+
+Studio validates restored draft fields against the current model configuration,
+then applies the same candidate-specific start guard to Generate, Rerun and
+Variation. Prompt enhancement, source reads, installation and saved-result
+restoration block generation. Removing `?generation=` clears the old selection;
+missing results show an error instead of retaining another image. Old
+`/workspace/images?generation=…` links redirect to Studio. Draft writes are
+slightly debounced and streamed saved-result objects are validated at runtime.
+
+The mask editor shows the centered generation crop with transparency on white.
+The caption identifies its dimensions. Canvas, expansion and undo buffers are
+bounded by the generation resolution, rather than the uploaded photo resolution.
+Changing dimensions clears an unsaved selection so it can be repainted in the
+new crop. Source and mask EXIF orientation are applied before cropping. API/chat
+masks may match either the oriented source or the working canvas; saved sources
+and masks use the normalized working canvas. Sources and masks are transformed
+once per trust boundary, then internal calls reuse validated bytes. Host inputs
+remain independently validated; no client-provided normalization flag is trusted.
+
+Output PNG dimensions and seeds must match the request and worker metadata.
+Masked originals must preserve every outside pixel and must change at least one
+inside pixel. The latter detects unchanged results, not instruction fidelity or
+image quality. Full-canvas masks still use guided generation but skip semantic
+segmentation and compositing. Very small painted regions are retained by the
+same maximum-occupancy pooling in both ControlNet and source-latent preservation.
+
+Generation publication shields the database commit from request cancellation.
+Files are removed on failures before commit starts. After a commit attempt,
+files are retained even if its outcome is uncertain; this can leave an orphan
+folder, but cannot delete images backing a potentially committed row. An error
+after commit likewise retains the published result. Cancel near completion may
+therefore still leave a complete result in history. The **Delete generation**
+action confirms deletion, commits the metadata deletion (cascading Lens rows),
+then removes the files. `DELETE /api/images/generations/{id}` is idempotent and
+can retry interrupted file cleanup. No automatic age-based deletion is enabled.
+
+Provider-disabled requests fail before streaming. Progress buffering is bounded
+and coalesces stale progress; terminal results remain reliable. Requests exceeding
+the two base64 input limits are rejected before Pydantic materializes them, and
+image JSON is omitted from debug body logging. History uses a composite
+`(created_at, id)` index, installed by migration `c2a8490df671`.
+
+The 2026-11-28 audit validation includes regression tests for post-commit errors,
+commit cancellation, ambiguous commit outcomes, provider preflight, progress
+floods, oversized chunked bodies, EXIF masks, working crops, no-op edits, output
+metadata, conversion cleanup, malformed events, reader cancellation and shared
+Studio guards. Browser checks cover upload/white composite, paint/expand/undo,
+legacy links, query removal, missing results and mobile navigation. Real 256px
+and 512px guided replacements retained all outside pixels exactly; artifacts
+are under `data/model-tests/inpainting-validation/results/studio-audit-256-20261128/`
+and `studio-audit-512-final-20261128/`. Actual PostgreSQL publication, Lens cascade
+and idempotent file deletion were checked with a temporary generation, which was
+removed after the check.
+
+## Model-based backend selection
+
+The selected model determines its backend. `mflux:…` identifies the managed MLX
+runtime, `diffusers:…` identifies the managed Diffusers runtime, and installed
+Ollama image models use their Ollama name (an explicit `ollama:…` prefix is also
+accepted). A reserved-prefix name imported into Ollama is advertised with the
+`ollama:` prefix to keep ownership unambiguous. There is no automatic substitution
+between backends, including when an explicit model is unavailable. Setup defaults
+are used only when no model was selected.
+
+Studio lists the profile's managed models, compatible installed Diffusers models,
+and Ollama models advertising the `image` capability. Vision-only models are not
+image generators. Every entry includes backend, installed state, runtime
+availability and an explanation when unavailable. Saved drafts keep an offline
+model selected with generation disabled; selecting another backend is explicit.
+The image task preference and agent tool use the same routing. Backend enablement,
+timeout and chat-memory release settings are independent in Brain → Tools.
+
+An installed Ollama model does not establish image-API support. Ollama temporarily
+removed experimental generation in 0.32.6; the adapter implements the documented
+0.32.5 `/api/generate` image contract and blocks newer/unverified runtimes before
+inference. It does not downgrade Ollama, convert weights or silently route them
+through MLX. The legacy image API exposes text-to-image here; reference inputs,
+masks and automatic upscaling are not advertised or silently discarded. New
+Ollama editing APIs require an independently verified adapter update.
+
+Ollama streams use the same application generation lock as managed workers,
+bounded event decoding, request cancellation, output dimension/seed validation
+and durable Studio publication. The selected backend and available Ollama model
+digest are retained in saved parameters. Ollama models are discovered through
+its configured API; installation remains separate from managed MLX/Diffusers
+setup.
+
+
+## Multiple reference images (Klein MLX)
+
+In Studio choose **FLUX.2 Klein 4B · Reference images · MLX**, then **References**.
+Add one to three PNG/JPEG/WebP files (10 MiB each), or choose saved generations.
+The numbered cards define “image 1”, “image 2”, and “image 3” in your prompt.
+Move/remove controls change those numbers; update the prompt accordingly. For example:
+“Make the woman from image 1 sit in the chair from image 2, holding the drink from image 3.”
+The references guide a new composition; identity, precise object details, text and
+spatial relationships still depend on the model and are not guaranteed.
+
+This is a separate MLX model selection. Selecting the installed Ollama Klein entry
+still uses Ollama and retains its runtime availability restrictions. Z-Image remains
+the Apple setup default and provides the existing img2img/inpainting workflow.
+Klein references cannot be combined with that workflow's strength or painted mask.
+Klein also supports ordinary text generation. Defaults are 768×768, four distilled
+steps, and SPAN 4× enhancement; RealESRGAN remains optional.
+
+Klein preparation reuses the pinned `x/flux2-klein:4b` Ollama checkpoint:
+manifest SHA-256 `50a0c0ab15ac55078483105dc0aa5d0e3ba6a5103309f511adb85f3e3ab186e3`.
+It verifies every blob, retains license/config/tokenizer files, and hard-links the
+immutable tensors into `apple/klein-model/` on the same filesystem. No download,
+full-precision conversion, or second 5.7 GB weight allocation is needed. Original
+Ollama files are untouched; removing them does not remove the managed links.
+A different checkpoint or filesystem is rejected explicitly. Preparation requires
+the existing Apple MLX runtime; set up Apple image generation first if missing.
+
+The offline worker maps the checkpoint's affine 4-bit/group-32 weights directly
+into MFLUX 0.24.0, verifies all expected parameters/shapes, and frees its text
+encoder before denoising. Each reference is oriented, flattened over white,
+bounded to 512px on its longest side, and snapped to a 16px grid independently.
+The output size does not crop every reference into the same aspect ratio.
+The normalized references used for inference are saved in order alongside each
+Studio result, making reload, rerun, and variation independent of the upload files.
+Unfinished uploads are not stored in localStorage, and incomplete reference sets
+are cleared together on reload to avoid silently changing image numbers.
+
+Chat's `use_image_gen` also accepts `reference_images: [1, 2, 3]` with Klein MLX
+selected for the image task. These indices refer to the current turn's attachments;
+the list order defines numbering in the generation prompt. The prompt enhancer
+is instructed to retain numbered references and their subject/object assignments.
