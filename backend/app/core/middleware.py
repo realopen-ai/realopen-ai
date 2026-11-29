@@ -77,6 +77,8 @@ class DebugLoggingMiddleware:
             "/api/chat/temporary/stream/multipart",
         }:
             body_str = "<temporary chat>"
+        elif path in {"/api/images/generate", "/v1/images/generate", "/api/images/upscale"}:
+            body_str = "<image request>"
         elif binary_stream:
             body_str = "<binary stream>"
         elif method in ("POST", "PUT", "PATCH"):
