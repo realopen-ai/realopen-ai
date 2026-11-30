@@ -96,6 +96,22 @@ def verified_blob(root, layer):
     return path
 
 
+def reserve_tensor_file_handles(tensor_count):
+    """MLX lazily keeps tensor files open until evaluation; reserve worker-only headroom."""
+    import resource
+
+    required = tensor_count + 128
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if soft == resource.RLIM_INFINITY or soft >= required:
+        return
+    if hard != resource.RLIM_INFINITY and hard < required:
+        raise RuntimeError("Klein cannot load: the worker open-file limit is too low.")
+    try:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (required, hard))
+    except (OSError, ValueError) as exc:
+        raise RuntimeError("Klein cannot increase its worker open-file limit.") from exc
+
+
 def validate_bundle(path, editing=True):
     import mlx.core as mx
     from mlx import nn
@@ -109,6 +125,7 @@ def validate_bundle(path, editing=True):
     from mflux.models.flux2.weights.flux2_weight_mapping import Flux2WeightMapping
 
     index = json.loads((path / "tensor-index.json").read_text())
+    reserve_tensor_file_handles(len(index))
     components = {}
     flat = {}
     for component in ("vae", "transformer", "text_encoder"):

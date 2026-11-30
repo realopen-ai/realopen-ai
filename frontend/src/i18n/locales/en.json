@@ -1339,5 +1339,21 @@
   "images.referencesChooseModel": "To combine multiple images, choose FLUX.2 Klein 4B · MLX.",
   "images.moveEarlier": "Move reference earlier",
   "images.moveLater": "Move reference later",
-  "images.removeReference": "Remove reference"
+  "images.removeReference": "Remove reference",
+  "images.batchCount": "Images per prompt",
+  "images.addToQueue": "Add to queue",
+  "images.batchHint": "With a fixed seed, variations use consecutive seeds.",
+  "images.queue": "Generation queue",
+  "images.compareSelected": "Compare selected",
+  "images.clearFinished": "Clear finished",
+  "images.queueHint": "Images run one at a time. You can leave Studio, but keep this tab open. Reloading clears pending jobs; completed images stay saved.",
+  "images.queueProgress": "Generation progress",
+  "images.selectCompare": "Compare",
+  "images.reuseSettings": "Reuse settings",
+  "images.job.waiting": "Waiting",
+  "images.job.running": "Generating",
+  "images.job.cancelling": "Stopping…",
+  "images.job.completed": "Completed",
+  "images.job.failed": "Failed",
+  "images.job.cancelled": "Cancelled"
 }
