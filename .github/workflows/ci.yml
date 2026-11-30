@@ -75,11 +75,11 @@ jobs:
           key: poetry-${{ runner.os }}-py312-${{ hashFiles('backend/poetry.lock') }}
           restore-keys: |
             poetry-${{ runner.os }}-py312-
-      - name: Install PDF runtime libraries
+      - name: Install PDF and media runtime libraries
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
-            libglib2.0-0 libpango-1.0-0 libpangoft2-1.0-0 \
+            ffmpeg libglib2.0-0 libpango-1.0-0 libpangoft2-1.0-0 \
             libharfbuzz-subset0 fontconfig fonts-dejavu-core
       - name: Install dependencies
         run: poetry install --no-interaction --no-ansi --no-root --with dev

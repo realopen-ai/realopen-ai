@@ -65,7 +65,7 @@ class Installer:
                     path,
                 )
                 run(["/bin/bash", path], cfg)
-            packages = ["git", "curl", "pango", "harfbuzz", "fontconfig", "tesseract"]
+            packages = ["git", "curl", "pango", "harfbuzz", "fontconfig", "tesseract", "ffmpeg"]
             if cfg.managed["DATABASE_URL"]:
                 try:
                     cfg.postgres_bin("initdb")
@@ -83,7 +83,7 @@ class Installer:
             ):
                 packages.append("ollama")
             for package in packages:
-                if package in {"git", "curl", "tesseract"} and shutil.which(
+                if package in {"git", "curl", "tesseract", "ffmpeg"} and shutil.which(
                     package, path=cfg.env["PATH"]
                 ):
                     continue
@@ -107,6 +107,7 @@ class Installer:
                     "libxml2-dev",
                     "libxslt1-dev",
                     "zlib1g-dev",
+                    "ffmpeg",
                     "tesseract-ocr",
                     "tesseract-ocr-eng",
                     "libpango-1.0-0",
@@ -159,6 +160,7 @@ class Installer:
             # supplied by the user. The wrapper offers WSL on any setup failure.
             for executable, package in [
                 ("git", "Git.Git"),
+                ("ffmpeg", "Gyan.FFmpeg"),
                 ("tesseract", "UB-Mannheim.TesseractOCR"),
                 ("ollama", "Ollama.Ollama"),
             ]:

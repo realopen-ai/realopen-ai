@@ -291,6 +291,7 @@ def test_external_services_skip_linux_service_packages(tmp_path, monkeypatch):
     monkeypatch.setattr(installer, "apt", lambda values: packages.extend(values))
     monkeypatch.setattr(installer, "node", lambda: None)
     installer.system()
+    assert "ffmpeg" in packages
     assert "tesseract-ocr-eng" in packages
     assert not any(
         name.startswith(("postgresql", "redis", "valkey", "ollama"))
@@ -549,3 +550,20 @@ def test_workspace_archive_cannot_write_through_escaping_links(tmp_path, nested_
     with pytest.raises(tarfile.FilterError):
         migration.extract_volume_archive(archive, staging, workspace=True)
     assert not list(outside.iterdir())
+
+
+@pytest.mark.parametrize("installed", [False, True])
+def test_macos_ffmpeg_setup_preserves_existing_installation(tmp_path, monkeypatch, installed):
+    cfg = Config(tmp_path, {
+        "NATIVE_DATABASE_MODE": "external", "NATIVE_REDIS_MODE": "external",
+        "NATIVE_OLLAMA_MODE": "external",
+    })
+    installer = dependencies.Installer(cfg)
+    calls = []
+    monkeypatch.setattr(dependencies.sys, "platform", "darwin")
+    monkeypatch.setattr(dependencies.shutil, "which", lambda name, **kw: None if name == "ffmpeg" and not installed else "/tool/" + name)
+    monkeypatch.setattr(dependencies.subprocess, "run", lambda args, **kw: SimpleNamespace(returncode=1 if args[-1] == "ffmpeg" else 0))
+    monkeypatch.setattr(dependencies, "run", lambda args, *a, **kw: calls.append(args))
+    monkeypatch.setattr(installer, "node", lambda: None)
+    installer.system()
+    assert any("ffmpeg" in command for command in calls) is not installed
