@@ -36,6 +36,7 @@ from pydantic import BaseModel, Field  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.voice.asr import create_asr_engine  # noqa: E402
 from app.voice.tts import create_tts_engine  # noqa: E402
+from app.voice.hf_cache import online_hub  # noqa: E402
 from sandbox_runtime import (  # noqa: E402
     PREVIEW_PORTS,
     FileConflictError,
@@ -59,28 +60,6 @@ asr_lock = asyncio.Lock()
 voice_lock = asyncio.Lock()
 CUSTOM_DIR = settings.get_data_dir() / "voice-voices"
 CUSTOM_DIR.mkdir(parents=True, exist_ok=True)
-
-
-@contextlib.contextmanager
-def online_hub():
-    """Temporarily allow an explicit settings-time voice download."""
-    saved = os.environ.get("HF_HUB_OFFLINE")
-    os.environ["HF_HUB_OFFLINE"] = "0"
-    import huggingface_hub.constants as constants
-    from huggingface_hub.utils._http import reset_sessions
-
-    saved_constant = constants.HF_HUB_OFFLINE
-    constants.HF_HUB_OFFLINE = False
-    reset_sessions()
-    try:
-        yield
-    finally:
-        if saved is None:
-            os.environ.pop("HF_HUB_OFFLINE", None)
-        else:
-            os.environ["HF_HUB_OFFLINE"] = saved
-        constants.HF_HUB_OFFLINE = saved_constant
-        reset_sessions()
 
 
 @contextlib.asynccontextmanager
