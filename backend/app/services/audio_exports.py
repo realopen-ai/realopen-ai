@@ -6,17 +6,16 @@ import shutil
 import subprocess
 import tempfile
 from functools import lru_cache
-from contextlib import suppress
 from pathlib import Path
 
-from app.services import studio_audio
+from app.services import studio_audio, media_ffmpeg
 
 FORMATS = {
     "wav": ("audio/wav", None, []),
     "mp3": ("audio/mpeg", "libmp3lame", ["-b:a", "192k"]),
     "flac": ("audio/flac", "flac", ["-compression_level", "5"]),
 }
-_slots = asyncio.Semaphore(2)
+_slots = media_ffmpeg.slots
 MAX_OUTPUT_BYTES = 128 * 1024 * 1024
 
 
@@ -104,45 +103,29 @@ async def export(ident, format):
         await asyncio.to_thread(studio_audio.detail, ident)
         with tempfile.TemporaryDirectory(prefix="realopen-audio-export-") as directory:
             output = Path(directory) / "exported-audio"
-            process = await asyncio.create_subprocess_exec(
-                executable,
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-nostdin",
-                "-y",
-                "-protocol_whitelist",
-                "file,pipe",
-                "-i",
-                str(source),
-                "-map",
-                "0:a:0",
-                "-vn",
-                "-map_metadata",
-                "-1",
-                "-c:a",
-                FORMATS[format][1],
-                *FORMATS[format][2],
-                "-fs",
-                str(MAX_OUTPUT_BYTES),
-                "-f",
-                format,
-                str(output),
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.DEVNULL,
+            await media_ffmpeg.run(
+                [
+                    "-protocol_whitelist",
+                    "file,pipe",
+                    "-i",
+                    str(source),
+                    "-map",
+                    "0:a:0",
+                    "-vn",
+                    "-map_metadata",
+                    "-1",
+                    "-c:a",
+                    FORMATS[format][1],
+                    *FORMATS[format][2],
+                    "-fs",
+                    str(MAX_OUTPUT_BYTES),
+                    "-f",
+                    format,
+                    str(output),
+                ],
+                timeout=120,
             )
-            try:
-                await asyncio.wait_for(process.wait(), timeout=120)
-                if (
-                    process.returncode
-                    or not output.is_file()
-                    or not 0 < output.stat().st_size < MAX_OUTPUT_BYTES
-                ):
-                    raise RuntimeError("Audio export failed. Please try again.")
-                data = await asyncio.to_thread(output.read_bytes)
-            finally:
-                if process.returncode is None:
-                    with suppress(ProcessLookupError):
-                        process.kill()
-                    await process.wait()
+            if not output.is_file() or not 0 < output.stat().st_size < MAX_OUTPUT_BYTES:
+                raise RuntimeError("Audio export failed. Please try again.")
+            data = await asyncio.to_thread(output.read_bytes)
     return data, filename(record["text"], ident, format)
