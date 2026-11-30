@@ -29,8 +29,10 @@ import io
 import wave
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
+from uuid import UUID
+from contextlib import suppress
 
-from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile, Query
 from pydantic import BaseModel, Field
 import httpx
 
@@ -45,6 +47,7 @@ router = APIRouter()
 
 class ReadAloudRequest(BaseModel):
     text: str = Field(min_length=1, max_length=20000)
+    voice: str | None = Field(default=None, min_length=1, max_length=160)
 
 
 @router.post("/voice/speech")
@@ -58,11 +61,21 @@ async def read_aloud(request: ReadAloudRequest):
         raise HTTPException(400, "Speech text is empty")
     selected = voice_settings.get()
     spec = settings.get_voice_config().tts
+    if request.voice is not None:
+        choices = await get_voices()
+        allowed = choices["builtin"] + [item["voice"] for item in choices["custom"]]
+        if request.voice not in allowed:
+            raise HTTPException(422, "Choose an available voice.")
     engine = None
     try:
-        engine = create_tts_engine(SimpleNamespace(
-            provider=spec.provider, model=spec.model, voice=selected["voice"],
-        ))
+        engine = create_tts_engine(
+            SimpleNamespace(
+                provider=spec.provider,
+                model=spec.model,
+                voice=request.voice or selected["voice"],
+                voice_override=request.voice,
+            )
+        )
         pcm = bytearray()
         async with asyncio.timeout(120):
             async for chunk in engine.synthesize(request.text):
@@ -77,9 +90,14 @@ async def read_aloud(request: ReadAloudRequest):
             wav.setsampwidth(2)
             wav.setframerate(settings.VOICE_TTS_SAMPLE_RATE)
             wav.writeframes(pcm)
-        return Response(audio.getvalue(), media_type="audio/wav", headers={
-            "X-Playback-Speed": str(selected["speed"]), "Cache-Control": "no-store",
-        })
+        return Response(
+            audio.getvalue(),
+            media_type="audio/wav",
+            headers={
+                "X-Playback-Speed": str(selected["speed"]),
+                "Cache-Control": "no-store",
+            },
+        )
     except Exception as exc:
         logger.exception("Read aloud synthesis failed")
         raise HTTPException(502, "Speech unavailable") from exc
@@ -185,9 +203,7 @@ async def get_voices():
     if settings.VOICE_RUNTIME_URL:
         try:
             async with httpx.AsyncClient(timeout=3.0) as client:
-                response = await client.get(
-                    settings.VOICE_RUNTIME_URL.rstrip("/") + "/v1/voices"
-                )
+                response = await client.get(settings.VOICE_RUNTIME_URL.rstrip("/") + "/v1/voices")
                 response.raise_for_status()
                 custom = response.json().get("custom", [])
         except Exception:
@@ -282,11 +298,7 @@ async def get_voice_status():
     status = models_store.voice_dependency_status()
     asr = status["asr"]
     tts = status["tts"]
-    missing = [
-        entry
-        for entry in (_side_missing("ASR", asr), _side_missing("TTS", tts))
-        if entry
-    ]
+    missing = [entry for entry in (_side_missing("ASR", asr), _side_missing("TTS", tts)) if entry]
     runtime_missing = [
         f"Runtime: {entry.get('description') or entry.get('id')}"
         for entry in status.get("runtime", [])
@@ -300,3 +312,69 @@ async def get_voice_status():
         "tts": tts,
         "missing": missing,
     }
+
+
+class StudioSpeechRequest(ReadAloudRequest):
+    text: str = Field(min_length=1, max_length=4000)
+
+
+@router.post("/studio/audio")
+async def generate_studio_audio(body: StudioSpeechRequest, request: Request):
+    from app.services import studio_audio
+
+    voice = body.voice or voice_settings.get()["voice"]
+    task = asyncio.create_task(read_aloud(ReadAloudRequest(text=body.text, voice=voice)))
+    try:
+        while not task.done():
+            if await request.is_disconnected():
+                raise HTTPException(499, "Audio generation cancelled.")
+            await asyncio.wait({task}, timeout=0.2)
+        response = await task
+        return await asyncio.to_thread(studio_audio.save, body.text.strip(), voice, response.body)
+    finally:
+        if not task.done():
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+
+@router.get("/studio/audio")
+async def studio_audio_history(offset: int = Query(default=0, ge=0, le=100000)):
+    from app.services import studio_audio
+
+    return await asyncio.to_thread(studio_audio.history, offset)
+
+
+@router.get("/studio/audio/{ident}")
+async def studio_audio_detail(ident: UUID):
+    from app.services import studio_audio
+
+    try:
+        return await asyncio.to_thread(studio_audio.detail, ident)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(404, "Audio clip is unavailable.") from exc
+
+
+@router.get("/studio/audio/{ident}/audio")
+async def studio_audio_file(ident: UUID, download: bool = False):
+    from app.services import studio_audio
+
+    try:
+        data = await asyncio.to_thread(studio_audio.read, ident)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(404, "Audio clip is unavailable.") from exc
+    headers = {"Cache-Control": "no-store"}
+    if download:
+        headers["Content-Disposition"] = f'attachment; filename="speech-{ident}.wav"'
+    return Response(data, media_type="audio/wav", headers=headers)
+
+
+@router.delete("/studio/audio/{ident}", status_code=204)
+async def delete_studio_audio(ident: UUID):
+    from app.services import studio_audio
+
+    try:
+        await asyncio.to_thread(studio_audio.delete, ident)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(404, "Audio clip is unavailable.") from exc
+    return Response(status_code=204)
