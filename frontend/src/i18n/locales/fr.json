@@ -1496,5 +1496,21 @@
   "studio.batch.state.failed": "Échec",
   "studio.batch.state.cancelled": "Annulé",
   "studio.batch.retry": "Réessayer ce fichier",
-  "studio.batch.results": "Fichiers convertis"
+  "studio.batch.results": "Fichiers convertis",
+  "studio.trim.title": "Découper un extrait",
+  "studio.trim.start": "Début (secondes)",
+  "studio.trim.end": "Fin (secondes)",
+  "studio.trim.fileEnd": "Fin du fichier",
+  "studio.trim.length": "Durée sélectionnée : {seconds}s",
+  "studio.trim.previewHint": "Utilisez le lecteur source pour écouter ou voir uniquement l’extrait sélectionné.",
+  "studio.trim.batchHint": "Les temps s’appliquent à chaque fichier audio/vidéo. La fin est limitée à sa durée ; les fichiers plus courts que le début échouent individuellement. Les images fixes restent inchangées.",
+  "studio.trim.frameAtStart": "Exporte l’image au début sélectionné.",
+  "studio.trim.error.invalid": "Indiquez un début et une fin ultérieure, entre 0 et 1 800 secondes.",
+  "studio.trim.error.outside": "Le début doit précéder la fin de ce fichier.",
+  "studio.trim.error.gif": "Pour les GIF, choisissez une fin dans les 30 secondes suivant le début.",
+  "studio.trim.inPoint": "Début",
+  "studio.trim.outPoint": "Fin",
+  "studio.trim.timeline": "Chronologie de découpage",
+  "studio.trim.batchTiming": "Temps du lot",
+  "studio.trim.framesUnavailable": "Aperçus indisponibles"
 }

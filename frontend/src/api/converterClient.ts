@@ -36,6 +36,8 @@ export interface ConvertOptions {
   bitrate: number;
   fps: number;
   gif_seconds: number;
+  trim_start?: number;
+  trim_end?: number | null;
 }
 export interface ConverterResult {
   format: OutputFormat;

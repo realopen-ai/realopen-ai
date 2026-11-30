@@ -1496,5 +1496,21 @@
   "studio.batch.state.failed": "فشل",
   "studio.batch.state.cancelled": "ملغى",
   "studio.batch.retry": "إعادة محاولة الملف",
-  "studio.batch.results": "الملفات المحوّلة"
+  "studio.batch.results": "الملفات المحوّلة",
+  "studio.trim.title": "قص مقطع",
+  "studio.trim.start": "البداية (بالثواني)",
+  "studio.trim.end": "النهاية (بالثواني)",
+  "studio.trim.fileEnd": "نهاية الملف",
+  "studio.trim.length": "مدة المقطع المحدد: {seconds} ثانية",
+  "studio.trim.previewHint": "استخدم مشغّل المصدر لمعاينة المقطع المحدد فقط.",
+  "studio.trim.batchHint": "تُطبَّق الأوقات على كل ملف صوت أو فيديو. تُقيَّد النهاية بطول الملف، وتفشل الملفات الأقصر من وقت البداية بشكل مستقل. تبقى الصور الثابتة دون تغيير.",
+  "studio.trim.frameAtStart": "يصدّر الإطار عند وقت البداية المحدد.",
+  "studio.trim.error.invalid": "أدخل بداية ونهاية لاحقة بين 0 و1800 ثانية.",
+  "studio.trim.error.outside": "يجب أن تسبق البداية نهاية هذا الملف.",
+  "studio.trim.error.gif": "لملفات GIF، اختر نهاية خلال 30 ثانية من البداية.",
+  "studio.trim.inPoint": "البداية",
+  "studio.trim.outPoint": "النهاية",
+  "studio.trim.timeline": "الخط الزمني للقص",
+  "studio.trim.batchTiming": "توقيت الدفعة",
+  "studio.trim.framesUnavailable": "الإطارات غير متاحة"
 }

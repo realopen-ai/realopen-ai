@@ -7,6 +7,8 @@ import {
   type ConverterConfig,
   type ConvertOptions,
 } from "@/api/converterClient";
+import { TrimControls } from "./TrimControls";
+import { trimError, previewTrimRange } from "@/lib/trimRange";
 import { ConverterPreview } from "./ConverterPreview";
 import {
   ConverterBatch,
@@ -26,6 +28,8 @@ const initial: ConvertOptions = {
   bitrate: 192,
   fps: 12,
   gif_seconds: 10,
+  trim_start: 0,
+  trim_end: null,
 };
 const bytes = (size: number) =>
   size >= 1024 ** 2
@@ -59,6 +63,34 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
     "source",
   );
   const [options, setOptions] = useState(initial);
+  const [trimEnabled, setTrimEnabled] = useState(false);
+  const [previewPosition, setPreviewPosition] = useState<{
+    sourceId: string;
+    time: number;
+  }>();
+  const trimReference =
+    source && ["audio", "video"].includes(source.kind)
+      ? source
+      : jobs.find(
+          (item) =>
+            item.source && ["audio", "video"].includes(item.source.kind),
+        )?.source;
+  useEffect(() => {
+    if (!trimReference && trimEnabled) {
+      setTrimEnabled(false);
+      setOptions((previous) => ({
+        ...previous,
+        trim_start: 0,
+        trim_end: null,
+      }));
+    }
+  }, [!!trimReference, trimEnabled]);
+  const rangeError = trimReference
+    ? trimError(trimReference, options, trimEnabled)
+    : null;
+  const sourceRange = source
+    ? previewTrimRange(source, options, trimEnabled)
+    : null;
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(true);
   const [zipBusy, setZipBusy] = useState(false);
@@ -112,7 +144,15 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
     !anyBusy;
   useEffect(() => {
     if (!source || !config) {
-      if (!jobs.length) initialized.current = false;
+      if (!jobs.length) {
+        initialized.current = false;
+        setTrimEnabled(false);
+        setOptions((previous) => ({
+          ...previous,
+          trim_start: 0,
+          trim_end: null,
+        }));
+      }
       return;
     }
     const current = config.formats.find(
@@ -148,9 +188,13 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
     }
   }
   function convert() {
-    if (!selected?.available || zipBusy) return;
-    if (eligible.length) batch.enqueueReady(options, selected.kind);
-    else if (job && canReconvert) batch.enqueue(job.id, options, selected.kind);
+    if (!selected?.available || zipBusy || rangeError) return;
+    const input = {
+      ...options,
+      gif_seconds: Math.max(1, Math.min(30, options.gif_seconds || 10)),
+    };
+    if (eligible.length) batch.enqueueReady(input, selected.kind);
+    else if (job && canReconvert) batch.enqueue(job.id, input, selected.kind);
     setFocusedPreview("result");
   }
   async function downloadAll() {
@@ -339,6 +383,13 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                 <ConverterPreview
                   key={sourcePreview}
                   src={sourcePreview}
+                  previewStart={sourceRange?.start ?? 0}
+                  previewEnd={sourceRange?.end ?? null}
+                  previewPosition={
+                    sourceRange && previewPosition?.sourceId === source.id
+                      ? previewPosition
+                      : undefined
+                  }
                   kind={source.kind === "animation" ? "image" : source.kind}
                   label={source.name}
                   active={active && !resultPreviewOpen}
@@ -347,6 +398,43 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   }
                   onFocus={() => setFocusedPreview("source")}
                 />
+                <fieldset
+                  disabled={uploading || zipBusy}
+                  className="mt-3 disabled:opacity-60"
+                >
+                  {trimReference && (
+                    <TrimControls
+                      source={trimReference}
+                      src={
+                        jobs.find(
+                          (item) => item.source?.id === trimReference.id,
+                        )?.previewUrl
+                      }
+                      active={active && !resultPreviewOpen}
+                      onPreviewSeek={(time) => {
+                        setPreviewPosition({
+                          sourceId: trimReference.id,
+                          time,
+                        });
+                        setFocusedPreview("source");
+                        const reference = jobs.find(
+                          (item) => item.source?.id === trimReference.id,
+                        );
+                        if (reference && source?.id !== trimReference.id)
+                          setSelectedId(reference.id);
+                      }}
+                      options={options}
+                      enabled={trimEnabled}
+                      onEnabledChange={setTrimEnabled}
+                      onChange={setOptions}
+                    />
+                  )}
+                </fieldset>
+                {sourceRange && ["audio", "video"].includes(source.kind) && (
+                  <p className="mt-2 text-[11px] text-muted-foreground">
+                    {t("studio.trim.previewHint")}
+                  </p>
+                )}
               </section>
             )}
             {source && (
@@ -497,32 +585,38 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                           ))}
                         </select>
                       </label>
-                      <label
-                        className="block text-xs font-medium"
-                        htmlFor="convert-length"
-                      >
-                        {t("studio.convert.gifLength")}
-                        <input
-                          id="convert-length"
-                          className={field}
-                          type="number"
-                          min={1}
-                          max={30}
-                          value={options.gif_seconds}
-                          onChange={(event) =>
-                            setOptions({
-                              ...options,
-                              gif_seconds: Number(event.target.value),
-                            })
-                          }
-                        />
-                      </label>
+                      {!trimEnabled && (
+                        <label
+                          className="block text-xs font-medium"
+                          htmlFor="convert-length"
+                        >
+                          {t("studio.convert.gifLength")}
+                          <input
+                            id="convert-length"
+                            className={field}
+                            type="number"
+                            min={1}
+                            max={30}
+                            value={options.gif_seconds}
+                            onChange={(event) =>
+                              setOptions({
+                                ...options,
+                                gif_seconds: Number(event.target.value),
+                              })
+                            }
+                          />
+                        </label>
+                      )}
                     </>
                   )}
                 </fieldset>
                 {selected?.kind === "image" && source.kind !== "image" && (
                   <p className="text-xs text-muted-foreground">
-                    {t("studio.convert.firstFrame")}
+                    {t(
+                      trimEnabled
+                        ? "studio.trim.frameAtStart"
+                        : "studio.convert.firstFrame",
+                    )}
                   </p>
                 )}
                 <p className="text-xs text-muted-foreground">
@@ -542,11 +636,13 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   type="submit"
                   disabled={
                     uploading ||
+                    !!rangeError ||
                     zipBusy ||
                     (!eligible.length && !canReconvert) ||
                     !selected?.available ||
-                    options.gif_seconds < 1 ||
-                    options.gif_seconds > 30
+                    (options.format === "gif" &&
+                      !trimEnabled &&
+                      (options.gif_seconds < 1 || options.gif_seconds > 30))
                   }
                   className="w-full"
                 >

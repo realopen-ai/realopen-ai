@@ -1496,5 +1496,21 @@
   "studio.batch.state.failed": "Failed",
   "studio.batch.state.cancelled": "Cancelled",
   "studio.batch.retry": "Retry file",
-  "studio.batch.results": "Converted files"
+  "studio.batch.results": "Converted files",
+  "studio.trim.title": "Trim segment",
+  "studio.trim.start": "Start (seconds)",
+  "studio.trim.end": "End (seconds)",
+  "studio.trim.fileEnd": "End of file",
+  "studio.trim.length": "Selected length: {seconds}s",
+  "studio.trim.previewHint": "Use the source player to preview only the selected segment.",
+  "studio.trim.batchHint": "Times apply to each audio/video file. End times are clamped to each file’s length; files shorter than the start fail individually. Still images are unchanged.",
+  "studio.trim.frameAtStart": "Exports the frame at the selected start time.",
+  "studio.trim.error.invalid": "Enter a start and a later end time, between 0 and 1,800 seconds.",
+  "studio.trim.error.outside": "The start must be before this file ends.",
+  "studio.trim.error.gif": "For GIFs, choose an end time within 30 seconds of the start.",
+  "studio.trim.inPoint": "In",
+  "studio.trim.outPoint": "Out",
+  "studio.trim.timeline": "Trim timeline",
+  "studio.trim.batchTiming": "Batch timing",
+  "studio.trim.framesUnavailable": "Frames unavailable"
 }
