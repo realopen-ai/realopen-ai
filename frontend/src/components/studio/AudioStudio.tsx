@@ -1,3 +1,4 @@
+import { VoicePreview } from "@/components/settings/VoiceTools";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -62,11 +63,23 @@ export function AudioStudio({
     ])
       .then(([settings, choices, status, history]) => {
         if (controller.signal.aborted) return;
-        setVoice((current) => current || settings.voice);
+        const available = new Set([
+          ...choices.builtin,
+          ...choices.custom.map((value) => value.voice),
+        ]);
+        setVoice((current) =>
+          available.has(current)
+            ? current
+            : available.has(settings.voice)
+              ? settings.voice
+              : choices.builtin[0] || "",
+        );
         setVoices([
           ...choices.builtin.map((id) => ({
             id,
-            name: id.replace(/_/g, " "),
+            name: id
+              .replace(/_/g, " ")
+              .replace(/\b\w/g, (value) => value.toUpperCase()),
           })),
           ...choices.custom.map((value) => ({
             id: value.voice,
@@ -99,6 +112,11 @@ export function AudioStudio({
     }, 300);
     return () => clearTimeout(timer);
   }, [text]);
+  useEffect(() => {
+    const changed = () => setRetry((value) => value + 1);
+    window.addEventListener("realopen-voices-changed", changed);
+    return () => window.removeEventListener("realopen-voices-changed", changed);
+  }, []);
   const clipId = params.get("clip");
   useEffect(() => {
     if (!clipId) {
@@ -248,6 +266,25 @@ export function AudioStudio({
                   </option>
                 ))}
               </select>
+              <VoicePreview
+                voice={voice}
+                active={pageActive}
+                disabled={loading || !ready}
+              />
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent("realopen-open-settings", {
+                      detail: "voice",
+                    }),
+                  )
+                }
+              >
+                {t("settings.voice.openSettings")}
+              </Button>
               <p className="text-xs text-muted-foreground">
                 {t("studio.englishHint")}
               </p>
@@ -317,7 +354,11 @@ export function AudioStudio({
                     label={t("studio.audioPreview")}
                   />
                   <p className="text-xs text-muted-foreground">
-                    {selected.voice.replace(/_/g, " ")}
+                    {voices.find((value) => value.id === selected.voice)
+                      ?.name ||
+                      (selected.voice.startsWith("custom:")
+                        ? t("settings.voice.customVoice")
+                        : selected.voice.replace(/_/g, " "))}
                   </p>
                   <p className="max-h-52 overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed">
                     {selected.text}
@@ -393,11 +434,11 @@ export function AudioStudio({
               )}
             </section>
             <div className="xl:hidden">
-              <AudioRecent clips={clips} onChoose={choose} />
+              <AudioRecent clips={clips} onChoose={choose} voices={voices} />
             </div>
           </div>
           <aside className="hidden xl:block">
-            <AudioRecent clips={clips} onChoose={choose} />
+            <AudioRecent clips={clips} onChoose={choose} voices={voices} />
           </aside>
         </div>
       </div>
@@ -407,7 +448,9 @@ export function AudioStudio({
 function AudioRecent({
   clips,
   onChoose,
+  voices,
 }: {
+  voices: { id: string; name: string }[];
   clips: AudioClip[];
   onChoose: (clip: AudioClip) => void;
 }) {
@@ -430,7 +473,11 @@ function AudioRecent({
           >
             <p className="line-clamp-2">{clip.text}</p>
             <p className="mt-2 text-muted-foreground">
-              {clip.voice.replace(/_/g, " ")} · {clip.duration.toFixed(1)}s
+              {voices.find((value) => value.id === clip.voice)?.name ||
+                (clip.voice.startsWith("custom:")
+                  ? t("settings.voice.customVoice")
+                  : clip.voice.replace(/_/g, " "))}{" "}
+              · {clip.duration.toFixed(1)}s
             </p>
           </button>
         ))}
