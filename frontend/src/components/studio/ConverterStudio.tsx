@@ -1,22 +1,19 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  ArrowRightLeft,
-  Download,
-  FileUp,
-  Loader2,
-  Trash2,
-} from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowRightLeft, Download, FileUp, Loader2 } from "lucide-react";
 import {
   converterClient,
   compatible,
   conversionPreviewKind,
   type ConverterConfig,
-  type ConverterSource,
-  type ConverterResult,
   type ConvertOptions,
 } from "@/api/converterClient";
 import { ConverterPreview } from "./ConverterPreview";
-import { studioScheduler } from "@/lib/studioScheduler";
+import {
+  ConverterBatch,
+  BATCH_LIMIT,
+  isConversionPending,
+} from "@/lib/converterBatch";
+import { ConverterBatchList } from "./ConverterBatchList";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/store/settingsStore";
 const field =
@@ -38,29 +35,42 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
   const t = useT();
   const [config, setConfig] = useState<ConverterConfig | null>(null);
   const [retry, setRetry] = useState(0);
-  const [source, setSource] = useState<ConverterSource | null>(null);
-  const [sourcePreview, setSourcePreview] = useState("");
+  const [batch] = useState(() => new ConverterBatch());
+  const jobs = useSyncExternalStore(batch.subscribe, batch.snapshot);
+  const [selectedId, setSelectedId] = useState("");
+  const job = jobs.find((item) => item.id === selectedId) || jobs[0];
+  const source = job?.source || null;
+  const sourcePreview = job?.previewUrl || "";
+  const result = job?.result || null;
+  const percent = job?.percent ?? null;
+  const phase =
+    job?.state === "pending"
+      ? "uploading"
+      : job?.state === "running"
+        ? "converting"
+        : job?.state || "idle";
+  const busy = !!job && isConversionPending(job);
+  const anyBusy = jobs.some(isConversionPending);
+  const uploading = jobs.some((item) =>
+    ["pending", "uploading"].includes(item.state),
+  );
   const [focusedPreview, setFocusedPreview] = useState<"source" | "result">(
     "source",
   );
-  useEffect(
-    () => () => {
-      if (sourcePreview) URL.revokeObjectURL(sourcePreview);
-    },
-    [sourcePreview],
-  );
   const [options, setOptions] = useState(initial);
-  const [phase, setPhase] = useState<
-    "idle" | "uploading" | "waiting" | "converting" | "complete" | "cancelled"
-  >("idle");
-  const [percent, setPercent] = useState<number | null>(null);
-  const [result, setResult] = useState<ConverterResult | null>(null);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(true);
-  const controller = useRef<AbortController | null>(null);
-  const uploaded = useRef<string | null>(null);
+  const [zipBusy, setZipBusy] = useState(false);
+  const archiveRequest = useRef<AbortController | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const busy = ["uploading", "waiting", "converting"].includes(phase);
+  const initialized = useRef(false);
+  useEffect(() => {
+    batch.activate();
+    return () => {
+      batch.dispose();
+      archiveRequest.current?.abort();
+    };
+  }, [batch]);
   useEffect(() => {
     const request = new AbortController();
     setRefreshing(true);
@@ -79,105 +89,94 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
       });
     return () => request.abort();
   }, [retry]);
-  useEffect(
-    () => () => {
-      controller.current?.abort();
-    },
-    [],
-  );
   const formats =
     config?.formats.filter((item) => source && compatible(source, item.kind)) ||
     [];
   const selected = formats.find((item) => item.id === options.format);
-  async function pick(file?: File) {
-    if (!file || busy) return;
-    if (
-      !config?.ready ||
-      file.size === 0 ||
-      file.size > config.max_upload_bytes
-    ) {
-      setError(t("studio.convert.fileLimit"));
+  const ready = jobs.filter(
+    (item) => item.state === "ready" && !item.removing && item.source,
+  );
+  const eligible = ready.filter(
+    (item) => selected && compatible(item.source!, selected.kind),
+  );
+  const canReconvert =
+    !!source &&
+    !!job &&
+    !job.removing &&
+    ["completed", "failed", "cancelled"].includes(job.state) &&
+    !anyBusy;
+  useEffect(() => {
+    if (!source || !config) {
+      if (!jobs.length) initialized.current = false;
       return;
     }
-    const request = new AbortController();
-    controller.current = request;
-    setError("");
-    setResult(null);
-    setPhase("uploading");
+    const current = config.formats.find(
+      (item) =>
+        item.id === options.format &&
+        item.available &&
+        compatible(source, item.kind),
+    );
+    if (initialized.current && current) return;
+    const preferred = {
+      image: "png",
+      audio: "mp3",
+      video: "mp4",
+      animation: "gif",
+    }[source.kind];
+    const choice =
+      config.formats.find((item) => item.id === preferred && item.available) ||
+      config.formats.find(
+        (item) => item.available && compatible(source, item.kind),
+      );
+    initialized.current = true;
+    setOptions((previous) => ({ ...previous, format: choice?.id || "png" }));
+  }, [source?.id, config, jobs.length]);
+  function pick(files: File[]) {
+    if (!config?.ready || !files.length) return;
     try {
-      const value = await converterClient.upload(file, request.signal);
-      if (request.signal.aborted) return;
-      const previous = uploaded.current;
-      uploaded.current = value.id;
-      setSourcePreview(URL.createObjectURL(file));
-      setFocusedPreview("source");
-      setSource(value);
-      const preferred = {
-        image: "png",
-        audio: "mp3",
-        video: "mp4",
-        animation: "gif",
-      }[value.kind];
-      const choice =
-        config.formats.find(
-          (item) => item.id === preferred && item.available,
-        ) ||
-        config.formats.find(
-          (item) => compatible(value, item.kind) && item.available,
-        );
-      setOptions({
-        ...initial,
-        format: choice?.id || "png",
-        max_edge: value.kind === "animation" ? 1280 : 0,
-      });
-      setPhase("idle");
-      if (previous) void converterClient.remove(previous).catch(() => {});
+      batch.add(files, config.max_upload_bytes);
+      setError("");
     } catch (reason) {
-      if (!request.signal.aborted) {
-        setError(
-          reason instanceof Error ? reason.message : t("studio.convert.failed"),
-        );
-        setPhase("idle");
-      }
+      setError(
+        reason instanceof Error ? reason.message : t("studio.convert.failed"),
+      );
     }
   }
-  async function convert() {
-    if (!source || busy || !selected?.available) return;
+  function convert() {
+    if (!selected?.available || zipBusy) return;
+    if (eligible.length) batch.enqueueReady(options, selected.kind);
+    else if (job && canReconvert) batch.enqueue(job.id, options, selected.kind);
+    setFocusedPreview("result");
+  }
+  async function downloadAll() {
+    const ids = jobs.flatMap((item) =>
+      item.state === "completed" && item.source && item.result
+        ? [item.source.id]
+        : [],
+    );
+    if (!ids.length || zipBusy) return;
     const request = new AbortController();
-    controller.current = request;
+    archiveRequest.current = request;
+    setZipBusy(true);
     setError("");
-    setResult(null);
-    setPercent(null);
-    setPhase("waiting");
     try {
-      const value = await studioScheduler.run(
-        () =>
-          converterClient.convert(
-            source.id,
-            options,
-            (event) => {
-              if (!request.signal.aborted && event.event === "progress") {
-                setPhase("converting");
-                setPercent(event.percent ?? null);
-              }
-            },
-            request.signal,
-          ),
-        request.signal,
-      );
-      if (!request.signal.aborted) {
-        setResult(value);
-        setFocusedPreview("result");
-        setPhase("complete");
-        setPercent(100);
-      }
+      const blob = await converterClient.archive(ids, request.signal);
+      if (request.signal.aborted) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "converted-media.zip";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
     } catch (reason) {
-      if (!request.signal.aborted) {
+      if (!request.signal.aborted)
         setError(
           reason instanceof Error ? reason.message : t("studio.convert.failed"),
         );
-        setPhase("idle");
-      }
+    } finally {
+      if (!request.signal.aborted) setZipBusy(false);
     }
   }
   return (
@@ -192,7 +191,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
           <Button
             variant="ghost"
             size="sm"
-            disabled={busy || refreshing}
+            disabled={anyBusy || refreshing}
             onClick={() => setRetry((value) => value + 1)}
           >
             {t("studio.refresh")}
@@ -224,6 +223,61 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
             </Button>
           </section>
         )}
+        {!!jobs.length && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="me-auto text-xs text-muted-foreground">
+              {t("studio.batch.summary", {
+                count: jobs.length,
+                completed: jobs.filter((item) => item.state === "completed")
+                  .length,
+              })}
+            </p>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={
+                zipBusy ||
+                !jobs.some((item) =>
+                  ["completed", "failed", "cancelled"].includes(item.state),
+                )
+              }
+              onClick={async () => {
+                try {
+                  await batch.clearFinished();
+                  setError("");
+                } catch {
+                  setError(t("studio.convert.failed"));
+                }
+              }}
+            >
+              {t("images.clearFinished")}
+            </Button>
+            {anyBusy && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => batch.cancelAll()}
+              >
+                {t("studio.batch.cancelAll")}
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={
+                zipBusy || !jobs.some((item) => item.state === "completed")
+              }
+              onClick={() => void downloadAll()}
+            >
+              {zipBusy ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Download className="size-4" />
+              )}
+              {t("studio.batch.downloadAll")}
+            </Button>
+          </div>
+        )}
         <div className="grid items-start gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
           <div className="space-y-4">
             <section className="rounded-2xl border border-border/70 bg-card p-4">
@@ -231,24 +285,25 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                 ref={input}
                 id="converter-file"
                 type="file"
+                multiple
                 accept="image/png,image/jpeg,image/webp,image/tiff,image/bmp,image/gif,image/apng,audio/*,video/*,.flac,.ogg,.mkv"
                 className="sr-only"
                 tabIndex={-1}
                 aria-label={t("studio.convert.choose")}
-                disabled={busy || !config?.ready}
+                disabled={!config?.ready || jobs.length >= BATCH_LIMIT}
                 onChange={(event) => {
-                  void pick(event.target.files?.[0]);
+                  pick(Array.from(event.target.files || []));
                   event.target.value = "";
                 }}
               />
               <button
                 type="button"
-                disabled={busy || !config?.ready}
+                disabled={!config?.ready || jobs.length >= BATCH_LIMIT}
                 onClick={() => input.current?.click()}
                 onDragOver={(event) => event.preventDefault()}
                 onDrop={(event) => {
                   event.preventDefault();
-                  void pick(event.dataTransfer.files[0]);
+                  pick(Array.from(event.dataTransfer.files));
                 }}
                 className="flex w-full flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-background/50 px-4 py-8 text-center transition-colors hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               >
@@ -260,47 +315,16 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   {t("studio.convert.fileLimit")}
                 </span>
               </button>
-              {source && (
-                <div className="mt-3 flex items-center gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm" title={source.name}>
-                      {source.name}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {t(`studio.convert.kind.${source.kind}`)} ·{" "}
-                      {bytes(source.size)}
-                      {source.width > 0
-                        ? ` · ${source.width} × ${source.height}`
-                        : ""}
-                      {source.duration > 0
-                        ? ` · ${source.duration.toFixed(1)}s`
-                        : ""}
-                    </p>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    disabled={busy}
-                    title={t("studio.convert.remove")}
-                    aria-label={t("studio.convert.remove")}
-                    onClick={async () => {
-                      try {
-                        await converterClient.remove(source.id);
-                        uploaded.current = null;
-                        setSource(null);
-                        setSourcePreview("");
-                        setResult(null);
-                        setPhase("idle");
-                        setError("");
-                      } catch {
-                        setError(t("studio.convert.failed"));
-                      }
-                    }}
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-              )}
+              <ConverterBatchList
+                jobs={jobs}
+                selectedId={job?.id}
+                batch={batch}
+                outputKind={selected?.kind}
+                onChoose={(id) => {
+                  setSelectedId(id);
+                  setFocusedPreview("source");
+                }}
+              />
             </section>
             {source && sourcePreview && (
               <section className="rounded-2xl border border-border/70 bg-card p-4">
@@ -327,7 +351,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                 }}
               >
                 <fieldset
-                  disabled={busy}
+                  disabled={uploading || zipBusy}
                   className="space-y-4 disabled:opacity-60"
                 >
                   <label
@@ -500,10 +524,19 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                     <> {t("studio.convert.jpegHint")}</>
                   )}
                 </p>
+                {ready.length > eligible.length && (
+                  <p className="text-xs text-muted-foreground">
+                    {t("studio.batch.incompatibleHint", {
+                      count: ready.length - eligible.length,
+                    })}
+                  </p>
+                )}
                 <Button
                   type="submit"
                   disabled={
-                    busy ||
+                    uploading ||
+                    zipBusy ||
+                    (!eligible.length && !canReconvert) ||
                     !selected?.available ||
                     options.gif_seconds < 1 ||
                     options.gif_seconds > 30
@@ -511,7 +544,9 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   className="w-full"
                 >
                   <ArrowRightLeft className="size-4" />
-                  {t("studio.convert.action")}
+                  {eligible.length
+                    ? t("studio.batch.convertCount", { count: eligible.length })
+                    : t("studio.convert.action")}
                 </Button>
               </form>
             )}
@@ -525,7 +560,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                 <>
                   <Loader2 className="size-9 animate-spin text-primary" />
                   <p role="status" className="text-sm">
-                    {t(`studio.convert.phase.${phase}`)}
+                    {t(`studio.batch.state.${job?.state || "pending"}`)}
                     {percent !== null && phase === "converting"
                       ? ` · ${percent}%`
                       : ""}
@@ -542,9 +577,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      controller.current?.abort();
-                      setPhase("cancelled");
-                      setPercent(null);
+                      if (job) batch.cancel(job.id);
                     }}
                   >
                     {t("images.cancel")}
