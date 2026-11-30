@@ -1339,5 +1339,21 @@
   "images.referencesChooseModel": "لدمج عدة صور، اختر FLUX.2 Klein 4B · MLX.",
   "images.moveEarlier": "نقل الصورة إلى الأمام",
   "images.moveLater": "نقل الصورة إلى الخلف",
-  "images.removeReference": "إزالة الصورة المرجعية"
+  "images.removeReference": "إزالة الصورة المرجعية",
+  "images.batchCount": "صور لكل وصف",
+  "images.addToQueue": "إضافة إلى قائمة الانتظار",
+  "images.batchHint": "عند تثبيت البذرة، تستخدم التنويعات بذورًا متتالية.",
+  "images.queue": "قائمة التوليد",
+  "images.compareSelected": "مقارنة المحدد",
+  "images.clearFinished": "مسح المكتمل",
+  "images.queueHint": "تُولَّد الصور واحدة تلو الأخرى. يمكنك مغادرة الاستوديو، لكن أبقِ علامة التبويب مفتوحة. إعادة التحميل تمسح المهام المعلقة؛ وتبقى الصور المكتملة محفوظة.",
+  "images.queueProgress": "تقدم التوليد",
+  "images.selectCompare": "مقارنة",
+  "images.reuseSettings": "إعادة استخدام الإعدادات",
+  "images.job.waiting": "في الانتظار",
+  "images.job.running": "جارٍ التوليد",
+  "images.job.cancelling": "جارٍ الإيقاف…",
+  "images.job.completed": "مكتمل",
+  "images.job.failed": "فشل",
+  "images.job.cancelled": "ملغى"
 }

@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from "react";
 import "../workspace/image-compare-slider.css";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -46,6 +52,9 @@ import {
   normalizeDraft,
   type StudioDraft as Draft,
 } from "@/lib/studioState";
+import { studioQueue, isPending, QUEUE_LIMIT } from "@/lib/imageQueue";
+import { GenerationQueue } from "./GenerationQueue";
+
 const field =
   "w-full min-w-0 rounded-lg border border-border/70 bg-background/70 px-3 py-2.5 text-[13px] outline-none transition-colors focus:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50";
 const draftKey = "realopen-ai-image-studio";
@@ -119,20 +128,32 @@ function CreateImages() {
   const [more, setMore] = useState(false);
   const [selected, setSelected] = useState<ImageGeneration | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const jobs = useSyncExternalStore(
+    studioQueue.subscribe,
+    studioQueue.snapshot,
+  );
+  const currentJob = jobs.find(
+    (job) => job.state === "running" || job.state === "cancelling",
+  );
+  const busy = !!currentJob;
+  const [batchCount, setBatchCount] = useState(1);
+  const seenResults = useRef(
+    new Set(jobs.flatMap((job) => (job.result ? [job.result.id] : []))),
+  );
   const [restoring, setRestoring] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [enhancingPrompt, setEnhancingPrompt] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [status, setStatus] = useState("");
-  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const progress = {
+    done: currentJob?.done ?? 0,
+    total: currentJob?.total ?? 0,
+  };
   const [elapsed, setElapsed] = useState(0);
   const [mode, setMode] = useState<"original" | "enhanced" | "compare">(
     "enhanced",
   );
   const [split, setSplit] = useState(50);
-  const active = useRef<AbortController | null>(null);
-  const started = useRef(0);
   const mounted = useRef(true);
   const model = config?.models.find((m) => m.id === draft.model);
   const modelReady = !!model?.installed && model.available !== false;
@@ -177,7 +198,12 @@ function CreateImages() {
       .then(([cfg, recent]) => {
         if (controller.signal.aborted) return;
         setConfig(cfg);
-        setHistory(recent.items);
+        setHistory((prev) => [
+          ...prev,
+          ...recent.items.filter(
+            (row) => !prev.some((old) => old.id === row.id),
+          ),
+        ]);
         setMore(recent.more);
         setDraft((prev) => normalizeDraft(prev, cfg));
       })
@@ -187,7 +213,6 @@ function CreateImages() {
     return () => {
       mounted.current = false;
       controller.abort();
-      active.current?.abort();
       sourceReader.current?.abort();
       installingRequest.current?.abort();
       historyRequest.current?.abort();
@@ -197,10 +222,7 @@ function CreateImages() {
   const previousSelectedId = useRef(selectedId);
   useEffect(() => {
     const changed = previousSelectedId.current !== selectedId;
-    if (busy) {
-      if (changed) active.current?.abort();
-      return;
-    }
+    if (busy) return;
     previousSelectedId.current = selectedId;
     if (!selectedId) {
       setRestoring(false);
@@ -254,15 +276,18 @@ function CreateImages() {
   }, [selectedId, busy]);
   useEffect(() => {
     if (!busy) return;
+    setElapsed(0);
     const timer = window.setInterval(
-      () => setElapsed(Math.floor((Date.now() - started.current) / 1000)),
+      () =>
+        setElapsed(
+          Math.floor((Date.now() - (currentJob?.started ?? Date.now())) / 1000),
+        ),
       1000,
     );
     return () => clearInterval(timer);
-  }, [busy]);
+  }, [busy, currentJob?.id]);
   function choose(value: ImageGeneration) {
     if (
-      busy ||
       deleting ||
       installing ||
       readingSource ||
@@ -319,7 +344,6 @@ function CreateImages() {
     };
   }
   const blocked =
-    busy ||
     enhancingPrompt ||
     readingSource ||
     readingReferences ||
@@ -327,63 +351,45 @@ function CreateImages() {
     restoring ||
     deleting;
   const canStart = (input: GenerationInput) =>
-    canStartImage(input, config, blocked);
-  async function start(input?: GenerationInput) {
+    canStartImage(
+      input,
+      config,
+      blocked || jobs.filter(isPending).length >= QUEUE_LIMIT,
+    );
+  function start(input?: GenerationInput) {
     const request = input ?? draftInput();
-    if (active.current || !canStart(request)) return;
-    const controller = new AbortController();
-    active.current = controller;
-    started.current = Date.now();
-    setElapsed(0);
-    setBusy(true);
-    setError(null);
-    setProgress({ done: 0, total: 0 });
-    setStatus(t("images.preparing"));
+    const count = input ? 1 : batchCount;
+    if (!canStart(request)) return;
     try {
-      const value = await imagesClient.generate(
-        request,
-        (event) => {
-          if (controller.signal.aborted) return;
-          if (event.event === "status") {
-            setStatus(event.message || "");
-            setProgress({ done: 0, total: 0 });
-          } else if (event.event === "progress") {
-            setStatus(event.stage || "");
-            setProgress({
-              done: event.completed || 0,
-              total: event.total || 0,
-            });
-          }
-        },
-        controller.signal,
-      );
-      if (controller.signal.aborted || !mounted.current) return;
-      setHistory((prev) => [
-        value,
-        ...prev.filter((row) => row.id !== value.id),
-      ]);
-      setSelected(value);
-      sourceRead.current++;
-      setSourceData(null);
-      setMaskData(null);
-      setDraft({ ...fromGeneration(value), random: request.seed === null });
-      setMode("enhanced");
-      setStatus(t("images.saved"));
-      const next = new URLSearchParams(window.location.search);
-      next.set("generation", value.id);
-      setParams(next, { replace: true });
+      studioQueue.enqueue(request, count);
+      setError(null);
     } catch (reason) {
-      if (!mounted.current) return;
-      if (controller.signal.aborted) setStatus(t("images.cancelled"));
-      else
-        setError(reason instanceof Error ? reason.message : t("images.failed"));
-    } finally {
-      if (active.current === controller) {
-        active.current = null;
-        if (mounted.current) setBusy(false);
-      }
+      setError(reason instanceof Error ? reason.message : t("images.failed"));
     }
   }
+  useEffect(() => {
+    const results = jobs
+      .flatMap((job) =>
+        job.result && !seenResults.current.has(job.result.id)
+          ? [job.result]
+          : [],
+      )
+      .reverse();
+    if (!results.length) return;
+    results.forEach((value) => seenResults.current.add(value.id));
+    setHistory((prev) => [
+      ...results,
+      ...prev.filter((row) => !results.some((value) => value.id === row.id)),
+    ]);
+    // Keep the editable draft untouched while queued requests finish.
+    const latest = results[0];
+    setSelected(latest);
+    setMode("enhanced");
+    setStatus(t("images.saved"));
+    const next = new URLSearchParams(window.location.search);
+    next.set("generation", latest.id);
+    setParams(next, { replace: true });
+  }, [jobs]);
   async function install() {
     if (
       installingRequest.current ||
@@ -534,7 +540,9 @@ function CreateImages() {
     )
       invalid = t("images.invalidSeed");
   }
-  const canRun = canStart(draftInput());
+  const canRun =
+    canStart(draftInput()) &&
+    jobs.filter(isPending).length + batchCount <= QUEUE_LIMIT;
   const displayed = selected
     ? mode === "original"
       ? selected.original_url
@@ -660,7 +668,7 @@ function CreateImages() {
                   )}
                   maxLength={4000}
                   value={draft.prompt}
-                  disabled={busy || readingReferences}
+                  disabled={readingReferences}
                   placeholder={t("images.promptPlaceholder")}
                   onChange={(event) => patch({ prompt: event.target.value })}
                   onKeyDown={(event) => {
@@ -687,7 +695,7 @@ function CreateImages() {
                     aria-label={t("images.recentPrompts")}
                     className={cn(field, "mt-2 h-8 py-0 text-xs")}
                     value=""
-                    disabled={busy || readingReferences}
+                    disabled={readingReferences}
                     onChange={(event) => {
                       const value = history.find(
                         (row) => row.id === event.target.value,
@@ -715,7 +723,7 @@ function CreateImages() {
                     <button
                       type="button"
                       aria-pressed={!draft.imageMode && !draft.referenceMode}
-                      disabled={busy || readingReferences}
+                      disabled={readingReferences}
                       onClick={() =>
                         patch({ imageMode: false, referenceMode: false })
                       }
@@ -732,7 +740,7 @@ function CreateImages() {
                     <button
                       type="button"
                       aria-pressed={draft.imageMode}
-                      disabled={busy || !model?.img2img}
+                      disabled={!model?.img2img}
                       onClick={() =>
                         patch({ imageMode: true, referenceMode: false })
                       }
@@ -749,9 +757,7 @@ function CreateImages() {
                     <button
                       type="button"
                       aria-pressed={!!draft.referenceMode}
-                      disabled={
-                        busy || readingReferences || !model?.multi_reference
-                      }
+                      disabled={readingReferences || !model?.multi_reference}
                       onClick={() =>
                         patch({
                           referenceMode: true,
@@ -774,7 +780,7 @@ function CreateImages() {
                   <ReferenceImages
                     value={draft.references || []}
                     onChange={(references) => patch({ references })}
-                    disabled={busy || installing || restoring || deleting}
+                    disabled={installing || restoring || deleting}
                     reading={readingReferences}
                     onReading={setReadingReferences}
                     onError={setError}
@@ -797,7 +803,7 @@ function CreateImages() {
                         type="file"
                         accept="image/png,image/jpeg,image/webp"
                         className="sr-only"
-                        disabled={busy || installing || restoring || deleting}
+                        disabled={installing || restoring || deleting}
                         onChange={(event) => {
                           const file = event.target.files?.[0];
                           event.target.value = "";
@@ -936,7 +942,7 @@ function CreateImages() {
                               ? `/api/images/generations/${encodeURIComponent(draft.maskGenerationId)}/image?variant=mask`
                               : null)
                           }
-                          disabled={busy || readingReferences}
+                          disabled={readingReferences}
                           onChange={(value) => {
                             setMaskData(value);
                             patch({ maskGenerationId: "" });
@@ -1008,7 +1014,7 @@ function CreateImages() {
                   <div className="flex gap-1.5">
                     <select
                       className={cn(field, "h-9 py-0 text-xs")}
-                      disabled={busy || !config?.models.length}
+                      disabled={!config?.models.length}
                       value={draft.model}
                       onChange={(event) => {
                         const value = config?.models.find(
@@ -1117,7 +1123,7 @@ function CreateImages() {
                             key={kind}
                             type="button"
                             aria-pressed={chosen}
-                            disabled={busy || !model}
+                            disabled={!model}
                             className={cn(
                               "relative flex min-h-9 items-center justify-center gap-1.5 rounded-lg border text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                               chosen
@@ -1149,7 +1155,7 @@ function CreateImages() {
                           min={model?.min_dimension}
                           max={model?.max_dimension}
                           step={model?.dimension_step}
-                          disabled={busy || !model}
+                          disabled={!model}
                           value={Number.isFinite(draft[key]) ? draft[key] : ""}
                           onChange={(event) =>
                             patch({ [key]: event.target.valueAsNumber })
@@ -1166,7 +1172,7 @@ function CreateImages() {
                   </span>
                   <select
                     className={cn(field, "h-9 py-0 text-xs")}
-                    disabled={busy || !model}
+                    disabled={!model}
                     value={draft.upscaler}
                     onChange={(event) =>
                       patch({
@@ -1198,7 +1204,7 @@ function CreateImages() {
                     <ChevronDown className="size-3.5 transition-transform group-open/advanced:rotate-180" />
                   </summary>
                   <fieldset
-                    disabled={busy || !model}
+                    disabled={!model}
                     className="space-y-2 border-t border-border/60 px-2.5 py-2.5"
                   >
                     <label className="block space-y-1 text-[10.5px] text-muted-foreground">
@@ -1270,26 +1276,33 @@ function CreateImages() {
                     {invalid}
                   </p>
                 )}
-                {busy ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-10 w-full"
-                    onClick={() => active.current?.abort()}
+                <label className="mb-2 flex items-center justify-between gap-2 text-xs">
+                  {t("images.batchCount")}
+                  <select
+                    className={cn(field, "w-20 py-1")}
+                    value={batchCount}
+                    onChange={(event) =>
+                      setBatchCount(Number(event.target.value))
+                    }
                   >
-                    <Square className="size-3" />
-                    {t("images.cancel")}
-                  </Button>
-                ) : (
-                  <Button
-                    type="submit"
-                    className="h-10 w-full shadow-sm"
-                    disabled={!canRun}
-                  >
-                    <Sparkles className="size-4" />
-                    {t("images.generate")}
-                  </Button>
-                )}
+                    {[1, 2, 3, 4].map((count) => (
+                      <option key={count} value={count}>
+                        {count}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Button
+                  type="submit"
+                  className="h-10 w-full shadow-sm"
+                  disabled={!canRun}
+                >
+                  <Sparkles className="size-4" />
+                  {t(busy ? "images.addToQueue" : "images.generate")}
+                </Button>
+                <p className="mt-2 text-[10px] text-muted-foreground">
+                  {t("images.batchHint")}
+                </p>
                 <p className="mt-1 text-center text-[10px] text-muted-foreground">
                   ⌘ / Ctrl + Enter
                 </p>
@@ -1297,6 +1310,17 @@ function CreateImages() {
             </form>
 
             <div className="min-w-0 space-y-3">
+              <GenerationQueue
+                jobs={jobs}
+                onChoose={(value) => {
+                  setSelected(value);
+                  setMode("enhanced");
+                  const next = new URLSearchParams(params);
+                  next.set("generation", value.id);
+                  setParams(next, { replace: true });
+                }}
+                onReuse={(value) => choose(value)}
+              />
               <section className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
                 <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3.5 py-2.5">
                   <span className="text-[13px] font-medium text-foreground">
@@ -1379,7 +1403,8 @@ function CreateImages() {
                       <Loader2 className="size-3.5 animate-spin text-primary" />
                     )}
                     <span className="min-w-0 flex-1 break-words text-muted-foreground">
-                      {status}
+                      {currentJob?.message ||
+                        (busy ? t("images.preparing") : status)}
                     </span>
                     {busy && (
                       <span className="tabular-nums text-muted-foreground">
@@ -1626,7 +1651,7 @@ function CreateImages() {
                       <button
                         key={value.id}
                         type="button"
-                        disabled={busy || readingReferences}
+                        disabled={readingReferences}
                         title={value.prompt}
                         aria-label={value.prompt}
                         onClick={() => choose(value)}
