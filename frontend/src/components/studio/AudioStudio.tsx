@@ -5,73 +5,17 @@ import { Download, Headphones, Loader2, Mic2 } from "lucide-react";
 import { audioClient, type AudioClip } from "@/api/audioClient";
 import { fetchVoiceSettings, fetchVoices } from "@/api/client";
 import { canGenerateSpeech } from "@/lib/speechReadiness";
+import { AudioPlayer } from "@/components/ui/AudioPlayer";
 import { audioQueue } from "@/lib/audioQueue";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 
-function Waveform({ src }: { src: string }) {
-  const [peaks, setPeaks] = useState<number[]>([]);
-  useEffect(() => {
-    const controller = new AbortController();
-    let context: AudioContext | undefined;
-    setPeaks([]);
-    void fetch(src, { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error("Audio unavailable");
-        return response.arrayBuffer();
-      })
-      .then(async (data) => {
-        if (controller.signal.aborted) return;
-        context = new AudioContext();
-        const decoded = await context.decodeAudioData(data);
-        if (controller.signal.aborted) return;
-        const samples = decoded.getChannelData(0);
-        const values = Array.from({ length: 96 }, (_, bin) => {
-          const start = Math.floor((bin * samples.length) / 96);
-          const end = Math.floor(((bin + 1) * samples.length) / 96);
-          let peak = 0;
-          for (
-            let i = start;
-            i < end;
-            i += Math.max(1, Math.floor((end - start) / 256))
-          )
-            peak = Math.max(peak, Math.abs(samples[i]));
-          return peak;
-        });
-        setPeaks(values);
-      })
-      .catch(() => {})
-      .finally(() => {
-        void context?.close().catch(() => {});
-      });
-    return () => {
-      controller.abort();
-      void context?.close().catch(() => {});
-    };
-  }, [src]);
-  return (
-    <svg
-      viewBox="0 0 480 100"
-      aria-hidden="true"
-      className="h-28 w-full text-primary"
-    >
-      {peaks.map((peak, index) => (
-        <rect
-          key={index}
-          x={index * 5}
-          y={50 - Math.max(1, peak * 48)}
-          width="3"
-          height={Math.max(2, peak * 96)}
-          rx="1.5"
-          fill="currentColor"
-        />
-      ))}
-    </svg>
-  );
-}
-
-export function AudioStudio() {
+export function AudioStudio({
+  active: pageActive = true,
+}: {
+  active?: boolean;
+}) {
   const t = useT();
   const [params, setParams] = useSearchParams();
   const [text, setText] = useState(() => {
@@ -365,15 +309,12 @@ export function AudioStudio() {
               )}
               {selected ? (
                 <div className="space-y-4 p-5">
-                  <Waveform src={selected.audio_url} />
-                  <audio
+                  <AudioPlayer
+                    shortcutsEnabled={pageActive}
                     key={selected.id}
-                    controls
-                    preload="metadata"
                     src={selected.audio_url}
-                    className="w-full"
-                    aria-label={t("studio.audioPreview")}
-                    onError={() => setError(t("studio.audioUnavailable"))}
+                    duration={selected.duration}
+                    label={t("studio.audioPreview")}
                   />
                   <p className="text-xs text-muted-foreground">
                     {selected.voice.replace(/_/g, " ")}

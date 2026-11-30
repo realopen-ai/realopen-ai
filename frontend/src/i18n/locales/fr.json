@@ -1390,5 +1390,18 @@
   "studio.modelDetails": "Détails du modèle",
   "dialogs.confirmTitle": "Confirmer l’action",
   "dialogs.confirmAction": "Confirmer",
-  "dialogs.cancel": "Annuler"
+  "dialogs.cancel": "Annuler",
+  "studio.player.play": "Lire",
+  "studio.player.pause": "Pause",
+  "studio.player.back": "Reculer de 10 secondes",
+  "studio.player.forward": "Avancer de 10 secondes",
+  "studio.player.speed": "Vitesse de lecture",
+  "studio.player.mute": "Couper le son",
+  "studio.player.unmute": "Rétablir le son",
+  "studio.player.volume": "Volume",
+  "studio.player.seek": "Position de lecture",
+  "studio.player.seekWaveform": "Position dans la forme d’onde",
+  "studio.player.error": "Ce clip n’a pas pu être lu. Rouvrez-le depuis la bibliothèque et réessayez.",
+  "studio.player.shortcuts": "Espace : lecture / pause · ← → : ±10 s · ↑ ↓ : volume · M : couper le son",
+  "studio.player.spaceKey": "Espace"
 }

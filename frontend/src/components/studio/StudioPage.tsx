@@ -216,7 +216,7 @@ export function StudioPage() {
       </div>
       {audioVisited && (
         <div hidden={mode !== "audio"} className="min-h-0 flex-1">
-          <AudioStudio />
+          <AudioStudio active={mode === "audio"} />
         </div>
       )}
       <StudioLibrary

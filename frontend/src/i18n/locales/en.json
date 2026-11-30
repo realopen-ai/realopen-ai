@@ -1390,5 +1390,18 @@
   "studio.modelDetails": "Model details",
   "dialogs.confirmTitle": "Confirm action",
   "dialogs.confirmAction": "Confirm",
-  "dialogs.cancel": "Cancel"
+  "dialogs.cancel": "Cancel",
+  "studio.player.play": "Play",
+  "studio.player.pause": "Pause",
+  "studio.player.back": "Back 10 seconds",
+  "studio.player.forward": "Forward 10 seconds",
+  "studio.player.speed": "Playback speed",
+  "studio.player.mute": "Mute",
+  "studio.player.unmute": "Unmute",
+  "studio.player.volume": "Volume",
+  "studio.player.seek": "Seek audio",
+  "studio.player.seekWaveform": "Seek using waveform",
+  "studio.player.error": "This clip could not be played. Reopen it from the library and try again.",
+  "studio.player.shortcuts": "Space: play / pause · ← →: skip 10s · ↑ ↓: volume · M: mute",
+  "studio.player.spaceKey": "Space"
 }

@@ -1390,5 +1390,18 @@
   "studio.modelDetails": "تفاصيل النموذج",
   "dialogs.confirmTitle": "تأكيد الإجراء",
   "dialogs.confirmAction": "تأكيد",
-  "dialogs.cancel": "إلغاء"
+  "dialogs.cancel": "إلغاء",
+  "studio.player.play": "تشغيل",
+  "studio.player.pause": "إيقاف مؤقت",
+  "studio.player.back": "رجوع 10 ثوانٍ",
+  "studio.player.forward": "تقديم 10 ثوانٍ",
+  "studio.player.speed": "سرعة التشغيل",
+  "studio.player.mute": "كتم الصوت",
+  "studio.player.unmute": "إلغاء كتم الصوت",
+  "studio.player.volume": "مستوى الصوت",
+  "studio.player.seek": "موضع التشغيل",
+  "studio.player.seekWaveform": "تحديد الموضع من الموجة الصوتية",
+  "studio.player.error": "تعذّر تشغيل هذا المقطع. افتحه من المكتبة وحاول مجددًا.",
+  "studio.player.shortcuts": "المسافة: تشغيل / إيقاف مؤقت · ← →: تخطّي 10 ثوانٍ · ↑ ↓: مستوى الصوت · M: كتم الصوت",
+  "studio.player.spaceKey": "المسافة"
 }
