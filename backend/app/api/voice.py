@@ -54,7 +54,7 @@ class ReadAloudRequest(BaseModel):
 @router.post("/voice/speech")
 async def read_aloud(request: ReadAloudRequest):
     """Render message audio with the voice-call provider and saved voice."""
-    from app.voice.tts import create_tts_engine
+    from app.voice.tts import create_tts_engine, TtsError
 
     if not settings.VOICE_ENABLED:
         raise HTTPException(503, "Voice is disabled")
@@ -99,6 +99,14 @@ async def read_aloud(request: ReadAloudRequest):
                 "Cache-Control": "no-store",
             },
         )
+    except TtsError as exc:
+        logger.exception("Read aloud synthesis failed")
+        message = (
+            "This voice could not be prepared. Check your connection and Hugging Face access, then retry preparation."
+            if exc.code == "tts_voice_preparation_failed"
+            else "Speech unavailable"
+        )
+        raise HTTPException(502, message) from exc
     except Exception as exc:
         logger.exception("Read aloud synthesis failed")
         raise HTTPException(502, "Speech unavailable") from exc
@@ -177,29 +185,9 @@ async def put_voice_settings(request: VoiceSettingsRequest):
 
 @router.get("/voice/voices")
 async def get_voices():
-    builtins = [
-        "alba",
-        "anna",
-        "azelma",
-        "bill_boerst",
-        "caro_davy",
-        "charles",
-        "cosette",
-        "eponine",
-        "eve",
-        "fantine",
-        "george",
-        "jane",
-        "jean",
-        "javert",
-        "marius",
-        "mary",
-        "michael",
-        "paul",
-        "peter_yearsley",
-        "stuart_bell",
-        "vera",
-    ]
+    from app.services.voice_catalog import BUILTINS
+
+    builtins = list(BUILTINS)
     custom = []
     if settings.VOICE_RUNTIME_URL:
         try:
@@ -382,3 +370,169 @@ async def delete_studio_audio(ident: UUID):
     except (OSError, ValueError, TypeError, KeyError) as exc:
         raise HTTPException(404, "Audio clip is unavailable.") from exc
     return Response(status_code=204)
+
+
+class VoiceSelectionRequest(BaseModel):
+    voice: str = Field(min_length=1, max_length=160)
+
+
+class VoiceRenameRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+async def _check_voice(name):
+    choices = await get_voices()
+    if name not in choices["builtin"] + [entry["voice"] for entry in choices["custom"]]:
+        raise HTTPException(422, "Choose an available voice.")
+
+
+@router.get("/voice/catalog")
+async def voice_catalog():
+    from app.services import voice_catalog as catalog
+
+    if not settings.VOICE_RUNTIME_URL:
+        return {
+            "voices": await asyncio.to_thread(
+                catalog.catalog, getattr(settings.get_voice_config().tts, "language", None)
+            ),
+            "management_available": False,
+        }
+    try:
+        async with httpx.AsyncClient(timeout=5) as client:
+            response = await client.get(settings.VOICE_RUNTIME_URL.rstrip("/") + "/v1/voices")
+            response.raise_for_status()
+        native = response.json()
+        voices = native.get("catalog")
+        if not isinstance(voices, list):
+            voices = [
+                {
+                    "id": name,
+                    "voice": name,
+                    "name": name.replace("_", " ").title(),
+                    "custom": False,
+                    "status": "unknown",
+                }
+                for name in catalog.BUILTINS
+            ]
+            voices += [
+                {**entry, "custom": True, "status": "ready"} for entry in native.get("custom", [])
+            ]
+        return {"voices": voices, "management_available": native.get("management_version", 0) >= 1}
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(
+            503,
+            "Voice details are unavailable. Check that the native runtime is running, then retry.",
+        ) from exc
+
+
+@router.post("/voice/prepare")
+async def prepare_voice(body: VoiceSelectionRequest):
+    await _check_voice(body.voice)
+    if not settings.VOICE_ENABLED:
+        raise HTTPException(503, "Enable Voice before preparing a voice.")
+    try:
+        if settings.VOICE_RUNTIME_URL:
+            async with httpx.AsyncClient(timeout=120) as client:
+                response = await client.post(
+                    settings.VOICE_RUNTIME_URL.rstrip("/") + "/v1/voices/prepare",
+                    json={"voice": body.voice},
+                )
+                response.raise_for_status()
+        else:
+            from app.voice.tts import create_tts_engine
+            from app.voice.hf_cache import online_hub
+
+            spec = settings.get_voice_config().tts
+            engine = create_tts_engine(
+                SimpleNamespace(
+                    provider=spec.provider,
+                    model=spec.model,
+                    language=spec.language,
+                    voice=body.voice,
+                )
+            )
+            model = await engine.warm_up()
+            with online_hub():
+                await asyncio.to_thread(model.get_state_for_audio_prompt, body.voice)
+        return {"ready": True, "voice": body.voice}
+    except Exception as exc:
+        logger.exception("Voice preparation failed")
+        raise HTTPException(
+            502,
+            "This voice could not be prepared. Check your connection and Hugging Face access, then retry.",
+        ) from exc
+
+
+@router.post("/voice/preview")
+async def preview_voice(body: VoiceSelectionRequest, request: Request):
+    task = asyncio.create_task(
+        read_aloud(
+            ReadAloudRequest(
+                text="Hello! This is a short preview of my voice. How does it sound?",
+                voice=body.voice,
+            )
+        )
+    )
+    try:
+        while not task.done():
+            if await request.is_disconnected():
+                raise HTTPException(499, "Voice preview cancelled.")
+            await asyncio.wait({task}, timeout=0.2)
+        return await task
+    finally:
+        if not task.done():
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+
+async def _manage_custom_voice(ident, method, payload=None):
+    from app.services.voice_catalog import custom_path
+
+    try:
+        custom_path(ident, ".json")
+    except ValueError as exc:
+        raise HTTPException(422, "Invalid custom voice.") from exc
+    if not settings.VOICE_RUNTIME_URL:
+        raise HTTPException(503, "Custom voices require the native voice runtime.")
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.request(
+                method, settings.VOICE_RUNTIME_URL.rstrip("/") + "/v1/voices/" + ident, json=payload
+            )
+            if response.status_code == 404:
+                raise HTTPException(
+                    404,
+                    "Custom voice not found, or the native runtime needs a restart after updating.",
+                )
+            response.raise_for_status()
+            return response.json()
+    except httpx.HTTPError as exc:
+        logger.exception("Custom voice update failed")
+        raise HTTPException(502, "The custom voice could not be updated. Please retry.") from exc
+
+
+@router.patch("/voice/voices/{ident}")
+async def rename_custom_voice(ident: str, body: VoiceRenameRequest):
+    if not body.name.strip():
+        raise HTTPException(422, "Enter a voice name.")
+    return await _manage_custom_voice(ident, "PATCH", {"name": body.name.strip()})
+
+
+@router.delete("/voice/voices/{ident}")
+async def delete_custom_voice(ident: str):
+    selected = voice_settings.get()["voice"]
+    replacing = selected == "custom:" + ident
+    from app.services.voice_catalog import custom_path
+
+    try:
+        custom_path(ident, ".json")
+    except ValueError as exc:
+        raise HTTPException(422, "Invalid custom voice.") from exc
+    if replacing:
+        await prepare_voice(VoiceSelectionRequest(voice="mary"))
+    result = await _manage_custom_voice(ident, "DELETE")
+    # Do not overwrite a newer selection while the native request was in flight.
+    if voice_settings.get()["voice"] == "custom:" + ident:
+        voice_settings.update({"voice": "mary"})
+    return result

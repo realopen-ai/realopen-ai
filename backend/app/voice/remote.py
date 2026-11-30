@@ -100,11 +100,17 @@ class RemoteTtsEngine(TtsProvider):
             async with httpx.AsyncClient(timeout=120.0) as client:
                 if self._voice_override and not self._voice_prepared:
                     # Cache the requested catalog voice without changing chat settings.
-                    prepared = await client.post(
-                        f"{_base_url()}/v1/voices/prepare",
-                        json={"voice": self._voice_override},
-                    )
-                    prepared.raise_for_status()
+                    try:
+                        prepared = await client.post(
+                            f"{_base_url()}/v1/voices/prepare",
+                            json={"voice": self._voice_override},
+                        )
+                        prepared.raise_for_status()
+                    except httpx.HTTPError as exc:
+                        raise TtsError(
+                            "The selected voice could not be prepared.",
+                            code="tts_voice_preparation_failed",
+                        ) from exc
                     self._voice_prepared = True
                 async with client.stream(
                     "POST",
@@ -117,6 +123,8 @@ class RemoteTtsEngine(TtsProvider):
                             return
                         if chunk:
                             yield chunk
+        except TtsError:
+            raise
         except Exception as exc:
             raise TtsError(str(exc), code="tts_host_error") from exc
 
