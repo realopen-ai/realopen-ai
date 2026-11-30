@@ -52,3 +52,42 @@ def test_klein_readiness_does_not_depend_on_original_ollama_path(tmp_path, monke
     assert klein_image.installed()
     (tmp_path / "tensor").unlink()
     assert not klein_image.installed()
+
+
+@pytest.mark.parametrize(
+    "soft,hard,expected", [(256, 4096, (1658, 4096)), (4096, 4096, None), (None, None, None)]
+)
+def test_tensor_loader_reserves_worker_file_handles(monkeypatch, soft, hard, expected):
+    import resource
+    from app.services.klein_image_worker import reserve_tensor_file_handles
+
+    if soft is None:
+        soft = hard = resource.RLIM_INFINITY
+    changed = []
+    monkeypatch.setattr(resource, "getrlimit", lambda kind: (soft, hard))
+    monkeypatch.setattr(resource, "setrlimit", lambda kind, limits: changed.append(limits))
+    reserve_tensor_file_handles(1530)
+    assert changed == ([] if expected is None else [expected])
+
+
+def test_tensor_loader_reports_insufficient_hard_limit(monkeypatch):
+    import resource
+    from app.services.klein_image_worker import reserve_tensor_file_handles
+
+    monkeypatch.setattr(resource, "getrlimit", lambda kind: (256, 512))
+    with pytest.raises(RuntimeError, match="open-file limit"):
+        reserve_tensor_file_handles(1530)
+
+
+def test_tensor_loader_reports_limit_change_failure(monkeypatch):
+    import resource
+    from app.services.klein_image_worker import reserve_tensor_file_handles
+
+    monkeypatch.setattr(resource, "getrlimit", lambda kind: (256, 4096))
+
+    def denied(*args):
+        raise OSError("denied")
+
+    monkeypatch.setattr(resource, "setrlimit", denied)
+    with pytest.raises(RuntimeError, match="open-file limit"):
+        reserve_tensor_file_handles(1530)
