@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRightLeft,
-  Check,
   Download,
   FileUp,
   Loader2,
@@ -10,11 +9,13 @@ import {
 import {
   converterClient,
   compatible,
+  conversionPreviewKind,
   type ConverterConfig,
   type ConverterSource,
   type ConverterResult,
   type ConvertOptions,
 } from "@/api/converterClient";
+import { ConverterPreview } from "./ConverterPreview";
 import { studioScheduler } from "@/lib/studioScheduler";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/store/settingsStore";
@@ -33,11 +34,21 @@ const bytes = (size: number) =>
     ? `${(size / 1024 ** 2).toFixed(1)} MiB`
     : `${Math.ceil(size / 1024)} KiB`;
 
-export function ConverterStudio() {
+export function ConverterStudio({ active = true }: { active?: boolean }) {
   const t = useT();
   const [config, setConfig] = useState<ConverterConfig | null>(null);
   const [retry, setRetry] = useState(0);
   const [source, setSource] = useState<ConverterSource | null>(null);
+  const [sourcePreview, setSourcePreview] = useState("");
+  const [focusedPreview, setFocusedPreview] = useState<"source" | "result">(
+    "source",
+  );
+  useEffect(
+    () => () => {
+      if (sourcePreview) URL.revokeObjectURL(sourcePreview);
+    },
+    [sourcePreview],
+  );
   const [options, setOptions] = useState(initial);
   const [phase, setPhase] = useState<
     "idle" | "uploading" | "waiting" | "converting" | "complete" | "cancelled"
@@ -98,6 +109,8 @@ export function ConverterStudio() {
       if (request.signal.aborted) return;
       const previous = uploaded.current;
       uploaded.current = value.id;
+      setSourcePreview(URL.createObjectURL(file));
+      setFocusedPreview("source");
       setSource(value);
       const preferred = {
         image: "png",
@@ -154,6 +167,7 @@ export function ConverterStudio() {
       );
       if (!request.signal.aborted) {
         setResult(value);
+        setFocusedPreview("result");
         setPhase("complete");
         setPercent(100);
       }
@@ -274,6 +288,7 @@ export function ConverterStudio() {
                         await converterClient.remove(source.id);
                         uploaded.current = null;
                         setSource(null);
+                        setSourcePreview("");
                         setResult(null);
                         setPhase("idle");
                         setError("");
@@ -287,6 +302,22 @@ export function ConverterStudio() {
                 </div>
               )}
             </section>
+            {source && sourcePreview && (
+              <section className="rounded-2xl border border-border/70 bg-card p-4">
+                <h3 className="mb-3 text-sm font-medium">
+                  {t("studio.convert.sourcePreview")}
+                </h3>
+                <ConverterPreview
+                  key={sourcePreview}
+                  src={sourcePreview}
+                  kind={source.kind === "animation" ? "image" : source.kind}
+                  label={source.name}
+                  active={active}
+                  shortcutsEnabled={active && focusedPreview === "source"}
+                  onFocus={() => setFocusedPreview("source")}
+                />
+              </section>
+            )}
             {source && (
               <form
                 className="space-y-4 rounded-2xl border border-border/70 bg-card p-4"
@@ -521,9 +552,15 @@ export function ConverterStudio() {
                 </>
               ) : result ? (
                 <>
-                  <div className="rounded-full bg-primary/10 p-4">
-                    <Check className="size-7 text-primary" />
-                  </div>
+                  <ConverterPreview
+                    key={result.download_url + result.filename}
+                    src={`${result.download_url}?preview=true`}
+                    kind={conversionPreviewKind(result.format)}
+                    label={result.filename}
+                    active={active}
+                    shortcutsEnabled={active && focusedPreview === "result"}
+                    onFocus={() => setFocusedPreview("result")}
+                  />
                   <p className="max-w-full break-words text-sm font-medium">
                     {result.filename}
                   </p>

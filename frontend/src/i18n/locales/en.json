@@ -1471,5 +1471,7 @@
   "studio.convert.kind.audio": "Audio",
   "studio.convert.kind.video": "Video",
   "studio.convert.kind.animation": "Animation",
-  "studio.convert.jpegHint": "JPEG does not preserve transparency."
+  "studio.convert.jpegHint": "JPEG does not preserve transparency.",
+  "studio.convert.sourcePreview": "Source preview",
+  "studio.convert.previewUnavailable": "Preview isn’t available for this file in your browser."
 }

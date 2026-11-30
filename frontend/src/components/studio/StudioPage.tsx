@@ -232,7 +232,7 @@ export function StudioPage() {
       )}
       {convertVisited && (
         <div hidden={mode !== "convert"} className="min-h-0 flex-1">
-          <ConverterStudio />
+          <ConverterStudio active={mode === "convert"} />
         </div>
       )}
       <StudioLibrary

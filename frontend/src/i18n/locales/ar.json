@@ -1471,5 +1471,7 @@
   "studio.convert.kind.audio": "صوت",
   "studio.convert.kind.video": "فيديو",
   "studio.convert.kind.animation": "رسوم متحركة",
-  "studio.convert.jpegHint": "لا يحتفظ JPEG بالشفافية."
+  "studio.convert.jpegHint": "لا يحتفظ JPEG بالشفافية.",
+  "studio.convert.sourcePreview": "معاينة الملف الأصلي",
+  "studio.convert.previewUnavailable": "معاينة هذا الملف غير متاحة في متصفحك."
 }

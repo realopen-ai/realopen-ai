@@ -205,3 +205,12 @@ export const converterClient = {
     );
   },
 };
+
+export function conversionPreviewKind(
+  format: OutputFormat,
+): "image" | "audio" | "video" | null {
+  if (["png", "jpeg", "webp", "gif"].includes(format)) return "image";
+  if (["wav", "mp3", "flac", "ogg"].includes(format)) return "audio";
+  if (["mp4", "webm"].includes(format)) return "video";
+  return null;
+}

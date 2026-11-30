@@ -49,6 +49,7 @@ function Waveform({
   duration,
   current,
   onSeek,
+  analyze,
 }: {
   src: string;
   progress: number;
@@ -56,12 +57,14 @@ function Waveform({
   duration: number;
   current: number;
   onSeek: (value: number) => void;
+  analyze: boolean;
 }) {
   const [peaks, setPeaks] = useState<number[]>([]);
   useEffect(() => {
     const controller = new AbortController();
     let context: AudioContext | undefined;
     setPeaks([]);
+    if (!analyze) return;
     void fetch(src, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error("Audio unavailable");
@@ -95,7 +98,7 @@ function Waveform({
       controller.abort();
       void context?.close().catch(() => {});
     };
-  }, [src]);
+  }, [src, analyze]);
   const t = useT();
   const clip = useId();
   return (
@@ -192,8 +195,10 @@ export function AudioPlayer({
   duration = 0,
   label,
   shortcutsEnabled = true,
+  analyzeWaveform = true,
 }: {
   shortcutsEnabled?: boolean;
+  analyzeWaveform?: boolean;
   src: string;
   duration?: number;
   label: string;
@@ -261,6 +266,7 @@ export function AudioPlayer({
       />
       <Waveform
         src={src}
+        analyze={analyzeWaveform}
         progress={progress}
         ready={state.ready && !state.failed}
         duration={state.duration}

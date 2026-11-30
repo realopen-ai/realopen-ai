@@ -148,3 +148,15 @@ test("converter preserves cancellation rather than accepting a completed result"
     globalThis.fetch = original;
   }
 });
+
+test("converter previews browser-friendly images, animation, audio and video, leaving TIFF downloadable", async () => {
+  const { conversionPreviewKind } =
+    await import("../src/api/converterClient.ts");
+  for (const format of ["png", "jpeg", "webp", "gif"] as const)
+    assert.equal(conversionPreviewKind(format), "image");
+  for (const format of ["wav", "mp3", "flac", "ogg"] as const)
+    assert.equal(conversionPreviewKind(format), "audio");
+  for (const format of ["mp4", "webm"] as const)
+    assert.equal(conversionPreviewKind(format), "video");
+  assert.equal(conversionPreviewKind("tiff"), null);
+});
