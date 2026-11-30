@@ -8,7 +8,6 @@ import base64
 import contextlib
 import json
 import logging
-import os
 import re
 import sys
 import threading
@@ -170,7 +169,7 @@ def _voice_source(voice: str) -> str:
         ident = voice.removeprefix("custom:")
         try:
             path = voice_catalog.custom_path(ident, ".safetensors")
-        except ValueError as exc:
+        except (ValueError, FileNotFoundError) as exc:
             raise HTTPException(404, "Custom voice not found") from exc
         if not path.is_file():
             raise HTTPException(404, "Custom voice not found")

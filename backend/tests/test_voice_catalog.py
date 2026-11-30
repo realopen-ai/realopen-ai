@@ -72,6 +72,18 @@ def test_custom_path_rejects_symlinks_within_voice_store(storage):
         voice_catalog.custom_path("alias", ".json")
 
 
+def test_missing_custom_path_is_not_constructed(storage):
+    with pytest.raises(FileNotFoundError):
+        voice_catalog.custom_path("missing", ".json")
+
+
+def test_delete_allows_missing_optional_assets(storage):
+    (storage / "my-voice.wav").unlink()
+    (storage / "my-voice.safetensors").unlink()
+    voice_catalog.delete("my-voice")
+    assert not list(storage.iterdir())
+
+
 def test_readiness_uses_local_embedding_for_the_current_language(storage):
     embedding = (
         storage.parent

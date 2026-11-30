@@ -38,21 +38,25 @@ def custom_root():
     return settings.get_data_dir() / "voice-voices"
 
 
-def custom_path(ident, suffix):
+def validate_custom_id(ident):
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,119}", ident):
         raise ValueError("Invalid custom voice")
+
+
+def custom_path(ident, suffix):
+    validate_custom_id(ident)
     if suffix not in (".json", ".wav", ".safetensors"):
         raise ValueError("Invalid custom voice")
     root = custom_root().resolve()
-    path = root / (ident + suffix)
-    resolved = path.resolve()
-    try:
-        relative = resolved.relative_to(root)
-    except ValueError as exc:
-        raise ValueError("Invalid custom voice") from exc
-    if path.is_symlink() or len(relative.parts) != 1:
-        raise ValueError("Invalid custom voice")
-    return resolved
+    # Select a directory entry; never construct a filesystem path from request data.
+    if root.is_dir():
+        for path in root.iterdir():
+            if path.name != ident + suffix:
+                continue
+            if path.is_symlink() or not path.is_file():
+                raise ValueError("Invalid custom voice")
+            return path
+    raise FileNotFoundError("Custom voice not found")
 
 
 def custom_voices():
@@ -123,8 +127,11 @@ def rename(ident, name):
 
 
 def delete(ident):
-    paths = [custom_path(ident, suffix) for suffix in (".json", ".wav", ".safetensors")]
-    if not paths[0].is_file():
-        raise FileNotFoundError("Custom voice not found")
+    paths = [custom_path(ident, ".json")]
+    for suffix in (".wav", ".safetensors"):
+        try:
+            paths.append(custom_path(ident, suffix))
+        except FileNotFoundError:
+            continue
     for path in paths:
         path.unlink(missing_ok=True)

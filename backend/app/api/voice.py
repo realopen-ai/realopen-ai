@@ -487,10 +487,10 @@ async def preview_voice(body: VoiceSelectionRequest, request: Request):
 
 
 async def _manage_custom_voice(ident, method, payload=None):
-    from app.services.voice_catalog import custom_path
+    from app.services.voice_catalog import validate_custom_id
 
     try:
-        custom_path(ident, ".json")
+        validate_custom_id(ident)
     except ValueError as exc:
         raise HTTPException(422, "Invalid custom voice.") from exc
     if not settings.VOICE_RUNTIME_URL:
@@ -523,10 +523,10 @@ async def rename_custom_voice(ident: str, body: VoiceRenameRequest):
 async def delete_custom_voice(ident: str):
     selected = voice_settings.get()["voice"]
     replacing = selected == "custom:" + ident
-    from app.services.voice_catalog import custom_path
+    from app.services.voice_catalog import validate_custom_id
 
     try:
-        custom_path(ident, ".json")
+        validate_custom_id(ident)
     except ValueError as exc:
         raise HTTPException(422, "Invalid custom voice.") from exc
     if replacing:
