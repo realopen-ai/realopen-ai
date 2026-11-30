@@ -76,6 +76,9 @@ class RemoteTtsEngine(TtsProvider):
 
     def __init__(self, spec: Any):
         self._cancelled = False
+        # Studio freezes the requested voice; voice chat follows saved preferences.
+        self._voice_override = getattr(spec, "voice_override", None)
+        self._voice_prepared = False
 
     async def warm_up(self) -> None:
         try:
@@ -95,10 +98,18 @@ class RemoteTtsEngine(TtsProvider):
         selected = voice_settings.get()
         try:
             async with httpx.AsyncClient(timeout=120.0) as client:
+                if self._voice_override and not self._voice_prepared:
+                    # Cache the requested catalog voice without changing chat settings.
+                    prepared = await client.post(
+                        f"{_base_url()}/v1/voices/prepare",
+                        json={"voice": self._voice_override},
+                    )
+                    prepared.raise_for_status()
+                    self._voice_prepared = True
                 async with client.stream(
                     "POST",
                     f"{_base_url()}/v1/tts",
-                    json={"text": text, "voice": selected["voice"]},
+                    json={"text": text, "voice": self._voice_override or selected["voice"]},
                 ) as response:
                     response.raise_for_status()
                     async for chunk in response.aiter_bytes(8192):

@@ -81,7 +81,7 @@ export function FileViewerModal({
   format?: ViewerFormat;
   artifact?: ArtifactDetail;
   artifactVersion?: PinnedArtifact;
-  beforeUseInChat?: () => boolean;
+  beforeUseInChat?: () => boolean | Promise<boolean>;
   onClose: () => void;
   embedded?: boolean;
   shortcutsEnabled?: boolean;
@@ -370,8 +370,8 @@ export function FileViewerModal({
             <ArtifactChatMenu
               artifact={source}
               section={sourceSection}
-              beforeChoose={() => {
-                if (beforeUseInChat && !beforeUseInChat()) return false;
+              beforeChoose={async () => {
+                if (beforeUseInChat && !(await beforeUseInChat())) return false;
                 onClose();
                 return true;
               }}

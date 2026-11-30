@@ -28,17 +28,17 @@ export function ArtifactChatMenu({
   artifact: ArtifactDetail;
   section?: ArtifactSection;
   disabled?: boolean;
-  beforeChoose?: () => boolean;
+  beforeChoose?: () => boolean | Promise<boolean>;
   defaultOpen?: boolean;
 }) {
   const t = useT();
   const navigate = useNavigate();
   if (!artifact.conversation_id && !artifact.document_id) return null;
-  function choose(
+  async function choose(
     command: ArtifactChatDraft["command"],
     target?: ArtifactSection,
   ) {
-    if (beforeChoose && !beforeChoose()) return;
+    if (beforeChoose && !(await beforeChoose())) return;
     const artifactChatDraft: ArtifactChatDraft = {
       conversationId: artifact.conversation_id,
       command,

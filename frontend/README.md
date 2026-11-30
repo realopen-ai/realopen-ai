@@ -54,3 +54,13 @@ Use `npm run format` to apply Prettier. When adding UI text, update all three lo
 ## Browser requirements
 
 Voice needs microphone permission on localhost or HTTPS. Browser notifications need permission, and sound/background delivery depends on browser and OS policies. The app uses an in-app toast when focused and browser notifications for background completion, subject to those permissions.
+
+## In-app dialogs
+
+Do not use browser `alert()` or `confirm()` popups in application UI code.
+Use `await confirmDialog(message, options)` from `src/lib/appDialogs.ts` for
+confirmation, and render errors or notices inline using the existing UI components.
+Use `danger: true` and an explicit action label for destructive confirmations.
+`AppDialogs` is mounted once at the application root and provides focus management,
+keyboard dismissal, and translated controls. Navigation guards must await the result.
+The frontend test suite rejects native popup calls in `src`.

@@ -187,6 +187,31 @@ def dir_size_bytes(path: Path) -> int:
 
 
 @contextlib.contextmanager
+def online_hub():
+    """Allow explicit voice preparation with either hub 0.x or 1.x HTTP clients."""
+    import huggingface_hub.constants as constants
+    from huggingface_hub.utils import _http
+
+    reset = getattr(_http, "close_session", None) or getattr(_http, "reset_sessions", None)
+    if not callable(reset):
+        raise RuntimeError("The Hugging Face runtime cannot refresh its HTTP session.")
+    saved_env = os.environ.get("HF_HUB_OFFLINE")
+    saved_constant = constants.HF_HUB_OFFLINE
+    try:
+        os.environ["HF_HUB_OFFLINE"] = "0"
+        constants.HF_HUB_OFFLINE = False
+        reset()
+        yield
+    finally:
+        if saved_env is None:
+            os.environ.pop("HF_HUB_OFFLINE", None)
+        else:
+            os.environ["HF_HUB_OFFLINE"] = saved_env
+        constants.HF_HUB_OFFLINE = saved_constant
+        reset()
+
+
+@contextlib.contextmanager
 def offline_hub():
     """Run engine model loads with the hub OFFLINE (no network).
 
