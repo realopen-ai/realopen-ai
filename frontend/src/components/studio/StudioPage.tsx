@@ -10,6 +10,7 @@ import "../workspace/image-compare-slider.css";
 import { useSearchParams } from "react-router-dom";
 import {
   Check,
+  ArrowRightLeft,
   ChevronDown,
   Download,
   Expand,
@@ -56,6 +57,7 @@ import {
 } from "@/lib/studioState";
 import { studioQueue, isPending, QUEUE_LIMIT } from "@/lib/imageQueue";
 import { GenerationQueue } from "./GenerationQueue";
+import { ConverterStudio } from "./ConverterStudio";
 import { AudioStudio } from "./AudioStudio";
 import { AudioQueuePanel } from "./AudioQueuePanel";
 import { StudioLibrary } from "./StudioLibrary";
@@ -114,8 +116,14 @@ function StudioImage(props: React.ImgHTMLAttributes<HTMLImageElement>) {
 export function StudioPage() {
   const t = useT();
   const [params, setParams] = useSearchParams();
-  const mode = params.get("mode") === "audio" ? "audio" : "image";
+  const mode =
+    params.get("mode") === "convert"
+      ? "convert"
+      : params.get("mode") === "audio"
+        ? "audio"
+        : "image";
   const [audioVisited, setAudioVisited] = useState(mode === "audio");
+  const [convertVisited, setConvertVisited] = useState(mode === "convert");
   const [queueOpen, setQueueOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const jobs = useSyncExternalStore(
@@ -136,8 +144,9 @@ export function StudioPage() {
     ).length;
   useEffect(() => {
     if (mode === "audio") setAudioVisited(true);
+    if (mode === "convert") setConvertVisited(true);
   }, [mode]);
-  function switchMode(value: "image" | "audio") {
+  function switchMode(value: "image" | "audio" | "convert") {
     const next = new URLSearchParams(params);
     next.set("mode", value);
     setParams(next);
@@ -192,7 +201,7 @@ export function StudioPage() {
             aria-label={t("studio.mediaModes")}
             className="flex w-full gap-1"
           >
-            {(["image", "audio"] as const).map((value) => (
+            {(["image", "audio", "convert"] as const).map((value) => (
               <Button
                 key={value}
                 variant={mode === value ? "secondary" : "ghost"}
@@ -202,8 +211,10 @@ export function StudioPage() {
               >
                 {value === "image" ? (
                   <Images className="size-4" />
-                ) : (
+                ) : value === "audio" ? (
                   <Headphones className="size-4" />
+                ) : (
+                  <ArrowRightLeft className="size-4" />
                 )}
                 {t(`studio.${value}`)}
               </Button>
@@ -217,6 +228,11 @@ export function StudioPage() {
       {audioVisited && (
         <div hidden={mode !== "audio"} className="min-h-0 flex-1">
           <AudioStudio active={mode === "audio"} />
+        </div>
+      )}
+      {convertVisited && (
+        <div hidden={mode !== "convert"} className="min-h-0 flex-1">
+          <ConverterStudio />
         </div>
       )}
       <StudioLibrary
