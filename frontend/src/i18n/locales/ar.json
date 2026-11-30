@@ -1428,5 +1428,13 @@
   "studio.audioQueueHint": "أضف نصوصًا بأصوات مختلفة. تُنفَّذ المهام واحدة تلو الأخرى، ويمكنك متابعة التحرير أو مغادرة الاستوديو. أبقِ علامة التبويب مفتوحة؛ إعادة التحميل تمسح المهام المعلقة.",
   "studio.queuePosition": "الموضع {position}",
   "studio.retryAudio": "إعادة محاولة التوليد",
-  "studio.audioQueueFull": "قائمة انتظار الصوت ممتلئة. انتظر انتهاء مهمة أو ألغِ مهمة معلقة."
+  "studio.audioQueueFull": "قائمة انتظار الصوت ممتلئة. انتظر انتهاء مهمة أو ألغِ مهمة معلقة.",
+  "studio.exportWav": "WAV · أصلي",
+  "studio.exportMp3": "MP3 · ملف أصغر",
+  "studio.exportFlac": "FLAC · دون فقدان الجودة",
+  "studio.exporting": "جارٍ التصدير…",
+  "studio.exportSetup": "تتطلب التنسيقات الإضافية FFmpeg. شغّل إعداد بيئة التشغيل ثم حدّث.",
+  "studio.exportError": "تعذّر إكمال تصدير الصوت. حاول مجددًا.",
+  "studio.exportOptionsError": "تعذّر تحميل خيارات التصدير. لا يزال WAV متاحًا.",
+  "studio.exportRefresh": "تحديث خيارات التصدير"
 }

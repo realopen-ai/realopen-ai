@@ -266,3 +266,48 @@ test("waiting cancellation and queue limits preserve retryable jobs", async () =
   assert.equal(calls.includes("Job 0"), false);
   assert.equal(calls.at(-1), "Cancelled");
 });
+
+test("audio exports validate available formats and keep requests separate from generation", async () => {
+  const { parseAudioExportCapabilities } =
+    await import("../src/api/audioClient.ts");
+  const capabilities = {
+    ffmpeg_available: true,
+    formats: [
+      { id: "wav", available: true },
+      { id: "mp3", available: true },
+      { id: "flac", available: false },
+    ],
+  };
+  assert.deepEqual(parseAudioExportCapabilities(capabilities), capabilities);
+  for (const invalid of [
+    {},
+    { ...capabilities, formats: [{ id: "mp3", available: true }] },
+    {
+      ...capabilities,
+      formats: [
+        ...capabilities.formats.slice(0, 2),
+        { id: "mp3", available: true },
+      ],
+    },
+  ])
+    assert.throws(() => parseAudioExportCapabilities(invalid), /Invalid/);
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, `/api/studio/audio/${clip().id}/export?format=mp3`);
+    assert.ok(init?.signal);
+    return new Response("encoded", {
+      headers: { "Content-Disposition": 'attachment; filename="hello.mp3"' },
+    });
+  };
+  try {
+    const result = await audioClient.export(
+      clip().id,
+      "mp3",
+      new AbortController().signal,
+    );
+    assert.equal(result.filename, "hello.mp3");
+    assert.equal(await result.blob.text(), "encoded");
+  } finally {
+    globalThis.fetch = original;
+  }
+});

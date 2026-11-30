@@ -28,7 +28,7 @@ import asyncio
 import io
 import wave
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Literal
 from uuid import UUID
 from contextlib import suppress
 
@@ -332,6 +332,50 @@ async def studio_audio_history(offset: int = Query(default=0, ge=0, le=100000)):
     from app.services import studio_audio
 
     return await asyncio.to_thread(studio_audio.history, offset)
+
+
+@router.get("/studio/audio-formats")
+async def studio_audio_formats():
+    from app.services import audio_exports
+
+    return await asyncio.to_thread(audio_exports.capabilities)
+
+
+@router.get("/studio/audio/{ident}/export")
+async def export_studio_audio(
+    ident: UUID, request: Request, format: Literal["wav", "mp3", "flac"] = "wav"
+):
+    from app.services import audio_exports
+
+    task = asyncio.create_task(audio_exports.export(ident, format))
+    try:
+        while not task.done():
+            if await request.is_disconnected():
+                raise HTTPException(499, "Audio export cancelled.")
+            await asyncio.wait({task}, timeout=0.2)
+        data, filename = await task
+        return Response(
+            data,
+            media_type=audio_exports.FORMATS[format][0],
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Cache-Control": "no-store",
+            },
+        )
+    except (FileNotFoundError, ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(404, "Audio clip is unavailable.") from exc
+    except (OSError, RuntimeError, TimeoutError) as exc:
+        logger.exception("Audio export failed")
+        raise HTTPException(
+            503,
+            "Audio export could not finish. Refresh export options or run runtime setup "
+            "to install FFmpeg.",
+        ) from exc
+    finally:
+        if not task.done():
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 @router.get("/studio/audio/{ident}")

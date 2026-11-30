@@ -97,3 +97,9 @@ Model choices come from [profiles.yml](../profiles.yml); optional modules come f
 Speech processing runs on the host to use native acceleration, including the Apple Silicon MLX path. Model downloads and dependency installation require network access; cached speech processing does not require a cloud LLM API.
 
 The runtime has Docker-management capabilities. Keep it private and do not expose its port as a public API. Workspace deletion removes the corresponding persistent workspace.
+
+### Studio audio exports
+
+Studio keeps the original WAV recording and offers on-demand MP3 (192 kbps) and FLAC exports. The Download menu checks the installed FFmpeg encoders and muxers; WAV downloads work without FFmpeg.
+
+Native setup installs FFmpeg through the platform package manager and preserves an existing installation. For an existing checkout, stop the native runner, run `make native-setup`, and restart it. Docker users should rebuild the backend image. Refresh export options in Studio after setup. No speech model needs to be downloaded again.

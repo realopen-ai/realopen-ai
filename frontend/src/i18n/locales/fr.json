@@ -1428,5 +1428,13 @@
   "studio.audioQueueHint": "Ajoutez des scripts avec différentes voix. Les tâches s’exécutent une à une ; vous pouvez continuer à modifier ou quitter Studio. Gardez cet onglet ouvert : un rechargement efface les tâches en attente.",
   "studio.queuePosition": "Position {position}",
   "studio.retryAudio": "Relancer la génération",
-  "studio.audioQueueFull": "La file audio est pleine. Attendez la fin d’une tâche ou annulez une tâche en attente."
+  "studio.audioQueueFull": "La file audio est pleine. Attendez la fin d’une tâche ou annulez une tâche en attente.",
+  "studio.exportWav": "WAV · Original",
+  "studio.exportMp3": "MP3 · Fichier réduit",
+  "studio.exportFlac": "FLAC · Sans perte",
+  "studio.exporting": "Exportation…",
+  "studio.exportSetup": "Les autres formats nécessitent FFmpeg. Exécutez la configuration, puis actualisez.",
+  "studio.exportError": "L’exportation audio a échoué. Réessayez.",
+  "studio.exportOptionsError": "Les options d’exportation n’ont pas pu être chargées. Le format WAV reste disponible.",
+  "studio.exportRefresh": "Actualiser les options d’exportation"
 }
