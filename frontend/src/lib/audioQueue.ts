@@ -5,10 +5,17 @@ import {
 } from "../api/audioClient.ts";
 import { StudioScheduler, studioScheduler } from "./studioScheduler.ts";
 import type { QueueState } from "./imageQueue.ts";
+export const AUDIO_QUEUE_LIMIT = 12;
+export const isAudioPending = (job: AudioJob) =>
+  ["waiting", "running", "cancelling"].includes(job.state);
+
 export interface AudioJob {
   id: string;
   input: SpeechInput;
   state: QueueState;
+  voiceName: string;
+  started?: number;
+  finished?: number;
   result?: AudioClip;
   error?: string;
 }
@@ -39,21 +46,40 @@ export class AudioQueue {
     );
     this.emit();
   }
-  enqueue(input: SpeechInput) {
+  private ensureCapacity() {
+    if (this.jobs.filter(isAudioPending).length >= AUDIO_QUEUE_LIMIT)
+      throw new Error("Audio queue is full.");
+  }
+  enqueue(input: SpeechInput, voiceName = input.voice) {
     if (!input.text.trim() || input.text.length > 4000 || !input.voice)
       throw new Error("Choose a voice and enter up to 4,000 characters.");
-    if (
-      this.jobs.filter((job) =>
-        ["waiting", "running", "cancelling"].includes(job.state),
-      ).length >= 12
-    )
-      throw new Error("Audio queue is full.");
+    this.ensureCapacity();
     this.jobs = [
       ...this.jobs,
       {
         id: `audio-job-${++this.serial}`,
         input: { ...input },
         state: "waiting",
+        voiceName,
+      },
+    ];
+    this.emit();
+    void this.pump();
+  }
+  retry(id: string) {
+    const job = this.jobs.find((value) => value.id === id);
+    if (!job || !["failed", "cancelled"].includes(job.state)) return;
+    this.ensureCapacity();
+    // A retry joins the back of the queue with the original voice and script.
+    this.jobs = [
+      ...this.jobs.filter((value) => value.id !== id),
+      {
+        ...job,
+        state: "waiting",
+        error: undefined,
+        result: undefined,
+        started: undefined,
+        finished: undefined,
       },
     ];
     this.emit();
@@ -82,13 +108,14 @@ export class AudioQueue {
     this.active = { id: job.id, controller };
     try {
       const result = await this.scheduler.run(() => {
-        this.patch(job.id, { state: "running" });
+        this.patch(job.id, { state: "running", started: Date.now() });
         return this.generate(job.input, controller.signal);
       }, controller.signal);
-      this.patch(job.id, { state: "completed", result });
+      this.patch(job.id, { state: "completed", result, finished: Date.now() });
     } catch (error) {
       this.patch(job.id, {
         state: controller.signal.aborted ? "cancelled" : "failed",
+        finished: Date.now(),
         error:
           error instanceof Error ? error.message : "Audio generation failed.",
       });
