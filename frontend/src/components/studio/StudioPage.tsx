@@ -7,14 +7,15 @@ import {
   type CSSProperties,
 } from "react";
 import "../workspace/image-compare-slider.css";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import {
-  ArrowUpRight,
   Check,
   ChevronDown,
   Download,
   Expand,
   ImagePlus,
+  Headphones,
+  ListOrdered,
   Images,
   Loader2,
   RectangleHorizontal,
@@ -55,6 +56,11 @@ import {
 } from "@/lib/studioState";
 import { studioQueue, isPending, QUEUE_LIMIT } from "@/lib/imageQueue";
 import { GenerationQueue } from "./GenerationQueue";
+import { AudioStudio } from "./AudioStudio";
+import { AudioQueuePanel } from "./AudioQueuePanel";
+import { StudioLibrary } from "./StudioLibrary";
+import { audioQueue } from "@/lib/audioQueue";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 
 const field =
   "w-full min-w-0 rounded-lg border border-border/70 bg-background/70 px-3 py-2.5 text-[13px] outline-none transition-colors focus:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50";
@@ -104,13 +110,142 @@ function StudioImage(props: React.ImgHTMLAttributes<HTMLImageElement>) {
   );
 }
 
-/** The Studio page is a single, focused view for direct image generation.
- *  The saved-image library lives in Workspace → Images. */
+/** Media modes share a shell; keep visited workspaces mounted to preserve drafts. */
 export function StudioPage() {
-  return <CreateImages />;
+  const t = useT();
+  const [params, setParams] = useSearchParams();
+  const mode = params.get("mode") === "audio" ? "audio" : "image";
+  const [audioVisited, setAudioVisited] = useState(mode === "audio");
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const jobs = useSyncExternalStore(
+    studioQueue.subscribe,
+    studioQueue.snapshot,
+  );
+  const audioJobs = useSyncExternalStore(
+    audioQueue.subscribe,
+    audioQueue.snapshot,
+  );
+  const failed =
+    jobs.filter((job) => job.state === "failed").length +
+    audioJobs.filter((job) => job.state === "failed").length;
+  const pending =
+    jobs.filter(isPending).length +
+    audioJobs.filter((job) =>
+      ["waiting", "running", "cancelling"].includes(job.state),
+    ).length;
+  useEffect(() => {
+    if (mode === "audio") setAudioVisited(true);
+  }, [mode]);
+  function switchMode(value: "image" | "audio") {
+    const next = new URLSearchParams(params);
+    next.set("mode", value);
+    setParams(next);
+  }
+  return (
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
+      <header className="shrink-0 border-b border-border/60">
+        <div className="mx-auto flex max-w-360 flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
+          <MobileMenuButton />
+          <Sparkles className="size-5 text-primary" />
+          <div>
+            <h1 className="text-lg font-semibold tracking-tight">
+              {t("studio.title")}
+            </h1>
+            <p className="hidden text-xs text-muted-foreground sm:block">
+              {t("studio.description")}
+            </p>
+          </div>
+          <div className="ms-auto flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setQueueOpen(true)}
+            >
+              <ListOrdered className="size-4" />
+              <span>{t("studio.queue")}</span>
+              {failed > 0 && (
+                <span
+                  title={t("images.job.failed")}
+                  className="rounded-full bg-danger/10 px-2 text-xs text-danger"
+                >
+                  {failed} !
+                </span>
+              )}
+              {pending > 0 && (
+                <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs tabular-nums text-primary">
+                  {pending}
+                </span>
+              )}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setLibraryOpen(true)}
+            >
+              <Images className="size-4" />
+              <span className="hidden sm:inline">{t("studio.library")}</span>
+              <span className="sr-only sm:hidden">{t("studio.library")}</span>
+            </Button>
+          </div>
+          <nav
+            aria-label={t("studio.mediaModes")}
+            className="flex w-full gap-1"
+          >
+            {(["image", "audio"] as const).map((value) => (
+              <Button
+                key={value}
+                variant={mode === value ? "secondary" : "ghost"}
+                size="sm"
+                aria-current={mode === value ? "page" : undefined}
+                onClick={() => switchMode(value)}
+              >
+                {value === "image" ? (
+                  <Images className="size-4" />
+                ) : (
+                  <Headphones className="size-4" />
+                )}
+                {t(`studio.${value}`)}
+              </Button>
+            ))}
+          </nav>
+        </div>
+      </header>
+      <div hidden={mode !== "image"} className="min-h-0 flex-1">
+        <CreateImages queueOpen={queueOpen} onQueueOpenChange={setQueueOpen} />
+      </div>
+      {audioVisited && (
+        <div hidden={mode !== "audio"} className="min-h-0 flex-1">
+          <AudioStudio />
+        </div>
+      )}
+      <StudioLibrary
+        open={libraryOpen}
+        onOpenChange={setLibraryOpen}
+        onImage={(value) => {
+          const next = new URLSearchParams(params);
+          next.set("mode", "image");
+          next.set("generation", value.id);
+          setParams(next);
+        }}
+        onAudio={(value) => {
+          const next = new URLSearchParams(params);
+          next.set("mode", "audio");
+          next.set("clip", value.id);
+          setParams(next);
+        }}
+      />
+    </div>
+  );
 }
 
-function CreateImages() {
+function CreateImages({
+  queueOpen,
+  onQueueOpenChange,
+}: {
+  queueOpen: boolean;
+  onQueueOpenChange: (open: boolean) => void;
+}) {
   const t = useT();
   const [params, setParams] = useSearchParams();
   const openViewer = useImageViewerStore((s) => s.open);
@@ -138,8 +273,12 @@ function CreateImages() {
   );
   const busy = !!currentJob;
   const [batchCount, setBatchCount] = useState(1);
+  const [mobileView, setMobileView] = useState<"create" | "results">("create");
   const seenResults = useRef(
     new Set(jobs.flatMap((job) => (job.result ? [job.result.id] : []))),
+  );
+  const seenErrors = useRef(
+    new Set(jobs.filter((job) => job.state === "failed").map((job) => job.id)),
   );
   const [restoring, setRestoring] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -223,7 +362,6 @@ function CreateImages() {
   const previousSelectedId = useRef(selectedId);
   useEffect(() => {
     const changed = previousSelectedId.current !== selectedId;
-    if (busy) return;
     previousSelectedId.current = selectedId;
     if (!selectedId) {
       setRestoring(false);
@@ -258,6 +396,7 @@ function CreateImages() {
       .then((value) => {
         if (!controller.signal.aborted) {
           setSelected(value);
+          setMobileView("results");
           sourceRead.current++;
           setReadingSource(false);
           setSourceData(null);
@@ -274,7 +413,7 @@ function CreateImages() {
         }
       });
     return () => controller.abort();
-  }, [selectedId, busy]);
+  }, [selectedId]);
   useEffect(() => {
     if (!busy) return;
     setElapsed(0);
@@ -287,7 +426,7 @@ function CreateImages() {
     );
     return () => clearInterval(timer);
   }, [busy, currentJob?.id]);
-  function choose(value: ImageGeneration) {
+  function choose(value: ImageGeneration, reuse = false) {
     if (
       deleting ||
       installing ||
@@ -297,6 +436,7 @@ function CreateImages() {
     )
       return;
     setSelected(value);
+    setMobileView(reuse ? "create" : "results");
     setError(null);
     setStatus("");
     setRestoring(false);
@@ -308,6 +448,7 @@ function CreateImages() {
     setMode("enhanced");
     const next = new URLSearchParams(params);
     next.set("generation", value.id);
+    next.set("mode", "image");
     setParams(next);
   }
   function draftInput(): GenerationInput {
@@ -363,12 +504,18 @@ function CreateImages() {
     if (!canStart(request)) return;
     try {
       studioQueue.enqueue(request, count);
+      setMobileView("results");
       setError(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t("images.failed"));
     }
   }
   useEffect(() => {
+    const failures = jobs.filter(
+      (job) => job.state === "failed" && !seenErrors.current.has(job.id),
+    );
+    failures.forEach((job) => seenErrors.current.add(job.id));
+    if (failures.length) setError(failures[failures.length - 1].message);
     const results = jobs
       .flatMap((job) =>
         job.result && !seenResults.current.has(job.result.id)
@@ -493,7 +640,13 @@ function CreateImages() {
       readingReferences
     )
       return;
-    if (!(await confirmDialog(t("images.deleteConfirm"), { confirmLabel: t("images.deleteGeneration"), danger: true }))) return;
+    if (
+      !(await confirmDialog(t("images.deleteConfirm"), {
+        confirmLabel: t("images.deleteGeneration"),
+        danger: true,
+      }))
+    )
+      return;
     const id = selected.id;
     setDeleting(true);
     try {
@@ -584,52 +737,129 @@ function CreateImages() {
         }
       : {}),
   });
+  const recentImages = (
+    <section className="rounded-2xl border border-border/70 bg-card/60 p-3">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h2 className="text-[13px] font-medium text-foreground">
+          {t("images.history")}
+        </h2>
+        {history.length > 0 && (
+          <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">
+            {history.length}
+            {more ? "+" : ""}
+          </span>
+        )}
+        {more && (
+          <Button
+            variant="ghost"
+            size="xs"
+            className="ms-auto"
+            disabled={loadingHistory}
+            onClick={() => void loadMore()}
+          >
+            {t("lens.loadMore")}
+          </Button>
+        )}
+      </div>
+      {!history.length ? (
+        <p className="py-3 text-center text-[11.5px] text-muted-foreground">
+          {t("images.emptyHistory")}
+        </p>
+      ) : (
+        <div className="flex gap-2 overflow-x-auto pb-1 xl:grid xl:grid-cols-2 xl:overflow-visible">
+          {history.map((value) => (
+            <button
+              key={value.id}
+              type="button"
+              disabled={readingReferences}
+              title={value.prompt}
+              aria-label={value.prompt}
+              onClick={() => choose(value)}
+              className={cn(
+                "w-[104px] xl:w-auto shrink-0 overflow-hidden rounded-lg border bg-card text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                selected?.id === value.id
+                  ? "border-primary/60 ring-2 ring-primary/10"
+                  : "border-border/70 hover:border-primary/30",
+              )}
+            >
+              <StudioImage
+                src={value.thumbnail_url}
+                alt=""
+                loading="lazy"
+                className="aspect-4/3 w-full object-cover"
+              />
+              <span className="block truncate px-1.5 py-1 text-[10px] text-muted-foreground">
+                {value.prompt}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
-      <header className="shrink-0 border-b border-border/60 bg-background/95">
-        <div className="mx-auto flex w-full max-w-360 items-center gap-3 px-4 py-3 sm:px-6">
-          <MobileMenuButton />
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
-            <Sparkles className="size-4.5" strokeWidth={1.8} />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="text-[17px] font-semibold tracking-tight text-foreground">
-                {t("studio.title")}
-              </h1>
-              <StatusDot
-                className="hidden sm:inline-flex"
-                tone={
-                  config?.module_enabled && modelReady ? "success" : "neutral"
-                }
-                label={t(
-                  model?.available === false && model.installed
-                    ? "images.backendUnavailable"
-                    : config?.module_enabled && modelReady
-                      ? "images.ready"
-                      : "images.notInstalled",
-                )}
-              />
-            </div>
-            <p className="truncate text-[11.5px] text-muted-foreground">
-              {t("studio.description")}
+      <div className="mx-auto flex w-full max-w-360 items-center gap-2 px-4 pt-3 text-xs sm:px-6">
+        <span className="text-muted-foreground">
+          {t(draft.imageMode ? "studio.editImage" : "studio.createImage")}
+        </span>
+        <StatusDot
+          className="ms-auto"
+          tone={config?.module_enabled && modelReady ? "success" : "neutral"}
+          label={t(
+            model?.available === false && model.installed
+              ? "images.backendUnavailable"
+              : config?.module_enabled && modelReady
+                ? "images.ready"
+                : "images.notInstalled",
+          )}
+        />
+      </div>
+      <Sheet open={queueOpen} onOpenChange={onQueueOpenChange}>
+        <SheetContent
+          aria-describedby={undefined}
+          className="w-full overflow-y-auto sm:w-[680px] sm:max-w-[90vw]"
+        >
+          <SheetTitle>{t("studio.queue")}</SheetTitle>
+          <p className="my-3 text-xs text-muted-foreground">
+            {t("studio.queueHint")}
+          </p>
+          {!jobs.length && (
+            <p className="my-3 text-sm text-muted-foreground">
+              {t("studio.noImageJobs")}
             </p>
-          </div>
-          <Button
-            asChild
-            variant="ghost"
-            size="sm"
-            className="ms-auto shrink-0"
-          >
-            <Link to="/workspace/images">
-              <Images className="size-3.5" />
-              <span className="hidden sm:inline">{t("studio.library")}</span>
-              <ArrowUpRight className="size-3 opacity-60" />
-            </Link>
-          </Button>
-        </div>
-      </header>
+          )}
+          <div className="space-y-4">
+            <GenerationQueue
+              jobs={jobs}
+              onChoose={(value) => {
+                setSelected(value);
+                setMobileView("results");
+                setMode("enhanced");
+                const next = new URLSearchParams(params);
+                next.set("generation", value.id);
+                next.set("mode", "image");
+                onQueueOpenChange(false);
+                setParams(next, { replace: true });
+              }}
+              onReuse={(value) => {
+                choose(value, true);
+                onQueueOpenChange(false);
+              }}
+            />
 
+            <AudioQueuePanel
+              onChoose={(value) => {
+                const next = new URLSearchParams(params);
+                next.set("mode", "audio");
+                next.set("clip", value.id);
+                setParams(next);
+                onQueueOpenChange(false);
+              }}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-360 px-4 pb-10 pt-4 sm:px-6">
           {error && (
@@ -640,9 +870,24 @@ function CreateImages() {
               {error}
             </p>
           )}
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(300px,340px)_minmax(0,1fr)] xl:gap-5">
+          <div className="mb-3 flex gap-1 lg:hidden">
+            {(["create", "results"] as const).map((view) => (
+              <Button
+                key={view}
+                size="sm"
+                variant={mobileView === view ? "secondary" : "ghost"}
+                onClick={() => setMobileView(view)}
+              >
+                {t(`studio.${view}`)}
+              </Button>
+            ))}
+          </div>
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(300px,340px)_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_220px] xl:gap-5">
             <form
-              className="space-y-3 lg:sticky lg:top-3"
+              className={cn(
+                "space-y-3 lg:sticky lg:top-3 lg:block",
+                mobileView === "results" && "hidden",
+              )}
               onSubmit={(event) => {
                 event.preventDefault();
                 if (canRun) void start();
@@ -1070,16 +1315,21 @@ function CreateImages() {
                     </p>
                   )}
                   {model?.backend && (
-                    <p className="text-[11px] text-muted-foreground">
-                      {t("images.backend")}:{" "}
-                      {
+                    <details className="text-[11px] text-muted-foreground">
+                      <summary className="cursor-pointer">
+                        {t("studio.modelDetails")}
+                      </summary>
+                      <p className="mt-1">
+                        {t("images.backend")}:{" "}
                         {
-                          ollama: "Ollama",
-                          mlx: "MLX",
-                          diffusers: "Diffusers",
-                        }[model.backend]
-                      }
-                    </p>
+                          {
+                            ollama: "Ollama",
+                            mlx: "MLX",
+                            diffusers: "Diffusers",
+                          }[model.backend]
+                        }
+                      </p>
+                    </details>
                   )}
                   {model?.unavailable_reason && (
                     <p
@@ -1310,18 +1560,12 @@ function CreateImages() {
               </div>
             </form>
 
-            <div className="min-w-0 space-y-3">
-              <GenerationQueue
-                jobs={jobs}
-                onChoose={(value) => {
-                  setSelected(value);
-                  setMode("enhanced");
-                  const next = new URLSearchParams(params);
-                  next.set("generation", value.id);
-                  setParams(next, { replace: true });
-                }}
-                onReuse={(value) => choose(value)}
-              />
+            <div
+              className={cn(
+                "min-w-0 space-y-3 lg:block",
+                mobileView === "create" && "hidden",
+              )}
+            >
               <section className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
                 <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3.5 py-2.5">
                   <span className="text-[13px] font-medium text-foreground">
@@ -1618,66 +1862,11 @@ function CreateImages() {
                 )}
               </section>
 
-              {/* A single compact strip keeps recent generations in view. */}
-              <section className="rounded-2xl border border-border/70 bg-card/60 p-3">
-                <div className="mb-2 flex flex-wrap items-center gap-2">
-                  <h2 className="text-[13px] font-medium text-foreground">
-                    {t("images.history")}
-                  </h2>
-                  {history.length > 0 && (
-                    <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">
-                      {history.length}
-                      {more ? "+" : ""}
-                    </span>
-                  )}
-                  {more && (
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      className="ms-auto"
-                      disabled={loadingHistory}
-                      onClick={() => void loadMore()}
-                    >
-                      {t("lens.loadMore")}
-                    </Button>
-                  )}
-                </div>
-                {!history.length ? (
-                  <p className="py-3 text-center text-[11.5px] text-muted-foreground">
-                    {t("images.emptyHistory")}
-                  </p>
-                ) : (
-                  <div className="flex gap-2 overflow-x-auto pb-1">
-                    {history.map((value) => (
-                      <button
-                        key={value.id}
-                        type="button"
-                        disabled={readingReferences}
-                        title={value.prompt}
-                        aria-label={value.prompt}
-                        onClick={() => choose(value)}
-                        className={cn(
-                          "w-[104px] shrink-0 overflow-hidden rounded-lg border bg-card text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-                          selected?.id === value.id
-                            ? "border-primary/60 ring-2 ring-primary/10"
-                            : "border-border/70 hover:border-primary/30",
-                        )}
-                      >
-                        <StudioImage
-                          src={value.thumbnail_url}
-                          alt=""
-                          loading="lazy"
-                          className="aspect-4/3 w-full object-cover"
-                        />
-                        <span className="block truncate px-1.5 py-1 text-[10px] text-muted-foreground">
-                          {value.prompt}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </section>
+              <div className="xl:hidden">{recentImages}</div>
             </div>
+            <aside className="hidden max-h-[75dvh] overflow-y-auto xl:block">
+              {recentImages}
+            </aside>
           </div>
         </div>
       </div>

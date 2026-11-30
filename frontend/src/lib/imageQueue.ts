@@ -1,3 +1,4 @@
+import { studioScheduler } from "./studioScheduler.ts";
 import {
   imagesClient,
   type GenerationInput,
@@ -30,7 +31,18 @@ export class ImageQueue {
   private active: { id: string; controller: AbortController } | null = null;
   private serial = 0;
   private generate: Generate;
-  constructor(generate: Generate = imagesClient.generate) {
+  constructor(
+    generate: Generate = (input, onEvent, signal) => {
+      onEvent({
+        event: "status",
+        message: "Waiting for the Studio generation slot",
+      });
+      return studioScheduler.run(
+        () => imagesClient.generate(input, onEvent, signal),
+        signal,
+      );
+    },
+  ) {
     this.generate = generate;
   }
   snapshot = () => this.jobs;
