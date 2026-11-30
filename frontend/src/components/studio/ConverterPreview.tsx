@@ -13,6 +13,9 @@ export function ConverterPreview({
   active,
   shortcutsEnabled,
   onFocus,
+  previewStart = 0,
+  previewEnd = null,
+  previewPosition,
 }: {
   src: string;
   kind: "image" | "audio" | "video" | null;
@@ -20,6 +23,9 @@ export function ConverterPreview({
   active: boolean;
   shortcutsEnabled: boolean;
   onFocus: () => void;
+  previewStart?: number;
+  previewEnd?: number | null;
+  previewPosition?: { time: number };
 }) {
   const t = useT();
   const mediaSrc = mediaPreviewUrl(src, window.location.origin);
@@ -75,6 +81,9 @@ export function ConverterPreview({
       ) : kind === "audio" ? (
         <AudioPlayer
           src={mediaSrc}
+          previewStart={previewStart}
+          previewEnd={previewEnd}
+          previewPosition={previewPosition}
           label={label}
           shortcutsEnabled={shortcutsEnabled}
           analyzeWaveform={false}
@@ -82,6 +91,9 @@ export function ConverterPreview({
       ) : (
         <VideoPlayer
           src={mediaSrc}
+          previewStart={previewStart}
+          previewEnd={previewEnd}
+          previewPosition={previewPosition}
           label={label}
           shortcutsEnabled={shortcutsEnabled}
         />

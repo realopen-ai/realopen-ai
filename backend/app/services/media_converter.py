@@ -11,7 +11,7 @@ from contextlib import suppress
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import Literal
 from app.config import settings
 from app.services import media_ffmpeg
@@ -50,6 +50,39 @@ class Options(BaseModel):
     bitrate: Literal[128, 192, 320] = 192
     fps: Literal[8, 12, 24] = 12
     gif_seconds: int = Field(default=10, ge=1, le=30)
+    trim_start: float = Field(default=0, ge=0, le=1800, allow_inf_nan=False)
+    trim_end: float | None = Field(default=None, gt=0, le=1800, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def valid_trim_order(self):
+        if self.trim_end is not None and self.trim_end <= self.trim_start:
+            raise ValueError("Trim end must be after trim start")
+        return self
+
+
+class TrimRangeError(ValueError):
+    pass
+
+
+def trim_range(info, options):
+    if info["kind"] == "image":
+        return 0, None
+    start = options.trim_start
+    duration = info["duration"]
+    if duration > 0 and start >= duration:
+        raise TrimRangeError("Trim start is outside this file")
+    end = options.trim_end
+    if duration > 0:
+        end = min(end, duration) if end is not None else duration
+    length = end - start if end is not None else None
+    if length is not None and length <= 0:
+        raise TrimRangeError("Empty trim range")
+    if options.format == "gif":
+        if options.trim_end is not None and length is not None and length > 30:
+            raise TrimRangeError("GIF segment exceeds 30 seconds")
+        if options.trim_end is None:
+            length = min(length, options.gif_seconds) if length is not None else options.gif_seconds
+    return start, length
 
 
 def root():
@@ -258,6 +291,16 @@ def arguments(info, options):
         "-filter_complex_threads",
         "1",
     ]
+    start, length = trim_range(info, options)
+    if start:
+        index = args.index("-i")
+        args[index:index] = ["-ss", f"{start:.6f}"]
+    if (
+        kind != "image"
+        and length is not None
+        and (options.trim_start or options.trim_end is not None or options.format == "gif")
+    ):
+        args += ["-t", f"{length:.6f}"]
     if kind == "audio":
         args += ["-map", "0:a:0", "-vn", "-c:a", encoder]
         if options.format == "mp3":
@@ -285,8 +328,6 @@ def arguments(info, options):
             # Palette generation and use improve GIF color quality in a single pass.
             args += [
                 "-an",
-                "-t",
-                str(options.gif_seconds),
                 "-filter_complex",
                 f"[0:V:0]fps={options.fps},{scale},split[a][b];[a]palettegen[p];[b][p]paletteuse[v]",
                 "-map",
@@ -343,11 +384,7 @@ async def convert(ident, options, progress):
         ):
             raise RuntimeError("This output format is unavailable in the installed FFmpeg build.")
         async with media_ffmpeg.slots:
-            duration = (
-                min(info["duration"], options.gif_seconds)
-                if options.format == "gif"
-                else info["duration"]
-            )
+            _, duration = trim_range(info, options)
             progress(None)
             encoders, muxers = await asyncio.to_thread(media_ffmpeg.inventory)
             if options.format == "webp" and not ("libwebp" in encoders and "image2" in muxers):

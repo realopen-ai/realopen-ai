@@ -322,3 +322,102 @@ async def test_cancelling_pillow_encoding_removes_intermediate_and_partial_outpu
     assert not (target / "output.tmp").exists()
     assert (target / "source").read_bytes() == png()
     assert info["id"] not in media._active
+
+
+@real
+@pytest.mark.parametrize("start,end,seconds", [(1, 2, 1), (1, 100, 2), (1, None, 2)])
+def test_real_audio_trimming_uses_selected_times_and_clamps_file_end(client, start, end, seconds):
+    data = io.BytesIO()
+    with wave.open(data, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(24000)
+        out.writeframes(b"\0\0" * 3 * 24000)
+    info = upload(client, data.getvalue(), "long.wav")
+    _, output = convert(client, info, "wav", trim_start=start, trim_end=end)
+    with wave.open(io.BytesIO(output)) as result:
+        assert result.getnframes() == seconds * 24000
+    assert (media.folder(info["id"]) / "source").read_bytes() == data.getvalue()
+
+
+@real
+def test_trimmed_video_gif_and_still_frame_start_at_selected_time(client, tmp_path, monkeypatch):
+    path = tmp_path / "colors.mp4"
+    subprocess.run(
+        [
+            shutil.which("ffmpeg"),
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:s=64x48:r=10:d=1",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:s=64x48:r=10:d=2",
+            "-filter_complex",
+            "[0:v][1:v]concat=n=2:v=1:a=0[v]",
+            "-map",
+            "[v]",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(path),
+        ],
+        capture_output=True,
+        check=True,
+    )
+    info = upload(client, path.read_bytes())
+    _, video = convert(client, info, "mp4", trim_start=1.2, trim_end=2.2)
+    inspection = asyncio.run(media.probe(media.folder(info["id"]) / "output"))
+    assert abs(inspection["duration"] - 1) < 0.15
+    for format in ("png", "gif", "webp"):
+        if not next(row for row in media.config()["formats"] if row["id"] == format)["available"]:
+            continue
+        if format == "webp" and media.features.check("webp"):
+            encoders, muxers = media_ffmpeg.inventory()
+            monkeypatch.setattr(media_ffmpeg, "inventory", lambda: (encoders - {"libwebp"}, muxers))
+        _, data = convert(client, info, format, trim_start=1.2, trim_end=2.2)
+        with Image.open(io.BytesIO(data)) as image:
+            red, _, blue = image.convert("RGB").getpixel((0, 0))
+            assert blue > 180 and red < 60
+            if format == "gif":
+                assert image.n_frames > 1
+                duration = 0
+                for frame in range(image.n_frames):
+                    image.seek(frame)
+                    duration += image.info.get("duration", 0)
+                assert abs(duration - 1000) < 150
+
+
+def test_trim_schema_rejects_bad_order_nonfinite_and_injected_times(client):
+    from pydantic import ValidationError
+
+    for patch in (
+        {"trim_start": -1},
+        {"trim_start": float("inf")},
+        {"trim_end": float("nan")},
+        {"trim_start": 5, "trim_end": 5},
+        {"trim_start": 1801},
+        {"trim_start": "0;evil"},
+    ):
+        with pytest.raises(ValidationError):
+            media.Options(format="mp4", **patch)
+
+
+@real
+def test_out_of_range_file_fails_individually_but_static_images_ignore_trim(client):
+    audio = upload(client, wav())
+    response = client.post(
+        f"/api/studio/converter/{audio['id']}/convert",
+        json={"format": "wav", "trim_start": 1, "trim_end": 2},
+    )
+    event = json.loads(response.text.splitlines()[-1])
+    assert event["event"] == "error" and "trim" in event["message"].lower()
+    assert audio["id"] not in media._active
+    image = upload(client, png())
+    _, data = convert(client, image, "png", trim_start=5, trim_end=10)
+    with Image.open(io.BytesIO(data)) as result:
+        assert result.size == (32, 24)

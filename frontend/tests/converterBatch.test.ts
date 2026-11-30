@@ -285,3 +285,28 @@ test("a file cannot be requeued while its server results are being removed", asy
   await removing;
   assert.equal(queue.snapshot().length, 0);
 });
+
+test("batch conversion snapshots trim ranges independently from later edits", async () => {
+  const h = harness();
+  h.queue.add([file("one.wav")], 100);
+  h.uploads[0].resolve(source(1, "audio"));
+  await tick();
+  const chosen = {
+    ...options,
+    format: "wav" as const,
+    trim_start: 1.25,
+    trim_end: 2.75,
+  };
+  h.queue.enqueueReady(chosen, "audio");
+  chosen.trim_start = 9;
+  await tick();
+  assert.equal(h.conversions[0].options.trim_start, 1.25);
+  assert.equal(h.conversions[0].options.trim_end, 2.75);
+  h.conversions[0].reject(new Error("Retry"));
+  await tick();
+  h.queue.retry(h.queue.snapshot()[0].id);
+  await tick();
+  assert.equal(h.conversions[1].options.trim_start, 1.25);
+  h.conversions[1].resolve(result(source(1).id));
+  await tick();
+});

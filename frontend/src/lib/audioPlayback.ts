@@ -46,6 +46,72 @@ export class AudioPlayback {
   private bindings: [string, EventListener][] = [];
   private epoch = 0;
   private durationHint = 0;
+  private endTimer: ReturnType<typeof setTimeout> | null = null;
+  private clearEndTimer() {
+    if (this.endTimer !== null) clearTimeout(this.endTimer);
+    this.endTimer = null;
+  }
+  private armRangeEnd(media: AudioMedia) {
+    if (
+      media.paused ||
+      media.readyState < 2 ||
+      (this.rangeStart === 0 && this.rangeEnd === null)
+    )
+      return;
+    const { end } = this.bounds();
+    const remaining = end - media.currentTime;
+    if (
+      !Number.isFinite(remaining) ||
+      remaining <= 0 ||
+      media.playbackRate <= 0
+    )
+      return;
+    this.endTimer = setTimeout(
+      () => {
+        this.endTimer = null;
+        if (this.media === media && !media.paused) this.sync();
+      },
+      Math.max(16, (remaining * 1000) / media.playbackRate),
+    );
+  }
+  private pendingPosition: number | null = null;
+  private boundaryPreview = false;
+  private rangeStart = 0;
+  private rangeEnd: number | null = null;
+  private bounds() {
+    const duration =
+      this.media &&
+      Number.isFinite(this.media.duration) &&
+      this.media.duration > 0
+        ? this.media.duration
+        : this.durationHint;
+    const start =
+      duration > 0 ? Math.min(this.rangeStart, duration) : this.rangeStart;
+    const end =
+      this.rangeEnd === null
+        ? duration
+        : duration > 0
+          ? Math.min(this.rangeEnd, duration)
+          : this.rangeEnd;
+    return { start, end: Math.max(start, end) };
+  }
+  setRange(start = 0, end: number | null = null, position?: number) {
+    if (
+      !Number.isFinite(start) ||
+      start < 0 ||
+      (position !== undefined && !Number.isFinite(position)) ||
+      (end !== null && (!Number.isFinite(end) || end <= start))
+    )
+      return;
+    this.rangeStart = start;
+    this.rangeEnd = end;
+    this.pendingPosition = position ?? start;
+    this.boundaryPreview = position !== undefined;
+    if (this.media) {
+      this.media.pause();
+      this.sync();
+    }
+  }
   snapshot = () => this.value;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -58,8 +124,26 @@ export class AudioPlayback {
     for (const listener of this.listeners) listener();
   }
   private sync = () => {
+    this.clearEndTimer();
     const media = this.media;
     if (!media) return;
+    if (media.readyState >= 1 && this.pendingPosition !== null) {
+      const { start, end } = this.bounds();
+      const position = this.pendingPosition;
+      this.pendingPosition = null;
+      media.currentTime = Math.min(end, Math.max(start, position));
+    }
+    if (
+      media.readyState >= 1 &&
+      (this.rangeStart > 0 || this.rangeEnd !== null)
+    ) {
+      const { start, end } = this.bounds();
+      if (media.currentTime < start) media.currentTime = start;
+      if (end > 0 && media.currentTime >= end) {
+        if (media.currentTime !== end) media.currentTime = end;
+        if (!media.paused) media.pause();
+      }
+    }
     this.update({
       current: Number.isFinite(media.currentTime) ? media.currentTime : 0,
       duration:
@@ -72,10 +156,15 @@ export class AudioPlayback {
       muted: media.muted,
       rate: media.playbackRate,
     });
+    this.armRangeEnd(media);
   };
   attach(media: AudioMedia, durationHint = 0) {
     this.detach();
     this.media = media;
+    this.rangeStart = 0;
+    this.rangeEnd = null;
+    this.pendingPosition = null;
+    this.boundaryPreview = false;
     this.durationHint = Number.isFinite(durationHint)
       ? Math.max(0, durationHint)
       : 0;
@@ -121,6 +210,7 @@ export class AudioPlayback {
     this.sync();
   }
   detach() {
+    this.clearEndTimer();
     this.epoch++;
     if (this.media) {
       for (const [name, listener] of this.bindings)
@@ -140,7 +230,15 @@ export class AudioPlayback {
       return;
     }
     const epoch = ++this.epoch;
-    if (media.ended) this.seek(0);
+    const { start, end } = this.bounds();
+    if (end > 0 && end <= start) return;
+    if (
+      media.ended ||
+      this.boundaryPreview ||
+      ((this.rangeStart > 0 || this.rangeEnd !== null) &&
+        (media.currentTime < start || media.currentTime >= end))
+    )
+      this.seek(start);
     this.update({ waiting: true });
     try {
       await media.play();
@@ -159,10 +257,10 @@ export class AudioPlayback {
   }
   seek(seconds: number) {
     if (!this.media || !this.value.ready || !Number.isFinite(seconds)) return;
-    this.media.currentTime = Math.min(
-      this.value.duration,
-      Math.max(0, seconds),
-    );
+    const { start, end } = this.bounds();
+    this.boundaryPreview = false;
+    this.pendingPosition = null;
+    this.media.currentTime = Math.min(end, Math.max(start, seconds));
     this.sync();
   }
   skip(seconds: number) {

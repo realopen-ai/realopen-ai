@@ -132,3 +132,100 @@ test("skip uses the live playback position between timeupdate events", () => {
   player.skip(100);
   assert.equal(audio.currentTime, 55.9);
 });
+
+test("segment previews seek within the range, stop at its end, and replay from the selected start", async () => {
+  const audio = new FakeAudio();
+  const player = new AudioPlayback();
+  player.attach(audio);
+  player.setRange(10, 20);
+  assert.equal(audio.currentTime, 10);
+  player.seek(0);
+  assert.equal(audio.currentTime, 10);
+  player.seek(100);
+  assert.equal(audio.currentTime, 20);
+  await player.toggle();
+  assert.equal(audio.currentTime, 10);
+  assert.equal(audio.paused, false);
+  audio.currentTime = 20.1;
+  audio.dispatchEvent(new Event("timeupdate"));
+  assert.equal(audio.currentTime, 20);
+  assert.equal(audio.paused, true);
+  assert.equal(player.snapshot().playing, false);
+  await player.toggle();
+  assert.equal(audio.currentTime, 10);
+  player.setRange(15, 18);
+  assert.equal(audio.paused, true);
+  assert.equal(audio.currentTime, 15);
+  player.setRange(0, null);
+  player.seek(40);
+  assert.equal(audio.currentTime, 40);
+  player.detach();
+});
+
+test("segment previews defer seeking until metadata and clamp ranges to the actual media length", async () => {
+  const audio = new FakeAudio();
+  audio.readyState = 0;
+  const player = new AudioPlayback();
+  player.attach(audio);
+  player.setRange(5, 100);
+  assert.equal(audio.currentTime, 0);
+  audio.readyState = 1;
+  audio.dispatchEvent(new Event("loadedmetadata"));
+  assert.equal(audio.currentTime, 5);
+  player.seek(100);
+  assert.equal(audio.currentTime, audio.duration);
+  player.setRange(60, null);
+  await player.toggle();
+  assert.equal(audio.paused, true);
+  player.setRange(NaN, 10);
+  player.setRange(-1, 10);
+  assert.equal(audio.currentTime, audio.duration);
+  player.detach();
+});
+
+test("segment end timers stop playback even without a timeupdate event", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const audio = new FakeAudio();
+  audio.readyState = 4;
+  const player = new AudioPlayback();
+  player.attach(audio);
+  player.setRange(1, 2);
+  await player.toggle();
+  audio.currentTime = 2;
+  context.mock.timers.tick(1000);
+  assert.equal(audio.paused, true);
+  assert.equal(player.snapshot().playing, false);
+  player.detach();
+});
+
+test("editing an out point previews its frame but Play restarts the whole selected segment", async () => {
+  const audio = new FakeAudio();
+  const player = new AudioPlayback();
+  player.attach(audio);
+  player.setRange(10, 20, 19.999);
+  assert.equal(audio.currentTime, 19.999);
+  assert.equal(audio.paused, true);
+  await player.toggle();
+  assert.equal(audio.currentTime, 10);
+  player.setRange(10, 20, 18);
+  assert.equal(audio.currentTime, 18);
+  player.seek(15);
+  await player.toggle();
+  assert.equal(audio.currentTime, 15);
+  player.detach();
+});
+
+test("the requested end frame is preserved while video metadata is loading", async () => {
+  const audio = new FakeAudio();
+  audio.readyState = 0;
+  const player = new AudioPlayback();
+  player.attach(audio);
+  player.setRange(2, 4, 3.999);
+  assert.equal(audio.currentTime, 0);
+  audio.readyState = 1;
+  audio.dispatchEvent(new Event("loadedmetadata"));
+  assert.equal(audio.currentTime, 3.999);
+  await player.toggle();
+  assert.equal(audio.currentTime, 2);
+  player.detach();
+});

@@ -109,6 +109,16 @@ async def convert(ident: UUID, options: converter.Options):
                     yield json.dumps({"event": "progress", "percent": update.get_nowait()}) + "\n"
             result = await task
             yield json.dumps({"event": "complete", "result": result}) + "\n"
+        except converter.TrimRangeError:
+            yield (
+                json.dumps(
+                    {
+                        "event": "error",
+                        "message": "The trim range is outside this file or exceeds the 30-second GIF limit. Adjust the start/end times and retry.",
+                    }
+                )
+                + "\n"
+            )
         except (OSError, RuntimeError, ValueError, TimeoutError, KeyError) as exc:
             logger.warning("Media conversion failed", exc_info=exc)
             yield (
