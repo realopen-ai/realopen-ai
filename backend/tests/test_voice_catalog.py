@@ -60,6 +60,18 @@ def test_symlinks_and_empty_names_are_rejected(storage):
     assert target.read_text() == "private"
 
 
+@pytest.mark.parametrize("suffix", ["/outside.json", "/../outside.json", ".json/../../outside", ""])
+def test_custom_path_rejects_unexpected_suffixes(storage, suffix):
+    with pytest.raises(ValueError):
+        voice_catalog.custom_path("my-voice", suffix)
+
+
+def test_custom_path_rejects_symlinks_within_voice_store(storage):
+    (storage / "alias.json").symlink_to(storage / "my-voice.json")
+    with pytest.raises(ValueError):
+        voice_catalog.custom_path("alias", ".json")
+
+
 def test_readiness_uses_local_embedding_for_the_current_language(storage):
     embedding = (
         storage.parent

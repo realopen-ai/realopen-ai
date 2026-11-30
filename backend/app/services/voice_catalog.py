@@ -41,10 +41,18 @@ def custom_root():
 def custom_path(ident, suffix):
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,119}", ident):
         raise ValueError("Invalid custom voice")
-    path = custom_root() / (ident + suffix)
-    if path.is_symlink() or path.resolve().parent != custom_root().resolve():
+    if suffix not in (".json", ".wav", ".safetensors"):
         raise ValueError("Invalid custom voice")
-    return path
+    root = custom_root().resolve()
+    path = root / (ident + suffix)
+    resolved = path.resolve()
+    try:
+        relative = resolved.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("Invalid custom voice") from exc
+    if path.is_symlink() or len(relative.parts) != 1:
+        raise ValueError("Invalid custom voice")
+    return resolved
 
 
 def custom_voices():
