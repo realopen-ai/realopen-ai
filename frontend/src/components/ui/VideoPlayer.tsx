@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Maximize, Minimize } from "lucide-react";
+import { mediaPreviewUrl } from "@/lib/mediaPreviewUrl";
 import { AudioPlayback } from "@/lib/audioPlayback";
 import { toggleVideoFullscreen } from "@/lib/videoFullscreen";
 import {
@@ -22,6 +23,7 @@ export function VideoPlayer({
   shortcutsEnabled?: boolean;
 }) {
   const t = useT();
+  const mediaSrc = mediaPreviewUrl(src, window.location.origin);
   const root = useRef<HTMLDivElement>(null);
   const media = useRef<SafariVideo>(null);
   const [player] = useState(() => new AudioPlayback());
@@ -73,6 +75,12 @@ export function VideoPlayer({
       setError(t("studio.video.fullscreenError"));
     }
   }
+  if (!mediaSrc)
+    return (
+      <p role="status" className="text-xs text-muted-foreground">
+        {t("studio.video.error")}
+      </p>
+    );
   return (
     <div
       ref={root}
@@ -109,7 +117,7 @@ export function VideoPlayer({
     >
       <video
         ref={media}
-        src={src}
+        src={mediaSrc}
         aria-label={label}
         playsInline
         preload="metadata"
