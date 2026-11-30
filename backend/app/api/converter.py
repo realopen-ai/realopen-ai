@@ -129,14 +129,20 @@ async def convert(ident: UUID, options: converter.Options):
 
 
 @router.get("/{ident}/download")
-async def download(ident: UUID):
+async def download(ident: UUID, preview: bool = False):
     try:
         path, name, mime = await asyncio.to_thread(converter.download, ident)
     except (OSError, ValueError, KeyError) as exc:
         raise HTTPException(
             404, "The converted file has expired. Convert the source again."
         ) from exc
-    return FileResponse(path, media_type=mime, filename=name, headers={"Cache-Control": "no-store"})
+    return FileResponse(
+        path,
+        media_type=mime,
+        filename=name,
+        content_disposition_type="inline" if preview else "attachment",
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.delete("/{ident}", status_code=204)

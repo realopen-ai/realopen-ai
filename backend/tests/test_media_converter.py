@@ -59,6 +59,13 @@ def convert(client, source, format, **options):
     response = client.get(result["download_url"])
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
+    assert response.headers["content-disposition"].startswith("attachment")
+    preview = client.get(result["download_url"] + "?preview=true", headers={"Range": "bytes=0-15"})
+    assert preview.status_code == 206
+    assert preview.headers["content-disposition"].startswith("inline")
+    assert preview.headers["x-content-type-options"] == "nosniff"
+    assert preview.content == response.content[:16]
+    assert preview.headers["content-type"] == response.headers["content-type"]
     return result, response.content
 
 
