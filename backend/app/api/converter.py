@@ -5,11 +5,14 @@ import json
 import logging
 from contextlib import suppress
 from uuid import UUID
+import shutil
+from pydantic import BaseModel, Field, ConfigDict
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.routing import APIRoute
 from app.services import media_converter as converter
+from app.services import conversion_archive
 
 logger = logging.getLogger(__name__)
 
@@ -125,6 +128,42 @@ async def convert(ident: UUID, options: converter.Options):
 
     return StreamingResponse(
         stream(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"}
+    )
+
+
+class ArchiveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ids: list[UUID] = Field(min_length=1, max_length=12)
+
+
+class ArchiveResponse(FileResponse):
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            await asyncio.to_thread(shutil.rmtree, self.path.parent, True)
+
+
+@router.post("/archive")
+async def archive(body: ArchiveRequest):
+    if len(set(body.ids)) != len(body.ids):
+        raise HTTPException(422, "Choose each completed result only once.")
+    try:
+        path = await conversion_archive.create(body.ids)
+    except conversion_archive.ArchiveTooLarge as exc:
+        raise HTTPException(
+            413, "The selected results exceed 512 MiB. Download them individually."
+        ) from exc
+    except (OSError, ValueError, KeyError) as exc:
+        raise HTTPException(
+            404,
+            "A result is unavailable or expired. Upload and convert it again before downloading the ZIP.",
+        ) from exc
+    return ArchiveResponse(
+        path,
+        media_type="application/zip",
+        filename="converted-media.zip",
+        headers={"Cache-Control": "no-store"},
     )
 
 

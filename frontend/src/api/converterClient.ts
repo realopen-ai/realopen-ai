@@ -197,6 +197,28 @@ export const converterClient = {
       reader.releaseLock();
     }
   },
+  async archive(ids: string[], signal: AbortSignal) {
+    if (
+      !ids.length ||
+      ids.length > 12 ||
+      new Set(ids).size !== ids.length ||
+      !ids.every((id) => uuid.test(id))
+    )
+      throw new Error("Invalid batch download selection.");
+    const response = await checked(
+      await fetch("/api/studio/converter/archive", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+        signal,
+      }),
+    );
+    if (
+      response.headers.get("content-type")?.split(";")[0] !== "application/zip"
+    )
+      throw new Error("Invalid batch download response.");
+    return response.blob();
+  },
   async remove(id: string) {
     await checked(
       await fetch(`/api/studio/converter/${encodeURIComponent(id)}`, {
