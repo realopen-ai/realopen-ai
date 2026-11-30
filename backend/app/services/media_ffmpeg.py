@@ -49,14 +49,25 @@ async def run(arguments, progress=None, timeout=300):
     executable = shutil.which("ffmpeg")
     if not executable:
         raise RuntimeError("FFmpeg is unavailable.")
+    return await run_process(
+        executable,
+        [
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nostdin",
+            "-y",
+            *(["-progress", "pipe:1", "-nostats"] if progress else []),
+            *arguments,
+        ],
+        progress=progress,
+        timeout=timeout,
+    )
+
+
+async def run_process(executable, arguments, progress=None, timeout=300):
     process = await asyncio.create_subprocess_exec(
         executable,
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-nostdin",
-        "-y",
-        *(["-progress", "pipe:1", "-nostats"] if progress else []),
         *arguments,
         stdout=asyncio.subprocess.PIPE if progress else asyncio.subprocess.DEVNULL,
         stderr=asyncio.subprocess.DEVNULL,

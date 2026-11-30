@@ -6,6 +6,7 @@ import math
 import re
 import shutil
 import time
+import sys
 from contextlib import suppress
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -14,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal
 from app.config import settings
 from app.services import media_ffmpeg
+from PIL import features
 
 MAX_UPLOAD = 100 * 1024**2
 MAX_OUTPUT = 200 * 1024**2
@@ -92,8 +94,15 @@ def config():
                 "id": key,
                 "kind": value[4],
                 "available": ready
-                and value[2] in encoders
-                and value[3] in muxers
+                and (
+                    (value[2] in encoders and value[3] in muxers)
+                    or (
+                        key == "webp"
+                        and features.check("webp")
+                        and "png" in encoders
+                        and "image2" in muxers
+                    )
+                )
                 and (
                     key not in ("mp4", "webm") or ("aac" if key == "mp4" else "libopus") in encoders
                 ),
@@ -340,13 +349,38 @@ async def convert(ident, options, progress):
                 else info["duration"]
             )
             progress(None)
-            await media_ffmpeg.run(
-                arguments(info, options),
-                lambda seconds: progress(
-                    min(99, round(100 * seconds / duration)) if duration else None
-                ),
-                timeout=600,
-            )
+            encoders, muxers = await asyncio.to_thread(media_ffmpeg.inventory)
+            if options.format == "webp" and not ("libwebp" in encoders and "image2" in muxers):
+                # Decode one frame with FFmpeg; resize and encode using installed Pillow.
+                # A child process keeps cancellation and time limits effective during encoding.
+                intermediate = target / "webp-frame.png"
+                try:
+                    extraction = arguments(
+                        info, options.model_copy(update={"format": "png", "max_edge": 0})
+                    )
+                    extraction[-1] = str(intermediate)
+                    await media_ffmpeg.run(extraction, timeout=600)
+                    await media_ffmpeg.run_process(
+                        sys.executable,
+                        [
+                            str(Path(__file__).with_name("webp_export_worker.py")),
+                            str(intermediate),
+                            str(temporary),
+                            str({"small": 60, "balanced": 80, "high": 95}[options.quality]),
+                            str(options.max_edge),
+                        ],
+                        timeout=120,
+                    )
+                finally:
+                    intermediate.unlink(missing_ok=True)
+            else:
+                await media_ffmpeg.run(
+                    arguments(info, options),
+                    lambda seconds: progress(
+                        min(99, round(100 * seconds / duration)) if duration else None
+                    ),
+                    timeout=600,
+                )
             size = temporary.stat().st_size
             if not 0 < size < MAX_OUTPUT:
                 raise RuntimeError(

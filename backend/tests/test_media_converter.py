@@ -128,7 +128,7 @@ def test_real_video_animation_and_audio_extraction(client, tmp_path):
     )
     info = upload(client, source.read_bytes())
     assert info["kind"] == "video" and info["audio"]
-    for format in ("mp4", "webm", "gif", "png", "mp3"):
+    for format in ("mp4", "webm", "gif", "png", "webp", "mp3"):
         _, data = convert(client, info, format, max_edge=640)
         if format == "gif":
             with Image.open(io.BytesIO(data)) as image:
@@ -249,4 +249,69 @@ async def test_cancelled_conversion_cleans_output_and_keeps_source(client, monke
         await task
     assert not (media.folder(info["id"]) / "output.tmp").exists()
     assert (media.folder(info["id"]) / "source").read_bytes() == wav()
+    assert info["id"] not in media._active
+
+
+def test_webp_capability_uses_pillow_when_encoder_is_missing(client, monkeypatch):
+    monkeypatch.setattr(media.shutil, "which", lambda name: "/tools/" + name)
+    monkeypatch.setattr(media_ffmpeg, "inventory", lambda: ({"png"}, {"image2"}))
+    monkeypatch.setattr(media.features, "check", lambda feature: feature == "webp")
+    assert next(row for row in media.config()["formats"] if row["id"] == "webp")["available"]
+    monkeypatch.setattr(media.features, "check", lambda feature: False)
+    assert not next(row for row in media.config()["formats"] if row["id"] == "webp")["available"]
+
+
+@real
+@pytest.mark.parametrize("quality", ["small", "balanced", "high"])
+def test_pillow_webp_fallback_resizes_and_preserves_alpha(client, monkeypatch, quality):
+    if not media.features.check("webp"):
+        pytest.skip("Pillow WebP support unavailable")
+    encoders, muxers = media_ffmpeg.inventory()
+    monkeypatch.setattr(media_ffmpeg, "inventory", lambda: (encoders - {"libwebp"}, muxers))
+    data = io.BytesIO()
+    Image.new("RGBA", (800, 600), (200, 100, 50, 128)).save(data, "PNG")
+    info = upload(client, data.getvalue())
+    result, converted = convert(client, info, "webp", max_edge=640, quality=quality)
+    assert result["filename"].endswith(".webp")
+    with Image.open(io.BytesIO(converted)) as image:
+        assert image.format == "WEBP"
+        assert image.size == (640, 480)
+        assert image.convert("RGBA").getpixel((100, 100))[3] == 128
+    assert (media.folder(info["id"]) / "source").read_bytes() == data.getvalue()
+    assert not (media.folder(info["id"]) / "webp-frame.png").exists()
+
+
+@real
+@pytest.mark.asyncio
+async def test_cancelling_pillow_encoding_removes_intermediate_and_partial_output(
+    client, monkeypatch
+):
+    if not media.features.check("webp"):
+        pytest.skip("Pillow WebP support unavailable")
+    encoders, muxers = media_ffmpeg.inventory()
+    monkeypatch.setattr(media_ffmpeg, "inventory", lambda: (encoders - {"libwebp"}, muxers))
+    info = upload(client, png())
+    started = asyncio.Event()
+    original = media_ffmpeg.run_process
+
+    async def encode(executable, arguments, **kwargs):
+        # FFmpeg extraction still runs through the real shared process helper.
+        if arguments[0].endswith("webp_export_worker.py"):
+            (media.folder(info["id"]) / "output.tmp").write_bytes(b"partial")
+            started.set()
+            await asyncio.Future()
+        return await original(executable, arguments, **kwargs)
+
+    monkeypatch.setattr(media_ffmpeg, "run_process", encode)
+    task = asyncio.create_task(
+        media.convert(info["id"], media.Options(format="webp"), lambda percent: None)
+    )
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    target = media.folder(info["id"])
+    assert not (target / "webp-frame.png").exists()
+    assert not (target / "output.tmp").exists()
+    assert (target / "source").read_bytes() == png()
     assert info["id"] not in media._active
