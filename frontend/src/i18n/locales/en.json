@@ -1473,5 +1473,10 @@
   "studio.convert.kind.animation": "Animation",
   "studio.convert.jpegHint": "JPEG does not preserve transparency.",
   "studio.convert.sourcePreview": "Source preview",
-  "studio.convert.previewUnavailable": "Preview isn’t available for this file in your browser."
+  "studio.convert.previewUnavailable": "Preview isn’t available for this file in your browser.",
+  "studio.video.seek": "Seek video",
+  "studio.video.error": "This video could not be played in your browser.",
+  "studio.video.fullscreen": "Enter fullscreen",
+  "studio.video.exitFullscreen": "Exit fullscreen",
+  "studio.video.fullscreenError": "Fullscreen could not be opened in this browser."
 }

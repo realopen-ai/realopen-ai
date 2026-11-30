@@ -1473,5 +1473,10 @@
   "studio.convert.kind.animation": "Animation",
   "studio.convert.jpegHint": "JPEG ne conserve pas la transparence.",
   "studio.convert.sourcePreview": "Aperçu du fichier source",
-  "studio.convert.previewUnavailable": "L’aperçu de ce fichier n’est pas disponible dans votre navigateur."
+  "studio.convert.previewUnavailable": "L’aperçu de ce fichier n’est pas disponible dans votre navigateur.",
+  "studio.video.seek": "Position dans la vidéo",
+  "studio.video.error": "Cette vidéo ne peut pas être lue dans votre navigateur.",
+  "studio.video.fullscreen": "Passer en plein écran",
+  "studio.video.exitFullscreen": "Quitter le plein écran",
+  "studio.video.fullscreenError": "Le plein écran n’a pas pu être activé dans ce navigateur."
 }

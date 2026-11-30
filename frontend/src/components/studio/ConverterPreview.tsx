@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { File } from "lucide-react";
+import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { AudioPlayer } from "@/components/ui/AudioPlayer";
 import { useT } from "@/store/settingsStore";
 
@@ -77,20 +78,10 @@ export function ConverterPreview({
           analyzeWaveform={false}
         />
       ) : (
-        <video
+        <VideoPlayer
           src={src}
-          aria-label={label}
-          controls
-          playsInline
-          preload="metadata"
-          className="mx-auto max-h-[min(55dvh,520px)] w-full rounded-xl bg-black"
-          onPlay={(event) =>
-            window.dispatchEvent(
-              new CustomEvent("realopen-audio-start", {
-                detail: event.currentTarget,
-              }),
-            )
-          }
+          label={label}
+          shortcutsEnabled={shortcutsEnabled}
         />
       )}
     </div>

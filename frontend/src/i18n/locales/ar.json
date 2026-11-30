@@ -1473,5 +1473,10 @@
   "studio.convert.kind.animation": "رسوم متحركة",
   "studio.convert.jpegHint": "لا يحتفظ JPEG بالشفافية.",
   "studio.convert.sourcePreview": "معاينة الملف الأصلي",
-  "studio.convert.previewUnavailable": "معاينة هذا الملف غير متاحة في متصفحك."
+  "studio.convert.previewUnavailable": "معاينة هذا الملف غير متاحة في متصفحك.",
+  "studio.video.seek": "تغيير موضع الفيديو",
+  "studio.video.error": "تعذّر تشغيل هذا الفيديو في متصفحك.",
+  "studio.video.fullscreen": "ملء الشاشة",
+  "studio.video.exitFullscreen": "الخروج من ملء الشاشة",
+  "studio.video.fullscreenError": "تعذّر فتح ملء الشاشة في هذا المتصفح."
 }
