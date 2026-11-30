@@ -1423,5 +1423,10 @@
   "settings.voice.openSettings": "Réglages vocaux",
   "settings.voice.customVoice": "Voix personnalisée",
   "settings.voice.checkReadiness": "Vérifiez avec un aperçu",
-  "settings.voice.restartManagement": "Redémarrez l’application après la mise à jour pour gérer les voix personnalisées."
+  "settings.voice.restartManagement": "Redémarrez l’application après la mise à jour pour gérer les voix personnalisées.",
+  "studio.audioQueue": "File audio",
+  "studio.audioQueueHint": "Ajoutez des scripts avec différentes voix. Les tâches s’exécutent une à une ; vous pouvez continuer à modifier ou quitter Studio. Gardez cet onglet ouvert : un rechargement efface les tâches en attente.",
+  "studio.queuePosition": "Position {position}",
+  "studio.retryAudio": "Relancer la génération",
+  "studio.audioQueueFull": "La file audio est pleine. Attendez la fin d’une tâche ou annulez une tâche en attente."
 }
