@@ -1,0 +1,27 @@
+/** Only locally created media blobs and converter preview responses may be embedded. */
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function mediaPreviewUrl(
+  value: string,
+  origin: string,
+): string | undefined {
+  const local =
+    /^\/api\/studio\/converter\/([0-9a-f-]{36})\/download\?preview=true$/.exec(
+      value,
+    );
+  if (local && uuid.test(local[1])) {
+    return `/api/studio/converter/${encodeURIComponent(local[1])}/download?preview=true`;
+  }
+  try {
+    const base = new URL(origin);
+    if (!["http:", "https:"].includes(base.protocol) || base.origin !== origin)
+      return;
+    const prefix = `blob:${base.origin}/`;
+    if (!value.startsWith(prefix)) return;
+    const ident = value.slice(prefix.length);
+    if (!uuid.test(ident)) return;
+    // Reconstruct a canonical URL rather than forwarding DOM-derived text to src.
+    return `blob:${encodeURI(base.origin)}/${encodeURIComponent(ident)}`;
+  } catch {
+    return;
+  }
+}

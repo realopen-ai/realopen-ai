@@ -103,3 +103,9 @@ The runtime has Docker-management capabilities. Keep it private and do not expos
 Studio keeps the original WAV recording and offers on-demand MP3 (192 kbps) and FLAC exports. The Download menu checks the installed FFmpeg encoders and muxers; WAV downloads work without FFmpeg.
 
 Native setup installs FFmpeg through the platform package manager and preserves an existing installation. For an existing checkout, stop the native runner, run `make native-setup`, and restart it. Docker users should rebuild the backend image. Refresh export options in Studio after setup. No speech model needs to be downloaded again.
+
+### Studio media converter
+
+The **Convert** tab uses the installed FFmpeg/ffprobe tools for images, audio, video, and GIFs. It detects available encoders and offers compatible output formats for the inspected file. If FFmpeg lacks a WebP encoder, installed Pillow WebP support is used to encode a single extracted frame, preserving transparency and the selected size and quality. Video files can also export their audio or first frame. GIF exports use a selectable duration from the beginning of the file.
+
+Uploads are limited to 100 MiB, 30 minutes, and 8192 pixels per side (40 megapixels). Outputs are limited to 200 MiB and conversion runs to 10 minutes. Source and result files live under `data/studio-conversions`, expire after one hour, and are purged on subsequent converter requests; removing an upload deletes it immediately. Leaving Studio cancels active conversion. Switching between Studio tabs preserves it. The converter removes metadata and exports one frame/page for still-image outputs. It does not accept remote URLs or playlists.

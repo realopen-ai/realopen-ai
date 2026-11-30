@@ -15,7 +15,7 @@ import { Button } from "./button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./tooltip";
 import "./audio-player.css";
 
-function PlayerTooltip({
+export function PlayerTooltip({
   label,
   shortcut,
   children,
@@ -49,6 +49,7 @@ function Waveform({
   duration,
   current,
   onSeek,
+  analyze,
 }: {
   src: string;
   progress: number;
@@ -56,12 +57,14 @@ function Waveform({
   duration: number;
   current: number;
   onSeek: (value: number) => void;
+  analyze: boolean;
 }) {
   const [peaks, setPeaks] = useState<number[]>([]);
   useEffect(() => {
     const controller = new AbortController();
     let context: AudioContext | undefined;
     setPeaks([]);
+    if (!analyze) return;
     void fetch(src, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error("Audio unavailable");
@@ -95,7 +98,7 @@ function Waveform({
       controller.abort();
       void context?.close().catch(() => {});
     };
-  }, [src]);
+  }, [src, analyze]);
   const t = useT();
   const clip = useId();
   return (
@@ -192,13 +195,14 @@ export function AudioPlayer({
   duration = 0,
   label,
   shortcutsEnabled = true,
+  analyzeWaveform = true,
 }: {
   shortcutsEnabled?: boolean;
+  analyzeWaveform?: boolean;
   src: string;
   duration?: number;
   label: string;
 }) {
-  const t = useT();
   const media = useRef<HTMLAudioElement>(null);
   const [player] = useState(() => new AudioPlayback());
   const state = useSyncExternalStore(player.subscribe, player.snapshot);
@@ -206,24 +210,7 @@ export function AudioPlayer({
     if (media.current) player.attach(media.current, duration);
     return () => player.detach();
   }, [player, src, duration]);
-  useEffect(() => {
-    if (!shortcutsEnabled) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target instanceof Element ? event.target : null;
-      handleAudioShortcut(event, player, {
-        enabled: !document.hidden,
-        typing: !!target?.closest(
-          'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="slider"], [role="combobox"], [role="spinbutton"], [role="menuitem"]',
-        ),
-        modalOpen: !!document.querySelector(
-          '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], dialog[open]',
-        ),
-        nativeSpace: !!target?.closest('button, a[href], [role="button"]'),
-      });
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [player, shortcutsEnabled]);
+  usePlaybackShortcuts(player, shortcutsEnabled);
   useEffect(() => {
     const stopOther = (event: Event) => {
       if ((event as CustomEvent).detail !== media.current)
@@ -234,7 +221,6 @@ export function AudioPlayer({
   }, []);
   const progress =
     state.duration > 0 ? Math.min(1, state.current / state.duration) : 0;
-  const volume = state.muted ? 0 : state.volume;
   return (
     <section
       aria-label={label}
@@ -261,14 +247,75 @@ export function AudioPlayer({
       />
       <Waveform
         src={src}
+        analyze={analyzeWaveform}
         progress={progress}
         ready={state.ready && !state.failed}
         duration={state.duration}
         current={state.current}
         onSeek={(value) => player.seek(value)}
       />
-      <div className="rounded-xl border border-border/70 bg-background/50 p-3">
-        <div className="flex flex-wrap items-center gap-2.5">
+      <PlaybackControls player={player} shortcutsEnabled={shortcutsEnabled} />
+    </section>
+  );
+}
+
+export function usePlaybackShortcuts(player: AudioPlayback, enabled: boolean) {
+  useEffect(() => {
+    if (!enabled) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      handleAudioShortcut(event, player, {
+        enabled: !document.hidden,
+        typing: !!target?.closest(
+          'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="slider"], [role="combobox"], [role="spinbutton"], [role="menuitem"]',
+        ),
+        modalOpen: !!document.querySelector(
+          '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], dialog[open]',
+        ),
+        nativeSpace: !!target?.closest('button, a[href], [role="button"]'),
+      });
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [player, enabled]);
+}
+
+export function PlaybackControls({
+  player,
+  shortcutsEnabled = true,
+  extraControls,
+  seekLabel,
+  errorLabel,
+  overlay = false,
+}: {
+  player: AudioPlayback;
+  shortcutsEnabled?: boolean;
+  extraControls?: ReactElement;
+  seekLabel?: string;
+  errorLabel?: string;
+  overlay?: boolean;
+}) {
+  const t = useT();
+  const state = useSyncExternalStore(player.subscribe, player.snapshot);
+  const volume = state.muted ? 0 : state.volume;
+  const progress =
+    state.duration > 0 ? Math.min(1, state.current / state.duration) : 0;
+  return (
+    <div className="space-y-2">
+      <div
+        className={
+          overlay
+            ? "rounded-xl bg-transparent p-0 text-white"
+            : "rounded-xl border border-border/70 bg-background/50 p-3"
+        }
+      >
+        <div
+          className={
+            overlay
+              ? "studio-player-row flex flex-nowrap items-center gap-1"
+              : "flex flex-wrap items-center gap-2.5"
+          }
+        >
           <PlayerTooltip
             label={t(
               state.playing || state.waiting
@@ -280,7 +327,9 @@ export function AudioPlayer({
             <Button
               type="button"
               size="icon-lg"
-              className="rounded-full"
+              className={
+                overlay ? "size-8 rounded-full [&_svg]:size-4" : "rounded-full"
+              }
               disabled={state.failed}
               aria-label={t(
                 state.playing || state.waiting
@@ -305,7 +354,11 @@ export function AudioPlayer({
               variant="ghost"
               disabled={!state.ready || state.failed}
               aria-label={t("studio.player.back")}
-              className="size-9 rounded-full [&_svg]:size-7"
+              className={
+                overlay
+                  ? "studio-player-skip size-7 rounded-full [&_svg]:size-6"
+                  : "size-9 rounded-full [&_svg]:size-7"
+              }
               onClick={() => player.skip(-10)}
             >
               <SkipTen />
@@ -318,26 +371,39 @@ export function AudioPlayer({
               variant="ghost"
               disabled={!state.ready || state.failed}
               aria-label={t("studio.player.forward")}
-              className="size-9 rounded-full [&_svg]:size-7"
+              className={
+                overlay
+                  ? "studio-player-skip size-7 rounded-full [&_svg]:size-6"
+                  : "size-9 rounded-full [&_svg]:size-7"
+              }
               onClick={() => player.skip(10)}
             >
               <SkipTen forward />
             </Button>
           </PlayerTooltip>
           <span
-            className="text-[11px] tabular-nums text-muted-foreground"
+            className="studio-player-time whitespace-nowrap text-[11px] tabular-nums text-muted-foreground"
             dir="ltr"
           >
-            {audioTime(state.current)} <span className="opacity-50">/</span>{" "}
-            {audioTime(state.duration)}
+            {audioTime(state.current)}
+            <span className="studio-player-duration">
+              {" "}
+              <span className="opacity-50">/</span> {audioTime(state.duration)}
+            </span>
           </span>
-          <div className="ms-auto flex items-center gap-2">
+          <div
+            className={
+              overlay
+                ? "studio-player-options ms-auto flex shrink-0 items-center gap-1"
+                : "ms-auto flex items-center gap-2"
+            }
+          >
             <PlayerTooltip label={t("studio.player.speed")}>
               <select
                 aria-label={t("studio.player.speed")}
                 value={state.rate}
                 onChange={(event) => player.setRate(Number(event.target.value))}
-                className="h-7 rounded-md border border-border/70 bg-card px-1.5 text-[11px] text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="studio-player-speed h-7 rounded-md border border-border/70 bg-card px-1.5 text-[11px] text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
                   <option key={rate} value={rate}>
@@ -346,31 +412,78 @@ export function AudioPlayer({
                 ))}
               </select>
             </PlayerTooltip>
-            <PlayerTooltip
-              label={t(
-                volume === 0 ? "studio.player.unmute" : "studio.player.mute",
-              )}
-              shortcut={"M"}
-            >
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t(
+            {overlay ? (
+              <div
+                className="studio-overlay-volume"
+                role="group"
+                aria-label={t("studio.player.volume")}
+              >
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t(
+                    volume === 0
+                      ? "studio.player.unmute"
+                      : "studio.player.mute",
+                  )}
+                  aria-pressed={state.muted}
+                  onClick={() => player.mute()}
+                >
+                  {volume === 0 ? <VolumeX /> : <Volume2 />}
+                </Button>
+                <div className="studio-video-volume-popover">
+                  <span className="text-[10px] tabular-nums">
+                    {Math.round(volume * 100)}%
+                  </span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    value={volume}
+                    aria-label={t("studio.player.volume")}
+                    aria-orientation="vertical"
+                    aria-valuetext={`${Math.round(volume * 100)}%`}
+                    className="studio-video-volume-range"
+                    style={
+                      { "--audio-fill": `${volume * 100}%` } as CSSProperties
+                    }
+                    onChange={(event) =>
+                      player.setVolume(Number(event.target.value))
+                    }
+                  />
+                </div>
+              </div>
+            ) : (
+              <PlayerTooltip
+                label={t(
                   volume === 0 ? "studio.player.unmute" : "studio.player.mute",
                 )}
-                aria-pressed={state.muted}
-                onClick={() => player.mute()}
+                shortcut="M"
               >
-                {volume === 0 ? <VolumeX /> : <Volume2 />}
-              </Button>
-            </PlayerTooltip>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t(
+                    volume === 0
+                      ? "studio.player.unmute"
+                      : "studio.player.mute",
+                  )}
+                  aria-pressed={state.muted}
+                  onClick={() => player.mute()}
+                >
+                  {volume === 0 ? <VolumeX /> : <Volume2 />}
+                </Button>
+              </PlayerTooltip>
+            )}
             <PlayerTooltip
               label={`${t("studio.player.volume")} · ${Math.round(volume * 100)}%`}
               shortcut={"↑ ↓"}
             >
               <input
-                className="studio-audio-range hidden w-16 sm:block"
+                className="studio-player-volume studio-audio-range hidden w-16 sm:block"
                 type="range"
                 dir="ltr"
                 min="0"
@@ -385,9 +498,10 @@ export function AudioPlayer({
                 style={{ "--audio-fill": `${volume * 100}%` } as CSSProperties}
               />
             </PlayerTooltip>
+            {extraControls}
           </div>
         </div>
-        <PlayerTooltip label={t("studio.player.seek")}>
+        <PlayerTooltip label={seekLabel || t("studio.player.seek")}>
           <input
             className="studio-audio-range mt-3 w-full"
             type="range"
@@ -397,23 +511,23 @@ export function AudioPlayer({
             step="0.1"
             value={Math.min(state.current, state.duration)}
             disabled={!state.ready || state.failed}
-            aria-label={t("studio.player.seek")}
+            aria-label={seekLabel || t("studio.player.seek")}
             aria-valuetext={`${audioTime(state.current)} / ${audioTime(state.duration)}`}
             onChange={(event) => player.seek(Number(event.target.value))}
             style={{ "--audio-fill": `${progress * 100}%` } as CSSProperties}
           />
         </PlayerTooltip>
       </div>
-      {shortcutsEnabled && (
+      {shortcutsEnabled && !overlay && (
         <p className="text-center text-[10px] leading-relaxed text-muted-foreground/70">
           {t("studio.player.shortcuts")}
         </p>
       )}
       {state.failed && (
         <p role="alert" className="text-xs text-danger">
-          {t("studio.player.error")}
+          {errorLabel || t("studio.player.error")}
         </p>
       )}
-    </section>
+    </div>
   );
 }

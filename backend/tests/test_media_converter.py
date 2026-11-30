@@ -1,0 +1,324 @@
+"""Exercise real FFmpeg image, audio, video, GIF conversion and upload boundaries."""
+
+import asyncio
+import io
+import json
+import shutil
+import subprocess
+import time
+import wave
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from PIL import Image
+from app.api import converter as api
+from app.services import media_converter as media, media_ffmpeg
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(media, "root", lambda: tmp_path / "conversions")
+    app = FastAPI()
+    app.include_router(api.router, prefix="/api")
+    return TestClient(app)
+
+
+def png():
+    data = io.BytesIO()
+    Image.new("RGBA", (32, 24), (255, 0, 0, 128)).save(data, "PNG")
+    return data.getvalue()
+
+
+def wav():
+    data = io.BytesIO()
+    with wave.open(data, "wb") as output:
+        output.setnchannels(1)
+        output.setsampwidth(2)
+        output.setframerate(24000)
+        output.writeframes(b"\0\0" * 2400)
+    return data.getvalue()
+
+
+def upload(client, data, name="misleading.exe"):
+    response = client.post(
+        "/api/studio/converter/upload", files={"file": (name, data, "application/octet-stream")}
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def convert(client, source, format, **options):
+    response = client.post(
+        f"/api/studio/converter/{source['id']}/convert", json={"format": format, **options}
+    )
+    assert response.status_code == 200
+    events = [json.loads(line) for line in response.text.splitlines()]
+    assert events[-1]["event"] == "complete", events
+    result = events[-1]["result"]
+    response = client.get(result["download_url"])
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["content-disposition"].startswith("attachment")
+    preview = client.get(result["download_url"] + "?preview=true", headers={"Range": "bytes=0-15"})
+    assert preview.status_code == 206
+    assert preview.headers["content-disposition"].startswith("inline")
+    assert preview.headers["x-content-type-options"] == "nosniff"
+    assert preview.content == response.content[:16]
+    assert preview.headers["content-type"] == response.headers["content-type"]
+    return result, response.content
+
+
+real = pytest.mark.skipif(
+    not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="FFmpeg tools not installed"
+)
+
+
+@real
+@pytest.mark.parametrize("format", ["png", "jpeg", "webp", "tiff"])
+def test_real_image_formats_and_transparency(client, format):
+    if not next(row for row in media.config()["formats"] if row["id"] == format)["available"]:
+        pytest.skip("Installed FFmpeg lacks this encoder")
+    info = upload(client, png(), "../../private/image.png")
+    assert info["kind"] == "image" and info["name"] == "image.png"
+    assert info["width"] == 32 and info["height"] == 24
+    result, data = convert(client, info, format)
+    assert result["size"] == len(data)
+    with Image.open(io.BytesIO(data)) as image:
+        assert image.size == (32, 24)
+        if format in ("png", "webp", "tiff"):
+            assert image.convert("RGBA").getpixel((0, 0))[3] < 255
+    assert (media.folder(info["id"]) / "source").read_bytes() == png()
+    assert not (media.folder(info["id"]) / "output.tmp").exists()
+    assert client.delete(f"/api/studio/converter/{info['id']}").status_code == 204
+    assert client.get(result["download_url"]).status_code == 404
+
+
+@real
+@pytest.mark.parametrize("format", ["wav", "mp3", "flac", "ogg"])
+def test_real_audio_formats(client, format):
+    if not next(row for row in media.config()["formats"] if row["id"] == format)["available"]:
+        pytest.skip("Installed FFmpeg lacks this encoder")
+    info = upload(client, wav())
+    assert info["kind"] == "audio" and info["audio"]
+    _, data = convert(client, info, format)
+    assert len(data) > 0
+
+
+@real
+def test_real_video_animation_and_audio_extraction(client, tmp_path):
+    source = tmp_path / "source.mp4"
+    subprocess.run(
+        [
+            shutil.which("ffmpeg"),
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=64x48:rate=8:duration=0.5",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=0.5",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-shortest",
+            str(source),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    info = upload(client, source.read_bytes())
+    assert info["kind"] == "video" and info["audio"]
+    for format in ("mp4", "webm", "gif", "png", "webp", "mp3"):
+        _, data = convert(client, info, format, max_edge=640)
+        if format == "gif":
+            with Image.open(io.BytesIO(data)) as image:
+                assert image.n_frames > 1
+            animation = upload(client, data, "animation.gif")
+            assert animation["kind"] == "animation"
+            convert(client, animation, "mp4")
+
+
+@real
+def test_upload_rejects_playlists_empty_files_oversize_and_paths(client, monkeypatch):
+    for data in (b"", b"not media", b"#EXTM3U\nfile:///etc/passwd\n"):
+        assert (
+            client.post("/api/studio/converter/upload", files={"file": ("x", data)}).status_code
+            == 422
+        )
+    monkeypatch.setattr(media, "MAX_UPLOAD", 4)
+    response = client.post("/api/studio/converter/upload", files={"file": ("x", png())})
+    assert response.status_code == 422
+    assert not list(media.root().iterdir())
+    assert client.get("/api/studio/converter/../../etc/passwd/download").status_code != 200
+    assert (
+        client.post("/api/studio/converter/not-uuid/convert", json={"format": "mp3"}).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/studio/converter/00000000-0000-0000-0000-000000000000/convert",
+            json={"format": "mp3", "max_edge": "0;evil"},
+        ).status_code
+        == 422
+    )
+
+
+@real
+def test_incompatible_formats_expiry_and_metadata_cleanup(client):
+    info = upload(client, wav())
+    response = client.post(f"/api/studio/converter/{info['id']}/convert", json={"format": "png"})
+    assert json.loads(response.text.splitlines()[-1])["event"] == "error"
+    folder = media.folder(info["id"])
+    import os
+
+    os.utime(folder, (time.time() - media.LIFETIME - 10,) * 2)
+    assert (
+        client.post(
+            f"/api/studio/converter/{info['id']}/convert", json={"format": "mp3"}
+        ).status_code
+        == 404
+    )
+    media.cleanup()
+    assert not folder.exists()
+
+
+@pytest.mark.asyncio
+async def test_shared_runner_cancellation_kills_process(monkeypatch):
+    started = asyncio.Event()
+    stopped = asyncio.Event()
+
+    class Process:
+        returncode = None
+
+        async def wait(self):
+            await stopped.wait()
+
+        def kill(self):
+            self.returncode = -9
+            stopped.set()
+
+    async def create(*args, **kwargs):
+        started.set()
+        return Process()
+
+    monkeypatch.setattr(media_ffmpeg.shutil, "which", lambda _: "/trusted/ffmpeg")
+    monkeypatch.setattr(media_ffmpeg.asyncio, "create_subprocess_exec", create)
+    job = asyncio.create_task(media_ffmpeg.run(["-version"]))
+    await started.wait()
+    job.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await job
+    assert stopped.is_set()
+
+
+def test_upload_body_limit_rejects_before_parsing(client):
+    response = client.post(
+        "/api/studio/converter/upload",
+        content=b"small",
+        headers={"content-length": str(media.MAX_UPLOAD + 1024**2 + 1)},
+    )
+    assert response.status_code == 413
+    assert not media.root().exists()
+
+
+def test_missing_runtime_does_not_offer_any_conversion_formats(client, monkeypatch):
+    monkeypatch.setattr(media.shutil, "which", lambda _: None)
+    value = client.get("/api/studio/converter/config").json()
+    assert not value["ready"]
+    assert all(not item["available"] for item in value["formats"])
+
+
+@real
+@pytest.mark.asyncio
+async def test_cancelled_conversion_cleans_output_and_keeps_source(client, monkeypatch):
+    info = upload(client, wav())
+    started = asyncio.Event()
+
+    async def run(*args, **kwargs):
+        (media.folder(info["id"]) / "output.tmp").write_bytes(b"partial")
+        started.set()
+        await asyncio.Future()
+
+    monkeypatch.setattr(media_ffmpeg, "run", run)
+    task = asyncio.create_task(
+        media.convert(info["id"], media.Options(format="mp3"), lambda percent: None)
+    )
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert not (media.folder(info["id"]) / "output.tmp").exists()
+    assert (media.folder(info["id"]) / "source").read_bytes() == wav()
+    assert info["id"] not in media._active
+
+
+def test_webp_capability_uses_pillow_when_encoder_is_missing(client, monkeypatch):
+    monkeypatch.setattr(media.shutil, "which", lambda name: "/tools/" + name)
+    monkeypatch.setattr(media_ffmpeg, "inventory", lambda: ({"png"}, {"image2"}))
+    monkeypatch.setattr(media.features, "check", lambda feature: feature == "webp")
+    assert next(row for row in media.config()["formats"] if row["id"] == "webp")["available"]
+    monkeypatch.setattr(media.features, "check", lambda feature: False)
+    assert not next(row for row in media.config()["formats"] if row["id"] == "webp")["available"]
+
+
+@real
+@pytest.mark.parametrize("quality", ["small", "balanced", "high"])
+def test_pillow_webp_fallback_resizes_and_preserves_alpha(client, monkeypatch, quality):
+    if not media.features.check("webp"):
+        pytest.skip("Pillow WebP support unavailable")
+    encoders, muxers = media_ffmpeg.inventory()
+    monkeypatch.setattr(media_ffmpeg, "inventory", lambda: (encoders - {"libwebp"}, muxers))
+    data = io.BytesIO()
+    Image.new("RGBA", (800, 600), (200, 100, 50, 128)).save(data, "PNG")
+    info = upload(client, data.getvalue())
+    result, converted = convert(client, info, "webp", max_edge=640, quality=quality)
+    assert result["filename"].endswith(".webp")
+    with Image.open(io.BytesIO(converted)) as image:
+        assert image.format == "WEBP"
+        assert image.size == (640, 480)
+        assert image.convert("RGBA").getpixel((100, 100))[3] == 128
+    assert (media.folder(info["id"]) / "source").read_bytes() == data.getvalue()
+    assert not (media.folder(info["id"]) / "webp-frame.png").exists()
+
+
+@real
+@pytest.mark.asyncio
+async def test_cancelling_pillow_encoding_removes_intermediate_and_partial_output(
+    client, monkeypatch
+):
+    if not media.features.check("webp"):
+        pytest.skip("Pillow WebP support unavailable")
+    encoders, muxers = media_ffmpeg.inventory()
+    monkeypatch.setattr(media_ffmpeg, "inventory", lambda: (encoders - {"libwebp"}, muxers))
+    info = upload(client, png())
+    started = asyncio.Event()
+    original = media_ffmpeg.run_process
+
+    async def encode(executable, arguments, **kwargs):
+        # FFmpeg extraction still runs through the real shared process helper.
+        if arguments[0].endswith("webp_export_worker.py"):
+            (media.folder(info["id"]) / "output.tmp").write_bytes(b"partial")
+            started.set()
+            await asyncio.Future()
+        return await original(executable, arguments, **kwargs)
+
+    monkeypatch.setattr(media_ffmpeg, "run_process", encode)
+    task = asyncio.create_task(
+        media.convert(info["id"], media.Options(format="webp"), lambda percent: None)
+    )
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    target = media.folder(info["id"])
+    assert not (target / "webp-frame.png").exists()
+    assert not (target / "output.tmp").exists()
+    assert (target / "source").read_bytes() == png()
+    assert info["id"] not in media._active

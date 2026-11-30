@@ -1,0 +1,120 @@
+.studio-video-controls {
+  container-type: inline-size;
+  color-scheme: dark;
+  --color-primary: #fff;
+  --color-primary-foreground: #111;
+  --color-foreground: #fff;
+  --color-muted-foreground: #d4d4d8;
+  --color-border: #ffffff45;
+  --color-card: #27272a;
+  --color-background: #18181b;
+}
+.studio-video-player:fullscreen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+}
+.studio-video-player:fullscreen .studio-video-frame {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+}
+@media (hover: none) {
+  .studio-video-controls {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-video-controls {
+    transition: none;
+  }
+}
+
+@container (max-width: 480px) {
+  .studio-video-controls .studio-player-volume {
+    display: none;
+  }
+}
+
+.studio-overlay-volume {
+  position: relative;
+  display: inline-flex;
+}
+.studio-video-volume-popover {
+  display: none;
+  position: absolute;
+  z-index: 20;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #ffffff30;
+  border-radius: 10px;
+  padding: 12px;
+  color: #fff;
+  background: #18181bf2;
+  box-shadow: 0 4px 18px #0005;
+}
+.studio-video-volume-range {
+  appearance: none;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 5px;
+  height: 88px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to top,
+    #fff var(--audio-fill),
+    #ffffff45 var(--audio-fill)
+  );
+  cursor: pointer;
+}
+.studio-video-volume-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+}
+.studio-video-volume-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+.studio-video-volume-range:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 5px;
+}
+.studio-video-controls .studio-player-speed {
+  width: 38px;
+  appearance: none;
+  border-color: transparent;
+  padding-inline: 2px;
+  text-align: center;
+  background: transparent;
+}
+@container (max-width: 480px) {
+  .studio-overlay-volume:hover .studio-video-volume-popover,
+  .studio-overlay-volume:focus-within .studio-video-volume-popover {
+    display: flex;
+  }
+}
+@container (max-width: 280px) {
+  .studio-video-controls .studio-player-duration {
+    display: none;
+  }
+}
+@container (max-width: 240px) {
+  .studio-video-controls .studio-player-skip {
+    display: none;
+  }
+}
