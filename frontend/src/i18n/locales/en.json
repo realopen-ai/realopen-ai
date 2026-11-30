@@ -1428,5 +1428,13 @@
   "studio.audioQueueHint": "Queue scripts with different voices. Jobs run one at a time; you can keep editing or leave Studio. Keep this tab open—reloading clears pending jobs.",
   "studio.queuePosition": "Position {position}",
   "studio.retryAudio": "Retry generation",
-  "studio.audioQueueFull": "Audio queue is full. Wait for a job to finish or cancel a pending job."
+  "studio.audioQueueFull": "Audio queue is full. Wait for a job to finish or cancel a pending job.",
+  "studio.exportWav": "WAV · Original",
+  "studio.exportMp3": "MP3 · Smaller file",
+  "studio.exportFlac": "FLAC · Lossless",
+  "studio.exporting": "Exporting…",
+  "studio.exportSetup": "Additional formats need FFmpeg. Run runtime setup, then refresh.",
+  "studio.exportError": "Audio export could not finish. Please try again.",
+  "studio.exportOptionsError": "Export options could not be loaded. WAV is still available.",
+  "studio.exportRefresh": "Refresh export options"
 }

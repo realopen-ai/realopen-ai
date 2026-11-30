@@ -1,8 +1,9 @@
+import { AudioExportMenu } from "./AudioExportMenu";
 import { VoicePreview } from "@/components/settings/VoiceTools";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Download, Headphones, Loader2, Mic2 } from "lucide-react";
+import { Headphones, Loader2, Mic2 } from "lucide-react";
 import { audioClient, type AudioClip } from "@/api/audioClient";
 import { fetchVoiceSettings, fetchVoices } from "@/api/client";
 import { canGenerateSpeech } from "@/lib/speechReadiness";
@@ -376,12 +377,7 @@ export function AudioStudio({
                     {selected.text}
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    <Button asChild variant="outline" size="sm">
-                      <a href={`${selected.audio_url}?download=true`}>
-                        <Download className="size-4" />
-                        {t("images.download")}
-                      </a>
-                    </Button>
+                    <AudioExportMenu key={selected.id} clipId={selected.id} />
                     <Button
                       variant="ghost"
                       size="sm"

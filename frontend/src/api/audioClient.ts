@@ -10,6 +10,31 @@ export interface SpeechInput {
   text: string;
   voice: string;
 }
+export type AudioExportFormat = "wav" | "mp3" | "flac";
+export interface AudioExportCapabilities {
+  ffmpeg_available: boolean;
+  formats: { id: AudioExportFormat; available: boolean }[];
+}
+export function parseAudioExportCapabilities(
+  value: unknown,
+): AudioExportCapabilities {
+  const result = value as AudioExportCapabilities | null;
+  if (
+    !result ||
+    typeof result.ffmpeg_available !== "boolean" ||
+    !Array.isArray(result.formats) ||
+    result.formats.length !== 3 ||
+    new Set(result.formats.map((item) => item?.id)).size !== 3 ||
+    !result.formats.every(
+      (item) =>
+        item &&
+        ["wav", "mp3", "flac"].includes(item.id) &&
+        typeof item.available === "boolean",
+    )
+  )
+    throw new Error("Invalid audio export options.");
+  return result;
+}
 async function request(path: string, init?: RequestInit) {
   const response = await fetch(path, init);
   if (!response.ok) {
@@ -52,6 +77,26 @@ export const audioClient = {
         })
       ).json(),
     );
+  },
+  async exportCapabilities(signal?: AbortSignal) {
+    return parseAudioExportCapabilities(
+      await (await request("/api/studio/audio-formats", { signal })).json(),
+    );
+  },
+  async export(id: string, format: AudioExportFormat, signal: AbortSignal) {
+    if (!["wav", "mp3", "flac"].includes(format))
+      throw new Error("Invalid audio export format.");
+    const response = await request(
+      `/api/studio/audio/${encodeURIComponent(id)}/export?format=${format}`,
+      { signal },
+    );
+    const suggested = /filename="([a-z0-9.-]+)"/.exec(
+      response.headers.get("Content-Disposition") || "",
+    )?.[1];
+    return {
+      blob: await response.blob(),
+      filename: suggested || `speech.${format}`,
+    };
   },
   async history(
     offset = 0,
