@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/lib/appDialogs";
 import {
   useEffect,
   useRef,
@@ -492,7 +493,7 @@ function CreateImages() {
       readingReferences
     )
       return;
-    if (!window.confirm(t("images.deleteConfirm"))) return;
+    if (!(await confirmDialog(t("images.deleteConfirm"), { confirmLabel: t("images.deleteGeneration"), danger: true }))) return;
     const id = selected.id;
     setDeleting(true);
     try {

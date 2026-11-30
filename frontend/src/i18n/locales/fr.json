@@ -1355,5 +1355,8 @@
   "images.job.cancelling": "Arrêt…",
   "images.job.completed": "Terminée",
   "images.job.failed": "Échec",
-  "images.job.cancelled": "Annulée"
+  "images.job.cancelled": "Annulée",
+  "dialogs.confirmTitle": "Confirmer l’action",
+  "dialogs.confirmAction": "Confirmer",
+  "dialogs.cancel": "Annuler"
 }

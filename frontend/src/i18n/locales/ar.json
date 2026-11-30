@@ -1355,5 +1355,8 @@
   "images.job.cancelling": "جارٍ الإيقاف…",
   "images.job.completed": "مكتمل",
   "images.job.failed": "فشل",
-  "images.job.cancelled": "ملغى"
+  "images.job.cancelled": "ملغى",
+  "dialogs.confirmTitle": "تأكيد الإجراء",
+  "dialogs.confirmAction": "تأكيد",
+  "dialogs.cancel": "إلغاء"
 }

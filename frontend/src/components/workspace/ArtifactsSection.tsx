@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/lib/appDialogs";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -187,7 +188,8 @@ function ArtifactEditor({ id }: { id: string }) {
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty]);
-  const canLeave = () => !dirty || window.confirm(t("artifacts.discard"));
+  const canLeave = async () =>
+    !dirty || (await confirmDialog(t("artifacts.discard")));
   async function action(run: () => Promise<unknown>, followLatest = true) {
     setBusy(true);
     setError("");
@@ -227,8 +229,8 @@ function ArtifactEditor({ id }: { id: string }) {
           variant="ghost"
           size="icon"
           aria-label={t("artifacts.back")}
-          onClick={() => {
-            if (canLeave()) navigate("/workspace/artifacts");
+          onClick={async () => {
+            if (await canLeave()) navigate("/workspace/artifacts");
           }}
         >
           <ArrowLeft />
@@ -242,10 +244,11 @@ function ArtifactEditor({ id }: { id: string }) {
             className="rounded-md border border-border bg-background p-2"
             disabled={busy}
             value={detail.selected_version}
-            onChange={(e) => {
-              if (canLeave()) {
+            onChange={async (e) => {
+              const value = e.target.value;
+              if (await canLeave()) {
                 setEdit(false);
-                select({ version: Number(e.target.value) });
+                select({ version: Number(value) });
               }
             }}
           >
@@ -264,10 +267,11 @@ function ArtifactEditor({ id }: { id: string }) {
           className="max-w-full rounded-md border border-border bg-background p-2"
           disabled={busy}
           value={section}
-          onChange={(e) => {
-            if (canLeave()) {
+          onChange={async (e) => {
+            const value = e.target.value;
+            if (await canLeave()) {
               setEdit(false);
-              select({ section: e.target.value });
+              select({ section: value });
             }
           }}
         >
@@ -287,8 +291,8 @@ function ArtifactEditor({ id }: { id: string }) {
           <Button
             variant="outline"
             disabled={busy}
-            onClick={() => {
-              if (edit && dirty && !canLeave()) return;
+            onClick={async () => {
+              if (edit && dirty && !(await canLeave())) return;
               setContent(original);
               setEdit(!edit);
             }}

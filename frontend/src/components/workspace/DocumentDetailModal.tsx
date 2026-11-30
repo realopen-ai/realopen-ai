@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/lib/appDialogs";
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   X,
@@ -199,11 +200,11 @@ export function DocumentDetailModal({
 
   const handleRemoveKnowledge = async () => {
     if (
-      !confirm(
+      !(await confirmDialog(
         t("workspace.documents.removeKnowledgeConfirm", {
           filename: doc.filename,
         }),
-      )
+      ))
     )
       return;
     setAction("remove");
@@ -247,9 +248,9 @@ export function DocumentDetailModal({
 
   const handleDelete = async () => {
     if (
-      !confirm(
+      !(await confirmDialog(
         t("workspace.documents.deleteConfirm", { filename: doc.filename }),
-      )
+      ))
     )
       return;
     setDeleting(true);
