@@ -13,6 +13,7 @@ import {
   BATCH_LIMIT,
   isConversionPending,
 } from "@/lib/converterBatch";
+import { ConvertedResultCards } from "./ConvertedResultCards";
 import { ConverterBatchList } from "./ConverterBatchList";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/store/settingsStore";
@@ -61,6 +62,10 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(true);
   const [zipBusy, setZipBusy] = useState(false);
+  const [resultPreviewOpen, setResultPreviewOpen] = useState(false);
+  const showResultCards =
+    jobs.length > 1 &&
+    jobs.some((item) => item.state === "completed" && item.result);
   const archiveRequest = useRef<AbortController | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const initialized = useRef(false);
@@ -336,8 +341,10 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   src={sourcePreview}
                   kind={source.kind === "animation" ? "image" : source.kind}
                   label={source.name}
-                  active={active}
-                  shortcutsEnabled={active && focusedPreview === "source"}
+                  active={active && !resultPreviewOpen}
+                  shortcutsEnabled={
+                    active && !resultPreviewOpen && focusedPreview === "source"
+                  }
                   onFocus={() => setFocusedPreview("source")}
                 />
               </section>
@@ -553,10 +560,20 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
           </div>
           <section className="flex min-h-96 flex-col rounded-2xl border border-border/70 bg-card p-5">
             <h3 className="text-sm font-medium">
-              {t("studio.convert.result")}
+              {t(
+                jobs.length > 1
+                  ? "studio.batch.results"
+                  : "studio.convert.result",
+              )}
             </h3>
             <div className="flex flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
-              {busy ? (
+              {showResultCards ? (
+                <ConvertedResultCards
+                  jobs={jobs}
+                  active={active}
+                  onPreviewOpenChange={setResultPreviewOpen}
+                />
+              ) : busy ? (
                 <>
                   <Loader2 className="size-9 animate-spin text-primary" />
                   <p role="status" className="text-sm">

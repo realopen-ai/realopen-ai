@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
   type ReactElement,
+  type RefObject,
 } from "react";
 import { Play, Pause, Volume2, VolumeX, Loader2 } from "lucide-react";
 import { AudioPlayback, audioTime } from "@/lib/audioPlayback";
@@ -210,7 +211,7 @@ export function AudioPlayer({
     if (media.current) player.attach(media.current, duration);
     return () => player.detach();
   }, [player, src, duration]);
-  usePlaybackShortcuts(player, shortcutsEnabled);
+  usePlaybackShortcuts(player, shortcutsEnabled, media);
   useEffect(() => {
     const stopOther = (event: Event) => {
       if ((event as CustomEvent).detail !== media.current)
@@ -259,25 +260,37 @@ export function AudioPlayer({
   );
 }
 
-export function usePlaybackShortcuts(player: AudioPlayback, enabled: boolean) {
+export function usePlaybackShortcuts(
+  player: AudioPlayback,
+  enabled: boolean,
+  media?: RefObject<HTMLMediaElement | null>,
+) {
   useEffect(() => {
     if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null;
+      const dialogs = document.querySelectorAll(
+        '[role="dialog"], dialog[open]',
+      );
+      const topDialog = dialogs.item(dialogs.length - 1);
+      const blockingMenu = document.querySelector(
+        '[role="alertdialog"], [role="menu"], [role="listbox"]',
+      );
       handleAudioShortcut(event, player, {
         enabled: !document.hidden,
         typing: !!target?.closest(
           'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="slider"], [role="combobox"], [role="spinbutton"], [role="menuitem"]',
         ),
-        modalOpen: !!document.querySelector(
-          '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], dialog[open]',
-        ),
+        modalOpen:
+          !!blockingMenu ||
+          (!!topDialog &&
+            (!media?.current || !topDialog.contains(media.current))),
         nativeSpace: !!target?.closest('button, a[href], [role="button"]'),
       });
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [player, enabled]);
+  }, [player, enabled, media]);
 }
 
 export function PlaybackControls({

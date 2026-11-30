@@ -1495,5 +1495,6 @@
   "studio.batch.state.completed": "Completed",
   "studio.batch.state.failed": "Failed",
   "studio.batch.state.cancelled": "Cancelled",
-  "studio.batch.retry": "Retry file"
+  "studio.batch.retry": "Retry file",
+  "studio.batch.results": "Converted files"
 }

@@ -31,7 +31,7 @@ export function VideoPlayer({
   const [fullscreen, setFullscreen] = useState(false);
   const [canFullscreen, setCanFullscreen] = useState(false);
   const [error, setError] = useState("");
-  usePlaybackShortcuts(player, shortcutsEnabled);
+  usePlaybackShortcuts(player, shortcutsEnabled, media);
   useEffect(() => {
     setError("");
     if (media.current) player.attach(media.current);

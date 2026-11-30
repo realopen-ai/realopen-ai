@@ -1495,5 +1495,6 @@
   "studio.batch.state.completed": "Terminé",
   "studio.batch.state.failed": "Échec",
   "studio.batch.state.cancelled": "Annulé",
-  "studio.batch.retry": "Réessayer ce fichier"
+  "studio.batch.retry": "Réessayer ce fichier",
+  "studio.batch.results": "Fichiers convertis"
 }

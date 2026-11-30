@@ -1495,5 +1495,6 @@
   "studio.batch.state.completed": "مكتمل",
   "studio.batch.state.failed": "فشل",
   "studio.batch.state.cancelled": "ملغى",
-  "studio.batch.retry": "إعادة محاولة الملف"
+  "studio.batch.retry": "إعادة محاولة الملف",
+  "studio.batch.results": "الملفات المحوّلة"
 }
