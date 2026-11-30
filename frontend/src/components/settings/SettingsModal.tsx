@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import {
   X,
   Sun,
@@ -317,11 +317,16 @@ function ModuleRow({
 export function SettingsModal({
   open,
   onClose,
+  initialTab,
 }: {
   open: boolean;
   onClose: () => void;
+  initialTab?: TabKey;
 }) {
   const [tab, setTab] = useState<TabKey>("general");
+  useEffect(() => {
+    if (open && initialTab) setTab(initialTab);
+  }, [open, initialTab]);
   const t = useT();
 
   const appearance = useSettingsStore((s) => s.appearance);

@@ -224,6 +224,14 @@ export function AudioPlayer({
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [player, shortcutsEnabled]);
+  useEffect(() => {
+    const stopOther = (event: Event) => {
+      if ((event as CustomEvent).detail !== media.current)
+        media.current?.pause();
+    };
+    window.addEventListener("realopen-audio-start", stopOther);
+    return () => window.removeEventListener("realopen-audio-start", stopOther);
+  }, []);
   const progress =
     state.duration > 0 ? Math.min(1, state.current / state.duration) : 0;
   const volume = state.muted ? 0 : state.volume;
@@ -239,6 +247,13 @@ export function AudioPlayer({
     >
       <audio
         ref={media}
+        onPlay={(event) =>
+          window.dispatchEvent(
+            new CustomEvent("realopen-audio-start", {
+              detail: event.currentTarget,
+            }),
+          )
+        }
         src={src}
         preload="metadata"
         className="hidden"

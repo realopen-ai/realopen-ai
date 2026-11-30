@@ -156,6 +156,20 @@ export function Sidebar() {
   const showLearnPage = isLearnRoute(pathname);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<
+    "voice" | undefined
+  >();
+  useEffect(() => {
+    const open = (event: Event) => {
+      if ((event as CustomEvent).detail === "voice") {
+        setSettingsInitialTab("voice");
+        setSettingsOpen(true);
+        setSidebarMobileOpen(false);
+      }
+    };
+    window.addEventListener("realopen-open-settings", open);
+    return () => window.removeEventListener("realopen-open-settings", open);
+  }, [setSidebarMobileOpen]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const t = useT();
@@ -226,6 +240,7 @@ export function Sidebar() {
   };
 
   const handleSettingsClick = () => {
+    setSettingsInitialTab(undefined);
     setSettingsOpen(true);
     setSidebarMobileOpen(false);
   };
@@ -544,6 +559,7 @@ export function Sidebar() {
 
       {/* Settings Modal */}
       <SettingsModal
+        initialTab={settingsInitialTab}
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
       />
