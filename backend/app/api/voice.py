@@ -33,6 +33,7 @@ from uuid import UUID
 from contextlib import suppress
 
 from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile, Query
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 import httpx
 
@@ -360,13 +361,16 @@ async def studio_audio_file(ident: UUID, download: bool = False):
     from app.services import studio_audio
 
     try:
-        data = await asyncio.to_thread(studio_audio.read, ident)
+        await asyncio.to_thread(studio_audio.detail, ident)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         raise HTTPException(404, "Audio clip is unavailable.") from exc
-    headers = {"Cache-Control": "no-store"}
-    if download:
-        headers["Content-Disposition"] = f'attachment; filename="speech-{ident}.wav"'
-    return Response(data, media_type="audio/wav", headers=headers)
+    # Browsers need byte ranges to seek reliably, including for the ±10s buttons.
+    return FileResponse(
+        studio_audio.folder(ident) / "audio.wav",
+        media_type="audio/wav",
+        filename=f"speech-{ident}.wav" if download else None,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.delete("/studio/audio/{ident}", status_code=204)

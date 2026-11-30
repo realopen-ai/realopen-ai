@@ -143,3 +143,18 @@ def test_history_paginates_and_ignores_corrupt_or_incomplete_clips(audio_api):
     (target / "clip.json").write_text('{"broken": true}')
     assert client.get(f"/api/studio/audio/{first['id']}").status_code == 404
     assert len(studio_audio.history(30)["items"]) == 1
+
+
+def test_audio_supports_browser_byte_ranges_for_seeking(audio_api):
+    client, _, _ = audio_api
+    clip = client.post("/api/studio/audio", json={"text": "Hello"}).json()
+    full = client.get(clip["audio_url"])
+    assert full.headers["accept-ranges"] == "bytes"
+    partial = client.get(clip["audio_url"], headers={"Range": "bytes=44-243"})
+    assert partial.status_code == 206
+    assert partial.headers["content-range"] == f"bytes 44-243/{len(full.content)}"
+    assert partial.content == full.content[44:244]
+    suffix = client.get(clip["audio_url"], headers={"Range": "bytes=-100"})
+    assert suffix.status_code == 206
+    assert suffix.content == full.content[-100:]
+    assert client.get(clip["audio_url"], headers={"Range": "bytes=99999999-"}).status_code == 416
