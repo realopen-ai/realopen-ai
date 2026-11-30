@@ -196,9 +196,15 @@ export function AudioPlayer({
   duration = 0,
   label,
   shortcutsEnabled = true,
+  previewStart = 0,
+  previewEnd = null,
+  previewPosition,
   analyzeWaveform = true,
 }: {
   shortcutsEnabled?: boolean;
+  previewStart?: number;
+  previewEnd?: number | null;
+  previewPosition?: { time: number };
   analyzeWaveform?: boolean;
   src: string;
   duration?: number;
@@ -211,6 +217,9 @@ export function AudioPlayer({
     if (media.current) player.attach(media.current, duration);
     return () => player.detach();
   }, [player, src, duration]);
+  useEffect(() => {
+    player.setRange(previewStart, previewEnd, previewPosition?.time);
+  }, [player, src, previewStart, previewEnd, previewPosition]);
   usePlaybackShortcuts(player, shortcutsEnabled, media);
   useEffect(() => {
     const stopOther = (event: Event) => {

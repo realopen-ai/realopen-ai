@@ -17,10 +17,16 @@ export function VideoPlayer({
   src,
   label,
   shortcutsEnabled = true,
+  previewStart = 0,
+  previewEnd = null,
+  previewPosition,
 }: {
   src: string;
   label: string;
   shortcutsEnabled?: boolean;
+  previewStart?: number;
+  previewEnd?: number | null;
+  previewPosition?: { time: number };
 }) {
   const t = useT();
   const mediaSrc = mediaPreviewUrl(src, window.location.origin);
@@ -45,6 +51,9 @@ export function VideoPlayer({
       player.detach();
     };
   }, [player, src]);
+  useEffect(() => {
+    player.setRange(previewStart, previewEnd, previewPosition?.time);
+  }, [player, src, previewStart, previewEnd, previewPosition]);
   useEffect(() => {
     const video = media.current;
     setCanFullscreen(
