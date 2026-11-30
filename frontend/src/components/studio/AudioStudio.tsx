@@ -7,7 +7,12 @@ import { audioClient, type AudioClip } from "@/api/audioClient";
 import { fetchVoiceSettings, fetchVoices } from "@/api/client";
 import { canGenerateSpeech } from "@/lib/speechReadiness";
 import { AudioPlayer } from "@/components/ui/AudioPlayer";
-import { audioQueue } from "@/lib/audioQueue";
+import {
+  audioQueue,
+  AUDIO_QUEUE_LIMIT,
+  isAudioPending,
+} from "@/lib/audioQueue";
+import { AudioQueuePanel } from "./AudioQueuePanel";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
@@ -38,12 +43,7 @@ export function AudioStudio({
   const seen = useRef(
     new Set(jobs.flatMap((job) => (job.result ? [job.result.id] : []))),
   );
-  const seenErrors = useRef(
-    new Set(jobs.filter((job) => job.state === "failed").map((job) => job.id)),
-  );
-  const active = jobs.find((job) =>
-    ["waiting", "running", "cancelling"].includes(job.state),
-  );
+  const active = jobs.find(isAudioPending);
   const [retry, setRetry] = useState(0);
   const [deleting, setDeleting] = useState(false);
   useEffect(() => {
@@ -139,14 +139,6 @@ export function AudioStudio({
     return () => controller.abort();
   }, [clipId]);
   useEffect(() => {
-    const failures = jobs.filter(
-      (job) => job.state === "failed" && !seenErrors.current.has(job.id),
-    );
-    failures.forEach((job) => seenErrors.current.add(job.id));
-    if (failures.length)
-      setError(
-        failures[failures.length - 1].error || t("studio.audioUnavailable"),
-      );
     const results = jobs
       .flatMap((job) =>
         job.result && !seen.current.has(job.result.id) ? [job.result] : [],
@@ -174,9 +166,7 @@ export function AudioStudio({
     text.trim().length > 0 &&
     text.length <= 4000 &&
     voices.some((item) => item.id === voice) &&
-    jobs.filter((job) =>
-      ["waiting", "running", "cancelling"].includes(job.state),
-    ).length < 12;
+    jobs.filter(isAudioPending).length < AUDIO_QUEUE_LIMIT;
   return (
     <div className="h-full min-h-0 overflow-y-auto">
       <div className="mx-auto max-w-360 space-y-3 px-4 py-4 sm:px-6">
@@ -217,9 +207,11 @@ export function AudioStudio({
               event.preventDefault();
               if (!canRun) return;
               try {
-                audioQueue.enqueue({ text: text.trim(), voice });
+                audioQueue.enqueue(
+                  { text: text.trim(), voice },
+                  voices.find((item) => item.id === voice)?.name,
+                );
                 setError("");
-                setMobileView("results");
               } catch (reason) {
                 setError(
                   reason instanceof Error
@@ -319,6 +311,25 @@ export function AudioStudio({
               )}
               {t(active ? "images.addToQueue" : "studio.generateAudio")}
             </Button>
+            <p className="text-xs text-muted-foreground">
+              {t("studio.audioQueueHint")}
+            </p>
+            {!!jobs.length && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="w-full lg:hidden"
+                onClick={() => setMobileView("results")}
+              >
+                {t("studio.audioQueue")} · {jobs.filter(isAudioPending).length}
+              </Button>
+            )}
+            {jobs.filter(isAudioPending).length >= AUDIO_QUEUE_LIMIT && (
+              <p role="status" className="text-xs text-muted-foreground">
+                {t("studio.audioQueueFull")}
+              </p>
+            )}
           </form>
           <div
             className={cn(
@@ -326,6 +337,7 @@ export function AudioStudio({
               mobileView === "create" && "hidden",
             )}
           >
+            <AudioQueuePanel onChoose={choose} />
             <section className="overflow-hidden rounded-2xl border border-border/70 bg-card">
               <div className="flex items-center justify-between border-b border-border px-4 py-3 text-sm font-medium">
                 {t("images.preview")}

@@ -1423,5 +1423,10 @@
   "settings.voice.openSettings": "إعدادات الصوت",
   "settings.voice.customVoice": "صوت مخصص",
   "settings.voice.checkReadiness": "تحقّق من الجاهزية بالمعاينة",
-  "settings.voice.restartManagement": "أعد تشغيل التطبيق بعد التحديث لتفعيل إدارة الأصوات المخصصة."
+  "settings.voice.restartManagement": "أعد تشغيل التطبيق بعد التحديث لتفعيل إدارة الأصوات المخصصة.",
+  "studio.audioQueue": "قائمة انتظار الصوت",
+  "studio.audioQueueHint": "أضف نصوصًا بأصوات مختلفة. تُنفَّذ المهام واحدة تلو الأخرى، ويمكنك متابعة التحرير أو مغادرة الاستوديو. أبقِ علامة التبويب مفتوحة؛ إعادة التحميل تمسح المهام المعلقة.",
+  "studio.queuePosition": "الموضع {position}",
+  "studio.retryAudio": "إعادة محاولة التوليد",
+  "studio.audioQueueFull": "قائمة انتظار الصوت ممتلئة. انتظر انتهاء مهمة أو ألغِ مهمة معلقة."
 }

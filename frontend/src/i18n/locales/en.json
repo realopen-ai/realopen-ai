@@ -1423,5 +1423,10 @@
   "settings.voice.openSettings": "Voice settings",
   "settings.voice.customVoice": "Custom voice",
   "settings.voice.checkReadiness": "Check readiness with a preview",
-  "settings.voice.restartManagement": "Restart the app after updating to enable custom voice management."
+  "settings.voice.restartManagement": "Restart the app after updating to enable custom voice management.",
+  "studio.audioQueue": "Audio queue",
+  "studio.audioQueueHint": "Queue scripts with different voices. Jobs run one at a time; you can keep editing or leave Studio. Keep this tab open—reloading clears pending jobs.",
+  "studio.queuePosition": "Position {position}",
+  "studio.retryAudio": "Retry generation",
+  "studio.audioQueueFull": "Audio queue is full. Wait for a job to finish or cancel a pending job."
 }
