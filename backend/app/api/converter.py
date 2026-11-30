@@ -1,0 +1,147 @@
+"""Studio converter endpoints; all work and files stay local."""
+
+import asyncio
+import json
+import logging
+from contextlib import suppress
+from uuid import UUID
+
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.routing import APIRoute
+from app.services import media_converter as converter
+
+logger = logging.getLogger(__name__)
+
+
+class UploadLimitRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def bounded(request):
+            if request.method == "POST" and request.url.path.endswith("/upload"):
+                limit = converter.MAX_UPLOAD + 1024**2
+                length = request.headers.get("content-length")
+                if length is not None:
+                    try:
+                        size = int(length)
+                    except ValueError:
+                        raise HTTPException(400, "Invalid upload size.") from None
+                    if size < 0 or size > limit:
+                        raise HTTPException(413, "Choose a file under 100 MiB.")
+                receive = request._receive
+                total = 0
+
+                async def counted():
+                    nonlocal total
+                    message = await receive()
+                    total += len(message.get("body", b""))
+                    if total > limit:
+                        raise HTTPException(413, "Choose a file under 100 MiB.")
+                    return message
+
+                request._receive = counted
+            return await handler(request)
+
+        return bounded
+
+
+router = APIRouter(prefix="/studio/converter", tags=["studio"], route_class=UploadLimitRoute)
+
+
+@router.get("/config")
+async def config():
+    return await asyncio.to_thread(converter.config)
+
+
+@router.post("/upload")
+async def upload(request: Request, file: UploadFile = File(...)):
+    task = asyncio.create_task(converter.upload(file))
+    try:
+        while not task.done():
+            if await request.is_disconnected():
+                raise HTTPException(499, "Upload cancelled.")
+            await asyncio.wait({task}, timeout=0.2)
+        return await task
+    except ValueError as exc:
+        # Only allowlisted validation messages are supplied by our service.
+        raise HTTPException(
+            422,
+            "This file could not be read. Use a supported media file under 100 MiB, up to 30 minutes and 8192 pixels per side.",
+        ) from exc
+    except (OSError, RuntimeError, TimeoutError) as exc:
+        logger.exception("Media inspection failed")
+        raise HTTPException(
+            503, "Media inspection is unavailable. Run runtime setup to install FFmpeg, then retry."
+        ) from exc
+    finally:
+        if not task.done():
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+        await file.close()
+
+
+@router.post("/{ident}/convert")
+async def convert(ident: UUID, options: converter.Options):
+    try:
+        await asyncio.to_thread(converter.load, ident)
+    except (OSError, ValueError, KeyError) as exc:
+        raise HTTPException(404, "This upload has expired. Choose the file again.") from exc
+
+    async def stream():
+        update = asyncio.Queue(maxsize=1)
+
+        def progress(percent):
+            if update.full():
+                update.get_nowait()
+            update.put_nowait(percent)
+
+        task = asyncio.create_task(converter.convert(ident, options, progress))
+        try:
+            yield json.dumps({"event": "status", "stage": "waiting"}) + "\n"
+            while not task.done():
+                await asyncio.wait({task}, timeout=0.3)
+                if not update.empty():
+                    yield json.dumps({"event": "progress", "percent": update.get_nowait()}) + "\n"
+            result = await task
+            yield json.dumps({"event": "complete", "result": result}) + "\n"
+        except (OSError, RuntimeError, ValueError, TimeoutError, KeyError) as exc:
+            logger.warning("Media conversion failed", exc_info=exc)
+            yield (
+                json.dumps(
+                    {
+                        "event": "error",
+                        "message": "Conversion could not finish. Try another format, a smaller size, or upload the file again.",
+                    }
+                )
+                + "\n"
+            )
+        finally:
+            if not task.done():
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+
+    return StreamingResponse(
+        stream(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"}
+    )
+
+
+@router.get("/{ident}/download")
+async def download(ident: UUID):
+    try:
+        path, name, mime = await asyncio.to_thread(converter.download, ident)
+    except (OSError, ValueError, KeyError) as exc:
+        raise HTTPException(
+            404, "The converted file has expired. Convert the source again."
+        ) from exc
+    return FileResponse(path, media_type=mime, filename=name, headers={"Cache-Control": "no-store"})
+
+
+@router.delete("/{ident}", status_code=204)
+async def delete(ident: UUID):
+    try:
+        await asyncio.to_thread(converter.delete, ident)
+    except ValueError as exc:
+        raise HTTPException(409, "Wait for conversion to stop before removing the file.") from exc
