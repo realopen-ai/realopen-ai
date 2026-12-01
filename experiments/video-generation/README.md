@@ -16,6 +16,39 @@ runtime, pins the MLX source and model snapshots, and downloads the distilled
 LTX-Video 2B 0.9.8 checkpoint, T5 encoder and tokenizer. Existing complete weights
 are reused. `--root /path/to/artifacts` relocates downloads and results.
 
+## Corrected continuation comparison
+
+Use this before extending another long chain:
+
+```sh
+python3 experiments/video-generation/compare_continuation.py \
+  --image /absolute/path/to/start.png
+```
+
+The default prompt describes a red toy car rolling right on a wooden table.
+Supply `--prompt` for another image. No additional weights or packages are
+needed if the original experiment is prepared.
+
+Three guarded workers run sequentially at 768×480, 24 fps, 8-bit T5/DiT and eight
+checkpoint-supported sampling steps:
+
+1. Generate one shared 49-frame starting clip with seed 42.
+2. Continue from its final image: 49 frames, seed 43.
+3. Continue from its trailing 17 frames: 65 frames, seed 43.
+
+Both arms contribute exactly 48 new frames. Each joined comparison is 97 frames
+(about four seconds), with its seam at 49/24 seconds. Results are saved under
+`data/experiments/ltx-video-2b/comparisons/corrected-v4-TIMESTAMP/`:
+
+- `single-frame.mp4` and `trailing-17.mp4`: compare these side by side.
+- `shared-start/`, `single-frame/`, `trailing-17/`: raw clips and measurements.
+- `comparison.json`: inputs, numerical profile, schedule and measurements.
+
+Check subject identity, intended motion, camera/background stability and the seam.
+Identical seeds do not yield identical noise tensors when window sizes differ.
+This comparison measures the entire continuation strategy. Visual quality and
+full PyTorch numerical parity are not established by small regression tests.
+
 ## Compatibility corrections
 
 Profile `ltx-2b-098-legacy-rope-v4` retains selected corrections audited against
@@ -75,6 +108,27 @@ Each successful worker saves `clip.mp4`, `first.png`, `last.png`, `result.json`,
 `monitor.json` and `run.log`. Results record revisions, compatibility profile,
 actual timesteps, conditioning hashes, time and memory peaks. Guard failures
 preserve logs and completed results. Sampled RSS may miss brief spikes.
+
+## Individual runs and chains
+
+```sh
+python3 experiments/video-generation/benchmark_ltx.py --run --bits 8 --steps 8
+python3 experiments/video-generation/chain_ltx.py \
+  --image /absolute/path/to/start.png --prompt 'Describe the motion.' \
+  --segments 2 --frames 49 --overlap-frames 17 --bits 8 --steps 8
+```
+
+The benchmark supports `--image` or `--conditioning-video` with
+`--conditioning-frames`. Chains support output paths, per-segment prompts,
+frame counts, overlap, dimensions and seed. Default chains use three 73-frame
+segments; continuation windows add overlap context before trimming. There is no
+crossfade or interpolation. Joins use the runtime's FFmpeg and explicit CFR timestamps.
+
+Failed chains resume with original arguments plus `--resume --output
+/path/to/failed/chain`. Configuration and provenance must match; partial attempts
+are archived. Pre-v4 chains cannot resume with corrected numerics, preventing
+mixed incompatible segments. Completed chains are left unchanged. The comparison
+runner refuses existing outputs and preserves partial results; it has no resume.
 
 ## Verification
 
