@@ -200,3 +200,41 @@ corrections still need visual validation with the restored RoPE. Run the short
 continuation comparison again; it writes a fresh `corrected-v4-TIMESTAMP` folder.
 Old results are preserved and incompatible chains cannot be resumed across the
 profile change. Do not interpret passing unit tests as validation of video quality.
+
+## Three-scene base-clip quality validation
+
+Before adding Studio integration, check whether identity and camera drift occur
+across different subjects. This suite generates three independent clips, without
+continuation or blending:
+
+```sh
+python3 experiments/video-generation/validate_quality.py
+```
+
+Cases are a rolling toy car, a seated cat turning its head, and a swinging
+pendulum. All use 768×480, 49 frames at 24 fps, 8-bit T5/DiT, eight checkpoint
+steps and seed 42. Prompt and input image differ by case; numerical settings stay
+fixed. One seed per scene is a small screening test, not a statistical benchmark.
+
+Starting images are local artifacts under
+`data/experiments/ltx-video-2b/inputs/quality-validation-v1/`, with names
+`toy-car.png`, `cat.png` and `pendulum.png`. Generated images are not committed.
+Use `--inputs /path/to/images` to supply your own set with these filenames.
+The runner validates that all images exist before starting. Existing model
+weights/runtime are reused; this command does not download or generate images.
+
+Outputs live under `data/experiments/ltx-video-2b/quality/TIMESTAMP/`:
+`comparison.jpg` shows sampled frames from all three scenes; each case has a
+`clip.mp4`, `preview.jpg`, first/last PNG, logs and measurements. `quality.json`
+records image hashes, prompts, code hashes, numerical settings and scene-specific
+review criteria. Watch the videos as well as the sampled frames: previews alone
+can miss flicker or brief artifacts.
+
+Review intended motion, subject identity/geometry, fixed background/camera,
+lighting stability and introduced objects. Rendering completion leaves
+`visual_review` as `pending`; the runner does not assign an automatic quality
+score. Every case retains the existing independent memory guards and timeout.
+
+For an interrupted run, repeat the command with `--resume --output
+/path/to/quality/run`. Matching completed cases are reused and incomplete attempts
+are archived. Changed images, prompts, settings or implementation reject resume.
