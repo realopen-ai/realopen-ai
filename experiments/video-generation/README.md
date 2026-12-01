@@ -142,3 +142,61 @@ for causal/symmetric convolution, temporal halos, causal 17-to-3 compression,
 T5 buckets/activation, PixelNorm and RoPE order. Tests also check exact cache
 reuse, quantization, prefix freezing, failure reporting, resume compatibility,
 experiment controls and real FFmpeg joins. No full generation or download runs.
+
+## Isolating the v3 visual regression
+
+The v3 comparison produced repeated bands in the initial clip. Passing numerical
+unit tests did not establish visual validity. Use the following diagnostic before
+running any more continuation chains:
+
+```sh
+python3 experiments/video-generation/isolate_regression.py \
+  --image /absolute/path/to/start.png
+```
+
+Five independent guarded workers generate 49 frames each at 768×480, 24 fps,
+8-bit weights and seed 42, using the same image and prompt:
+
+| Arm | RoPE | Sampling | Other numerics |
+| --- | --- | --- | --- |
+| `legacy-baseline` | Earlier port | Earlier shifted 4 steps | Earlier port |
+| `rope-only` | Reference layout/precision | Earlier shifted 4 steps | Earlier port |
+| `schedule-only` | Earlier port | Checkpoint 8 steps | Earlier port |
+| `rope-and-schedule` | Reference layout/precision | Checkpoint 8 steps | Earlier port |
+| `v3-control` | Reference layout/precision | Checkpoint 8 steps | All v3 changes |
+
+The first four arms form a controlled 2×2 comparison. The fifth shows the current
+regression. If the first four are coherent but the fifth is corrupted, investigate
+other v3 changes next. The schedule treatment includes both timestep spacing and
+step count; the RoPE treatment includes layout and precision. This diagnoses those
+change groups, not their individual subcomponents. Legacy behavior is exposed only
+for diagnosis, not adopted as a correctness or quality claim.
+
+Output goes to `data/experiments/ltx-video-2b/regressions/TIMESTAMP/`. Open
+`comparison.jpg` first. Each arm includes `preview.jpg`, `clip.mp4`, measurements
+and logs. Previews include frames zero, one and later samples, so the conditioning
+frame cannot hide corruption in generated frames. Actual timesteps and treatment
+settings are recorded in each result; `experiment.json` records input and code
+hashes. Legacy and v3 text embeddings have separate cache keys.
+
+Nothing is downloaded. Existing memory guards remain active. Only these five
+short clips run; there is no chaining. To resume after failure, repeat the command
+with `--resume --output /path/to/failed/experiment`. Matching completed arms are
+reused, incomplete attempts archived and changed inputs/code rejected. Review the
+videos before interpreting completion as success.
+
+
+## RoPE regression result and v4 follow-up
+
+The controlled experiment produced coherent scenes with the earlier RoPE under
+both schedules. Changing RoPE alone caused severe smearing; combining it with the
+checkpoint schedule caused the repeated vertical bands seen in v3. This isolates
+the regression to the RoPE change group, without distinguishing layout from
+precision. The eight-step schedule itself did not produce the corruption.
+
+The default v4 pipeline restores the earlier RoPE while retaining eight-step
+checkpoint sampling and the other text/encoder/decoder corrections. Those other
+corrections still need visual validation with the restored RoPE. Run the short
+continuation comparison again; it writes a fresh `corrected-v4-TIMESTAMP` folder.
+Old results are preserved and incompatible chains cannot be resumed across the
+profile change. Do not interpret passing unit tests as validation of video quality.

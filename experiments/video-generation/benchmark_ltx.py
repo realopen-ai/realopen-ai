@@ -138,10 +138,17 @@ def worker(args):
     mx.set_memory_limit(10 * GIB)
     mx.set_cache_limit(256 * 1024**2)
     started = time.monotonic()
-    arm = None
-    pipe = LowMemoryPipeline(
-        str(args.root / "models"), checkpoint=CHECKPOINT, bits=args.bits
-    )
+    arm = getattr(args, "diagnostic_arm", None)
+    if arm:
+        from regression_pipeline import RegressionPipeline
+
+        pipe = RegressionPipeline(
+            str(args.root / "models"), checkpoint=CHECKPOINT, bits=args.bits, arm=arm
+        )
+    else:
+        pipe = LowMemoryPipeline(
+            str(args.root / "models"), checkpoint=CHECKPOINT, bits=args.bits
+        )
     mx.synchronize()
     loaded = time.monotonic()
     image = None
@@ -396,9 +403,18 @@ def main():
         default=4,
         help="Text encoder and DiT weight bits; VAE precision stays fixed.",
     )
+    from regression_config import ARMS
+
+    parser.add_argument("--diagnostic-arm", choices=tuple(ARMS), help=argparse.SUPPRESS)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
     args.root = args.root.resolve()
+    if args.diagnostic_arm and (args.timesteps or args.save_latents):
+        parser.error("Diagnostic arms cannot override timesteps or save latents")
+    if args.diagnostic_arm and (not args.image or args.conditioning_video):
+        parser.error("Diagnostic arms require image conditioning")
+    if args.diagnostic_arm and args.steps != ARMS[args.diagnostic_arm]["steps"]:
+        parser.error("Step count must match the diagnostic arm")
     if args.width <= 0 or args.height <= 0 or args.width % 32 or args.height % 32:
         parser.error("Width and height must be positive multiples of 32.")
     if args.frames < 9 or (args.frames - 1) % 8 or args.steps < 1:
