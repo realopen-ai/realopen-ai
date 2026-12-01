@@ -238,3 +238,58 @@ score. Every case retains the existing independent memory guards and timeout.
 For an interrupted run, repeat the command with `--resume --output
 /path/to/quality/run`. Matching completed cases are reused and incomplete attempts
 are archived. Changed images, prompts, settings or implementation reject resume.
+
+## Latent upscaling and refinement experiment
+
+```sh
+python3 experiments/video-generation/upscale_ltx.py
+```
+
+Defaults to the prepared pendulum image and 25 frames (about one second).
+`--case cat` tests fine fur detail; `--frames 49` increases duration after the
+short workload proves its memory fit. Starting images come from the quality suite.
+The command downloads only the pinned spatial upscaler if missing, reusing the
+existing runtime and video checkpoint. Generated artifacts remain ignored.
+
+The experiment compares three outputs from one base latent sample:
+
+1. `base/clip.mp4`: 768×480, seven first-pass checkpoint steps.
+2. `lanczos-720p.mp4`: FFmpeg resize from lossless base RGB frames.
+3. `refined/clip.mp4`: learned latent upscaling, three refinement steps and 720p export.
+
+The official spatial upscaler doubles both latent dimensions. **Refinement and
+VAE decoding therefore run at 1536×960**, followed by a resize to 1152×720.
+An exported 720p file does not mean inference has 720p memory requirements.
+The existing per-process GPU/RSS limits, available-memory/swap guards and timeout
+remain enabled. A guard stop is an experimental result, not a reason to raise
+system memory limits. No long chain is generated.
+
+The MLX adapter loads the upscaler's convolutions and normalization weights in
+BF16. It retains zero-padded temporal convolution halos, GroupNorm across the
+complete temporal/spatial volume, reference pixel-shuffle order and per-channel
+latent normalization. Global GroupNorm is not approximated by framewise
+normalization. AdaIN matches the reference latent channel statistics using
+sample standard deviation; an epsilon protects a degenerate constant input.
+
+Base normalized latents are saved before decoder noise, avoiding an MP4
+re-encoding step for latent upscaling. Refinement noises those latents to the
+first second-pass timestep, re-encodes the original conditioning image at native
+size, hard-conditions that image at clean timesteps, and restores its tokens after
+every step. Base, refinement and decoder seeds are recorded. This uses the
+working pinned-port RoPE, phase-separated loading and quantized transformer;
+full reference-pipeline numerical parity is not claimed.
+
+`refined/phases.json` records time and MLX peaks for upscaling, image encoding,
+text encoding, refinement, native decoding and export. `experiment.json` records
+input/model/code hashes, settings and completed stage results. `comparison.jpg`
+shows sampled frames; `detail-crops.jpg` shows the same crop coordinates from all
+three outputs. Both 720p candidates use CRF 18 and identical frame counts/FPS.
+Inspect actual videos for flicker, geometry changes, introduced details and camera
+movement. Preview sheets and successful execution do not establish quality.
+
+Resume a failed run with the original arguments plus `--resume --output
+/path/to/upscaling/run`. Matching base latents are reused; failed refinement
+attempts are archived. A failed refinement worker restarts its upscaling and
+refinement phases. Changed inputs, implementation or latent contents reject
+reuse. Earlier completed MP4-only experiments do not contain the required base
+latent checkpoint and cannot be substituted for this first pass.
