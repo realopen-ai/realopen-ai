@@ -106,37 +106,55 @@ def worker(args):
         != digest(base / "latents.safetensors")
     ):
         raise RuntimeError("Base latent provenance does not match this experiment")
-    saved = mx.load(str(base / "latents.safetensors"))
-    if set(saved) != {"latents"}:
-        raise ValueError("Invalid base latent checkpoint")
-    latents = saved.pop("latents")
-    if latents.shape != (1, (args.frames - 1) // 8 + 1, 15, 24, 128):
-        raise ValueError("Unexpected base latent dimensions")
-    high = measure(
-        "latent_upscaler",
-        upscale_normalized,
-        pipe,
-        latents,
-        args.root / "models" / UPSCALER,
-    )
-    del latents, saved
-    release()
-    if high.shape != (1, (args.frames - 1) // 8 + 1, 30, 48, 128):
-        raise ValueError("Unexpected upscaled latent dimensions")
-    with Image.open(args.image) as image:
-        pixels = np.array(
-            ImageOps.fit(image.convert("RGB"), (1536, 960), Image.Resampling.LANCZOS)
+    decode_source = getattr(args, "decode_latents", None)
+    if decode_source is not None:
+        saved = mx.load(str(decode_source))
+        if set(saved) != {"latents"}:
+            raise ValueError("Invalid refined latent checkpoint")
+        refined = saved.pop("latents")
+        if refined.shape != (1, (args.frames - 1) // 8 + 1, 30, 48, 128):
+            raise ValueError("Refined latent checkpoint has unexpected dimensions")
+        del saved
+        print("Reusing saved refined latents; running decoder/export only", flush=True)
+        mx.save_safetensors(
+            str(args.output / "latents.safetensors"), {"latents": refined}
         )
-    prefix = measure("conditioning_encoder", pipe._encode_image, pixels, 30, 48)
-    del pixels
-    ids, attention_mask = pipe.tokenizer.encode(args.prompt)
-    text = measure("text_encoder", pipe.t5, ids, attention_mask)
-    refined = measure(
-        "refinement", refine_latents, pipe, high, prefix, text, attention_mask
-    )
-    del high, prefix, text, ids, attention_mask
-    release()
-    mx.save_safetensors(str(args.output / "latents.safetensors"), {"latents": refined})
+    else:
+        saved = mx.load(str(base / "latents.safetensors"))
+        if set(saved) != {"latents"}:
+            raise ValueError("Invalid base latent checkpoint")
+        latents = saved.pop("latents")
+        if latents.shape != (1, (args.frames - 1) // 8 + 1, 15, 24, 128):
+            raise ValueError("Unexpected base latent dimensions")
+        high = measure(
+            "latent_upscaler",
+            upscale_normalized,
+            pipe,
+            latents,
+            args.root / "models" / UPSCALER,
+        )
+        del latents, saved
+        release()
+        if high.shape != (1, (args.frames - 1) // 8 + 1, 30, 48, 128):
+            raise ValueError("Unexpected upscaled latent dimensions")
+        with Image.open(args.image) as image:
+            pixels = np.array(
+                ImageOps.fit(
+                    image.convert("RGB"), (1536, 960), Image.Resampling.LANCZOS
+                )
+            )
+        prefix = measure("conditioning_encoder", pipe._encode_image, pixels, 30, 48)
+        del pixels
+        ids, attention_mask = pipe.tokenizer.encode(args.prompt)
+        text = measure("text_encoder", pipe.t5, ids, attention_mask)
+        refined = measure(
+            "refinement", refine_latents, pipe, high, prefix, text, attention_mask
+        )
+        del high, prefix, text, ids, attention_mask
+        release()
+        mx.save_safetensors(
+            str(args.output / "latents.safetensors"), {"latents": refined}
+        )
     decoded = measure("native_decoder", decode_latents, pipe, refined)
     del refined
     release()
@@ -182,7 +200,10 @@ def worker(args):
             "model_revision": MODEL_REV,
             "upscaler_sha256": digest(args.root / "models" / UPSCALER),
             "upscaler_dtype": "bfloat16",
-            "decoder_memory_profile": "temporal-residual-v2",
+            "decoder_memory_profile": "nested-one-frame-convolution-v1",
+            "decode_only_source_sha256": digest(decode_source)
+            if decode_source
+            else None,
             "base_latents_sha256": digest(base / "latents.safetensors"),
             "conditioning_image_sha256": digest(args.image),
             "prompt": args.prompt,
@@ -449,6 +470,7 @@ def main():
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--base", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--decode-latents", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--image", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--prompt", help=argparse.SUPPRESS)
     parser.add_argument("--render", type=Path, help=argparse.SUPPRESS)

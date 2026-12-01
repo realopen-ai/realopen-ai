@@ -293,3 +293,28 @@ attempts are archived. A failed refinement worker restarts its upscaling and
 refinement phases. Changed inputs, implementation or latent contents reject
 reuse. Earlier completed MP4-only experiments do not contain the required base
 latent checkpoint and cannot be substituted for this first pass.
+
+## Recovering a high-resolution decoder memory stop
+
+A refinement that stops after `VAE: loading only decoder` can retain a completed
+`refined/latents.safetensors` checkpoint. Inspect the phase log before repeating
+generation. The decoder now tiles every inner convolution, including those inside
+residual-block halos. Each convolution evaluates a single output frame from its
+receptive field. High-resolution residual and final activation tiles use a
+single-frame core; cropped output tiles own their buffers rather than retaining
+larger halo views. Real neighbouring frames and full conditioning are preserved.
+
+To retry only decoding/export using saved refinement latents:
+
+```sh
+python3 experiments/video-generation/decode_upscale.py \
+  --source /path/to/failed/upscaling/run
+```
+
+This explicit recovery mode validates generation metadata, input/model hashes,
+base latent provenance and saved refinement shape. It preserves the original
+run and creates a new `decoded-TIMESTAMP` comparison folder. The recovery report
+keeps original generation provenance separately from current decoder code hashes.
+It bypasses base generation, latent upscaling, conditioning encoding, T5 and
+refinement. Existing memory guards remain enabled. Decoder seeds, resolution and
+frame count are retained. Full-resolution memory fit must still be measured.

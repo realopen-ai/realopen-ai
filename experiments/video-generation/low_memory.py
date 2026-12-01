@@ -362,9 +362,12 @@ class BoundedConv(nn.Module):
         left, right = (padding, 0) if causal else (padding // 2, padding // 2)
         parts = []
         for index in range(x.shape[1]):
-            start, end = max(0, index - left), min(x.shape[1], index + right + 1)
-            value = self.original(x[:, start:end])
-            value = value[:, index - start : index - start + 1]
+            # Gather exactly one output's receptive field, including replicated
+            # boundary frames. The inner convolution has zero temporal padding.
+            indices = mx.clip(
+                mx.arange(index - left, index + right + 1), 0, x.shape[1] - 1
+            )
+            value = self.original.conv(mx.take(x, indices, axis=1))
             mx.eval(value)
             parts.append(value)
             mx.clear_cache()
@@ -386,7 +389,8 @@ class TemporalResidual(nn.Module):
             stop = min(index + self.chunk, x.shape[1])
             start, end = max(0, index - 2), min(x.shape[1], stop + 2)
             value = self.original(x[:, start:end], *args, **kwargs)
-            value = value[:, index - start : stop - start]
+            # Gather into an owned output tile rather than retain a halo view.
+            value = mx.take(value, mx.arange(index - start, stop - start), axis=1)
             mx.eval(value)
             parts.append(value)
             mx.clear_cache()
@@ -412,13 +416,15 @@ class LowMemoryDecoder(LTXVideoDecoder):
             shift, scale = t[:, 0:1, None, None, :], t[:, 1:2, None, None, :]
         parts = []
         # conv_out has radius one; normalization/modulation are pointwise.
-        for index in range(0, x.shape[1], 4):
-            stop = min(index + 4, x.shape[1])
+        chunk = getattr(self, "temporal_chunk", 4)
+        for index in range(0, x.shape[1], chunk):
+            stop = min(index + chunk, x.shape[1])
             start, end = max(0, index - 1), min(x.shape[1], stop + 1)
             h = self.norm_out(x[:, start:end])
             if shift is not None:
                 h = h * (1 + scale) + shift
-            h = self.conv_out(nn.silu(h))[:, index - start : stop - start]
+            h = self.conv_out(nn.silu(h))
+            h = mx.take(h, mx.arange(index - start, stop - start), axis=1)
             mx.eval(h)
             parts.append(h)
             mx.clear_cache()
@@ -455,22 +461,26 @@ class StagedVAE:
         load(module, self.source, mapping, conv=True)
         from ltx_mlx.models.vae import CausalConv3d, ResBlock3d
 
-        residuals = [
-            (name, TemporalResidual(child))
-            for name, child in module.named_modules()
-            if name and isinstance(child, ResBlock3d)
-        ]
-        residual_names = [name for name, _ in residuals]
+        # Wrap inner convolutions before their parent residuals, so residual
+        # halos never become a multi-frame convolution workspace.
         convs = [
             (name, BoundedConv(child))
             for name, child in module.named_modules()
             if name
             and isinstance(child, CausalConv3d)
             and child.conv.stride == (1, 1, 1)
-            and not any(name.startswith(prefix + ".") for prefix in residual_names)
         ]
-        module.update_modules(tree_unflatten(convs + residuals))
+        module.update_modules(tree_unflatten(convs))
+        high_resolution = bool(args) and args[0].shape[-3] * args[0].shape[-2] > 15 * 24
+        chunk = 1 if high_resolution else 4
+        residuals = [
+            (name, TemporalResidual(child, chunk=chunk))
+            for name, child in module.named_modules()
+            if name and isinstance(child, ResBlock3d)
+        ]
+        module.update_modules(tree_unflatten(residuals))
         if not self.encoder:
+            module.temporal_chunk = chunk
             module.up_blocks = [EvaluatedBlock(block) for block in module.up_blocks]
         result = module(*args, **kwargs)
         mx.eval(result)
