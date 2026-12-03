@@ -64,3 +64,62 @@ test("durable job parsing validates terminal results and states", () => {
     }),
   );
 });
+
+test("model catalogue rejects malformed readiness and generation forwards the selected model", async () => {
+  const { videoClient } = await import("../src/api/videoClient.ts");
+  const original = globalThis.fetch;
+  const model = "ltx:Lightricks/LTX-Video-13B-0.9.8-distilled";
+  const choice = {
+    id: model,
+    label: "LTX-Video 13B",
+    default: true,
+    eligible: true,
+    installed: true,
+    reason: "",
+    steps: 8,
+    precision: "Q8",
+    evidence: "public",
+  };
+  const config = {
+    model,
+    models: [choice],
+    eligible: true,
+    installed: true,
+    enabled: true,
+    editing_ready: true,
+  };
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify(config));
+    assert.equal((await videoClient.config()).models[0].id, model);
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({ ...config, models: [{ ...choice, steps: NaN }] }),
+      );
+    await assert.rejects(() => videoClient.config(), /catalogue/);
+    let sent: Record<string, unknown> = {};
+    globalThis.fetch = async (_input, init) => {
+      sent = JSON.parse(String(init?.body));
+      return new Response(
+        JSON.stringify({
+          id,
+          operation: "generate",
+          created_at: asset.created_at,
+          state: "waiting",
+          message: "Waiting",
+          parameters: { model },
+          result: null,
+        }),
+      );
+    };
+    await videoClient.generate({
+      model,
+      prompt: "gentle motion",
+      image_id: id,
+      seconds: 2,
+      seed: 42,
+    });
+    assert.equal(sent.model, model);
+  } finally {
+    globalThis.fetch = original;
+  }
+});

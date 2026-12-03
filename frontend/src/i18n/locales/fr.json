@@ -1532,7 +1532,7 @@
   "studio.video.random": "Aléatoire",
   "studio.video.invalidSeed": "Saisissez un entier entre 0 et 4294967295.",
   "studio.video.ready": "LTX-Video 2B prêt · 8 bits en flux · 8 étapes",
-  "studio.video.hardware": "La génération nécessite Apple Silicon avec au moins 16 Go de mémoire. Vous pouvez toujours importer et modifier des vidéos.",
+  "studio.video.hardware": "La génération nécessite un runtime Apple Silicon ou NVIDIA Linux/WSL2 compatible. Vous pouvez importer et modifier des vidéos.",
   "studio.video.setup": "Activez et installez Génération vidéo dans Paramètres → Modules.",
   "studio.video.models": "Réglages du module vidéo",
   "studio.video.upload": "Importer une vidéo",
@@ -1578,5 +1578,12 @@
   "studio.video.historyEmpty": "Vos vidéos importées, générées et modifiées apparaîtront ici.",
   "studio.video.queueEmpty": "Aucune tâche vidéo.",
   "studio.video.open": "Ouvrir la vidéo",
-  "studio.video.animate": "Animer l’image"
+  "studio.video.animate": "Animer l’image",
+  "studio.video.model": "Modèle de génération",
+  "studio.video.modelReady": "{model} prêt · 8 bits · {steps} étapes",
+  "studio.video.localEvidence": "Validé localement sur la configuration Apple Silicon de référence.",
+  "studio.video.publicEvidence": "Basé sur des résultats publics ; cette configuration n’a pas été mesurée localement sur votre matériel.",
+  "studio.video.installSelected": "Installer le modèle sélectionné",
+  "studio.video.installFailed": "Échec de l’installation. Consultez le journal du runtime et réessayez.",
+  "studio.video.generatedModelInfo": "{model} · 8 bits · {steps} étapes · Lanczos 720p"
 }

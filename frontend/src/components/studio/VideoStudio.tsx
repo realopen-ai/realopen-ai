@@ -21,6 +21,7 @@ import {
 import { imagesClient, type ImageGeneration } from "@/api/imagesClient";
 import { audioClient, type AudioClip } from "@/api/audioClient";
 import { converterClient, type ConvertOptions } from "@/api/converterClient";
+import { installModuleModels } from "@/api/client";
 import { videoQueue, videoPending } from "@/lib/videoQueue";
 import { mediaPreviewUrl } from "@/lib/mediaPreviewUrl";
 import { trimError } from "@/lib/trimRange";
@@ -56,6 +57,7 @@ function stored() {
   try {
     const v = JSON.parse(localStorage.getItem("studio-video-draft") || "{}");
     return {
+      model: typeof v.model === "string" ? v.model : "",
       prompt: typeof v.prompt === "string" ? v.prompt.slice(0, 2000) : "",
       seconds: v.seconds === 1 ? (1 as const) : (2 as const),
       seed: typeof v.seed === "string" && v.seed ? v.seed : "42",
@@ -65,7 +67,13 @@ function stored() {
           : !(typeof v.seed === "string" && v.seed),
     };
   } catch {
-    return { prompt: "", seconds: 2 as const, seed: "42", random: true };
+    return {
+      model: "",
+      prompt: "",
+      seconds: 2 as const,
+      seed: "42",
+      random: true,
+    };
   }
 }
 export function VideoStudio({ active }: { active: boolean }) {
@@ -92,6 +100,7 @@ export function VideoStudio({ active }: { active: boolean }) {
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [replacementName, setReplacementName] = useState("");
+  const [installMessage, setInstallMessage] = useState("");
   const [frameFormat, setFrameFormat] = useState<"png" | "jpeg">("png");
   const jobs = useSyncExternalStore(videoQueue.subscribe, videoQueue.snapshot);
   const completed = jobs
@@ -225,7 +234,11 @@ export function VideoStudio({ active }: { active: boolean }) {
     trim_end: options.end,
   };
   const rangeError = source ? trimError(source, trimOptions, trim) : null;
-  const ready = !!config?.eligible && config.enabled && config.installed;
+  const chosenModel =
+    config?.models.find((model) => model.id === draft.model) ||
+    config?.models.find((model) => model.default);
+  const ready =
+    !!config?.enabled && !!chosenModel?.eligible && chosenModel.installed;
   useEffect(
     () => () => {
       if (imageBlob) URL.revokeObjectURL(imageBlob);
@@ -403,7 +416,8 @@ export function VideoStudio({ active }: { active: boolean }) {
                       <SlidersHorizontal className="size-3.5" />
                       <span className="flex-1">{t("images.advanced")}</span>
                       <span className="text-[10px] tabular-nums">
-                        8 · {draft.random ? t("images.randomSeed") : draft.seed}
+                        {chosenModel?.steps ?? 8} ·{" "}
+                        {draft.random ? t("images.randomSeed") : draft.seed}
                       </span>
                       <ChevronDown className="size-3.5 transition-transform group-open/advanced:rotate-180" />
                     </summary>
@@ -461,15 +475,95 @@ export function VideoStudio({ active }: { active: boolean }) {
                   </details>
                 </section>
                 <section className={`${panel} text-xs`}>
+                  {config && config.models.length > 0 && (
+                    <>
+                      <label className="block space-y-1 text-xs">
+                        <span>{t("studio.video.model")}</span>
+                        <select
+                          className={field}
+                          aria-label={t("studio.video.model")}
+                          value={chosenModel?.id || ""}
+                          disabled={busy}
+                          onChange={(event) =>
+                            setDraft({ ...draft, model: event.target.value })
+                          }
+                        >
+                          {config.models.map((model) => (
+                            <option
+                              key={model.id}
+                              value={model.id}
+                              disabled={!model.eligible}
+                            >
+                              {model.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <p className="text-[11px] text-muted-foreground">
+                        {t(
+                          chosenModel?.evidence === "local"
+                            ? "studio.video.localEvidence"
+                            : "studio.video.publicEvidence",
+                        )}
+                      </p>
+                    </>
+                  )}
                   <p role="status" className="text-muted-foreground">
                     {config === null
                       ? t("studio.loading")
                       : ready
-                        ? t("studio.video.ready")
-                        : !config.eligible
-                          ? t("studio.video.hardware")
+                        ? t("studio.video.modelReady")
+                            .replace("{model}", chosenModel?.label || "")
+                            .replace("{steps}", String(chosenModel?.steps ?? 8))
+                        : !chosenModel?.eligible
+                          ? chosenModel?.reason || t("studio.video.hardware")
                           : t("studio.video.setup")}
                   </p>
+                  {config?.enabled &&
+                    chosenModel?.eligible &&
+                    !chosenModel.installed && (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() =>
+                          void action(async () => {
+                            setInstallMessage("");
+                            let failure = "";
+                            const success = await installModuleModels(
+                              "video_generation",
+                              (event) => {
+                                if (event.event === "pull_error")
+                                  failure = String(event.error);
+                                if (event.status)
+                                  setInstallMessage(String(event.status));
+                              },
+                              undefined,
+                              chosenModel.id,
+                            );
+                            if (!success || failure)
+                              throw new Error(
+                                failure || t("studio.video.installFailed"),
+                              );
+                            setInstallMessage("");
+                            await refresh();
+                          })
+                        }
+                      >
+                        {busy ? (
+                          <Loader2 className="size-3 animate-spin" />
+                        ) : null}
+                        {t("studio.video.installSelected")}
+                      </Button>
+                    )}
+                  {installMessage && busy && (
+                    <p
+                      role="status"
+                      className="break-words text-[11px] text-muted-foreground"
+                    >
+                      {installMessage}
+                    </p>
+                  )}
                   <Button
                     size="xs"
                     variant="ghost"
@@ -497,6 +591,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                   onClick={() =>
                     void action(async () => {
                       const job = await videoClient.generate({
+                        model: chosenModel?.id,
                         prompt: draft.prompt,
                         ...(image
                           ? { image: image.split(",")[1] }
@@ -860,8 +955,19 @@ export function VideoStudio({ active }: { active: boolean }) {
                   </div>
                   {selected.origin === "generated" && (
                     <p className="text-[11px] text-muted-foreground">
-                      {t("studio.video.generatedInfo")} ·{" "}
-                      {t("studio.video.seed")}:{" "}
+                      {t("studio.video.generatedModelInfo")
+                        .replace(
+                          "{model}",
+                          config?.models.find(
+                            (model) => model.id === selected.recipe.model,
+                          )?.label ||
+                            String(selected.recipe.model || "LTX-Video 2B"),
+                        )
+                        .replace(
+                          "{steps}",
+                          String(selected.recipe.steps || 8),
+                        )}{" "}
+                      · {t("studio.video.seed")}:{" "}
                       {String(selected.recipe.seed ?? "")}
                     </p>
                   )}

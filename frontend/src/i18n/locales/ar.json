@@ -1532,7 +1532,7 @@
   "studio.video.random": "عشوائي",
   "studio.video.invalidSeed": "أدخل عددًا صحيحًا بين 0 و4294967295.",
   "studio.video.ready": "LTX-Video 2B جاهز · 8 بت · 8 خطوات",
-  "studio.video.hardware": "يتطلب الإنشاء جهاز Apple Silicon مدعومًا بذاكرة 16 جيجابايت على الأقل. يمكنك رفع الفيديوهات وتعديلها.",
+  "studio.video.hardware": "يتطلب الإنشاء بيئة Apple Silicon أو NVIDIA Linux/WSL2 مدعومة. يمكنك رفع الفيديوهات وتعديلها.",
   "studio.video.setup": "فعّل وثبّت إنشاء الفيديو من الإعدادات ← الوحدات.",
   "studio.video.models": "إعدادات وحدة الفيديو",
   "studio.video.upload": "رفع فيديو",
@@ -1578,5 +1578,12 @@
   "studio.video.historyEmpty": "ستظهر هنا الفيديوهات المرفوعة والمنشأة والمعدّلة.",
   "studio.video.queueEmpty": "لا توجد مهام فيديو بعد.",
   "studio.video.open": "فتح الفيديو",
-  "studio.video.animate": "تحريك الصورة"
+  "studio.video.animate": "تحريك الصورة",
+  "studio.video.model": "نموذج الإنشاء",
+  "studio.video.modelReady": "{model} جاهز · 8 بت · {steps} خطوة",
+  "studio.video.localEvidence": "تم التحقق محليًا من إعداد Apple Silicon الأساسي.",
+  "studio.video.publicEvidence": "مبني على نتائج منشورة؛ لم يُقَس هذا الإعداد محليًا على جهازك.",
+  "studio.video.installSelected": "تثبيت النموذج المحدد",
+  "studio.video.installFailed": "فشل التثبيت. راجع سجل بيئة التشغيل وحاول مجددًا.",
+  "studio.video.generatedModelInfo": "{model} · 8 بت · {steps} خطوة · Lanczos 720p"
 }

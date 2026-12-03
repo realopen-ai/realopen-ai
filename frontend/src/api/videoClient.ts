@@ -13,12 +13,24 @@ export interface VideoAsset {
   thumbnail_url: string;
   recipe: Record<string, unknown>;
 }
+export interface VideoModel {
+  id: string;
+  label: string;
+  default: boolean;
+  eligible: boolean;
+  installed: boolean;
+  reason: string;
+  steps: number;
+  precision: string;
+  evidence: "local" | "public";
+}
 export interface VideoConfig {
   eligible: boolean;
   installed: boolean;
   enabled: boolean;
   editing_ready: boolean;
   model: string;
+  models: VideoModel[];
 }
 export interface VideoJob {
   id: string;
@@ -128,6 +140,24 @@ export const videoClient = {
       )
     )
       throw new Error("Invalid video readiness response.");
+    if (
+      !Array.isArray(v.models) ||
+      !v.models.every(
+        (m: VideoModel) =>
+          m &&
+          typeof m.id === "string" &&
+          /^ltx:[A-Za-z0-9/_.-]+$/.test(m.id) &&
+          typeof m.label === "string" &&
+          [m.default, m.eligible, m.installed].every(
+            (value) => typeof value === "boolean",
+          ) &&
+          typeof m.reason === "string" &&
+          [8, 30].includes(m.steps) &&
+          typeof m.precision === "string" &&
+          ["local", "public"].includes(m.evidence),
+      )
+    )
+      throw new Error("Invalid video model catalogue.");
     return v;
   },
   async history(
@@ -150,6 +180,7 @@ export const videoClient = {
   },
   async generate(value: {
     prompt: string;
+    model?: string;
     image?: string;
     image_id?: string;
     seconds: 1 | 2;

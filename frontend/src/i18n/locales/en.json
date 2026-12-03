@@ -1532,7 +1532,7 @@
   "studio.video.random": "Random",
   "studio.video.invalidSeed": "Use a whole number between 0 and 4294967295.",
   "studio.video.ready": "LTX-Video 2B is ready · streamed 8-bit · 8 steps",
-  "studio.video.hardware": "Generation requires a supported Apple Silicon runtime with at least 16 GB memory. You can still upload and edit videos.",
+  "studio.video.hardware": "Generation requires a supported Apple Silicon or NVIDIA Linux/WSL2 runtime. You can still upload and edit videos.",
   "studio.video.setup": "Enable and install Video Generation in Settings → Modules to get started.",
   "studio.video.models": "Video module settings",
   "studio.video.upload": "Upload a video",
@@ -1578,5 +1578,12 @@
   "studio.video.historyEmpty": "Your uploaded, generated and edited videos will appear here.",
   "studio.video.queueEmpty": "No video jobs yet.",
   "studio.video.open": "Open video",
-  "studio.video.animate": "Animate image"
+  "studio.video.animate": "Animate image",
+  "studio.video.model": "Generation model",
+  "studio.video.modelReady": "{model} is ready · 8-bit · {steps} steps",
+  "studio.video.localEvidence": "Validated locally on the baseline Apple Silicon configuration.",
+  "studio.video.publicEvidence": "Based on public reports; this runtime has not been benchmarked locally on your hardware.",
+  "studio.video.installSelected": "Install selected model",
+  "studio.video.installFailed": "Model installation failed. Check the runtime log and retry.",
+  "studio.video.generatedModelInfo": "{model} · 8-bit · {steps} steps · Lanczos 720p"
 }
