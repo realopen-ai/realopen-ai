@@ -69,3 +69,13 @@ Completed clips include the custom player, a download action and an Open in Stud
 link. The local chat model is unloaded before generation to leave memory for the
 video runtime, then loads again when the assistant resumes. Video generation is
 not offered in temporary chats because its library output is persistent.
+
+
+### Models in Brain
+
+Brain → Models lists the profile’s managed image and video models alongside
+Ollama and Lens. It shows installed weights, runtime readiness, profile defaults
+and per-model installation progress. These controls reuse the Studio/Settings
+installers and existing caches. Module settings opens the existing module controls.
+The managed inventory stays visible when the general model-manager host is offline;
+unreachable video runtimes retain the profile catalogue with an availability message.
