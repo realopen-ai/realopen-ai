@@ -909,7 +909,9 @@ export function VideoStudio({ active }: { active: boolean }) {
                       className="rounded border border-border bg-background px-2 py-1 text-xs"
                       value={frameFormat}
                       onChange={(e) =>
-                        setFrameFormat(e.target.value as "png" | "jpeg")
+                        setFrameFormat(
+                          e.target.value === "jpeg" ? "jpeg" : "png",
+                        )
                       }
                     >
                       <option value="png">PNG</option>
