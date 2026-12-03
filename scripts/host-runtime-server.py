@@ -50,6 +50,7 @@ from native.services import NativeSearchRuntime  # noqa: E402
 from app.services.model_manager.jobs import ModelJobs  # noqa: E402
 from app.services.model_manager.host_api import model_host_router  # noqa: E402
 from app.services.diffusion_host import router as diffusion_router  # noqa: E402
+from app.services.video_host import router as video_router  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +83,7 @@ model_jobs = ModelJobs()
 app = FastAPI(title="RealOpen Host Runtime", lifespan=lifespan)
 app.include_router(model_host_router(model_jobs))
 app.include_router(diffusion_router)
+app.include_router(video_router)
 sandbox_runtime = None
 search_runtime = (
     NativeSearchRuntime() if settings.REALOPEN_RUNTIME == "native" else SearchRuntime()
@@ -590,9 +592,15 @@ async def synthesize(payload: SpeechRequest) -> StreamingResponse:
     selected = _tts_for_voice(payload.voice or str(cfg.tts.voice or "mary"))
 
     async def chunks():
-        async with voice_lock:
-            async for pcm in selected.synthesize(payload.text):
-                yield pcm
+        from app.services import diffusion
+
+        hardware_lock = await diffusion._lock()
+        try:
+            async with voice_lock:
+                async for pcm in selected.synthesize(payload.text):
+                    yield pcm
+        finally:
+            hardware_lock.release()
 
     return StreamingResponse(chunks(), media_type="application/octet-stream")
 

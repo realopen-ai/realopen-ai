@@ -1,0 +1,193 @@
+"""Persistent Studio videos, editing jobs and model readiness."""
+
+import asyncio
+import base64
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.api.converter import UploadLimitRoute
+from app.api.image_request_limits import ImageBodyRoute
+from app.config import settings
+from app.services import (
+    image_input,
+    image_studio,
+    media_ffmpeg,
+    studio_video,
+    video_jobs,
+    video_runtime,
+)
+
+
+class VideoRoute(ImageBodyRoute, UploadLimitRoute):
+    pass
+
+
+router = APIRouter(prefix="/studio/video", tags=["studio"], route_class=VideoRoute)
+
+
+class Generate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    prompt: str = Field(min_length=1, max_length=2000)
+    image: str | None = Field(default=None, max_length=28_000_000)
+    image_id: UUID | None = None
+    seconds: Literal[1, 2] = 2
+    seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
+
+    @model_validator(mode="after")
+    def valid(self):
+        if not self.prompt.strip() or (self.image is None) == (self.image_id is None):
+            raise ValueError("Choose one starting image and describe its motion")
+        return self
+
+
+class Edit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_id: UUID
+    options: studio_video.EditOptions
+
+
+@router.get("/config")
+async def config():
+    encoders, muxers = await asyncio.to_thread(media_ffmpeg.inventory)
+    return {
+        **await video_runtime.status(),
+        "enabled": settings.is_module_enabled("video_generation"),
+        "editing_ready": "libx264" in encoders and "mp4" in muxers,
+        "model": video_runtime.MODEL,
+    }
+
+
+@router.get("/assets")
+async def assets(offset: int = 0):
+    if not 0 <= offset <= 10000:
+        raise HTTPException(422, "Invalid page")
+    return await asyncio.to_thread(studio_video.history, offset)
+
+
+@router.post("/upload")
+async def upload(file: UploadFile = File(...)):
+    try:
+        return await studio_video.import_upload(file)
+    except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
+        raise HTTPException(
+            422,
+            "Choose a supported video under 100 MiB, up to 30 minutes and 8192 pixels per side.",
+        ) from exc
+    finally:
+        await file.close()
+
+
+@router.post("/generate", status_code=202)
+async def generate(request: Generate):
+    status = await video_runtime.status()
+    if (
+        not settings.is_module_enabled("video_generation")
+        or not status["eligible"]
+        or not status["installed"]
+    ):
+        raise HTTPException(
+            409,
+            "Enable and install Video Generation in Models on a supported Apple Silicon runtime.",
+        )
+    try:
+        encoded = request.image
+        if request.image_id:
+            data = await asyncio.to_thread(image_studio.read_image, request.image_id)
+            encoded = base64.b64encode(data).decode()
+        image = await asyncio.to_thread(image_input.prepare, encoded, (768, 480))
+        return video_jobs.create(
+            "generate", request.model_dump(mode="json", exclude={"image"}), image
+        )
+    except (OSError, ValueError, KeyError) as exc:
+        raise HTTPException(
+            422, "Choose a valid starting image and leave room in the video queue."
+        ) from exc
+
+
+@router.post("/edit", status_code=202)
+async def edit(request: Edit):
+    try:
+        await asyncio.to_thread(studio_video.detail, request.source_id)
+        return video_jobs.create("edit", request.model_dump(mode="json"))
+    except (OSError, ValueError, KeyError) as exc:
+        raise HTTPException(422, "Choose an available video and leave room in the queue.") from exc
+
+
+@router.get("/jobs")
+async def jobs():
+    return {"items": await asyncio.to_thread(video_jobs.history)}
+
+
+@router.post("/jobs/{ident}/cancel")
+async def cancel(ident: UUID):
+    try:
+        return await video_jobs.cancel(ident)
+    except (OSError, ValueError, KeyError) as exc:
+        raise HTTPException(404, "This job is unavailable.") from exc
+
+
+@router.get("/assets/{ident}")
+async def detail(ident: UUID):
+    try:
+        return await asyncio.to_thread(studio_video.detail, ident)
+    except (OSError, ValueError, KeyError) as exc:
+        raise HTTPException(404, "This video is unavailable.") from exc
+
+
+@router.get("/assets/{ident}/media")
+async def media(ident: UUID, download: bool = False):
+    record = await detail(ident)
+    extension = {
+        "video/mp4": "mp4",
+        "video/webm": "webm",
+        "video/quicktime": "mov",
+        "video/x-matroska": "mkv",
+    }.get(record["media_type"], "bin")
+    return FileResponse(
+        studio_video.file(ident),
+        media_type=record["media_type"],
+        filename=f"studio-video.{extension}",
+        content_disposition_type="attachment" if download else "inline",
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"},
+    )
+
+
+@router.get("/assets/{ident}/thumbnail")
+async def thumbnail(ident: UUID):
+    await detail(ident)
+    return FileResponse(
+        studio_video.file(ident, "poster.jpg"),
+        media_type="image/jpeg",
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.get("/assets/{ident}/frame")
+async def frame(ident: UUID, time: float = 0, format: Literal["png", "jpeg"] = "png"):
+    try:
+        data = await studio_video.extract_frame(ident, time, format)
+        return Response(
+            data,
+            media_type="image/" + format,
+            headers={
+                "Content-Disposition": f'attachment; filename="frame.{format}"',
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+    except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
+        raise HTTPException(422, "Choose a frame inside an available video.") from exc
+
+
+@router.delete("/assets/{ident}", status_code=204)
+async def delete(ident: UUID):
+    if any(
+        row["state"] in video_jobs.PENDING and row["parameters"].get("source_id") == str(ident)
+        for row in video_jobs.history()
+    ):
+        raise HTTPException(409, "Wait for this video's export to finish before deleting it.")
+    await detail(ident)
+    await asyncio.to_thread(studio_video.delete, ident)

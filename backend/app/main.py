@@ -26,6 +26,7 @@ from app.api.coder_tasks import router as coder_tasks_router  # noqa: E402
 from app.services.coder_tasks import recover_interrupted_tasks  # noqa: E402
 from app.api.chat import router as chat_router  # noqa: E402
 from app.api.images import router as images_router  # noqa: E402
+from app.api.video import router as video_router  # noqa: E402
 from app.api.converter import router as converter_router  # noqa: E402
 from app.api.lens import router as lens_router  # noqa: E402
 from app.services.lens import index as lens_index  # noqa: E402
@@ -400,6 +401,9 @@ async def lifespan(app: FastAPI):
             await search_monitor
         with suppress(asyncio.CancelledError):
             await sandbox_monitor
+        from app.services import video_jobs
+
+        await video_jobs.shutdown()
         await flush_traces()
 
 
@@ -448,6 +452,7 @@ app.include_router(model_manager_router, prefix="/api", tags=["model-manager"])
 app.include_router(lens_router, prefix="/api")
 app.include_router(images_router, prefix="/api")
 app.include_router(converter_router, prefix="/api")
+app.include_router(video_router, prefix="/api")
 
 app.include_router(modules_router, prefix="/api", tags=["modules"])
 app.include_router(setup_router, prefix="/api", tags=["setup"])

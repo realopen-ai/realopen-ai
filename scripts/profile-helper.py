@@ -152,8 +152,10 @@ def _split_key_value(s: str) -> tuple[str, str]:
     return s[:idx].strip(), s[idx + 2 :].strip()
 
 
-def _parse_value(v: str) -> str | int | float | bool | None:
+def _parse_value(v: str) -> str | int | float | bool | list | None:
     """Parse a YAML scalar value."""
+    if v == "[]":
+        return []
     if v == "":
         return None
     if v == "true":
@@ -542,7 +544,7 @@ def handle_module_command(profile_name: str, command: str) -> None:
         for name, mdata in modules.items():
             if not mdata.get("label"):
                 errors.append(f"Module '{name}': missing 'label'")
-            if not mdata.get("tools"):
+            if not isinstance(mdata.get("tools"), list):
                 errors.append(f"Module '{name}': missing 'tools'")
 
             # Check optional modules have models

@@ -295,6 +295,17 @@ async def install_module(request: InstallModuleRequest):
             detail=f"No models defined for module '{request.module}' on profile '{profile_name}'",
         )
 
+    if request.module == "video_generation":
+        from app.services import video_runtime
+
+        async def video_stream():
+            async with aclosing(video_runtime.install_events()) as stream:
+                async for event in stream:
+                    yield f"data: {json.dumps(event)}\n\n"
+            yield f"data: {json.dumps({'event': 'install_complete', 'module': 'video_generation'})}\n\n"
+
+        return StreamingResponse(video_stream(), media_type="text/event-stream")
+
     if request.module == "image_generation" and any(
         m.id.startswith(("diffusers:", "mflux:")) for m in module_models
     ):
