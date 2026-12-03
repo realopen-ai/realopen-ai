@@ -50,10 +50,10 @@ class HostGenerate(Generate):
 async def status(profile: str | None = None, model: str | None = None):
     try:
         return video_runtime.local_status(profile, model)
-    except ValueError as exc:
+    except ValueError:
         from fastapi import HTTPException
 
-        raise HTTPException(422, str(exc)) from exc
+        raise HTTPException(422, "Choose a supported video model and hardware profile.") from None
 
 
 def response(operation, payload):
@@ -62,15 +62,13 @@ def response(operation, payload):
             async with aclosing(video_runtime.local_events(operation, **payload)) as events:
                 async for event in events:
                     yield json.dumps(event) + "\n"
-        except (OSError, RuntimeError, ValueError) as exc:
+        except (OSError, RuntimeError, ValueError):
             logger.exception("Video host failed")
             yield (
                 json.dumps(
                     {
                         "event": "error",
-                        "message": str(exc)
-                        if isinstance(exc, (ValueError, RuntimeError))
-                        else "Video runtime failed. Please retry.",
+                        "message": "Video runtime failed. Please retry.",
                     }
                 )
                 + "\n"
