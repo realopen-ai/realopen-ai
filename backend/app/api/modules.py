@@ -313,6 +313,32 @@ async def install_module(request: InstallModuleRequest):
 
         return StreamingResponse(video_stream(), media_type="text/event-stream")
 
+    if request.module == "image_generation" and request.model is not None:
+        if request.model not in diffusion.specifications(profile_name):
+            raise HTTPException(422, "Choose an image model supported by this hardware profile.")
+
+        async def selected_image_stream():
+            common = {"model": request.model, "module": request.module}
+            yield f"data: {json.dumps({**common, 'event': 'pull_start'})}\n\n"
+            try:
+                async with aclosing(
+                    diffusion.events("install", request.model, profile=profile_name)
+                ) as stream:
+                    async for event in stream:
+                        if event.get("event") == "error":
+                            raise RuntimeError(
+                                "Image installation failed. Check the runtime and retry."
+                            )
+                        yield f"data: {json.dumps({**common, 'event': 'pull_status', 'status': event.get('message') or event.get('stage') or 'Installing image model'})}\n\n"
+            except (RuntimeError, ValueError, OSError):
+                logger.exception("Selected image installation failed")
+                yield f"data: {json.dumps({**common, 'event': 'pull_error', 'error': 'Image installation failed. Check the runtime and retry.'})}\n\n"
+                return
+            yield f"data: {json.dumps({**common, 'event': 'pull_done'})}\n\n"
+            yield f"data: {json.dumps({'event': 'install_complete', 'module': request.module})}\n\n"
+
+        return StreamingResponse(selected_image_stream(), media_type="text/event-stream")
+
     if request.module == "image_generation" and any(
         m.id.startswith(("diffusers:", "mflux:")) for m in module_models
     ):

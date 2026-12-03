@@ -59,6 +59,13 @@ async def inventory():
     return result
 
 
+@router.get("/generation")
+async def generation_inventory():
+    from app.services.model_manager.generation_models import inventory
+
+    return await inventory()
+
+
 @router.get("/catalogs")
 async def catalogs():
     return {
