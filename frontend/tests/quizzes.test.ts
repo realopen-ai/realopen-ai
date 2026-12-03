@@ -100,7 +100,7 @@ test("routed utility pages hide chat without unmounting its runtime", () => {
         /absolute inset-0 z-30(?: overflow-y-auto)? bg-background/g,
       ) ?? []
     ).length,
-    7, // Studio shares one overlay across desktop and mobile.
+    6, // Brain and Studio each share one overlay across desktop and mobile.
   );
   assert.equal((layout.match(/<ChatArea/g) ?? []).length, 2);
 });

@@ -22,7 +22,8 @@ test("routed application pages keep the chat runtime mounted", () => {
 
   assert.ok(desktopRuntime >= 0);
   assert.ok(workspaceOverlay > desktopRuntime);
-  assert.ok(brainOverlay > desktopRuntime);
+  assert.ok(brainOverlay >= 0);
+  assert.equal((appLayout.match(/<BrainPage/g) ?? []).length, 1);
   assert.match(appLayout, /notebookConversationId=\{notebookConversationId\}/);
   assert.doesNotMatch(
     appLayout,
