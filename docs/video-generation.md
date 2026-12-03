@@ -53,3 +53,19 @@ Only the baseline 2B Apple configuration has been exercised locally. Larger MLX 
 - [Diffusers LTX pipelines](https://huggingface.co/docs/diffusers/api/pipelines/ltx_video) and [weight-only quantization support](https://huggingface.co/docs/diffusers/quantization/quanto). Versions are pinned; no native FP8-kernel speedup is assumed.
 
 Models share the text encoder/tokenizer files. Each checkpoint has its own readiness manifest, so installing an optional model neither marks other models ready nor invalidates already installed checkpoints. The exact selected model, precision and step count are retained in generated asset recipes.
+
+
+### Generate from chat
+
+Enable Video Generation and install the profile's model in Settings, then ask the
+agent to animate an attached image. For a text-only request, the agent first uses
+Image Generation to create a starting frame; that module must also be enabled and
+ready. The video tool accepts only current-turn attachments or image IDs returned
+by the image tool in that turn, never arbitrary file paths or remote URLs.
+
+Chat uses the same queue, runtime limits and persistent video library as Studio.
+Progress appears in chat; stopping the agent cancels its pending video job.
+Completed clips include the custom player, a download action and an Open in Studio
+link. The local chat model is unloaded before generation to leave memory for the
+video runtime, then loads again when the assistant resumes. Video generation is
+not offered in temporary chats because its library output is persistent.
