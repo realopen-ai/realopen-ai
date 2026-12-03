@@ -1,3 +1,5 @@
+import { VideoPlayer } from "@/components/ui/VideoPlayer";
+import { chatVideoResult } from "@/lib/chatVideoResult";
 import { useImageViewerStore } from "@/store/imageViewerStore";
 import type { PinnedArtifact } from "@/api/artifactsClient";
 import { useState, useRef, useCallback, useEffect } from "react";
@@ -609,6 +611,10 @@ function ToolCallBlockView({
       label: translate("tool.fileWrite.done"),
       runningLabel: translate("tool.fileWrite.running"),
     },
+    video_gen: {
+      label: translate("tool.video.done"),
+      runningLabel: translate("tool.video.running"),
+    },
     image_gen: {
       label: translate("tool.image.done"),
       runningLabel: translate("tool.image.running"),
@@ -714,7 +720,10 @@ function ToolCallBlockView({
       tc.status === "running" ||
       ((tc.type === "file_read" || tc.type === "file_write") &&
         tc.status === "completed") ||
-      ((isReportTool || isPresentationTool || isExcelTool) &&
+      ((isReportTool ||
+        isPresentationTool ||
+        isExcelTool ||
+        tc.type === "video_gen") &&
         tc.status === "completed"));
   const isExpanded = expanded ?? autoExpand;
 
@@ -772,7 +781,12 @@ function ToolCallBlockView({
       {/* Expandable detail — subtle secondary surface, max height + scroll
           for big outputs. Details only when expanded. */}
       {isExpanded && (
-        <div className="ml-5 mt-0.5 mb-1 rounded-lg bg-secondary px-3 py-2.5 max-h-96 overflow-y-auto">
+        <div
+          className={cn(
+            "ml-5 mt-0.5 mb-1 rounded-lg bg-secondary px-3 py-2.5",
+            tc.type !== "video_gen" && "max-h-96 overflow-y-auto",
+          )}
+        >
           <ToolCallDetail
             tc={tc}
             canViewPptx={canViewPptx}
@@ -875,6 +889,7 @@ function ToolCallDetail({
   if (tc.type === "preview") return <PreviewToolDetail tc={tc} />;
   if (coderPresentation)
     return <CoderToolResultDetail result={coderPresentation} />;
+  if (tc.type === "video_gen") return <VideoGenDetail tc={tc} />;
   if (tc.type === "image_gen") {
     // Check genResults for report/presentation/excel deliverables
     const hasDeliverable = tc.genResults?.some(
@@ -1545,6 +1560,55 @@ function CoderOutputSection({
       >
         {content}
       </pre>
+    </div>
+  );
+}
+
+function VideoGenDetail({ tc }: { tc: ToolCallResult }) {
+  const translate = useT();
+  return (
+    <div className="space-y-3">
+      {tc.status === "running" && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {tc.progress?.stage || tc.output || translate("tool.video.running")}
+          {tc.progress &&
+            tc.progress.total > 0 &&
+            ` · ${tc.progress.completed}/${tc.progress.total}`}
+        </p>
+      )}
+      {tc.status === "error" && (
+        <p role="alert" className="text-xs text-danger">
+          {tc.error || tc.output}
+        </p>
+      )}
+      {tc.genResults?.map((result, index) => {
+        const video = chatVideoResult(result);
+        if (!video) return null;
+        return (
+          <div key={result.id || index} className="max-w-xl space-y-2">
+            <VideoPlayer
+              src={video.media}
+              label={result.title || translate("tool.video.done")}
+            />
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <a
+                className="inline-flex items-center gap-1.5 hover:underline"
+                href={video.download}
+                download
+              >
+                <Download className="h-3.5 w-3.5" />
+                {translate("studio.video.download")}
+              </a>
+              <a
+                className="text-muted-foreground hover:underline"
+                href={video.studio}
+              >
+                {translate("tool.video.openStudio")}
+              </a>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

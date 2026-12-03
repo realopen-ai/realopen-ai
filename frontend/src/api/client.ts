@@ -378,6 +378,9 @@ export interface BackendToolCall {
   webResults?: { title: string; url: string; snippet: string }[];
   genResults?: {
     type: string;
+    id?: string;
+    media_url?: string;
+    duration?: number;
     data?: string;
     original_data?: string;
     original_width?: number;
