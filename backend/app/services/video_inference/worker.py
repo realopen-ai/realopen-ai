@@ -1,0 +1,181 @@
+"""Isolated Apple Silicon worker; stdout is a bounded NDJSON protocol."""
+
+import base64
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import sys
+import threading
+import time
+
+OUTPUT = sys.stdout
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+MODEL = "Lightricks/LTX-Video"
+REVISION = "8984fa25007f376c1a299016d0957a37a2f797bb"
+CHECKPOINT = "ltxv-2b-0.9.8-distilled.safetensors"
+
+
+def emit(**event):
+    print(json.dumps(event), file=OUTPUT, flush=True)
+
+
+def prepare(root, reuse):
+    from huggingface_hub import HfApi, hf_hub_download
+    import hashlib
+    import shutil
+
+    files = {}
+    for item in (
+        HfApi(token=False).model_info(MODEL, revision=REVISION, files_metadata=True).siblings
+    ):
+        name = item.rfilename
+        if name != CHECKPOINT and not name.startswith(("text_encoder/", "tokenizer/")):
+            continue
+        target = root / "models" / name
+        if reuse and item.lfs and not target.exists():
+            source = Path(reuse) / "models" / name
+            if source.is_file() and source.stat().st_size == item.size:
+                with source.open("rb") as handle:
+                    digest = hashlib.file_digest(handle, "sha256").hexdigest()
+                if digest == item.lfs.sha256:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    try:
+                        os.link(source, target)
+                    except OSError:
+                        shutil.copyfile(source, target)
+        emit(event="status", message=f"Preparing {name}")
+        target = Path(
+            hf_hub_download(MODEL, name, revision=REVISION, local_dir=root / "models", token=False)
+        )
+        files[name] = target.stat().st_size
+    (root / "installed.json.part").write_text(json.dumps({"revision": REVISION, "files": files}))
+    (root / "installed.json.part").replace(root / "installed.json")
+    emit(event="done")
+
+
+class Progress(io.TextIOBase):
+    def write(self, value):
+        if value.strip():
+            sys.stderr.write(value + "\n")
+            if value.startswith("T5"):
+                emit(event="status", stage="text", message=value.strip())
+            elif value.startswith("Video continuation step"):
+                step = int(value.split()[3].split("/")[0])
+                emit(
+                    event="progress",
+                    stage="sampling",
+                    step=step,
+                    steps=8,
+                    message=f"Generating frame motion · {step}/8",
+                )
+            elif "VAE:" in value:
+                emit(
+                    event="status",
+                    stage="decode" if "decoder" in value else "encode",
+                    message="Decoding video" if "decoder" in value else "Encoding starting frame",
+                )
+        return len(value)
+
+
+def generate(root, request):
+    import psutil
+    import mlx.core as mx
+    import numpy as np
+    from PIL import Image
+    import imageio.v2 as imageio
+    import tempfile
+    from low_memory import LowMemoryPipeline
+
+    started = time.monotonic()
+    swap = psutil.swap_memory().sout
+    finished = threading.Event()
+
+    def guard():
+        process = psutil.Process()
+        while not finished.wait(0.25):
+            reason = None
+            if psutil.virtual_memory().available < 2 * 1024**3:
+                reason = "Available memory fell below 2 GiB. Unload other models and close memory-heavy apps before retrying."
+            elif process.memory_info().rss > 11 * 1024**3:
+                reason = "The video worker exceeded its 11 GiB memory budget."
+            elif psutil.swap_memory().sout - swap > 1024**3:
+                reason = "Video generation stopped to prevent excessive swapping."
+            elif time.monotonic() - started > 900:
+                reason = "Video generation exceeded 15 minutes."
+            if reason:
+                emit(event="error", message=reason)
+                os._exit(1)
+
+    if psutil.virtual_memory().available < 2 * 1024**3:
+        emit(event="error", message="Free at least 2 GiB of available memory before generating.")
+        raise SystemExit(1)
+    threading.Thread(target=guard, daemon=True).start()
+    try:
+        mx.set_memory_limit(10 * 1024**3)
+        mx.set_cache_limit(256 * 1024**2)
+        image = np.array(
+            Image.open(io.BytesIO(base64.b64decode(request["image"], validate=True))).convert("RGB")
+        )
+        with contextlib.redirect_stdout(Progress()):
+            pipeline = LowMemoryPipeline(str(root / "models"), checkpoint=CHECKPOINT, bits=8)
+            frames = pipeline.generate(
+                request["prompt"],
+                width=768,
+                height=480,
+                num_frames=25 if request["seconds"] == 1 else 49,
+                num_steps=8,
+                seed=request["seed"],
+                image=image,
+            )
+        emit(event="status", stage="upscale", message="Upscaling to 720p with Lanczos")
+        # Export incrementally rather than materializing a second, larger frame array.
+        with tempfile.TemporaryDirectory(prefix="ltx-export-") as directory:
+            target = Path(directory) / "video.mp4"
+            with imageio.get_writer(
+                target,
+                fps=24,
+                codec="libx264",
+                quality=8,
+                macro_block_size=1,
+                ffmpeg_params=["-threads", "2", "-pix_fmt", "yuv420p", "-movflags", "+faststart"],
+            ) as writer:
+                for frame in frames:
+                    writer.append_data(
+                        np.asarray(
+                            Image.fromarray(frame).resize((1152, 720), Image.Resampling.LANCZOS)
+                        )
+                    )
+            if target.stat().st_size > 16 * 1024**2:
+                raise RuntimeError("Video output exceeded its size limit.")
+            emit(event="done", video=base64.b64encode(target.read_bytes()).decode())
+    finally:
+        finished.set()
+
+
+def main():
+    request = json.loads(sys.stdin.readline(30_000_000))
+    root = Path(request["root"])
+    if request["operation"] == "install":
+        os.environ["HF_HUB_OFFLINE"] = "0"
+        prepare(root, request.get("reuse"))
+    else:
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        generate(root, request)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as exc:
+        import traceback
+
+        traceback.print_exc(file=sys.stderr)
+        emit(
+            event="error",
+            code="runtime" if isinstance(exc, ModuleNotFoundError) else "failed",
+            message="Video processing failed. Check the runtime log and retry.",
+        )
+        sys.exit(1)
