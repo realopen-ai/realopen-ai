@@ -10,6 +10,7 @@ import "../workspace/image-compare-slider.css";
 import { useSearchParams } from "react-router-dom";
 import {
   Check,
+  Film,
   ArrowRightLeft,
   ChevronDown,
   Download,
@@ -57,6 +58,9 @@ import {
 } from "@/lib/studioState";
 import { studioQueue, isPending, QUEUE_LIMIT } from "@/lib/imageQueue";
 import { GenerationQueue } from "./GenerationQueue";
+import { VideoStudio } from "./VideoStudio";
+import { VideoQueuePanel } from "./VideoQueuePanel";
+import { videoQueue, videoPending } from "@/lib/videoQueue";
 import { ConverterStudio } from "./ConverterStudio";
 import { AudioStudio } from "./AudioStudio";
 import { AudioQueuePanel } from "./AudioQueuePanel";
@@ -119,9 +123,12 @@ export function StudioPage() {
   const mode =
     params.get("mode") === "convert"
       ? "convert"
-      : params.get("mode") === "audio"
-        ? "audio"
-        : "image";
+      : params.get("mode") === "video"
+        ? "video"
+        : params.get("mode") === "audio"
+          ? "audio"
+          : "image";
+  const [videoVisited, setVideoVisited] = useState(mode === "video");
   const [audioVisited, setAudioVisited] = useState(mode === "audio");
   const [convertVisited, setConvertVisited] = useState(mode === "convert");
   const [queueOpen, setQueueOpen] = useState(false);
@@ -134,19 +141,26 @@ export function StudioPage() {
     audioQueue.subscribe,
     audioQueue.snapshot,
   );
+  const videoJobs = useSyncExternalStore(
+    videoQueue.subscribe,
+    videoQueue.snapshot,
+  );
   const failed =
+    videoJobs.filter((job) => job.state === "failed").length +
     jobs.filter((job) => job.state === "failed").length +
     audioJobs.filter((job) => job.state === "failed").length;
   const pending =
+    videoJobs.filter(videoPending).length +
     jobs.filter(isPending).length +
     audioJobs.filter((job) =>
       ["waiting", "running", "cancelling"].includes(job.state),
     ).length;
   useEffect(() => {
+    if (mode === "video") setVideoVisited(true);
     if (mode === "audio") setAudioVisited(true);
     if (mode === "convert") setConvertVisited(true);
   }, [mode]);
-  function switchMode(value: "image" | "audio" | "convert") {
+  function switchMode(value: "image" | "audio" | "video" | "convert") {
     const next = new URLSearchParams(params);
     next.set("mode", value);
     setParams(next);
@@ -201,7 +215,7 @@ export function StudioPage() {
             aria-label={t("studio.mediaModes")}
             className="flex w-full gap-1"
           >
-            {(["image", "audio", "convert"] as const).map((value) => (
+            {(["image", "audio", "video", "convert"] as const).map((value) => (
               <Button
                 key={value}
                 variant={mode === value ? "secondary" : "ghost"}
@@ -211,6 +225,8 @@ export function StudioPage() {
               >
                 {value === "image" ? (
                   <Images className="size-4" />
+                ) : value === "video" ? (
+                  <Film className="size-4" />
                 ) : value === "audio" ? (
                   <Headphones className="size-4" />
                 ) : (
@@ -225,6 +241,11 @@ export function StudioPage() {
       <div hidden={mode !== "image"} className="min-h-0 flex-1">
         <CreateImages queueOpen={queueOpen} onQueueOpenChange={setQueueOpen} />
       </div>
+      {videoVisited && (
+        <div hidden={mode !== "video"} className="min-h-0 flex-1">
+          <VideoStudio active={mode === "video"} />
+        </div>
+      )}
       {audioVisited && (
         <div hidden={mode !== "audio"} className="min-h-0 flex-1">
           <AudioStudio active={mode === "audio"} />
@@ -242,6 +263,20 @@ export function StudioPage() {
           const next = new URLSearchParams(params);
           next.set("mode", "image");
           next.set("generation", value.id);
+          setParams(next);
+        }}
+        onVideo={(value) => {
+          const next = new URLSearchParams(params);
+          next.set("mode", "video");
+          next.set("video", value.id);
+          next.delete("animate");
+          setParams(next);
+        }}
+        onAnimate={(value) => {
+          const next = new URLSearchParams(params);
+          next.set("mode", "video");
+          next.set("animate", value.id);
+          next.delete("video");
           setParams(next);
         }}
         onAudio={(value) => {
@@ -874,6 +909,16 @@ function CreateImages({
               }}
             />
           </div>
+          <VideoQueuePanel
+            onOpen={(value) => {
+              const next = new URLSearchParams(params);
+              next.set("mode", "video");
+              next.set("video", value.id);
+              next.delete("animate");
+              setParams(next);
+              onQueueOpenChange(false);
+            }}
+          />
         </SheetContent>
       </Sheet>
       <div className="min-h-0 flex-1 overflow-y-auto">

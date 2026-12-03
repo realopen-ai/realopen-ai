@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseVideo, parseVideoJob } from "../src/api/videoClient.ts";
+import { mediaPreviewUrl } from "../src/lib/mediaPreviewUrl.ts";
+const id = "12345678-1234-1234-1234-123456789abc";
+const asset = {
+  id,
+  name: "Video",
+  origin: "generated",
+  created_at: "2026-12-02T00:00:00Z",
+  width: 1152,
+  height: 720,
+  duration: 25 / 24,
+  size: 1024,
+  audio: false,
+  media_type: "video/mp4",
+  recipe: { seed: 42 },
+  media_url: `/api/studio/video/assets/${id}/media`,
+  thumbnail_url: `/api/studio/video/assets/${id}/thumbnail`,
+};
+test("video assets require canonical local preview endpoints and finite media metadata", () => {
+  assert.equal(parseVideo(asset).height, 720);
+  for (const patch of [
+    { id: "../escape" },
+    { media_url: "https://example.com/a.mp4" },
+    { thumbnail_url: "data:text/html,test" },
+    { width: NaN },
+    { duration: 0 },
+    { audio: "yes" },
+    { created_at: "garbage" },
+  ])
+    assert.throws(() => parseVideo({ ...asset, ...patch }));
+  assert.equal(
+    mediaPreviewUrl(asset.media_url, "http://localhost:5173"),
+    asset.media_url,
+  );
+  for (const suffix of [
+    "?download=true",
+    "#test",
+    "/../source",
+    '" onerror="bad',
+  ])
+    assert.equal(
+      mediaPreviewUrl(asset.media_url + suffix, "http://localhost:5173"),
+      undefined,
+    );
+});
+test("durable job parsing validates terminal results and states", () => {
+  const job = {
+    id,
+    operation: "generate",
+    created_at: asset.created_at,
+    state: "completed",
+    message: "Ready",
+    parameters: { seconds: 1 },
+    result: asset,
+  };
+  assert.equal(parseVideoJob(job).result?.width, 1152);
+  assert.throws(() => parseVideoJob({ ...job, state: "unknown" }));
+  assert.throws(() =>
+    parseVideoJob({
+      ...job,
+      result: { ...asset, media_url: "javascript:bad" },
+    }),
+  );
+});

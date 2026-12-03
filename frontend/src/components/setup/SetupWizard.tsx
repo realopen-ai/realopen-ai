@@ -909,7 +909,11 @@ function ReviewStep() {
  *  (ASR = speaker, TTS = waveform, runtime = package); ollama models keep
  *  the previous neutral look. */
 function PullRowIcon({ row }: { row: PullRow }) {
-  if (row.kind === "lens_model" || row.kind === "image_model") {
+  if (
+    row.kind === "lens_model" ||
+    row.kind === "image_model" ||
+    row.kind === "video_model"
+  ) {
     return <Image className="w-3.5 h-3.5 text-primary shrink-0" />;
   }
   if (row.kind === "voice_model" || row.provider === "qwen3-asr") {
@@ -927,6 +931,7 @@ function PullRowIcon({ row }: { row: PullRow }) {
 /** Provider label for voice rows (ASR model / TTS model / Voice runtime). */
 function pullRowProviderLabel(row: PullRow): string | null {
   if (row.kind === "image_model") return "Image generation";
+  if (row.kind === "video_model") return "Video generation";
   if (row.kind === "lens_model") return "Lens";
   if (row.provider === "qwen3-asr" || row.kind === "voice_model") {
     // Distinguish ASR vs TTS by provider when possible.

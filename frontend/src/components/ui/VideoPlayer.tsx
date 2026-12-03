@@ -20,6 +20,7 @@ export function VideoPlayer({
   previewStart = 0,
   previewEnd = null,
   previewPosition,
+  onTimeChange,
 }: {
   src: string;
   label: string;
@@ -27,6 +28,7 @@ export function VideoPlayer({
   previewStart?: number;
   previewEnd?: number | null;
   previewPosition?: { time: number };
+  onTimeChange?: (seconds: number) => void;
 }) {
   const t = useT();
   const mediaSrc = mediaPreviewUrl(src, window.location.origin);
@@ -126,6 +128,11 @@ export function VideoPlayer({
     >
       <video
         ref={media}
+        onSeeked={(event) => onTimeChange?.(event.currentTarget.currentTime)}
+        onPause={(event) => onTimeChange?.(event.currentTarget.currentTime)}
+        onTimeUpdate={(event) =>
+          onTimeChange?.(event.currentTarget.currentTime)
+        }
         src={mediaSrc}
         aria-label={label}
         playsInline

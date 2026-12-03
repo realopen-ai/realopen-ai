@@ -157,12 +157,12 @@ export function Sidebar() {
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<
-    "voice" | undefined
+    "voice" | "modules" | undefined
   >();
   useEffect(() => {
     const open = (event: Event) => {
-      if ((event as CustomEvent).detail === "voice") {
-        setSettingsInitialTab("voice");
+      if (["voice", "modules"].includes((event as CustomEvent).detail)) {
+        setSettingsInitialTab((event as CustomEvent).detail);
         setSettingsOpen(true);
         setSidebarMobileOpen(false);
       }
