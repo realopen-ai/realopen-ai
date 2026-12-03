@@ -154,7 +154,8 @@ modules:
     label: "Video Generation"
     description: "Animate a starting image with a hardware-appropriate local LTX model"
     icon: "video"
-    tools: [use_video_gen]
+    tools:
+      - use_video_gen
     minimum_requirements:
       ram: 16
       vram: 0
