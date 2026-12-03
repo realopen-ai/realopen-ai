@@ -4,13 +4,13 @@ Studio → Video has a compact Generate/Edit workspace. Video Generation is opti
 
 ## Setup and generation
 
-Enable **Video Generation** in **Settings → Modules**, then install its model. The installer creates an isolated, pinned MLX runtime on the native host. Existing experiment weights are reused only after their checkpoint hashes match the pinned model revision. Generation supports Apple Silicon profiles with at least 16 GB unified memory; CPU and NVIDIA generation are not enabled in this version.
+Enable **Video Generation** in **Settings → Modules**, then install its model. The installer creates an isolated, pinned MLX runtime on the native host. Existing experiment weights are reused only after their checkpoint hashes match the pinned model revision. Generation uses MLX on Apple Silicon and a separate pinned PyTorch/Diffusers runtime on NVIDIA Linux/WSL2 hosts. CPU and NVIDIA Small generation remain disabled. The model selector shows hardware eligibility and separate installation status for each option. Settings → Modules installs the profile default; Studio can install an optional selected model through the same installer.
 
 Choose a starting PNG, JPEG or WebP, or use **Animate image** in the shared Studio library. Describe motion and choose approximately one or two seconds. The starting image is center-cropped to the landscape canvas. Seed is optional; the chosen seed is saved in the result recipe.
 
-The validated LTX-Video 2B distilled 0.9.8 adapter uses streamed 8-bit T5/transformer weights, eight checkpoint sampling steps, and bounded VAE decoding. Internal generation is 768×480 at 24 fps with 25 or 49 frames. Every generated clip is immediately resized with Lanczos and exported as an H.264 MP4 at **1152×720**. There is no original-resolution download option. Lanczos increases output resolution without adding generated detail; AI upscaling and refinement remain deferred.
+The locally validated LTX-Video 2B distilled 0.9.8 adapter uses streamed 8-bit T5/transformer weights, eight checkpoint sampling steps, and bounded VAE decoding. The 13B distilled MLX adapter uses its 48-layer architecture and causal temporal positions while preserving that streaming strategy. CUDA uses weight-only INT8 text/transformer quantization, tiled VAE decoding and sequential CPU offload below 24 GB VRAM (model offload on larger cards). It does not require native FP8 kernels. Text encoding completes and releases its model before the video transformer loads. The optional 13B dev path uses 30 steps with classifier-free guidance; it remains a single-stage render with Lanczos output, not the upstream multiscale refinement workflow. Internal generation is 768×480 at 24 fps with 25 or 49 frames. Every generated clip is immediately resized with Lanczos and exported as an H.264 MP4 at **1152×720**. There is no original-resolution download option. Lanczos increases output resolution without adding generated detail; AI upscaling and refinement remain deferred.
 
-Generation shares the native hardware lock with image generation and speech synthesis. A separate worker process enforces limits of 10 GiB MLX memory, 11 GiB process RSS, at least 2 GiB available system memory, at most 1 GiB additional swap-out, and a 15-minute runtime. These guards protect responsiveness and may stop a job when other models or applications consume memory. Worker messages identify the phase or memory condition. Details are logged locally under `data/logs/video-generation.log`.
+Generation shares the native hardware lock with image generation and speech synthesis. The 2B MLX baseline retains its 10 GiB MLX/11 GiB RSS ceilings. Larger models use budgets based on memory available when their worker starts, reserving at least 2 GiB or 12% of system memory; MLX allocations are capped at 65% of total memory. CUDA sets a per-process allocator budget with GPU headroom. All workers stop below 2 GiB available system memory or after 1 GiB additional swap-out. Distilled generation has a 15-minute limit and dev a 30-minute limit. These guards protect responsiveness and may stop a job when other models or applications consume memory. Worker messages identify the phase or memory condition. Details are logged locally under `data/logs/video-generation.log`.
 
 ## Editing
 
@@ -31,3 +31,25 @@ The backend persists job states and media assets separately. Closing a Studio ta
 Assets live in `data/studio-video/`, job records in `data/studio-video-jobs/`, and the managed runtime in `data/video-generation/`. These generated data directories are not repository assets. Explicit deletion removes a saved video; inputs and transient results used by finished jobs are cleaned up.
 
 Text-to-video, continuation/chaining, merging, multitrack editing, AI enhancement and interpolation are outside v1.
+
+## Profile defaults and public evidence
+
+| Profile | Default | Optional choices |
+| --- | --- | --- |
+| Apple Medium (16 GB) | 2B distilled Q8 | — |
+| Apple Large (32 GB) | 2B distilled Q8 | 13B distilled Q8 |
+| Apple XL (48–64+ GB) | 13B distilled Q8 | 2B distilled Q8 |
+| NVIDIA Medium (8–12 GB VRAM) | 2B distilled INT8 | 13B distilled INT8 with offload |
+| NVIDIA Large (16–24 GB VRAM) | 13B distilled INT8 | 2B distilled INT8 |
+| NVIDIA XL (32+ GB VRAM) | 13B distilled INT8 | 13B dev INT8; 2B distilled INT8 |
+
+Physical capacity is checked independently of the selected profile. The 13B distilled option requires at least 32 GB system memory; dev requires at least 48 GB system memory and a 32 GB-class GPU. These are conservative eligibility thresholds, not measured minimums for every device or guarantees that a job will fit beside other applications.
+
+Only the baseline 2B Apple configuration has been exercised locally. Larger MLX and CUDA paths are identified as based on public evidence in Studio. Their compatibility, quality and speed on a particular device are not locally verified. The configuration choices are engineering recommendations informed by:
+
+- [The official model catalogue](https://huggingface.co/Lightricks/LTX-Video#models--workflows): distilled for iteration speed, dev for higher quality.
+- [The MLX port's benchmark](https://github.com/baisampayans/ltx-mlx#performance): 13B, eight steps, on an M3 Ultra with 256 GB memory. Its timings do not establish performance on 32–64 GB Macs or our streamed adapter.
+- [A reproducible CUDA offload report](https://github.com/skyphusion-labs/vivijure-local-12gb/blob/main/docs/proof/BENCH-13B.md): 13B distilled, 768×512, 121 frames and ten steps, 108.4 seconds warm and 4.63 GB peak reserved GPU memory on a 20 GB RTX 4000 SFF Ada under a 12 GB allocator cap. This is not a measurement on an actual 8/12 GB card, nor our exact software/quantization configuration.
+- [Diffusers LTX pipelines](https://huggingface.co/docs/diffusers/api/pipelines/ltx_video) and [weight-only quantization support](https://huggingface.co/docs/diffusers/quantization/quanto). Versions are pinned; no native FP8-kernel speedup is assumed.
+
+Models share the text encoder/tokenizer files. Each checkpoint has its own readiness manifest, so installing an optional model neither marks other models ready nor invalidates already installed checkpoints. The exact selected model, precision and step count are retained in generated asset recipes.
