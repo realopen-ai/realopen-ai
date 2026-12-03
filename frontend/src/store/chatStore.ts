@@ -42,6 +42,7 @@ export interface ToolCallResult {
     | "file_write"
     | "deepsearch"
     | "image_gen"
+    | "video_gen"
     | "sandbox"
     | "preview";
   status: "running" | "completed" | "warning" | "error";
@@ -72,6 +73,9 @@ export interface ToolCallResult {
   // (type: "report", format, filename, download_url, etc.)
   genResults?: {
     type: string;
+    id?: string;
+    media_url?: string;
+    duration?: number;
     data?: string;
     original_data?: string;
     original_width?: number;

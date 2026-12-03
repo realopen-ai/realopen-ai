@@ -1881,3 +1881,50 @@ async def test_imagine_command_loads_generation_tool_and_streams_progress(agent,
     assert any(call.get("genResults") for call in calls)
 
     assert captured[1]["model"] == captured[0]["model"] == "qwen3:4b"
+
+
+@pytest.mark.asyncio
+async def test_chat_chains_image_to_video_and_persists_video_progress(agent, monkeypatch):
+    from app.agent.base import ToolCall
+    from app.agent.tools.video_gen import VideoGenTool
+    from app.agent.tools.image_gen import ImageGenTool
+    from app.services import video_generation, video_jobs
+
+    class StartingFrame(ImageGenTool):
+        name = "use_image_gen"
+        description = "Generate a starting frame"
+        tool_type = ToolType.IMAGE_GEN
+
+        async def execute(self, **kwargs):
+            tc = ToolCall(id="frame", type=self.tool_type, name=self.name, status="completed",
+                          gen_results=[{"type": "image", "id": "trusted-frame", "data": "cG5n"}])
+            return ToolResult(True, '{"id":"trusted-frame"}', tc)
+
+    registry = service.get_tool_registry()
+    registry.register(StartingFrame())
+    registry.register(VideoGenTool())
+    monkeypatch.setattr(service, "_select_tools", lambda _: {"use_image_gen", "use_video_gen"})
+    monkeypatch.setattr(service.config_store, "get_all_tool_configs", lambda: {})
+    submit = AsyncMock(return_value={"id": "video-job"})
+    monkeypatch.setattr(video_generation, "submit", submit)
+    async def finish(ident, progress):
+        progress({"stage": "Denoising", "step": 3, "steps": 8})
+        return {"id": "12345678-1234-1234-1234-123456789abc", "name": "Motion",
+                "width": 1152, "height": 720, "duration": 2, "recipe": {},
+                "media_url": "/api/studio/video/assets/12345678-1234-1234-1234-123456789abc/media"}
+    monkeypatch.setattr(video_jobs, "wait", finish)
+    script(monkeypatch, [
+        [{"tool_calls": [call({"prompt": "A cat"}, name="use_image_gen", id="frame")], "done": True}],
+        [{"tool_calls": [call({"prompt": "Cat turns its head", "image_id": "trusted-frame"}, name="use_video_gen", id="video")], "done": True}],
+        [{"content": "Here is your video.", "done": True}],
+    ])
+    builder = BlockBuilder()
+    events = await run([{"role": "user", "content": "Generate a video of a cat"}],
+                       on_tool_call_start=builder.on_tool_call_start,
+                       on_tool_call_update=builder.on_tool_call_update)
+    assert submit.call_args is not None, events
+    assert submit.call_args.kwargs["image"] == "cG5n"
+    calls = [event["tool_call"] for event in events if event.get("event") == "tool_call"]
+    assert any(item.get("type") == "video_gen" and item.get("progress", {}).get("completed") == 3 for item in calls)
+    assert any(item.get("genResults", [{}])[0].get("type") == "video" for item in calls)
+    assert any(block.get("tool_call", {}).get("genResults", [{}])[0].get("type") == "video" for block in builder.blocks)

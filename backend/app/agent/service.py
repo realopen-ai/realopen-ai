@@ -204,6 +204,7 @@ _TOOL_TAGS = {
     "use_vision",
     "rag_search",
     "use_image_gen",
+    "use_video_gen",
     "use_report_gen",
     "use_pptx_gen",
     "use_excel_gen",
@@ -686,6 +687,7 @@ async def run_agent_stream(
     result_store = {}
     result_metadata_store = {}
     lens_matches = set()
+    generated_images = {}
     image_library_checked = False
     image_library_intent = None
     research_evidence = []
@@ -732,11 +734,16 @@ async def run_agent_stream(
     selected_tools = _select_tools(last_user)
     if original_user_message.strip().split(maxsplit=1)[:1] == ["/imagine"]:
         selected_tools.add("use_image_gen")
-        messages.append({"role": "system", "content": (
-            "The user invoked /imagine to generate an image. Use use_image_gen for the "
-            "requested description when available. If it is unavailable, explain how "
-            "to enable Image Generation. Do not claim an image was created without a successful tool result."
-        )})
+        messages.append(
+            {
+                "role": "system",
+                "content": (
+                    "The user invoked /imagine to generate an image. Use use_image_gen for the "
+                    "requested description when available. If it is unavailable, explain how "
+                    "to enable Image Generation. Do not claim an image was created without a successful tool result."
+                ),
+            }
+        )
     selected_tools.intersection_update(available_tools)
     skill_role = "voice" if interaction_mode == "voice" else "general"
     skill_catalog = "" if temporary else skill_store.routing_catalog(skill_role)
@@ -2500,6 +2507,10 @@ async def run_agent_stream(
                     exec_args["_library_query"] = image_library_intent.english_query
                 exec_args["_conversation_id"] = conversation_id
                 exec_args["_images"] = images or ()
+            elif tool_name == "use_video_gen":
+                exec_args["_chat_model"] = resolved_model
+                exec_args["_images"] = images or ()
+                exec_args["_generated_images"] = generated_images
             elif tool_name == "use_image_gen":
                 exec_args["_chat_model"] = resolved_model
                 exec_args["_images"] = images or ()
@@ -2548,6 +2559,7 @@ async def run_agent_stream(
                         "summarize_artifact",
                         "use_report_gen",
                         "use_image_gen",
+                        "use_video_gen",
                     }:
                         event_queue: asyncio.Queue = asyncio.Queue()
                         exec_args["_event_queue"] = event_queue
@@ -2578,7 +2590,13 @@ async def run_agent_stream(
                                         yield _sse_event(nested_event["event"], nested_event)
                                         continue
                                     if (
-                                        tool_name in {"summarize_artifact", "use_report_gen", "use_image_gen"}
+                                        tool_name
+                                        in {
+                                            "summarize_artifact",
+                                            "use_report_gen",
+                                            "use_image_gen",
+                                            "use_video_gen",
+                                        }
                                         and on_tool_call_update
                                     ):
                                         on_tool_call_update(tc_id, nested_event)
@@ -2592,7 +2610,7 @@ async def run_agent_stream(
                                 await asyncio.gather(execution, return_exceptions=True)
                     else:
                         result = await tool.execute(**exec_args)
-                if model_override and tool_name != "use_image_gen":
+                if model_override and tool_name not in {"use_image_gen", "use_video_gen"}:
                     await _switch_model(model_override)
             except Exception as e:
                 execution_state.record(call, False, type(e).__name__ + ": " + str(e))
@@ -2704,6 +2722,10 @@ async def run_agent_stream(
             )
             if result.tool_call.output is None:
                 result.tool_call.output = result.output
+            if result.success and tool_name == "use_image_gen":
+                for item in result.tool_call.gen_results or []:
+                    if item.get("type") == "image" and item.get("id") and item.get("data"):
+                        generated_images[item["id"]] = item["data"]
             if result.success and tool_name == "search_images" and result.tool_call.image_results:
                 lens_matches.update(item["id"] for item in result.tool_call.image_results)
                 if "use_vision" in available_tools and "use_vision" not in selected_tools:

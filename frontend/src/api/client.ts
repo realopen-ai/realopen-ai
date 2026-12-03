@@ -304,13 +304,14 @@ export async function installModuleModels(
   moduleName: string,
   onEvent: (event: Record<string, unknown>) => void,
   signal?: AbortSignal,
+  model?: string,
 ): Promise<boolean> {
   log(`➡️  installModuleModels  module=${moduleName}`);
   try {
     const res = await fetch("/api/modules/install", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ module: moduleName }),
+      body: JSON.stringify({ module: moduleName, ...(model ? { model } : {}) }),
       signal,
     });
 
@@ -377,6 +378,9 @@ export interface BackendToolCall {
   webResults?: { title: string; url: string; snippet: string }[];
   genResults?: {
     type: string;
+    id?: string;
+    media_url?: string;
+    duration?: number;
     data?: string;
     original_data?: string;
     original_width?: number;

@@ -35,6 +35,7 @@ class ToolType(str, Enum):
     FILE_WRITE = "file_write"
     PREVIEW = "preview"
     IMAGE_GEN = "image_gen"
+    VIDEO_GEN = "video_gen"
     SANDBOX = "sandbox"
 
 

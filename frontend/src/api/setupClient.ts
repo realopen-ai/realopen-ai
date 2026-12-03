@@ -140,9 +140,15 @@ export interface PullModelEvent {
     | "pip"
     | "lens-onnx"
     | "diffusers"
-    | "mflux";
+    | "mflux"
+    | "ltx";
   kind?:
-    "ollama" | "voice_model" | "voice_runtime" | "lens_model" | "image_model";
+    | "ollama"
+    | "voice_model"
+    | "voice_runtime"
+    | "lens_model"
+    | "image_model"
+    | "video_model";
   output?: string;
   already_installed?: boolean;
 }

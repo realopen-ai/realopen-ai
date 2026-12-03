@@ -7,6 +7,7 @@ import {
   Check,
   Bot,
   Image,
+  Film,
   Download,
   Loader2,
   Puzzle,
@@ -133,6 +134,8 @@ function ModuleIcon({ icon, className }: { icon: string; className?: string }) {
   switch (icon) {
     case "bot":
       return <Bot className={className} />;
+    case "video":
+      return <Film className={className} />;
     case "image":
       return <Image className={className} />;
     default:

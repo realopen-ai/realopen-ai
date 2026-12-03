@@ -197,6 +197,12 @@ export function AppLayout() {
       <Sidebar />
 
       <div className="relative flex-1 flex flex-col min-w-0">
+        {/* Keep model installs and readiness consistent when resizing Brain. */}
+        {showBrainPage && (
+          <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
+            <BrainPage />
+          </div>
+        )}
         {/* A single Studio stays mounted across responsive layout changes. */}
         {showStudioPage && (
           <div className="absolute inset-0 z-30 bg-background">
@@ -259,11 +265,6 @@ export function AppLayout() {
                 {showWorkspacePage && (
                   <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
                     <WorkspacePage />
-                  </div>
-                )}
-                {showBrainPage && (
-                  <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
-                    <BrainPage />
                   </div>
                 )}
               </div>
@@ -387,11 +388,6 @@ export function AppLayout() {
           {showWorkspacePage && (
             <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
               <WorkspacePage />
-            </div>
-          )}
-          {showBrainPage && (
-            <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
-              <BrainPage />
             </div>
           )}
           {showNotebook && !desktop && <NotebookWorkspace id={notebookId!} />}

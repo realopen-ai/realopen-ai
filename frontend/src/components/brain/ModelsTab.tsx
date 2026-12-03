@@ -1,3 +1,4 @@
+import { GenerationModels } from "@/components/brain/GenerationModels";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ExternalLink,
@@ -46,6 +47,7 @@ export function ModelsTab() {
   const [tab, setTab] = useState<"installed" | "discover" | "import">(
     "installed",
   );
+  const [generationRevision, setGenerationRevision] = useState(0);
   const [inventory, setInventory] = useState<ModelInventory | null>(null);
   const [catalogs, setCatalogs] = useState<ModelInventory["catalogs"]>([]);
   const [catalog, setCatalog] = useState("ollama");
@@ -62,6 +64,7 @@ export function ModelsTab() {
   const [history, setHistory] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const refresh = useCallback(async () => {
+    setGenerationRevision((value) => value + 1);
     const listing = await modelManager.inventory();
     setInventory(listing);
     setCatalogs(listing.catalogs);
@@ -181,6 +184,14 @@ export function ModelsTab() {
           ))}
         </div>
       </div>
+      {tab !== "import" && (
+        <GenerationModels
+          revision={revision + generationRevision}
+          onInstalled={() =>
+            void refresh().catch((e: Error) => setError(e.message))
+          }
+        />
+      )}
       {tab === "installed" && !!inventory?.lens_models?.length && (
         <section
           aria-label={t("models.lens.title")}
@@ -401,7 +412,7 @@ export function ModelsTab() {
             <div className="rounded-2xl border border-dashed border-border p-10 text-center">
               <HardDrive className="mx-auto mb-3 h-7 w-7 text-muted-foreground" />
               <p className="text-sm text-muted-foreground">
-                {t("models.empty")}
+                {t("models.generation.noRuntimeModels")}
               </p>
               <Button className="mt-4" onClick={() => setTab("discover")}>
                 {t("models.discover")}

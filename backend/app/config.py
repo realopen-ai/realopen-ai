@@ -388,6 +388,10 @@ class ModuleConfig:
         """
         import httpx
 
+        if model_id.startswith("ltx:"):
+            from app.services.video_runtime import MODELS, status
+
+            return model_id in MODELS and (await status(model_id))["installed"]
         if model_id.startswith(("diffusers:", "mflux:")):
             from app.services.diffusion import is_installed
 
@@ -1165,7 +1169,8 @@ class Settings(BaseSettings):
         for name, module in self.get_modules().items():
             if self.is_module_enabled(name) and not module.required:
                 module_models = module.get_models_for_profile(self.HARDWARE_PROFILE)
-                models.extend(m.to_dict() for m in module_models)
+                # Video models belong to the module catalogue, not assistant task selectors.
+                models.extend(m.to_dict() for m in module_models if m.type != "video")
 
         return models
 

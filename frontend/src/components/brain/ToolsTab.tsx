@@ -34,6 +34,7 @@ import {
   Sheet,
   Terminal,
   Wrench,
+  Video,
   X,
   Zap,
 } from "lucide-react";
@@ -71,6 +72,8 @@ function ToolIcon({
       return <Terminal className={className} />;
     case "use_webfetch":
       return <Zap className={className} />;
+    case "use_video_gen":
+      return <Video className={className} />;
     case "use_image_gen":
     case "search_images":
       return <ImageIcon className={className} />;

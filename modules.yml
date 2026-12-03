@@ -149,3 +149,51 @@ modules:
             steps: 9
             guidance_scale: 0.0
             upscaler: span
+  video_generation:
+    required: false
+    label: "Video Generation"
+    description: "Animate a starting image with a hardware-appropriate local LTX model"
+    icon: "video"
+    tools:
+      - use_video_gen
+    minimum_requirements:
+      ram: 16
+      vram: 0
+    estimated_size: "16–38 GB for the default model, plus an isolated runtime"
+    models:
+      apple_medium:
+        - id: ltx:Lightricks/LTX-Video-2B-0.9.8
+          type: video
+          role: default_video_gen
+          description: "LTX-Video 2B · 8-bit MLX"
+          size: "16 GB"
+      apple_large:
+        - id: ltx:Lightricks/LTX-Video-2B-0.9.8
+          type: video
+          role: default_video_gen
+          description: "LTX-Video 2B · 8-bit MLX"
+          size: "16 GB"
+      apple_xlarge:
+        - id: ltx:Lightricks/LTX-Video-13B-0.9.8-distilled
+          type: video
+          role: default_video_gen
+          description: "LTX-Video 13B · 8-bit MLX"
+          size: "38 GB"
+      nvidia_medium:
+        - id: ltx:Lightricks/LTX-Video-2B-0.9.8
+          type: video
+          role: default_video_gen
+          description: "LTX-Video 2B · 8-bit CUDA"
+          size: "16 GB"
+      nvidia_large:
+        - id: ltx:Lightricks/LTX-Video-13B-0.9.8-distilled
+          type: video
+          role: default_video_gen
+          description: "LTX-Video 13B · 8-bit CUDA"
+          size: "38 GB"
+      nvidia_xlarge:
+        - id: ltx:Lightricks/LTX-Video-13B-0.9.8-distilled
+          type: video
+          role: default_video_gen
+          description: "LTX-Video 13B · 8-bit CUDA"
+          size: "38 GB"

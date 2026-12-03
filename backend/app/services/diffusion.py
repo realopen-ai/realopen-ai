@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import secrets
+import signal
 import math
 import re
 import sys
@@ -217,7 +218,7 @@ async def is_installed(model):
     return installed(model)
 
 
-async def _process(command, payload=None, timeout=1800):
+async def _process(command, payload=None, timeout=1800, *, process_group=False, label="Image"):
     """Bounded subprocess, killed on disconnect, task cancellation, or timeout."""
     process = None
     env = {
@@ -231,7 +232,9 @@ async def _process(command, payload=None, timeout=1800):
     env.pop("VIRTUAL_ENV", None)
     log_dir = settings.get_data_dir() / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
-    with (log_dir / "image-generation.log").open("ab") as log:
+    with (log_dir / ("video-generation.log" if label == "Video" else "image-generation.log")).open(
+        "ab"
+    ) as log:
         try:
             process = await asyncio.create_subprocess_exec(
                 *map(str, command),
@@ -240,6 +243,7 @@ async def _process(command, payload=None, timeout=1800):
                 stderr=log,
                 env=env,
                 limit=32 * 1024 * 1024,
+                start_new_session=process_group,
             )
             if payload is not None:
                 process.stdin.write((json.dumps(payload) + "\n").encode())
@@ -254,30 +258,38 @@ async def _process(command, payload=None, timeout=1800):
                         log.flush()
                         yield {
                             "event": "status",
-                            "message": "Preparing image generation",
+                            "message": f"Preparing {label.lower()} generation",
                         }
                         continue
                     if isinstance(event, dict):
                         yield event
                 code = await process.wait()
                 if code:
-                    log.write(f"\nImage worker exited with status {code}\n".encode())
+                    log.write(f"\n{label} worker exited with status {code}\n".encode())
                     log.flush()
                     if code < 0:
                         raise RuntimeError(
-                            f"The image worker was stopped unexpectedly (signal {-code}). Close other model tasks to free memory and retry."
+                            f"The {label.lower()} worker was stopped unexpectedly (signal {-code}). Close other model tasks to free memory and retry."
                         )
                     raise RuntimeError(
-                        "The image worker failed. Check data/logs/image-generation.log for details."
+                        f"The {label.lower()} worker failed. Check data/logs/{label.lower()}-generation.log for details."
                     )
         except TimeoutError:
             raise RuntimeError(
                 "Image generation timed out. Retry with a smaller model or increase its timeout."
             ) from None
         finally:
-            if process is not None and process.returncode is None:
-                process.kill()
-                await process.wait()
+            if process is not None:
+                if process_group:
+                    from contextlib import suppress
+
+                    # The encoder may outlive a worker stopped by its memory guard.
+                    with suppress(ProcessLookupError):
+                        os.killpg(process.pid, signal.SIGKILL)
+                elif process.returncode is None:
+                    process.kill()
+                if process.returncode is None:
+                    await process.wait()
 
 
 async def _lock():

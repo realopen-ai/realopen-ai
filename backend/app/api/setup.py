@@ -290,12 +290,16 @@ def _get_models_to_pull(profile: str, enabled_modules: List[str]) -> List[dict]:
                         "description": m.description,
                         "size": m.size,
                         "module": module_name,
-                        "provider": "mflux"
+                        "provider": "ltx"
+                        if m.id.startswith("ltx:")
+                        else "mflux"
                         if m.id.startswith("mflux:")
                         else "diffusers"
                         if m.id.startswith("diffusers:")
                         else "ollama",
-                        "kind": "image_model"
+                        "kind": "video_model"
+                        if m.id.startswith("ltx:")
+                        else "image_model"
                         if m.id.startswith(("diffusers:", "mflux:"))
                         else "ollama",
                     }
@@ -769,11 +773,24 @@ async def pull_setup_models(request: InstallSetupModelsRequest):
             async with aclosing(
                 diffusion.install_events(
                     request.profile,
-                    index_offset=total_models - len(image_models),
+                    index_offset=total_models
+                    - len(image_models)
+                    - sum(m.get("kind") == "video_model" for m in models_to_pull),
                     total_models=total_models,
                 )
             ) as image_stream:
                 async for event in image_stream:
+                    yield f"data: {json.dumps(event)}\n\n"
+
+        if any(m.get("kind") == "video_model" for m in models_to_pull):
+            from app.services import video_runtime
+
+            async with aclosing(
+                video_runtime.install_events(
+                    index_offset=total_models - 1, total_models=total_models
+                )
+            ) as video_stream:
+                async for event in video_stream:
                     yield f"data: {json.dumps(event)}\n\n"
 
         # All models done

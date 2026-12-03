@@ -15,7 +15,7 @@ import logging
 import httpx
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.agent.base import get_tool_registry
 from app.config import settings, ModuleConfig
@@ -38,6 +38,7 @@ class ToggleModuleRequest(BaseModel):
 
 class InstallModuleRequest(BaseModel):
     module: str
+    model: str | None = Field(default=None, max_length=100)
 
 
 # ─── Helper Functions ────────────────────────────────────────────────
@@ -294,6 +295,49 @@ async def install_module(request: InstallModuleRequest):
             status_code=400,
             detail=f"No models defined for module '{request.module}' on profile '{profile_name}'",
         )
+
+    if request.module == "video_generation":
+        from app.services import video_runtime
+        from app.services.video_inference.catalog import selection
+
+        try:
+            selected, _ = selection(request.model, profile_name)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+        async def video_stream():
+            async with aclosing(video_runtime.install_events(model=selected)) as stream:
+                async for event in stream:
+                    yield f"data: {json.dumps(event)}\n\n"
+            yield f"data: {json.dumps({'event': 'install_complete', 'module': 'video_generation'})}\n\n"
+
+        return StreamingResponse(video_stream(), media_type="text/event-stream")
+
+    if request.module == "image_generation" and request.model is not None:
+        if request.model not in diffusion.specifications(profile_name):
+            raise HTTPException(422, "Choose an image model supported by this hardware profile.")
+
+        async def selected_image_stream():
+            common = {"model": request.model, "module": request.module}
+            yield f"data: {json.dumps({**common, 'event': 'pull_start'})}\n\n"
+            try:
+                async with aclosing(
+                    diffusion.events("install", request.model, profile=profile_name)
+                ) as stream:
+                    async for event in stream:
+                        if event.get("event") == "error":
+                            raise RuntimeError(
+                                "Image installation failed. Check the runtime and retry."
+                            )
+                        yield f"data: {json.dumps({**common, 'event': 'pull_status', 'status': event.get('message') or event.get('stage') or 'Installing image model'})}\n\n"
+            except (RuntimeError, ValueError, OSError):
+                logger.exception("Selected image installation failed")
+                yield f"data: {json.dumps({**common, 'event': 'pull_error', 'error': 'Image installation failed. Check the runtime and retry.'})}\n\n"
+                return
+            yield f"data: {json.dumps({**common, 'event': 'pull_done'})}\n\n"
+            yield f"data: {json.dumps({'event': 'install_complete', 'module': request.module})}\n\n"
+
+        return StreamingResponse(selected_image_stream(), media_type="text/event-stream")
 
     if request.module == "image_generation" and any(
         m.id.startswith(("diffusers:", "mflux:")) for m in module_models

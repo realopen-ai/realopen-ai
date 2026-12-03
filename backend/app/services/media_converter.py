@@ -162,7 +162,7 @@ def _write(target, info):
     target.touch()
 
 
-async def probe(source):
+async def probe(source, *, oriented=False):
     executable = shutil.which("ffprobe")
     if not executable:
         raise RuntimeError("FFmpeg is unavailable")
@@ -175,7 +175,7 @@ async def probe(source):
         "-format_whitelist",
         DEMUXERS,
         "-show_entries",
-        "format=duration,format_name:stream=codec_type,codec_name,width,height,duration:stream_disposition=attached_pic",
+        "format=duration,format_name:stream=codec_type,codec_name,width,height,duration:stream_disposition=attached_pic:stream_side_data=rotation",
         "-of",
         "json",
         str(source),
@@ -213,6 +213,19 @@ async def probe(source):
         min(width, height) < 1 or max(width, height) > 8192 or width * height > 40_000_000
     ):
         raise ValueError("Use images or video up to 8192 pixels per side and 40 megapixels.")
+    if oriented and video:
+        rotation = next(
+            (
+                float(item["rotation"])
+                for item in video.get("side_data_list", [])
+                if "rotation" in item
+            ),
+            0,
+        )
+        if not math.isfinite(rotation) or rotation % 90:
+            raise ValueError("Use videos with a standard 90-degree orientation.")
+        if int(rotation) % 180:
+            width, height = height, width
     kind = "audio"
     if video:
         kind = (
@@ -222,7 +235,21 @@ async def probe(source):
             if container.endswith("_pipe") or container in ("image2", "image2pipe")
             else "video"
         )
-    return {"kind": kind, "width": width, "height": height, "duration": duration, "audio": audio}
+    result = {"kind": kind, "width": width, "height": height, "duration": duration, "audio": audio}
+    if oriented:
+        result["media_type"] = (
+            "video/webm"
+            if container == "matroska,webm"
+            and any(s.get("codec_name") in {"vp8", "vp9", "av1"} for s in streams)
+            else "video/x-matroska"
+            if container == "matroska,webm"
+            else "video/mp4"
+            if "mp4" in container
+            else "video/quicktime"
+            if "mov" in container
+            else "application/octet-stream"
+        )
+    return result
 
 
 async def upload(file):
