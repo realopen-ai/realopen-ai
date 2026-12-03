@@ -1,7 +1,6 @@
 """Persistent Studio videos, editing jobs and model readiness."""
 
 import asyncio
-import base64
 from typing import Literal
 from uuid import UUID
 
@@ -13,8 +12,7 @@ from app.api.converter import UploadLimitRoute
 from app.api.image_request_limits import ImageBodyRoute
 from app.config import settings
 from app.services import (
-    image_input,
-    image_studio,
+    video_generation,
     media_ffmpeg,
     studio_video,
     video_jobs,
@@ -83,43 +81,16 @@ async def upload(file: UploadFile = File(...)):
 
 @router.post("/generate", status_code=202)
 async def generate(request: Generate):
-    from app.services.video_inference.catalog import PROFILES
-
-    if (
-        not settings.is_module_enabled("video_generation")
-        or settings.HARDWARE_PROFILE not in PROFILES
-    ):
-        raise HTTPException(409, "Enable Video Generation on a supported hardware profile.")
     try:
-        from app.services.video_inference.catalog import selection
-
-        selected, _ = selection(request.model, settings.HARDWARE_PROFILE)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    status = await video_runtime.status(selected)
-    if (
-        not settings.is_module_enabled("video_generation")
-        or not status["eligible"]
-        or not status["installed"]
-    ):
-        raise HTTPException(
-            409,
-            "Enable Video Generation and install the selected model on a compatible runtime.",
-        )
-    try:
-        encoded = request.image
-        if request.image_id:
-            data = await asyncio.to_thread(image_studio.read_image, request.image_id)
-            encoded = base64.b64encode(data).decode()
-        image = await asyncio.to_thread(image_input.prepare, encoded, (768, 480))
-        return video_jobs.create(
-            "generate",
-            {**request.model_dump(mode="json", exclude={"image"}), "model": selected},
-            image,
-        )
+        return await video_generation.submit(**request.model_dump())
+    except video_generation.VideoUnavailable as exc:
+        raise HTTPException(409, str(exc)) from exc
     except (OSError, ValueError, KeyError) as exc:
         raise HTTPException(
-            422, "Choose a valid starting image and leave room in the video queue."
+            422,
+            str(exc)
+            if isinstance(exc, ValueError)
+            else "Choose a valid starting image and leave room in the video queue.",
         ) from exc
 
 

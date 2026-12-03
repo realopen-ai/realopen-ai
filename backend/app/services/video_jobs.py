@@ -129,6 +129,29 @@ async def cancel(ident):
     return read(ident)
 
 
+async def wait(ident, on_progress=None):
+    """Wait across API workers; cancelling a chat also cancels its owned job."""
+    previous = None
+    try:
+        while True:
+            record = await asyncio.to_thread(read, ident)
+            progress = {
+                key: record.get(key)
+                for key in ("state", "message", "stage", "step", "steps", "percent")
+            }
+            if progress != previous and on_progress:
+                on_progress(progress)
+            previous = progress
+            if record["state"] == "completed":
+                return record["result"]
+            if record["state"] not in PENDING:
+                raise RuntimeError(record["message"])
+            await asyncio.sleep(0.25)
+    except asyncio.CancelledError:
+        await asyncio.shield(cancel(ident))
+        raise
+
+
 async def run(record, lock):
     ident = record["id"]
     directory = folder(ident)
