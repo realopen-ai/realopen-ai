@@ -15,7 +15,7 @@ import logging
 import httpx
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.agent.base import get_tool_registry
 from app.config import settings, ModuleConfig
@@ -38,6 +38,7 @@ class ToggleModuleRequest(BaseModel):
 
 class InstallModuleRequest(BaseModel):
     module: str
+    model: str | None = Field(default=None, max_length=100)
 
 
 # ─── Helper Functions ────────────────────────────────────────────────
@@ -297,9 +298,15 @@ async def install_module(request: InstallModuleRequest):
 
     if request.module == "video_generation":
         from app.services import video_runtime
+        from app.services.video_inference.catalog import selection
+
+        try:
+            selected, _ = selection(request.model, profile_name)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
         async def video_stream():
-            async with aclosing(video_runtime.install_events()) as stream:
+            async with aclosing(video_runtime.install_events(model=selected)) as stream:
                 async for event in stream:
                     yield f"data: {json.dumps(event)}\n\n"
             yield f"data: {json.dumps({'event': 'install_complete', 'module': 'video_generation'})}\n\n"

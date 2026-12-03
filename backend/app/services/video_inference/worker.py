@@ -13,6 +13,8 @@ import time
 OUTPUT = sys.stdout
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+from catalog import MODEL as MODEL_ID, CONFIG_REPO, CONFIG_REVISION, selection  # noqa: E402
+
 MODEL = "Lightricks/LTX-Video"
 REVISION = "8984fa25007f376c1a299016d0957a37a2f797bb"
 CHECKPOINT = "ltxv-2b-0.9.8-distilled.safetensors"
@@ -22,7 +24,9 @@ def emit(**event):
     print(json.dumps(event), file=OUTPUT, flush=True)
 
 
-def prepare(root, reuse):
+def prepare(root, reuse, model=MODEL_ID, backend="mlx"):
+    selected, spec = selection(model)
+    checkpoint = spec["checkpoint"]
     from huggingface_hub import HfApi, hf_hub_download
     import hashlib
     import shutil
@@ -32,9 +36,10 @@ def prepare(root, reuse):
         HfApi(token=False).model_info(MODEL, revision=REVISION, files_metadata=True).siblings
     ):
         name = item.rfilename
-        if name != CHECKPOINT and not name.startswith(("text_encoder/", "tokenizer/")):
+        if name != checkpoint and not name.startswith(("text_encoder/", "tokenizer/")):
             continue
         target = root / "models" / name
+        emit(event="status", message=f"Checking cached weights: {name}")
         if reuse and item.lfs and not target.exists():
             source = Path(reuse) / "models" / name
             if source.is_file() and source.stat().st_size == item.size:
@@ -51,8 +56,32 @@ def prepare(root, reuse):
             hf_hub_download(MODEL, name, revision=REVISION, local_dir=root / "models", token=False)
         )
         files[name] = target.stat().st_size
-    (root / "installed.json.part").write_text(json.dumps({"revision": REVISION, "files": files}))
-    (root / "installed.json.part").replace(root / "installed.json")
+    if backend == "cuda":
+        for name in (
+            "transformer/config.json",
+            "vae/config.json",
+            "scheduler/scheduler_config.json",
+        ):
+            hf_hub_download(
+                CONFIG_REPO,
+                name,
+                revision=CONFIG_REVISION,
+                local_dir=root / "cuda-config",
+                token=False,
+            )
+    marker = root / ("installed.json" if selected == MODEL_ID else f"installed-{spec['key']}.json")
+    temporary = marker.with_suffix(".part")
+    temporary.write_text(
+        json.dumps(
+            {
+                "revision": REVISION,
+                "model": selected,
+                "files": files,
+                "config_revision": CONFIG_REVISION if backend == "cuda" else None,
+            }
+        )
+    )
+    temporary.replace(marker)
     emit(event="done")
 
 
@@ -81,14 +110,19 @@ class Progress(io.TextIOBase):
 
 
 def generate(root, request):
+    selected, spec = selection(request.get("model"))
     import psutil
-    import mlx.core as mx
     import numpy as np
     from PIL import Image
     import imageio.v2 as imageio
     import tempfile
-    from low_memory import LowMemoryPipeline
 
+    memory = psutil.virtual_memory()
+    rss_budget = (
+        min(11 * 1024**3, memory.available - 2 * 1024**3)
+        if selected == MODEL_ID and request.get("backend", "mlx") == "mlx"
+        else max(0, memory.available - max(2 * 1024**3, memory.total * 0.12))
+    )
     started = time.monotonic()
     swap = psutil.swap_memory().sout
     finished = threading.Event()
@@ -99,12 +133,12 @@ def generate(root, request):
             reason = None
             if psutil.virtual_memory().available < 2 * 1024**3:
                 reason = "Available memory fell below 2 GiB. Unload other models and close memory-heavy apps before retrying."
-            elif process.memory_info().rss > 11 * 1024**3:
-                reason = "The video worker exceeded its 11 GiB memory budget."
+            elif process.memory_info().rss > rss_budget:
+                reason = "The video worker exceeded its available-memory budget."
             elif psutil.swap_memory().sout - swap > 1024**3:
                 reason = "Video generation stopped to prevent excessive swapping."
-            elif time.monotonic() - started > 900:
-                reason = "Video generation exceeded 15 minutes."
+            elif time.monotonic() - started > (1800 if spec["key"] == "13b-dev" else 900):
+                reason = "Video generation exceeded its time limit."
             if reason:
                 emit(event="error", message=reason)
                 os._exit(1)
@@ -114,22 +148,34 @@ def generate(root, request):
         raise SystemExit(1)
     threading.Thread(target=guard, daemon=True).start()
     try:
-        mx.set_memory_limit(10 * 1024**3)
-        mx.set_cache_limit(256 * 1024**2)
         image = np.array(
             Image.open(io.BytesIO(base64.b64decode(request["image"], validate=True))).convert("RGB")
         )
-        with contextlib.redirect_stdout(Progress()):
-            pipeline = LowMemoryPipeline(str(root / "models"), checkpoint=CHECKPOINT, bits=8)
-            frames = pipeline.generate(
-                request["prompt"],
-                width=768,
-                height=480,
-                num_frames=25 if request["seconds"] == 1 else 49,
-                num_steps=8,
-                seed=request["seed"],
-                image=image,
+        if request.get("backend", "mlx") == "cuda":
+            from cuda_pipeline import generate_frames
+
+            frames = generate_frames(root, request, spec, emit)
+        else:
+            import mlx.core as mx
+            from low_memory import LowMemoryPipeline
+
+            mx.set_memory_limit(
+                min(10 * 1024**3 if selected == MODEL_ID else rss_budget, int(memory.total * 0.65))
             )
+            mx.set_cache_limit(256 * 1024**2)
+            with contextlib.redirect_stdout(Progress()):
+                pipeline = LowMemoryPipeline(
+                    str(root / "models"), checkpoint=spec["checkpoint"], bits=8
+                )
+                frames = pipeline.generate(
+                    request["prompt"],
+                    width=768,
+                    height=480,
+                    num_frames=25 if request["seconds"] == 1 else 49,
+                    num_steps=spec["steps"],
+                    seed=request["seed"],
+                    image=image,
+                )
         emit(event="status", stage="upscale", message="Upscaling to 720p with Lanczos")
         # Export incrementally rather than materializing a second, larger frame array.
         with tempfile.TemporaryDirectory(prefix="ltx-export-") as directory:
@@ -160,7 +206,12 @@ def main():
     root = Path(request["root"])
     if request["operation"] == "install":
         os.environ["HF_HUB_OFFLINE"] = "0"
-        prepare(root, request.get("reuse"))
+        prepare(
+            root,
+            request.get("reuse"),
+            request.get("model", MODEL_ID),
+            request.get("backend", "mlx"),
+        )
     else:
         os.environ["HF_HUB_OFFLINE"] = "1"
         generate(root, request)

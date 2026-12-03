@@ -167,6 +167,7 @@ async def run(record, lock):
             async with aclosing(
                 video_runtime.events(
                     "generate",
+                    model=(parameters.get("model") or video_runtime.MODEL),
                     prompt=parameters["prompt"],
                     seconds=parameters["seconds"],
                     seed=seed,
@@ -194,8 +195,10 @@ async def run(record, lock):
                             origin="generated",
                             recipe={
                                 **parameters,
-                                "model": video_runtime.MODEL,
-                                "steps": 8,
+                                "model": (parameters.get("model") or video_runtime.MODEL),
+                                "steps": video_runtime.MODELS[
+                                    (parameters.get("model") or video_runtime.MODEL)
+                                ]["steps"],
                                 "bits": 8,
                                 "upscaler": "lanczos",
                                 "output": "720p",

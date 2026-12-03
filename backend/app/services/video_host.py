@@ -9,7 +9,7 @@ from app.api.image_request_limits import ImageBodyRoute
 from app.api.video import Generate
 from app.services import image_input, video_runtime
 import base64
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal
 
 router = APIRouter(prefix="/v1/video", route_class=ImageBodyRoute)
@@ -18,16 +18,42 @@ logger = logging.getLogger(__name__)
 
 class Install(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    profile: Literal["apple_medium", "apple_large", "apple_xlarge"] | None = None
+    model: str | None = Field(default=None, max_length=100)
+    profile: (
+        Literal[
+            "apple_medium",
+            "apple_large",
+            "apple_xlarge",
+            "nvidia_medium",
+            "nvidia_large",
+            "nvidia_xlarge",
+        ]
+        | None
+    ) = None
 
 
 class HostGenerate(Generate):
-    profile: Literal["apple_medium", "apple_large", "apple_xlarge"] | None = None
+    profile: (
+        Literal[
+            "apple_medium",
+            "apple_large",
+            "apple_xlarge",
+            "nvidia_medium",
+            "nvidia_large",
+            "nvidia_xlarge",
+        ]
+        | None
+    ) = None
 
 
 @router.get("/status")
-async def status(profile: str | None = None):
-    return {"eligible": video_runtime.eligible(profile), "installed": video_runtime.installed()}
+async def status(profile: str | None = None, model: str | None = None):
+    try:
+        return video_runtime.local_status(profile, model)
+    except ValueError as exc:
+        from fastapi import HTTPException
+
+        raise HTTPException(422, str(exc)) from exc
 
 
 def response(operation, payload):

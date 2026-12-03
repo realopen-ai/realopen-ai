@@ -34,6 +34,7 @@ class Generate(BaseModel):
     prompt: str = Field(min_length=1, max_length=2000)
     image: str | None = Field(default=None, max_length=28_000_000)
     image_id: UUID | None = None
+    model: str | None = Field(default=None, max_length=100)
     seconds: Literal[1, 2] = 2
     seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
 
@@ -57,7 +58,6 @@ async def config():
         **await video_runtime.status(),
         "enabled": settings.is_module_enabled("video_generation"),
         "editing_ready": "libx264" in encoders and "mp4" in muxers,
-        "model": video_runtime.MODEL,
     }
 
 
@@ -83,7 +83,20 @@ async def upload(file: UploadFile = File(...)):
 
 @router.post("/generate", status_code=202)
 async def generate(request: Generate):
-    status = await video_runtime.status()
+    from app.services.video_inference.catalog import PROFILES
+
+    if (
+        not settings.is_module_enabled("video_generation")
+        or settings.HARDWARE_PROFILE not in PROFILES
+    ):
+        raise HTTPException(409, "Enable Video Generation on a supported hardware profile.")
+    try:
+        from app.services.video_inference.catalog import selection
+
+        selected, _ = selection(request.model, settings.HARDWARE_PROFILE)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    status = await video_runtime.status(selected)
     if (
         not settings.is_module_enabled("video_generation")
         or not status["eligible"]
@@ -91,7 +104,7 @@ async def generate(request: Generate):
     ):
         raise HTTPException(
             409,
-            "Enable and install Video Generation in Models on a supported Apple Silicon runtime.",
+            "Enable Video Generation and install the selected model on a compatible runtime.",
         )
     try:
         encoded = request.image
@@ -100,7 +113,9 @@ async def generate(request: Generate):
             encoded = base64.b64encode(data).decode()
         image = await asyncio.to_thread(image_input.prepare, encoded, (768, 480))
         return video_jobs.create(
-            "generate", request.model_dump(mode="json", exclude={"image"}), image
+            "generate",
+            {**request.model_dump(mode="json", exclude={"image"}), "model": selected},
+            image,
         )
     except (OSError, ValueError, KeyError) as exc:
         raise HTTPException(

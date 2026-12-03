@@ -21,6 +21,7 @@ from compatibility import (
     correct_t5,
     correct_vae,
 )
+from catalog import MODELS
 from runtime_config import (
     CHECKPOINT_TIMESTEPS,
     COMPATIBILITY_PROFILE,
@@ -269,10 +270,19 @@ class StreamedBlock:
     def __init__(self, source, index, bits=4):
         self.bits = bits
         self.source, self.index = source, index
+        self.config = source.config["transformer"]
 
     def __call__(self, x, *args, **kwargs):
         prefix = f"blocks.{self.index}."
-        block = LTXBlock(2048, 32, 64, 2048, 1e-6)
+        c = self.config
+        dim = c["num_attention_heads"] * c["attention_head_dim"]
+        block = LTXBlock(
+            dim,
+            c["num_attention_heads"],
+            c["attention_head_dim"],
+            c["cross_attention_dim"],
+            c["norm_eps"],
+        )
         mapping = {
             dit_key(name)[len(prefix) :]: name
             for name in self.source.entries
@@ -298,6 +308,8 @@ class StreamedDiT:
     def __init__(self, source, bits=4):
         self.bits = bits
         self.source = source
+        self.config = source.config["transformer"]
+        self.inner_dim = self.config["num_attention_heads"] * self.config["attention_head_dim"]
         self.model = None
 
     def __call__(self, *args, **kwargs):
@@ -306,7 +318,14 @@ class StreamedDiT:
                 f"DiT: streaming one {self.bits}-bit transformer block at a time",
                 flush=True,
             )
-            model = LTXVideoTransformer(num_layers=0)
+            c = self.config
+            model = LTXVideoTransformer(
+                inner_dim=self.inner_dim,
+                num_heads=c["num_attention_heads"],
+                head_dim=c["attention_head_dim"],
+                cross_dim=c["cross_attention_dim"],
+                num_layers=0,
+            )
             mapping = {
                 dit_key(name): name
                 for name in self.source.entries
@@ -314,7 +333,10 @@ class StreamedDiT:
                 and not dit_key(name).startswith("blocks.")
             }
             load(model, self.source, mapping, bits=self.bits)
-            model.blocks = [StreamedBlock(self.source, index, self.bits) for index in range(28)]
+            model.blocks = [
+                StreamedBlock(self.source, index, self.bits)
+                for index in range(self.config["num_layers"])
+            ]
             self.model = model
         return self.model(*args, **kwargs)
 
@@ -496,9 +518,16 @@ class LowMemoryPipeline(LTXPipeline):
         super().__init__(*args, **kwargs)
 
     def _get_rope(self, seq_len, num_frames, height, width, frame_rate=24):
-        # The controlled experiment isolated corruption to the alternative RoPE.
-        # Keep the pinned port's FP32 frequencies and prefix padding together.
-        return super()._get_rope(seq_len, num_frames, height, width, frame_rate)
+        if not self._is_13b:
+            return super()._get_rope(seq_len, num_frames, height, width, frame_rate)
+        key = (seq_len, num_frames, height, width, frame_rate)
+        if key not in self._rope_cache:
+            from rope import causal_rope
+
+            self._rope_cache[key] = causal_rope(
+                num_frames, height, width, self.transformer.inner_dim, frame_rate
+            )
+        return self._rope_cache[key]
 
     def generate(self, prompt, *, video=None, image=None, **kwargs):
         if video is not None and image is not None:
@@ -652,11 +681,16 @@ class LowMemoryPipeline(LTXPipeline):
         self.t5 = StreamedT5(self.model_dir / "text_encoder", self.quant_bits)
         source = TensorSource([self._ckpt])
         config = source.config or {}
+        spec = next(
+            (item for item in MODELS.values() if item["checkpoint"] == Path(self._ckpt).name), None
+        )
+        if not spec or spec["steps"] != 8:
+            raise ValueError("Choose a supported distilled checkpoint for MLX")
         expected = {
             "transformer": {
-                "num_layers": 28,
+                "num_layers": spec["layers"],
                 "num_attention_heads": 32,
-                "attention_head_dim": 64,
+                "attention_head_dim": spec["head_dim"],
                 "standardization_norm": "rms_norm",
                 "norm_eps": 1e-6,
                 "norm_elementwise_affine": False,
@@ -677,17 +711,18 @@ class LowMemoryPipeline(LTXPipeline):
                 for key, value in fields.items()
             )
             or config.get("transformer", {}).get("causal_temporal_positioning", False)
+            != (spec["layers"] == 48)
             or config.get("vae", {}).get("spatial_padding_mode", "zeros") != "zeros"
         ):
             raise ValueError(
-                "Checkpoint configuration is incompatible with this audited 2B adapter"
+                "Checkpoint configuration is incompatible with the selected distilled adapter"
             )
         self.transformer = StreamedDiT(source, self.quant_bits)
         self.vae_encoder = StagedVAE(source, True, self.transformer)
         self.vae = StagedVAE(source, False, self.transformer)
         self.latent_mean = source.read("vae.per_channel_statistics.mean-of-means")
         self.latent_std = source.read("vae.per_channel_statistics.std-of-means")
-        self._is_13b = False
+        self._is_13b = spec["layers"] == 48
         print(
             "Low-memory pipeline ready; weights load only in their active phase.",
             flush=True,

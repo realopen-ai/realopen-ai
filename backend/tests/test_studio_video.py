@@ -345,11 +345,12 @@ async def test_generation_publishes_only_720p_and_keeps_recipe(clip, isolated, m
 
 @pytest.mark.asyncio
 async def test_runtime_serialization_cancellation_waits_for_cleanup(isolated, monkeypatch):
+    monkeypatch.setattr(runtime.settings, "HARDWARE_PROFILE", "apple_medium")
     active = 0
     peak = 0
     cleaned = asyncio.Event()
     monkeypatch.setattr(runtime, "eligible", lambda *args: True)
-    monkeypatch.setattr(runtime, "installed", lambda: True)
+    monkeypatch.setattr(runtime, "installed", lambda *args: True)
 
     async def lock():
         while True:
@@ -498,6 +499,8 @@ def test_production_progress_protocol_does_not_disappear_in_redirected_stdout(mo
 
 @pytest.mark.asyncio
 async def test_module_installer_emits_shared_setup_event_contract(monkeypatch):
+    monkeypatch.setattr(runtime.settings, "HARDWARE_PROFILE", "apple_medium")
+
     async def events(operation, **kwargs):
         assert operation == "install"
         yield {"event": "status", "message": "Preparing"}
@@ -539,7 +542,8 @@ async def test_host_bridge_forwards_profile_and_canonical_payload(monkeypatch):
     )
     monkeypatch.setattr(runtime.diffusion, "host_url", lambda: "http://runtime.example")
     monkeypatch.setattr(runtime.settings, "HARDWARE_PROFILE", "apple_medium")
-    assert await runtime.status() == {"eligible": True, "installed": True}
+    report = await runtime.status()
+    assert report["eligible"] and report["installed"]
     assert seen[0].url.params["profile"] == "apple_medium"
     result = [
         event
