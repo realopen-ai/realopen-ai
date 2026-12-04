@@ -1600,7 +1600,7 @@
   "studio.video.high": "عالية",
   "studio.video.balanced": "متوازنة",
   "studio.video.nonDestructive": "ينشئ التصدير مقطعًا جديدًا. يبقى الأصل في المكتبة.",
-  "studio.video.download": "تنزيل",
+  "studio.video.download": "تنزيل الفيديو",
   "studio.video.frameFormat": "صيغة الإطار",
   "studio.video.extract": "حفظ الإطار الحالي",
   "studio.video.delete": "حذف الفيديو",
@@ -1623,5 +1623,6 @@
   "studio.video.generatedModelInfo": "{model} · 8 بت · {steps} خطوة · Lanczos 720p",
   "studio.video.extendTrimFirst": "استخدم التعديل لقص الفيديو وترك مساحة ضمن حد 30 ثانية. احتفظ بما لا يقل عن 17 إطارًا.",
   "common.cancel": "إلغاء",
-  "studio.video.addToQueue": "إضافة إلى قائمة الانتظار"
+  "studio.video.addToQueue": "إضافة إلى قائمة الانتظار",
+  "studio.video.frameSnapshot": "لقطة من الفيديو"
 }

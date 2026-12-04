@@ -1600,7 +1600,7 @@
   "studio.video.high": "High",
   "studio.video.balanced": "Balanced",
   "studio.video.nonDestructive": "Exports create a new clip. The original stays in your library.",
-  "studio.video.download": "Download",
+  "studio.video.download": "Download video",
   "studio.video.frameFormat": "Frame format",
   "studio.video.extract": "Save current frame",
   "studio.video.delete": "Delete video",
@@ -1623,5 +1623,6 @@
   "studio.video.generatedModelInfo": "{model} · 8-bit · {steps} steps · Lanczos 720p",
   "studio.video.extendTrimFirst": "This video cannot be extended yet. Use Edit to trim it to leave room within 30 seconds; keep at least 17 frames.",
   "common.cancel": "Cancel",
-  "studio.video.addToQueue": "Add to queue"
+  "studio.video.addToQueue": "Add to queue",
+  "studio.video.frameSnapshot": "Frame snapshot"
 }

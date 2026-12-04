@@ -1058,27 +1058,6 @@ export function VideoStudio({ active }: { active: boolean }) {
                         {t("studio.video.download")}
                       </a>
                     </Button>
-                    <select
-                      aria-label={t("studio.video.frameFormat")}
-                      className="rounded border border-border bg-background px-2 py-1 text-xs"
-                      value={frameFormat}
-                      onChange={(e) =>
-                        setFrameFormat(
-                          e.target.value === "jpeg" ? "jpeg" : "png",
-                        )
-                      }
-                    >
-                      <option value="png">PNG</option>
-                      <option value="jpeg">JPEG</option>
-                    </select>
-                    <Button asChild size="xs" variant="ghost">
-                      <a
-                        href={`/api/studio/video/assets/${selected.id}/frame?time=${Math.max(0, Math.min(position, selected.duration - 0.001))}&format=${frameFormat}`}
-                        download
-                      >
-                        {t("studio.video.extract")} · {position.toFixed(2)}s
-                      </a>
-                    </Button>
                     <Button
                       size="icon-sm"
                       variant="ghost"
@@ -1107,6 +1086,36 @@ export function VideoStudio({ active }: { active: boolean }) {
                       }
                     >
                       <Trash2 />
+                    </Button>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={t("studio.video.frameSnapshot")}
+                    className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3"
+                  >
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {t("studio.video.frameSnapshot")}
+                    </span>
+                    <select
+                      aria-label={t("studio.video.frameFormat")}
+                      className="rounded border border-border bg-background px-2 py-1 text-xs"
+                      value={frameFormat}
+                      onChange={(e) =>
+                        setFrameFormat(
+                          e.target.value === "jpeg" ? "jpeg" : "png",
+                        )
+                      }
+                    >
+                      <option value="png">PNG</option>
+                      <option value="jpeg">JPEG</option>
+                    </select>
+                    <Button asChild size="xs" variant="ghost">
+                      <a
+                        href={`/api/studio/video/assets/${selected.id}/frame?time=${Math.max(0, Math.min(position, selected.duration - 0.001))}&format=${frameFormat}`}
+                        download
+                      >
+                        {t("studio.video.extract")} · {position.toFixed(2)}s
+                      </a>
                     </Button>
                   </div>
                   {selected.origin === "generated" && (

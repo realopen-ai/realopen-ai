@@ -1600,7 +1600,7 @@
   "studio.video.high": "Haute",
   "studio.video.balanced": "Équilibrée",
   "studio.video.nonDestructive": "L’export crée un nouveau clip. L’original reste dans votre bibliothèque.",
-  "studio.video.download": "Télécharger",
+  "studio.video.download": "Télécharger la vidéo",
   "studio.video.frameFormat": "Format de l’image",
   "studio.video.extract": "Enregistrer l’image actuelle",
   "studio.video.delete": "Supprimer la vidéo",
@@ -1623,5 +1623,6 @@
   "studio.video.generatedModelInfo": "{model} · 8 bits · {steps} étapes · Lanczos 720p",
   "studio.video.extendTrimFirst": "Utilisez Modifier pour raccourcir cette vidéo et laisser de la place dans la limite de 30 secondes. Conservez au moins 17 images.",
   "common.cancel": "Annuler",
-  "studio.video.addToQueue": "Ajouter à la file"
+  "studio.video.addToQueue": "Ajouter à la file",
+  "studio.video.frameSnapshot": "Capture d’image"
 }
