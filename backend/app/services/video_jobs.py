@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 from filelock import FileLock, Timeout
 from app.config import settings
-from app.services import studio_video, video_runtime
+from app.services import studio_video, video_runtime, video_continuation
 
 logger = logging.getLogger(__name__)
 PENDING = {"waiting", "running", "cancelling"}
@@ -39,7 +39,7 @@ def read(ident):
         not isinstance(record, dict)
         or record.get("id") != str(UUID(str(ident)))
         or record.get("state") not in PENDING | {"completed", "failed", "cancelled"}
-        or record.get("operation") not in {"generate", "edit"}
+        or record.get("operation") not in {"generate", "edit", "continue"}
         or not isinstance(record.get("parameters"), dict)
         or not isinstance(record.get("message"), str)
         or not isinstance(record.get("created_at"), str)
@@ -79,6 +79,10 @@ def history():
                             write(record)
                             (path / "source.png").unlink(missing_ok=True)
                             (path / "result.mp4").unlink(missing_ok=True)
+                            (path / "context.mp4").unlink(missing_ok=True)
+                            (path / "joined.mp4").unlink(missing_ok=True)
+                            (path / "concat-source.mp4").unlink(missing_ok=True)
+                            (path / "concat.txt").unlink(missing_ok=True)
                         finally:
                             lock.release()
                 records.append(record)
@@ -181,7 +185,21 @@ async def run(record, lock):
                         {"percent": percent, "message": "Exporting edited video"}
                     ),
                 )
-            image = (directory / "source.png").read_bytes()
+            continuing = record["operation"] == "continue"
+            image = None if continuing else (directory / "source.png").read_bytes()
+            context = {}
+            source_info = None
+            if continuing:
+                progress({"message": "Preparing motion context", "stage": "conditioning"})
+                source_info = await video_continuation.inspect(
+                    parameters["source_id"], parameters["seconds"]
+                )
+                tail = await video_continuation.prepare_tail(
+                    parameters["source_id"], source_info["frames"], directory / "context.mp4"
+                )
+                context["video"] = base64.b64encode(tail).decode()
+            else:
+                context["image"] = base64.b64encode(image).decode()
             seed = parameters.get("seed")
             if seed is None:
                 seed = secrets.randbelow(2**32)
@@ -189,12 +207,12 @@ async def run(record, lock):
             result = None
             async with aclosing(
                 video_runtime.events(
-                    "generate",
+                    "continue" if continuing else "generate",
                     model=(parameters.get("model") or video_runtime.MODEL),
                     prompt=parameters["prompt"],
                     seconds=parameters["seconds"],
                     seed=seed,
-                    image=base64.b64encode(image).decode(),
+                    **context,
                 )
             ) as stream:
                 async for event in stream:
@@ -207,13 +225,42 @@ async def run(record, lock):
                         target = directory / "result.mp4"
                         target.write_bytes(data)
                         info = await studio_video.media_converter.probe(target)
-                        expected_frames = 25 if parameters["seconds"] == 1 else 49
+                        expected_frames = parameters["seconds"] * 24 + (0 if continuing else 1)
                         if (info["width"], info["height"]) != (1152, 720) or abs(
                             info["duration"] - expected_frames / 24
                         ) > 0.1:
                             raise ValueError("The video runtime returned an invalid clip.")
+                        published_target = target
+                        if continuing:
+                            if await video_continuation.frame_count(target) != expected_frames:
+                                raise ValueError("The extension returned an invalid frame count.")
+                            progress(
+                                {
+                                    "message": "Saving extended video",
+                                    "stage": "joining",
+                                }
+                            )
+                            published_target = await video_continuation.append(
+                                parameters["source_id"], target, directory
+                            )
+                            joined_info = await studio_video.media_converter.probe(published_target)
+                            if (
+                                await video_continuation.frame_count(published_target)
+                                != source_info["frames"] + expected_frames
+                            ):
+                                raise ValueError(
+                                    "The extended video returned an invalid frame count."
+                                )
+                            if (
+                                abs(
+                                    joined_info["duration"]
+                                    - (source_info["frames"] + expected_frames) / 24
+                                )
+                                > 0.005
+                            ):
+                                raise ValueError("The extended video has invalid timing.")
                         result = await studio_video.publish(
-                            target,
+                            published_target,
                             name=parameters["prompt"],
                             origin="generated",
                             recipe={
@@ -225,6 +272,17 @@ async def run(record, lock):
                                 "bits": 8,
                                 "upscaler": "lanczos",
                                 "output": "720p",
+                                **(
+                                    {
+                                        "operation": "continue",
+                                        "conditioning_frames": 17,
+                                        "new_frames": expected_frames,
+                                        "source_frames": source_info["frames"],
+                                        "source_duration": source_info["asset"]["duration"],
+                                    }
+                                    if continuing
+                                    else {}
+                                ),
                             },
                             source_image=image,
                         )
@@ -269,6 +327,10 @@ async def run(record, lock):
         write(record)
         (directory / "source.png").unlink(missing_ok=True)
         (directory / "result.mp4").unlink(missing_ok=True)
+        (directory / "context.mp4").unlink(missing_ok=True)
+        (directory / "joined.mp4").unlink(missing_ok=True)
+        (directory / "concat-source.mp4").unlink(missing_ok=True)
+        (directory / "concat.txt").unlink(missing_ok=True)
         lock.release()
 
 

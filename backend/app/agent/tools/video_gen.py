@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 import time
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
 from app.agent.tools.config_base import ToolConfigDefinition, register_config
@@ -23,7 +23,10 @@ class VideoGenTool(BaseTool):
         "Choose reference_image (1-based image attached to this turn) OR image_id returned by "
         "use_image_gen in this turn. For text-only requests, first use use_image_gen to create a "
         "starting frame, then pass its returned id here. Never invent an image id or use a file path or URL. "
-        "Clips are approximately 1 or 2 seconds, saved in the Studio video library and shown in chat. "
+        "To extend an existing generated clip, use video_id (a Studio video id returned by this tool) "
+        "instead of an image. Continuation uses the final 17 frames, requires the 2B MLX model, "
+        "and appends exactly 1 or 2 seconds to a new combined clip up to 30 seconds. "
+        "Clips are saved in the Studio video library and shown in chat. "
         "Describe subject movement and camera motion. Omit model to use the hardware profile default; "
         "only change it when requested. Models must already be installed in Settings."
     )
@@ -44,6 +47,10 @@ class VideoGenTool(BaseTool):
             "image_id": {
                 "type": "string",
                 "description": "Image id returned by use_image_gen in this turn.",
+            },
+            "video_id": {
+                "type": "string",
+                "description": "Studio video UUID to extend; use instead of either image source.",
             },
             "seconds": {
                 "type": "integer",
@@ -67,6 +74,7 @@ class VideoGenTool(BaseTool):
         prompt,
         reference_image=None,
         image_id=None,
+        video_id=None,
         seconds=2,
         seed=None,
         model=None,
@@ -82,11 +90,19 @@ class VideoGenTool(BaseTool):
             return self.invalid_arguments("Use a whole-number seed between 0 and 4294967295.")
         if model is not None and (not isinstance(model, str) or model not in MODELS):
             return self.invalid_arguments("Choose a supported video model.")
-        if (reference_image is None) == (image_id is None):
+        if sum(value is not None for value in (reference_image, image_id, video_id)) != 1:
             return self.invalid_arguments(
-                "Choose one attached image or an image generated in this turn."
+                "Choose one starting image or one Studio video to extend."
             )
-        if reference_image is not None:
+        source = None
+        if video_id is not None:
+            try:
+                if not isinstance(video_id, str):
+                    raise ValueError
+                video_id = str(UUID(video_id))
+            except ValueError:
+                return self.invalid_arguments("Choose a Studio video id returned by this tool.")
+        elif reference_image is not None:
             if type(reference_image) is not int or not 1 <= reference_image <= len(_images):
                 return self.invalid_arguments("Choose a reference_image attached to this turn.")
             source = _images[reference_image - 1]
@@ -96,9 +112,9 @@ class VideoGenTool(BaseTool):
                     "Choose an image id returned by use_image_gen in this turn."
                 )
             source = _generated_images[image_id]
-        if not isinstance(source, str):
+        if video_id is None and not isinstance(source, str):
             return self.invalid_arguments("Choose a valid starting image.")
-        if source.startswith("data:"):
+        if source is not None and source.startswith("data:"):
             source = source.partition(",")[2]
         call = ToolCall(
             id=kwargs.get("_parent_tool_call_id") or f"tc-video-{uuid4().hex}",
@@ -128,13 +144,24 @@ class VideoGenTool(BaseTool):
                 )
 
         try:
-            job = await video_generation.submit(
-                prompt=prompt,
-                image=source,
-                model=model,
-                seconds=seconds,
-                seed=seed,
-                chat_model=kwargs.get("_chat_model"),
+            job = (
+                await video_generation.submit_continuation(
+                    source_id=video_id,
+                    prompt=prompt,
+                    model=model,
+                    seconds=seconds,
+                    seed=seed,
+                    chat_model=kwargs.get("_chat_model"),
+                )
+                if video_id
+                else await video_generation.submit(
+                    prompt=prompt,
+                    image=source,
+                    model=model,
+                    seconds=seconds,
+                    seed=seed,
+                    chat_model=kwargs.get("_chat_model"),
+                )
             )
             asset = await video_jobs.wait(job["id"], progress)
             call.status = "completed"

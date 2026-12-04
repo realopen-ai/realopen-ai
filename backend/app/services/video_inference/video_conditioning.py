@@ -33,3 +33,38 @@ def read_video_tail(path, frames, width, height):
     if video.shape != (frames, height, width, 3):
         raise ValueError("Conditioning video dimensions must match the generation canvas.")
     return video, count
+
+
+def decode_prefix(encoded):
+    """Decode only the fixed, bounded Studio continuation context."""
+    import base64
+    from pathlib import Path
+    import tempfile
+    import imageio.v2 as imageio
+    import numpy as np
+
+    data = base64.b64decode(encoded, validate=True)
+    if not data or len(data) > 8 * 1024**2:
+        raise ValueError("Invalid continuation context size.")
+    with tempfile.TemporaryDirectory(prefix="ltx-prefix-") as folder:
+        path = Path(folder) / "prefix.mp4"
+        path.write_bytes(data)
+        reader = imageio.get_reader(
+            str(path),
+            format="ffmpeg",
+            input_params=["-protocol_whitelist", "file,pipe", "-f", "mov"],
+        )
+        try:
+            meta = reader.get_meta_data()
+            if tuple(meta.get("size", ())) != (768, 480) or abs(meta.get("fps", 0) - 24) > 0.01:
+                raise ValueError("Continuation context must be 768×480 at 24 fps.")
+            frames = []
+            for frame in reader:
+                if len(frames) >= 17 or frame.shape != (480, 768, 3) or frame.dtype != np.uint8:
+                    raise ValueError("Continuation context must contain exactly 17 RGB frames.")
+                frames.append(frame)
+            if len(frames) != 17:
+                raise ValueError("Continuation context must contain exactly 17 RGB frames.")
+            return np.stack(frames)
+        finally:
+            reader.close()

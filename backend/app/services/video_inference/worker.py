@@ -148,9 +148,21 @@ def generate(root, request):
         raise SystemExit(1)
     threading.Thread(target=guard, daemon=True).start()
     try:
-        image = np.array(
-            Image.open(io.BytesIO(base64.b64decode(request["image"], validate=True))).convert("RGB")
-        )
+        continuing = request.get("operation") == "continue"
+        video = None
+        image = None
+        if continuing:
+            if request.get("backend", "mlx") != "mlx" or selected != MODEL_ID:
+                raise ValueError("Continuation requires the 2B MLX model.")
+            from video_conditioning import decode_prefix
+
+            video = decode_prefix(request["video"])
+        else:
+            image = np.array(
+                Image.open(io.BytesIO(base64.b64decode(request["image"], validate=True))).convert(
+                    "RGB"
+                )
+            )
         if request.get("backend", "mlx") == "cuda":
             from cuda_pipeline import generate_frames
 
@@ -171,11 +183,17 @@ def generate(root, request):
                     request["prompt"],
                     width=768,
                     height=480,
-                    num_frames=25 if request["seconds"] == 1 else 49,
+                    num_frames=(17 if continuing else 1) + request["seconds"] * 24,
                     num_steps=spec["steps"],
                     seed=request["seed"],
                     image=image,
+                    **({"video": video} if continuing else {}),
                 )
+        if continuing:
+            # Every conditioning frame is already present in the source clip.
+            frames = frames[17:]
+            if len(frames) != request["seconds"] * 24:
+                raise ValueError("The continuation returned an invalid frame count.")
         emit(event="status", stage="upscale", message="Upscaling to 720p with Lanczos")
         # Export incrementally rather than materializing a second, larger frame array.
         with tempfile.TemporaryDirectory(prefix="ltx-export-") as directory:

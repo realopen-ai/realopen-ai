@@ -154,6 +154,7 @@ def local_status(profile=None, model=None):
                 "eligible": not message,
                 "installed": installed(ident, profile),
                 "reason": message,
+                "continuation": profile.startswith("apple_") and ident == MODEL,
                 "steps": spec["steps"],
                 "precision": "INT8" if backend(profile) == "cuda" else "Q8",
                 "evidence": "local"
@@ -225,6 +226,8 @@ async def local_events(operation, profile=None, model=None, **payload):
     selected, spec = selection(model, profile)
     if not eligible(profile, selected):
         raise ValueError(reason(profile, selected))
+    if operation == "continue" and (not profile.startswith("apple_") or selected != MODEL):
+        raise ValueError("Video continuation requires the LTX-Video 2B MLX runtime.")
     yield {"event": "status", "stage": "waiting", "message": "Waiting for the model runtime"}
     lock = await diffusion._lock()
     try:
@@ -251,7 +254,7 @@ async def local_events(operation, profile=None, model=None, **payload):
             ) as stream:
                 async for event in stream:
                     yield event
-        elif operation != "generate" or not installed(selected, profile):
+        elif operation not in {"generate", "continue"} or not installed(selected, profile):
             raise ValueError("Install the Video Generation module in Models before generating.")
         request = {
             **payload,

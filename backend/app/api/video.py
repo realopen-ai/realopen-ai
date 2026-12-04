@@ -43,6 +43,15 @@ class Generate(BaseModel):
         return self
 
 
+class Continue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_id: UUID
+    prompt: str = Field(min_length=1, max_length=2000, pattern=r"\S")
+    seconds: Literal[1, 2] = 2
+    seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
+    model: str | None = Field(default=None, max_length=100)
+
+
 class Edit(BaseModel):
     model_config = ConfigDict(extra="forbid")
     source_id: UUID
@@ -92,6 +101,19 @@ async def generate(request: Generate):
             if isinstance(exc, ValueError)
             else "Choose a valid starting image and leave room in the video queue.",
         ) from exc
+
+
+@router.post("/continue", status_code=202)
+async def continue_video(request: Continue):
+    try:
+        return await video_generation.submit_continuation(**request.model_dump())
+    except video_generation.VideoUnavailable as exc:
+        raise HTTPException(409, str(exc)) from None
+    except (OSError, ValueError, KeyError):
+        raise HTTPException(
+            422,
+            "Choose an available 2B-generated clip and leave room in the queue. Extended videos must fit within 30 seconds.",
+        ) from None
 
 
 @router.post("/edit", status_code=202)

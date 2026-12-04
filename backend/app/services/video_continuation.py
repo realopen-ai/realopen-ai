@@ -1,0 +1,169 @@
+"""Bounded tail preparation and lossless joining of Studio-generated clips."""
+
+import asyncio
+from contextlib import suppress
+from fractions import Fraction
+import json
+import shutil
+
+from app.services import media_ffmpeg, studio_video
+from app.services.video_inference.catalog import MODEL
+
+OVERLAP = 17
+MAX_SECONDS = 30
+MAX_PREFIX_BYTES = 8 * 1024**2
+
+
+def supported_asset(asset, seconds=1):
+    recipe = asset.get("recipe", {})
+    return (
+        asset.get("origin") == "generated"
+        and recipe.get("model") == MODEL
+        and recipe.get("output") == "720p"
+        and asset.get("width") == 1152
+        and asset.get("height") == 720
+        and asset.get("audio") is False
+        and OVERLAP / 24 <= asset.get("duration", 0) <= MAX_SECONDS - seconds + 0.001
+    )
+
+
+async def inspect(ident, seconds):
+    asset = await asyncio.to_thread(studio_video.detail, ident)
+    if not supported_asset(asset, seconds):
+        raise ValueError(
+            "Choose an unedited 720p video generated with LTX-Video 2B; the extended video must fit within 30 seconds."
+        )
+    frames = await frame_count(studio_video.file(ident))
+    if frames < OVERLAP or frames + seconds * 24 > MAX_SECONDS * 24:
+        raise ValueError("The extended video must fit within 30 seconds.")
+    return {"asset": asset, "frames": frames}
+
+
+async def frame_count(path):
+    executable = shutil.which("ffprobe")
+    if not executable:
+        raise RuntimeError("FFmpeg is unavailable.")
+    process = await asyncio.create_subprocess_exec(
+        executable,
+        "-v",
+        "error",
+        "-protocol_whitelist",
+        "file,pipe",
+        "-format_whitelist",
+        "mov",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "stream=codec_name,width,height,avg_frame_rate,nb_frames",
+        "-of",
+        "json",
+        str(path),
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    try:
+        data, _ = await asyncio.wait_for(process.communicate(), 20)
+        if process.returncode or len(data) > 65536:
+            raise ValueError("The source video is unavailable.")
+        info = json.loads(data)["streams"][0]
+        frames = int(info["nb_frames"])
+        if (
+            info["codec_name"],
+            info["width"],
+            info["height"],
+            Fraction(info["avg_frame_rate"]),
+        ) != ("h264", 1152, 720, 24) or not 0 < frames <= MAX_SECONDS * 24:
+            raise ValueError("Continuation requires 24 fps H.264 video at 720p.")
+    except (KeyError, IndexError, TypeError, ZeroDivisionError) as exc:
+        raise ValueError("The source video timing is unavailable.") from exc
+    finally:
+        if process.returncode is None:
+            with suppress(ProcessLookupError):
+                process.kill()
+            await process.wait()
+    return frames
+
+
+async def prepare_tail(ident, frames, target):
+    async with media_ffmpeg.slots:
+        await media_ffmpeg.run(
+            [
+                "-protocol_whitelist",
+                "file,pipe",
+                "-format_whitelist",
+                "mov",
+                "-i",
+                str(studio_video.file(ident)),
+                "-map",
+                "0:V:0",
+                "-an",
+                "-vf",
+                f"trim=start_frame={frames - OVERLAP},setpts=PTS-STARTPTS,scale=768:480:flags=lanczos",
+                "-frames:v",
+                str(OVERLAP),
+                "-r",
+                "24",
+                "-fps_mode",
+                "cfr",
+                "-c:v",
+                "libx264",
+                "-crf",
+                "12",
+                "-threads",
+                "1",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+                str(target),
+            ],
+            timeout=60,
+        )
+    if target.stat().st_size > MAX_PREFIX_BYTES:
+        raise ValueError("The conditioning tail exceeds its size limit.")
+    return await asyncio.to_thread(target.read_bytes)
+
+
+async def append(ident, extension, directory):
+    # Fixed manifest entries cannot introduce URLs or user-controlled concat syntax.
+    if extension != directory / "result.mp4":
+        raise ValueError("Invalid continuation output.")
+    source_copy = directory / "concat-source.mp4"
+    manifest = directory / "concat.txt"
+    target = directory / "joined.mp4"
+    try:
+        copying = asyncio.create_task(
+            asyncio.to_thread(shutil.copyfile, studio_video.file(ident), source_copy)
+        )
+        try:
+            await asyncio.shield(copying)
+        except asyncio.CancelledError:
+            await copying
+            raise
+        manifest.write_text("file 'concat-source.mp4'\nfile 'result.mp4'\n")
+        async with media_ffmpeg.slots:
+            await media_ffmpeg.run(
+                [
+                    "-protocol_whitelist",
+                    "file,pipe",
+                    "-f",
+                    "concat",
+                    "-safe",
+                    "1",
+                    "-i",
+                    str(manifest),
+                    "-map",
+                    "0:v:0",
+                    "-an",
+                    "-c:v",
+                    "copy",
+                    "-movflags",
+                    "+faststart",
+                    str(target),
+                ],
+                timeout=60,
+            )
+        return target
+    finally:
+        source_copy.unlink(missing_ok=True)
+        manifest.unlink(missing_ok=True)
