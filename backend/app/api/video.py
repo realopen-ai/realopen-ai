@@ -33,7 +33,7 @@ class Generate(BaseModel):
     image: str | None = Field(default=None, max_length=28_000_000)
     image_id: UUID | None = None
     model: str | None = Field(default=None, max_length=100)
-    seconds: Literal[1, 2] = 2
+    seconds: int = Field(default=2, ge=1, le=30, strict=True)
     seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
 
     @model_validator(mode="after")
@@ -41,6 +41,15 @@ class Generate(BaseModel):
         if not self.prompt.strip() or (self.image is None) == (self.image_id is None):
             raise ValueError("Choose one starting image and describe its motion")
         return self
+
+
+class Continue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_id: UUID
+    prompt: str = Field(min_length=1, max_length=2000, pattern=r"\S")
+    seconds: int = Field(default=2, ge=1, le=30, strict=True)
+    seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
+    model: str | None = Field(default=None, max_length=100)
 
 
 class Edit(BaseModel):
@@ -94,6 +103,19 @@ async def generate(request: Generate):
         ) from exc
 
 
+@router.post("/continue", status_code=202)
+async def continue_video(request: Continue):
+    try:
+        return await video_generation.submit_continuation(**request.model_dump())
+    except video_generation.VideoUnavailable as exc:
+        raise HTTPException(409, str(exc)) from None
+    except (OSError, ValueError, KeyError):
+        raise HTTPException(
+            422,
+            "Choose an available video with at least 17 frames and leave room in the queue. Extended videos must fit within 30 seconds.",
+        ) from None
+
+
 @router.post("/edit", status_code=202)
 async def edit(request: Edit):
     try:
@@ -114,6 +136,16 @@ async def cancel(ident: UUID):
         return await video_jobs.cancel(ident)
     except (OSError, ValueError, KeyError) as exc:
         raise HTTPException(404, "This job is unavailable.") from exc
+
+
+@router.post("/jobs/{ident}/retry", status_code=202)
+async def retry_job(ident: UUID):
+    try:
+        return await video_jobs.retry(ident)
+    except (OSError, ValueError, KeyError):
+        raise HTTPException(
+            409, "This job cannot be resumed. Check its saved inputs and available queue space."
+        ) from None
 
 
 @router.get("/assets/{ident}")

@@ -1,3 +1,6 @@
+import { VideoDuration } from "./VideoDuration";
+import { validVideoDuration, extensionMaximum } from "@/lib/videoDuration";
+import { canExtendVideo } from "@/lib/videoContinuation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -7,6 +10,7 @@ import {
   Download,
   Film,
   Loader2,
+  ListPlus,
   RefreshCw,
   Trash2,
   Upload,
@@ -59,7 +63,7 @@ function stored() {
     return {
       model: typeof v.model === "string" ? v.model : "",
       prompt: typeof v.prompt === "string" ? v.prompt.slice(0, 2000) : "",
-      seconds: v.seconds === 1 ? (1 as const) : (2 as const),
+      seconds: validVideoDuration(v.seconds) ? Number(v.seconds) : 2,
       seed: typeof v.seed === "string" && v.seed ? v.seed : "42",
       random:
         typeof v.random === "boolean"
@@ -70,7 +74,7 @@ function stored() {
     return {
       model: "",
       prompt: "",
-      seconds: 2 as const,
+      seconds: 2,
       seed: "42",
       random: true,
     };
@@ -79,12 +83,15 @@ function stored() {
 export function VideoStudio({ active }: { active: boolean }) {
   const t = useT();
   const [params, setParams] = useSearchParams();
-  const [workspace, setWorkspace] = useState<"generate" | "edit">("generate");
+  const [workspace, setWorkspace] = useState<"generate" | "extend" | "edit">(
+    "generate",
+  );
   const [mobile, setMobile] = useState<"controls" | "preview">("controls");
   const [config, setConfig] = useState<VideoConfig | null>(null),
     [assets, setAssets] = useState<VideoAsset[]>([]),
     [more, setMore] = useState(false);
   const [selected, setSelected] = useState<VideoAsset | null>(null);
+  const selectionRevision = useRef(0);
   const [images, setImages] = useState<ImageGeneration[]>([]),
     [audio, setAudio] = useState<AudioClip[]>([]);
   const [image, setImage] = useState(""),
@@ -161,10 +168,11 @@ export function VideoStudio({ active }: { active: boolean }) {
     const id = params.get("video");
     if (!id || !active || selected?.id === id) return;
     let live = true;
+    const revision = selectionRevision.current;
     void videoClient
       .detail(id)
       .then((v) => {
-        if (live) choose(v);
+        if (live && revision === selectionRevision.current) choose(v);
       })
       .catch((e) => {
         if (live) setError(e.message);
@@ -172,7 +180,8 @@ export function VideoStudio({ active }: { active: boolean }) {
     return () => {
       live = false;
     };
-  }, [params, active, selected?.id]);
+    // Local selections update the route; they must not reload its previous id.
+  }, [params, active]);
   useEffect(() => {
     const id = params.get("animate");
     if (!id || !active) return;
@@ -194,14 +203,15 @@ export function VideoStudio({ active }: { active: boolean }) {
       });
     return () => controller.abort();
   }, [params, active]);
-  function choose(asset: VideoAsset) {
+  function choose(asset: VideoAsset, mode: "edit" | "extend" = "edit") {
+    selectionRevision.current++;
     setSelected(asset);
     setOptions(initial);
     setTrim(false);
     setCrop(false);
     setPosition(0);
     setSeek({ time: 0 });
-    setWorkspace("edit");
+    setWorkspace(mode);
     setMobile("preview");
     const next = new URLSearchParams(params);
     next.set("video", asset.id);
@@ -234,9 +244,44 @@ export function VideoStudio({ active }: { active: boolean }) {
     trim_end: options.end,
   };
   const rangeError = source ? trimError(source, trimOptions, trim) : null;
+  const modelChoices = config?.models.filter(
+    (model) =>
+      (workspace !== "extend" && draft.seconds <= 2) || model.continuation,
+  );
   const chosenModel =
-    config?.models.find((model) => model.id === draft.model) ||
-    config?.models.find((model) => model.default);
+    modelChoices?.find((model) => model.id === draft.model) ||
+    modelChoices?.find((model) => model.default) ||
+    modelChoices?.[0];
+  const extensionSources = assets.filter((asset) => canExtendVideo(asset));
+  if (
+    selected &&
+    canExtendVideo(selected) &&
+    !extensionSources.some((asset) => asset.id === selected.id)
+  )
+    extensionSources.unshift(selected);
+  function beginExtension(asset: VideoAsset) {
+    choose(asset, "extend");
+    setMobile("controls");
+    setPosition(Math.max(0, asset.duration - 0.001));
+    setSeek({ time: Math.max(0, asset.duration - 0.001) });
+    setDraft((current) => ({
+      ...current,
+      model: "ltx:Lightricks/LTX-Video-2B-0.9.8",
+      prompt:
+        typeof asset.recipe.prompt === "string"
+          ? asset.recipe.prompt.slice(0, 2000)
+          : current.prompt,
+    }));
+  }
+  const durationMaximum =
+    workspace === "extend"
+      ? selected
+        ? extensionMaximum(selected.duration)
+        : 30
+      : config?.models.some((model) => model.continuation)
+        ? 30
+        : 2;
+  const durationValid = validVideoDuration(draft.seconds, durationMaximum);
   const ready =
     !!config?.enabled && !!chosenModel?.eligible && chosenModel.installed;
   useEffect(
@@ -271,17 +316,28 @@ export function VideoStudio({ active }: { active: boolean }) {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-360 space-y-3 px-4 py-4 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Film className="size-4 text-muted-foreground" />
             <h2 className="text-sm font-medium">{t("studio.video.title")}</h2>
             <div className="ml-2 flex rounded-lg bg-secondary/60 p-0.5">
-              {(["generate", "edit"] as const).map((mode) => (
+              {(["generate", "extend", "edit"] as const).map((mode) => (
                 <Button
                   key={mode}
                   size="xs"
                   variant={workspace === mode ? "secondary" : "ghost"}
                   aria-pressed={workspace === mode}
-                  onClick={() => setWorkspace(mode)}
+                  onClick={() => {
+                    if (
+                      mode === "extend" &&
+                      selected &&
+                      canExtendVideo(selected)
+                    )
+                      beginExtension(selected);
+                    else {
+                      setWorkspace(mode);
+                      if (mode === "extend") setMobile("controls");
+                    }
+                  }}
                 >
                   {t(`studio.video.${mode}`)}
                 </Button>
@@ -322,59 +378,133 @@ export function VideoStudio({ active }: { active: boolean }) {
           <div
             className={`${mobile === "preview" ? "hidden" : ""} space-y-3 lg:block`}
           >
-            {workspace === "generate" ? (
+            {workspace !== "edit" ? (
               <>
-                <section className={panel}>
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-medium">
-                      {t("studio.video.startingImage")}
-                    </h3>
-                    <span className="text-[10px] text-muted-foreground">
-                      1152 × 720 · 24 fps
-                    </span>
-                  </div>
-                  {imagePreview && (
-                    <img
-                      src={imagePreview}
-                      alt={t("studio.video.startingImage")}
-                      className="aspect-[8/5] w-full rounded-lg object-cover"
-                    />
-                  )}
-                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border p-4 text-xs hover:bg-secondary/50">
-                    <Upload className="size-4" />
-                    {t("studio.video.chooseImage")}
-                    <input
-                      type="file"
-                      className="sr-only"
-                      accept="image/png,image/jpeg,image/webp"
-                      disabled={busy}
+                {workspace === "extend" ? (
+                  <section className={panel}>
+                    <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border p-3 text-xs hover:bg-secondary/50">
+                      <Upload className="size-4" />
+                      {t("studio.video.upload")}
+                      <input
+                        type="file"
+                        accept="video/*"
+                        className="sr-only"
+                        disabled={busy || !config?.editing_ready}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (file)
+                            void action(async () => {
+                              if (file.size > 100 * 1024 ** 2)
+                                throw new Error(t("studio.video.uploadLimit"));
+                              const asset = await videoClient.upload(file);
+                              choose(asset, "extend");
+                              if (canExtendVideo(asset)) beginExtension(asset);
+                              await refresh();
+                            });
+                          event.target.value = "";
+                        }}
+                      />
+                    </label>
+                    {selected && !canExtendVideo(selected) && (
+                      <p
+                        role="status"
+                        className="text-xs text-muted-foreground"
+                      >
+                        {t("studio.video.extendTrimFirst")}
+                      </p>
+                    )}
+                    <label className="block space-y-2 text-xs font-medium">
+                      <span>{t("studio.video.extendSource")}</span>
+                      <select
+                        className={field}
+                        value={selected?.id || ""}
+                        aria-label={t("studio.video.extendSource")}
+                        onChange={(event) => {
+                          const asset = extensionSources.find(
+                            (item) => item.id === event.target.value,
+                          );
+                          if (asset) beginExtension(asset);
+                        }}
+                      >
+                        <option value="">
+                          {t("studio.video.chooseVideo")}
+                        </option>
+                        {extensionSources.map((asset) => (
+                          <option key={asset.id} value={asset.id}>
+                            {asset.name.slice(0, 60)} ·{" "}
+                            {asset.duration.toFixed(2)}s
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <p className="text-[11px] text-muted-foreground">
+                      {t("studio.video.extendHelp")}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {t("studio.video.extendSourceHelp")}
+                    </p>
+                    {!modelChoices?.length && (
+                      <p
+                        role="status"
+                        className="text-[11px] text-muted-foreground"
+                      >
+                        {t("studio.video.extendUnavailable")}
+                      </p>
+                    )}
+                  </section>
+                ) : (
+                  <section className={panel}>
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-medium">
+                        {t("studio.video.startingImage")}
+                      </h3>
+                      <span className="text-[10px] text-muted-foreground">
+                        1152 × 720 · 24 fps
+                      </span>
+                    </div>
+                    {imagePreview && (
+                      <img
+                        src={imagePreview}
+                        alt={t("studio.video.startingImage")}
+                        className="aspect-[8/5] w-full rounded-lg object-cover"
+                      />
+                    )}
+                    <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border p-4 text-xs hover:bg-secondary/50">
+                      <Upload className="size-4" />
+                      {t("studio.video.chooseImage")}
+                      <input
+                        type="file"
+                        className="sr-only"
+                        accept="image/png,image/jpeg,image/webp"
+                        disabled={busy}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void action(() => readImage(f));
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    <select
+                      aria-label={t("studio.video.libraryImage")}
+                      className={field}
+                      value={imageId}
                       onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) void action(() => readImage(f));
-                        e.target.value = "";
+                        setImageId(e.target.value);
+                        setImage("");
                       }}
-                    />
-                  </label>
-                  <select
-                    aria-label={t("studio.video.libraryImage")}
-                    className={field}
-                    value={imageId}
-                    onChange={(e) => {
-                      setImageId(e.target.value);
-                      setImage("");
-                    }}
-                  >
-                    <option value="">{t("studio.video.libraryImage")}</option>
-                    {images.map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.prompt.slice(0, 65)}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="text-[11px] text-muted-foreground">
-                    {t("studio.video.centerCrop")}
-                  </p>
-                </section>
+                    >
+                      <option value="">{t("studio.video.libraryImage")}</option>
+                      {images.map((i) => (
+                        <option key={i.id} value={i.id}>
+                          {i.prompt.slice(0, 65)}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-muted-foreground">
+                      {t("studio.video.centerCrop")}
+                    </p>
+                  </section>
+                )}
                 <section className={panel}>
                   <label
                     className="block text-xs font-medium"
@@ -392,25 +522,18 @@ export function VideoStudio({ active }: { active: boolean }) {
                       setDraft({ ...draft, prompt: e.target.value })
                     }
                   />
-                  <div className="flex gap-1">
-                    {([1, 2] as const).map((seconds) => (
-                      <Button
-                        key={seconds}
-                        size="sm"
-                        variant={
-                          draft.seconds === seconds ? "secondary" : "outline"
-                        }
-                        className="flex-1"
-                        aria-pressed={draft.seconds === seconds}
-                        onClick={() => setDraft({ ...draft, seconds })}
-                      >
-                        {t("studio.video.seconds").replace(
-                          "{n}",
-                          String(seconds),
-                        )}
-                      </Button>
-                    ))}
-                  </div>
+                  <VideoDuration
+                    value={draft.seconds}
+                    maximum={durationMaximum}
+                    extending={workspace === "extend"}
+                    disabled={busy}
+                    onChange={(seconds) => setDraft({ ...draft, seconds })}
+                  />
+                  {draft.seconds > 2 && (
+                    <p className="text-[11px] text-muted-foreground">
+                      {t("studio.video.longDurationHelp")}
+                    </p>
+                  )}
                   <details className="group/advanced overflow-hidden rounded-xl border border-border/60 bg-background/40">
                     <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-2 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                       <SlidersHorizontal className="size-3.5" />
@@ -475,7 +598,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                   </details>
                 </section>
                 <section className={`${panel} text-xs`}>
-                  {config && config.models.length > 0 && (
+                  {modelChoices && modelChoices.length > 0 && (
                     <>
                       <label className="block space-y-1 text-xs">
                         <span>{t("studio.video.model")}</span>
@@ -488,7 +611,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                             setDraft({ ...draft, model: event.target.value })
                           }
                         >
-                          {config.models.map((model) => (
+                          {modelChoices.map((model) => (
                             <option
                               key={model.id}
                               value={model.id}
@@ -583,22 +706,34 @@ export function VideoStudio({ active }: { active: boolean }) {
                   disabled={
                     busy ||
                     !ready ||
-                    (!image && !imageId) ||
+                    (workspace === "extend"
+                      ? !selected || !canExtendVideo(selected, draft.seconds)
+                      : !image && !imageId) ||
                     !draft.prompt.trim() ||
                     !seedValid ||
+                    !durationValid ||
                     pending.length >= 8
                   }
                   onClick={() =>
                     void action(async () => {
-                      const job = await videoClient.generate({
-                        model: chosenModel?.id,
-                        prompt: draft.prompt,
-                        ...(image
-                          ? { image: image.split(",")[1] }
-                          : { image_id: imageId }),
-                        seconds: draft.seconds,
-                        seed: draft.random ? null : Number(draft.seed),
-                      });
+                      const job =
+                        workspace === "extend" && selected
+                          ? await videoClient.extend({
+                              source_id: selected.id,
+                              model: chosenModel?.id,
+                              prompt: draft.prompt,
+                              seconds: draft.seconds,
+                              seed: draft.random ? null : Number(draft.seed),
+                            })
+                          : await videoClient.generate({
+                              model: chosenModel?.id,
+                              prompt: draft.prompt,
+                              ...(image
+                                ? { image: image.split(",")[1] }
+                                : { image_id: imageId }),
+                              seconds: draft.seconds,
+                              seed: draft.random ? null : Number(draft.seed),
+                            });
                       submitted.current = job.id;
                       await videoQueue.refresh();
                       setMobile("preview");
@@ -607,10 +742,18 @@ export function VideoStudio({ active }: { active: boolean }) {
                 >
                   {busy ? (
                     <Loader2 className="animate-spin" />
+                  ) : pending.length > 0 ? (
+                    <ListPlus />
                   ) : (
                     <WandSparkles />
                   )}
-                  {t("studio.video.generate")}
+                  {t(
+                    pending.length > 0
+                      ? "studio.video.addToQueue"
+                      : workspace === "extend"
+                        ? "studio.video.extend"
+                        : "studio.video.generate",
+                  )}
                 </Button>
               </>
             ) : (
@@ -898,31 +1041,21 @@ export function VideoStudio({ active }: { active: boolean }) {
                     {selected.name}
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
+                    {canExtendVideo(selected) && (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => beginExtension(selected)}
+                      >
+                        <WandSparkles />
+                        {t("studio.video.extend")}
+                      </Button>
+                    )}
                     <Button asChild size="xs" variant="outline">
                       <a href={`${selected.media_url}?download=true`} download>
                         <Download />
                         {t("studio.video.download")}
-                      </a>
-                    </Button>
-                    <select
-                      aria-label={t("studio.video.frameFormat")}
-                      className="rounded border border-border bg-background px-2 py-1 text-xs"
-                      value={frameFormat}
-                      onChange={(e) =>
-                        setFrameFormat(
-                          e.target.value === "jpeg" ? "jpeg" : "png",
-                        )
-                      }
-                    >
-                      <option value="png">PNG</option>
-                      <option value="jpeg">JPEG</option>
-                    </select>
-                    <Button asChild size="xs" variant="ghost">
-                      <a
-                        href={`/api/studio/video/assets/${selected.id}/frame?time=${Math.max(0, Math.min(position, selected.duration - 0.001))}&format=${frameFormat}`}
-                        download
-                      >
-                        {t("studio.video.extract")} · {position.toFixed(2)}s
                       </a>
                     </Button>
                     <Button
@@ -953,6 +1086,36 @@ export function VideoStudio({ active }: { active: boolean }) {
                       }
                     >
                       <Trash2 />
+                    </Button>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={t("studio.video.frameSnapshot")}
+                    className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3"
+                  >
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {t("studio.video.frameSnapshot")}
+                    </span>
+                    <select
+                      aria-label={t("studio.video.frameFormat")}
+                      className="rounded border border-border bg-background px-2 py-1 text-xs"
+                      value={frameFormat}
+                      onChange={(e) =>
+                        setFrameFormat(
+                          e.target.value === "jpeg" ? "jpeg" : "png",
+                        )
+                      }
+                    >
+                      <option value="png">PNG</option>
+                      <option value="jpeg">JPEG</option>
+                    </select>
+                    <Button asChild size="xs" variant="ghost">
+                      <a
+                        href={`/api/studio/video/assets/${selected.id}/frame?time=${Math.max(0, Math.min(position, selected.duration - 0.001))}&format=${frameFormat}`}
+                        download
+                      >
+                        {t("studio.video.extract")} · {position.toFixed(2)}s
+                      </a>
                     </Button>
                   </div>
                   {selected.origin === "generated" && (

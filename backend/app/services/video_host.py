@@ -33,6 +33,8 @@ class Install(BaseModel):
 
 
 class HostGenerate(Generate):
+    seconds: Literal[1, 2] = 2
+    exact_frames: bool = Field(default=False, strict=True)
     profile: (
         Literal[
             "apple_medium",
@@ -44,6 +46,13 @@ class HostGenerate(Generate):
         ]
         | None
     ) = None
+
+
+class HostContinue(Install):
+    video: str = Field(min_length=1, max_length=12_000_000)
+    prompt: str = Field(min_length=1, max_length=2000, pattern=r"\S")
+    seconds: Literal[1, 2] = 2
+    seed: int = Field(ge=0, le=2**32 - 1)
 
 
 @router.get("/status")
@@ -92,3 +101,8 @@ async def generate(request: HostGenerate):
     payload = request.model_dump(exclude={"image_id"})
     payload["image"] = base64.b64encode(image).decode()
     return response("generate", payload)
+
+
+@router.post("/continue")
+async def continue_video(request: HostContinue):
+    return response("continue", request.model_dump())

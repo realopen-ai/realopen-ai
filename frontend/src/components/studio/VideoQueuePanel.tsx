@@ -30,10 +30,20 @@ export function VideoQueuePanel({
           className="rounded-lg border border-border/70 p-3 text-xs"
         >
           <p className="mb-1 font-medium">
-            {job.operation === "generate"
-              ? t("studio.video.generate")
-              : t("studio.video.export")}
+            {job.operation === "continue"
+              ? t("studio.video.extend")
+              : job.operation === "generate"
+                ? t("studio.video.generate")
+                : t("studio.video.export")}
           </p>
+          {typeof job.parameters.prompt === "string" && (
+            <p
+              className="mb-1 truncate text-[11px] text-muted-foreground"
+              title={job.parameters.prompt}
+            >
+              {job.parameters.prompt}
+            </p>
+          )}
           <p
             role="status"
             className={
@@ -55,6 +65,35 @@ export function VideoQueuePanel({
             >
               {t("common.cancel")}
             </Button>
+          )}
+          {job.can_resume && ["failed", "cancelled"].includes(job.state) && (
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                void videoClient
+                  .retry(job.id)
+                  .then(() => videoQueue.refresh())
+                  .catch((e) => setError(e.message));
+              }}
+            >
+              {t("studio.video.resume")}
+            </Button>
+          )}
+          {videoPending(job) && typeof job.percent === "number" && (
+            <div
+              className="mt-2 h-1 overflow-hidden rounded-full bg-secondary"
+              role="progressbar"
+              aria-label={t("studio.video.progress")}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.max(0, Math.min(100, job.percent))}
+            >
+              <div
+                className="h-full bg-foreground/70 transition-[width]"
+                style={{ width: `${Math.max(0, Math.min(100, job.percent))}%` }}
+              />
+            </div>
           )}
           {job.result && onOpen && (
             <Button

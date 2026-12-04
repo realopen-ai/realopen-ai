@@ -123,3 +123,47 @@ test("model catalogue rejects malformed readiness and generation forwards the se
     globalThis.fetch = original;
   }
 });
+
+test("continuation sends the source id and parses durable extension jobs", async () => {
+  const { videoClient } = await import("../src/api/videoClient.ts");
+  const original = globalThis.fetch;
+  let sent: Record<string, unknown> = {},
+    route = "";
+  globalThis.fetch = async (input, init) => {
+    route = String(input);
+    sent = JSON.parse(String(init?.body));
+    return new Response(
+      JSON.stringify({
+        id,
+        operation: "continue",
+        created_at: asset.created_at,
+        state: "waiting",
+        message: "Waiting",
+        parameters: sent,
+        result: null,
+      }),
+    );
+  };
+  try {
+    const job = await videoClient.extend({
+      source_id: id,
+      prompt: "Continue the motion",
+      seconds: 2,
+      seed: 43,
+    });
+    assert.equal(route, "/api/studio/video/continue");
+    assert.equal(sent.source_id, id);
+    assert.equal(sent.seconds, 2);
+    assert.equal(job.operation, "continue");
+    await assert.rejects(() =>
+      videoClient.extend({
+        source_id: "../private",
+        prompt: "Motion",
+        seconds: 1,
+        seed: null,
+      }),
+    );
+  } finally {
+    globalThis.fetch = original;
+  }
+});

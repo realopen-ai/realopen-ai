@@ -18,6 +18,7 @@ from catalog import MODEL as MODEL_ID, CONFIG_REPO, CONFIG_REVISION, selection  
 MODEL = "Lightricks/LTX-Video"
 REVISION = "8984fa25007f376c1a299016d0957a37a2f797bb"
 CHECKPOINT = "ltxv-2b-0.9.8-distilled.safetensors"
+MIN_AVAILABLE_MEMORY = 1024**3
 
 
 def emit(**event):
@@ -110,6 +111,8 @@ class Progress(io.TextIOBase):
 
 
 def generate(root, request):
+    if type(request.get("seconds")) is not int or request["seconds"] not in (1, 2):
+        raise ValueError("Native video calls are limited to one or two seconds.")
     selected, spec = selection(request.get("model"))
     import psutil
     import numpy as np
@@ -119,9 +122,9 @@ def generate(root, request):
 
     memory = psutil.virtual_memory()
     rss_budget = (
-        min(11 * 1024**3, memory.available - 2 * 1024**3)
+        min(11 * 1024**3, memory.available - MIN_AVAILABLE_MEMORY)
         if selected == MODEL_ID and request.get("backend", "mlx") == "mlx"
-        else max(0, memory.available - max(2 * 1024**3, memory.total * 0.12))
+        else max(0, memory.available - max(MIN_AVAILABLE_MEMORY, memory.total * 0.12))
     )
     started = time.monotonic()
     swap = psutil.swap_memory().sout
@@ -131,8 +134,8 @@ def generate(root, request):
         process = psutil.Process()
         while not finished.wait(0.25):
             reason = None
-            if psutil.virtual_memory().available < 2 * 1024**3:
-                reason = "Available memory fell below 2 GiB. Unload other models and close memory-heavy apps before retrying."
+            if psutil.virtual_memory().available < MIN_AVAILABLE_MEMORY:
+                reason = "Available memory fell below 1 GiB. Unload other models and close memory-heavy apps before retrying."
             elif process.memory_info().rss > rss_budget:
                 reason = "The video worker exceeded its available-memory budget."
             elif psutil.swap_memory().sout - swap > 1024**3:
@@ -143,14 +146,26 @@ def generate(root, request):
                 emit(event="error", message=reason)
                 os._exit(1)
 
-    if psutil.virtual_memory().available < 2 * 1024**3:
-        emit(event="error", message="Free at least 2 GiB of available memory before generating.")
+    if psutil.virtual_memory().available < MIN_AVAILABLE_MEMORY:
+        emit(event="error", message="Free at least 1 GiB of available memory before generating.")
         raise SystemExit(1)
     threading.Thread(target=guard, daemon=True).start()
     try:
-        image = np.array(
-            Image.open(io.BytesIO(base64.b64decode(request["image"], validate=True))).convert("RGB")
-        )
+        continuing = request.get("operation") == "continue"
+        video = None
+        image = None
+        if continuing:
+            if request.get("backend", "mlx") != "mlx" or selected != MODEL_ID:
+                raise ValueError("Continuation requires the 2B MLX model.")
+            from video_conditioning import decode_prefix
+
+            video = decode_prefix(request["video"])
+        else:
+            image = np.array(
+                Image.open(io.BytesIO(base64.b64decode(request["image"], validate=True))).convert(
+                    "RGB"
+                )
+            )
         if request.get("backend", "mlx") == "cuda":
             from cuda_pipeline import generate_frames
 
@@ -171,11 +186,21 @@ def generate(root, request):
                     request["prompt"],
                     width=768,
                     height=480,
-                    num_frames=25 if request["seconds"] == 1 else 49,
+                    num_frames=(17 if continuing else 1) + request["seconds"] * 24,
                     num_steps=spec["steps"],
                     seed=request["seed"],
                     image=image,
+                    **({"video": video} if continuing else {}),
                 )
+        if continuing:
+            # Every conditioning frame is already present in the source clip.
+            frames = frames[17:]
+            if len(frames) != request["seconds"] * 24:
+                raise ValueError("The continuation returned an invalid frame count.")
+        if not continuing and request.get("exact_frames") is True:
+            frames = frames[: request["seconds"] * 24]
+            if len(frames) != request["seconds"] * 24:
+                raise ValueError("The worker returned an invalid frame count.")
         emit(event="status", stage="upscale", message="Upscaling to 720p with Lanczos")
         # Export incrementally rather than materializing a second, larger frame array.
         with tempfile.TemporaryDirectory(prefix="ltx-export-") as directory:

@@ -26,6 +26,11 @@ async def submit(
         raise VideoUnavailable(
             "Enable Video Generation and install the selected model on a compatible runtime."
         )
+    if type(seconds) is not int or not 1 <= seconds <= 30:
+        raise ValueError("Choose a whole-number duration between 1 and 30 seconds.")
+    choice = next((entry for entry in status.get("models", []) if entry.get("id") == selected), {})
+    if seconds > 2 and choice.get("continuation") is not True:
+        raise VideoUnavailable("Long videos require the LTX-Video 2B MLX continuation runtime.")
     if (image is None) == (image_id is None):
         raise ValueError("Choose one starting image.")
     if image_id is not None:
@@ -51,4 +56,37 @@ async def submit(
             "image_id": str(image_id) if image_id is not None else None,
         },
         prepared,
+    )
+
+
+async def submit_continuation(
+    *, source_id, prompt, seconds=2, seed=None, model=None, chat_model=None
+):
+    from app.services import video_continuation
+
+    if not settings.is_module_enabled("video_generation"):
+        raise VideoUnavailable("Enable Video Generation before extending a clip.")
+    selected, _ = selection(model or video_runtime.MODEL, settings.HARDWARE_PROFILE)
+    status = await video_runtime.status(selected)
+    choice = next((entry for entry in status.get("models", []) if entry.get("id") == selected), {})
+    if not status["eligible"] or not status["installed"] or choice.get("continuation") is not True:
+        raise VideoUnavailable(
+            "Install the LTX-Video 2B MLX model and restart the native runtime to enable continuation."
+        )
+    if type(seconds) is not int or not 1 <= seconds <= 30:
+        raise ValueError("Choose a whole-number duration between 1 and 30 seconds.")
+    await video_continuation.inspect(source_id, seconds)
+    if chat_model:
+        from app.services.image_gen import release_chat_memory
+
+        await release_chat_memory(chat_model)
+    return video_jobs.create(
+        "continue",
+        {
+            "source_id": str(source_id),
+            "prompt": prompt,
+            "seconds": seconds,
+            "seed": seed,
+            "model": selected,
+        },
     )

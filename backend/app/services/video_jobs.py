@@ -1,17 +1,15 @@
 """Durable video jobs with cancellation and explicit restart recovery."""
 
 import asyncio
-import base64
-from contextlib import aclosing, suppress
+from contextlib import suppress
 from datetime import datetime, timezone
 import json
 import logging
-import secrets
 from uuid import UUID, uuid4
 
 from filelock import FileLock, Timeout
 from app.config import settings
-from app.services import studio_video, video_runtime
+from app.services import studio_video, video_sequence
 
 logger = logging.getLogger(__name__)
 PENDING = {"waiting", "running", "cancelling"}
@@ -39,7 +37,7 @@ def read(ident):
         not isinstance(record, dict)
         or record.get("id") != str(UUID(str(ident)))
         or record.get("state") not in PENDING | {"completed", "failed", "cancelled"}
-        or record.get("operation") not in {"generate", "edit"}
+        or record.get("operation") not in {"generate", "edit", "continue"}
         or not isinstance(record.get("parameters"), dict)
         or not isinstance(record.get("message"), str)
         or not isinstance(record.get("created_at"), str)
@@ -77,8 +75,9 @@ def history():
                                 message="The runtime restarted before this job finished. Retry the job.",
                             )
                             write(record)
-                            (path / "source.png").unlink(missing_ok=True)
-                            (path / "result.mp4").unlink(missing_ok=True)
+                            video_sequence.cleanup(path)
+                            record["can_resume"] = video_sequence.resumable(record, path)
+                            write(record)
                         finally:
                             lock.release()
                 records.append(record)
@@ -113,7 +112,9 @@ def create(operation, parameters, image=None):
         lock.release()
         raise
     _tasks[ident] = task
-    task.add_done_callback(lambda _: _tasks.pop(ident, None))
+    task.add_done_callback(
+        lambda finished: _tasks.pop(ident, None) if _tasks.get(ident) is finished else None
+    )
     return record
 
 
@@ -129,6 +130,38 @@ async def cancel(ident):
     return read(ident)
 
 
+async def retry(ident):
+    ident = str(ident)
+    lock = FileLock(folder(ident) / ".active", timeout=0)
+    try:
+        lock.acquire()
+    except Timeout:
+        raise ValueError("This video job is already active.") from None
+    try:
+        record = read(ident)
+        if record["state"] not in {"failed", "cancelled"} or not video_sequence.resumable(
+            record, folder(ident)
+        ):
+            raise ValueError("This video job cannot be resumed.")
+        if sum(row["state"] in PENDING for row in history()) >= 8:
+            raise ValueError("The video queue is full.")
+        (folder(ident) / "cancel").unlink(missing_ok=True)
+        record.update(
+            state="waiting", message="Resuming video", result=None, can_resume=False, percent=0
+        )
+        record["attempts"] = record.get("attempts", 1) + 1
+        write(record)
+        task = asyncio.create_task(run(record, lock))
+        _tasks[ident] = task
+        task.add_done_callback(
+            lambda finished: _tasks.pop(ident, None) if _tasks.get(ident) is finished else None
+        )
+        return record
+    except BaseException:
+        lock.release()
+        raise
+
+
 async def wait(ident, on_progress=None):
     """Wait across API workers; cancelling a chat also cancels its owned job."""
     previous = None
@@ -137,7 +170,16 @@ async def wait(ident, on_progress=None):
             record = await asyncio.to_thread(read, ident)
             progress = {
                 key: record.get(key)
-                for key in ("state", "message", "stage", "step", "steps", "percent")
+                for key in (
+                    "state",
+                    "message",
+                    "stage",
+                    "step",
+                    "steps",
+                    "percent",
+                    "segment",
+                    "segments",
+                )
             }
             if progress != previous and on_progress:
                 on_progress(progress)
@@ -162,10 +204,20 @@ async def run(record, lock):
         write(record)
 
         def progress(event):
+            if "percent" in event:
+                event = {**event, "percent": max(record.get("percent") or 0, event["percent"])}
             record.update(
                 {
                     key: event[key]
-                    for key in ("message", "stage", "step", "steps", "percent")
+                    for key in (
+                        "message",
+                        "stage",
+                        "step",
+                        "steps",
+                        "percent",
+                        "segment",
+                        "segments",
+                    )
                     if key in event
                 }
             )
@@ -181,59 +233,7 @@ async def run(record, lock):
                         {"percent": percent, "message": "Exporting edited video"}
                     ),
                 )
-            image = (directory / "source.png").read_bytes()
-            seed = parameters.get("seed")
-            if seed is None:
-                seed = secrets.randbelow(2**32)
-            record["parameters"]["seed"] = seed
-            result = None
-            async with aclosing(
-                video_runtime.events(
-                    "generate",
-                    model=(parameters.get("model") or video_runtime.MODEL),
-                    prompt=parameters["prompt"],
-                    seconds=parameters["seconds"],
-                    seed=seed,
-                    image=base64.b64encode(image).decode(),
-                )
-            ) as stream:
-                async for event in stream:
-                    if event.get("event") == "error":
-                        raise RuntimeError(event.get("message", "Video generation failed."))
-                    if event.get("event") == "done":
-                        data = base64.b64decode(event["video"], validate=True)
-                        if len(data) > 16 * 1024**2:
-                            raise ValueError("Video result exceeds the supported size")
-                        target = directory / "result.mp4"
-                        target.write_bytes(data)
-                        info = await studio_video.media_converter.probe(target)
-                        expected_frames = 25 if parameters["seconds"] == 1 else 49
-                        if (info["width"], info["height"]) != (1152, 720) or abs(
-                            info["duration"] - expected_frames / 24
-                        ) > 0.1:
-                            raise ValueError("The video runtime returned an invalid clip.")
-                        result = await studio_video.publish(
-                            target,
-                            name=parameters["prompt"],
-                            origin="generated",
-                            recipe={
-                                **parameters,
-                                "model": (parameters.get("model") or video_runtime.MODEL),
-                                "steps": video_runtime.MODELS[
-                                    (parameters.get("model") or video_runtime.MODEL)
-                                ]["steps"],
-                                "bits": 8,
-                                "upscaler": "lanczos",
-                                "output": "720p",
-                            },
-                            source_image=image,
-                        )
-                        target.unlink(missing_ok=True)
-                    else:
-                        progress(event)
-            if not result:
-                raise RuntimeError("The video worker returned no video.")
-            return result
+            return await video_sequence.render(record, directory, progress)
 
         async def watch():
             while True:
@@ -266,9 +266,10 @@ async def run(record, lock):
             watcher.cancel()
             with suppress(asyncio.CancelledError):
                 await watcher
+        completed = record["state"] == "completed"
+        video_sequence.cleanup(directory, completed=completed)
+        record["can_resume"] = not completed and video_sequence.resumable(record, directory)
         write(record)
-        (directory / "source.png").unlink(missing_ok=True)
-        (directory / "result.mp4").unlink(missing_ok=True)
         lock.release()
 
 
