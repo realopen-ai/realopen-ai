@@ -30,9 +30,11 @@ export function VideoQueuePanel({
           className="rounded-lg border border-border/70 p-3 text-xs"
         >
           <p className="mb-1 font-medium">
-            {job.operation === "generate"
-              ? t("studio.video.generate")
-              : t("studio.video.export")}
+            {job.operation === "continue"
+              ? t("studio.video.extend")
+              : job.operation === "generate"
+                ? t("studio.video.generate")
+                : t("studio.video.export")}
           </p>
           <p
             role="status"

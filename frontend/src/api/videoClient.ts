@@ -23,6 +23,7 @@ export interface VideoModel {
   steps: number;
   precision: string;
   evidence: "local" | "public";
+  continuation?: boolean;
 }
 export interface VideoConfig {
   eligible: boolean;
@@ -34,7 +35,7 @@ export interface VideoConfig {
 }
 export interface VideoJob {
   id: string;
-  operation: "generate" | "edit";
+  operation: "generate" | "edit" | "continue";
   state:
     "waiting" | "running" | "cancelling" | "completed" | "failed" | "cancelled";
   created_at: string;
@@ -93,7 +94,7 @@ export function parseVideoJob(value: unknown): VideoJob {
   if (
     !v ||
     !uuid.test(v.id) ||
-    !["generate", "edit"].includes(v.operation) ||
+    !["generate", "edit", "continue"].includes(v.operation) ||
     ![
       "waiting",
       "running",
@@ -151,6 +152,8 @@ export const videoClient = {
           [m.default, m.eligible, m.installed].every(
             (value) => typeof value === "boolean",
           ) &&
+          (m.continuation === undefined ||
+            typeof m.continuation === "boolean") &&
           typeof m.reason === "string" &&
           [8, 30].includes(m.steps) &&
           typeof m.precision === "string" &&
@@ -187,6 +190,16 @@ export const videoClient = {
     seed: number | null;
   }) {
     return parseVideoJob(await request("/generate", json(value)));
+  },
+  async extend(value: {
+    source_id: string;
+    prompt: string;
+    model?: string;
+    seconds: 1 | 2;
+    seed: number | null;
+  }) {
+    if (!uuid.test(value.source_id)) throw new Error("Invalid video id.");
+    return parseVideoJob(await request("/continue", json(value)));
   },
   async edit(source_id: string, options: VideoEdit) {
     return parseVideoJob(await request("/edit", json({ source_id, options })));
