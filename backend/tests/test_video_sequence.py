@@ -398,3 +398,117 @@ async def test_concurrent_resume_only_starts_one_worker(isolated, encoded, monke
     release.set()
     result = await finished(job)
     assert result["state"] == "completed" and calls == [42, 42]
+
+
+@pytest.mark.asyncio
+async def test_uploaded_portrait_video_is_fitted_and_audio_retained(isolated, encoded, monkeypatch):
+    path = isolated[0] / "portrait.webm"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=180x320:rate=30",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=48000",
+            "-t",
+            "2",
+            "-c:v",
+            "libvpx-vp9",
+            "-threads",
+            "1",
+            "-c:a",
+            "libopus",
+            str(path),
+        ],
+        check=True,
+    )
+    source = await studio_video.publish(path, name="Local portrait", media_type="video/webm")
+    original = studio_video.file(source["id"]).read_bytes()
+
+    async def events(operation, **payload):
+        assert operation == "continue" and payload["video"]
+        yield {"event": "done", "video": base64.b64encode(encoded[24].read_bytes()).decode()}
+
+    monkeypatch.setattr(video_runtime, "events", events)
+    result = await finished(
+        jobs.create(
+            "continue",
+            {
+                "model": MODEL,
+                "source_id": source["id"],
+                "prompt": "Motion",
+                "seconds": 1,
+                "seed": 42,
+            },
+        )
+    )
+    assert result["state"] == "completed", result
+    output = result["result"]
+    frames = round(source["duration"] * 24) + 24
+    assert output["audio"] and output["width"] == 1152 and output["height"] == 720
+    assert abs(output["duration"] - frames / 24) < 0.005
+    assert await video_continuation.frame_count(studio_video.file(output["id"])) == frames
+    assert studio_video.file(source["id"]).read_bytes() == original
+    audio = subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-i",
+            str(studio_video.file(output["id"])),
+            "-map",
+            "0:a:0",
+            "-ac",
+            "1",
+            "-ar",
+            "8000",
+            "-f",
+            "s16le",
+            "-",
+        ],
+        capture_output=True,
+        check=True,
+    ).stdout
+    import numpy as np
+
+    samples = np.frombuffer(audio, dtype="<i2").astype(float)
+    assert np.abs(samples[4000:8000]).mean() > 100
+    assert np.abs(samples[-4000:]).mean() < 1
+    # The normalized result remains eligible for another extension, including audio.
+    assert video_continuation.supported_asset(output)
+
+
+@pytest.mark.asyncio
+async def test_silent_upload_remains_silent_and_normalizes_only_working_copy(
+    isolated, encoded, monkeypatch
+):
+    source = await studio_video.publish(encoded[25], name="Silent upload")
+    original = studio_video.file(source["id"]).read_bytes()
+
+    async def events(operation, **payload):
+        yield {"event": "done", "video": base64.b64encode(encoded[24].read_bytes()).decode()}
+
+    monkeypatch.setattr(video_runtime, "events", events)
+    result = await finished(
+        jobs.create(
+            "continue",
+            {
+                "model": MODEL,
+                "source_id": source["id"],
+                "prompt": "Motion",
+                "seconds": 1,
+                "seed": 42,
+            },
+        )
+    )
+    assert result["state"] == "completed", result
+    assert not result["result"]["audio"]
+    assert await video_continuation.frame_count(studio_video.file(result["result"]["id"])) == 49
+    assert studio_video.file(source["id"]).read_bytes() == original

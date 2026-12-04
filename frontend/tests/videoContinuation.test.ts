@@ -12,17 +12,17 @@ const asset = (changes: Partial<VideoAsset> = {}) =>
     recipe: { model: "ltx:Lightricks/LTX-Video-2B-0.9.8", output: "720p" },
     ...changes,
   }) as VideoAsset;
-test("only canonical generated clips can be extended", () => {
+test("uploaded, edited and generated clips can be extended within the budget", () => {
   assert.equal(canExtendVideo(asset()), true);
   for (const changes of [
     { origin: "upload" },
     { origin: "edit" },
     { audio: true },
     { width: 768 },
-    { duration: NaN },
-    { duration: 0.5 },
     { recipe: { model: "unknown" } },
   ])
+    assert.equal(canExtendVideo(asset(changes as Partial<VideoAsset>)), true);
+  for (const changes of [{ duration: NaN }, { duration: 0.5 }])
     assert.equal(canExtendVideo(asset(changes as Partial<VideoAsset>)), false);
 });
 test("continuation respects the combined duration budget", () => {

@@ -265,7 +265,7 @@ export function VideoStudio({ active }: { active: boolean }) {
     setSeek({ time: Math.max(0, asset.duration - 0.001) });
     setDraft((current) => ({
       ...current,
-      model: String(asset.recipe.model),
+      model: "ltx:Lightricks/LTX-Video-2B-0.9.8",
       prompt:
         typeof asset.recipe.prompt === "string"
           ? asset.recipe.prompt.slice(0, 2000)
@@ -381,6 +381,37 @@ export function VideoStudio({ active }: { active: boolean }) {
               <>
                 {workspace === "extend" ? (
                   <section className={panel}>
+                    <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border p-3 text-xs hover:bg-secondary/50">
+                      <Upload className="size-4" />
+                      {t("studio.video.upload")}
+                      <input
+                        type="file"
+                        accept="video/*"
+                        className="sr-only"
+                        disabled={busy || !config?.editing_ready}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (file)
+                            void action(async () => {
+                              if (file.size > 100 * 1024 ** 2)
+                                throw new Error(t("studio.video.uploadLimit"));
+                              const asset = await videoClient.upload(file);
+                              choose(asset, "extend");
+                              if (canExtendVideo(asset)) beginExtension(asset);
+                              await refresh();
+                            });
+                          event.target.value = "";
+                        }}
+                      />
+                    </label>
+                    {selected && !canExtendVideo(selected) && (
+                      <p
+                        role="status"
+                        className="text-xs text-muted-foreground"
+                      >
+                        {t("studio.video.extendTrimFirst")}
+                      </p>
+                    )}
                     <label className="block space-y-2 text-xs font-medium">
                       <span>{t("studio.video.extendSource")}</span>
                       <select

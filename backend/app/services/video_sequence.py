@@ -13,6 +13,7 @@ from app.services.video_inference.catalog import REVISION
 
 TRANSIENT = (
     "result.mp4",
+    "with-audio.mp4",
     "prepared.mp4",
     "context.mp4",
     "joined.mp4",
@@ -111,7 +112,7 @@ async def render(record, directory, progress):
                 info = await continuation.inspect(parameters["source_id"], seconds)
                 source_frames = info["frames"]
                 part = directory / "source-input.part.mp4"
-                await io(shutil.copyfile, studio_video.file(parameters["source_id"]), part)
+                await continuation.normalize_source(parameters["source_id"], info, part)
                 part.replace(source)
         checkpoint = {
             "version": 1,
@@ -256,6 +257,8 @@ async def render(record, directory, progress):
         else segments / "000.mp4"
     )
     goal = source_frames + seconds * 24
+    if extending:
+        output = await continuation.restore_audio(directory, output, goal)
     if await continuation.frame_count(output) != goal:
         raise ValueError("The completed video has an invalid frame count.")
     info = await studio_video.media_converter.probe(output)

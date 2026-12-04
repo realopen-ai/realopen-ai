@@ -4,10 +4,10 @@ import asyncio
 from contextlib import suppress
 from fractions import Fraction
 import json
+import math
 import shutil
 
 from app.services import media_ffmpeg, studio_video
-from app.services.video_inference.catalog import MODEL
 
 OVERLAP = 17
 MAX_SECONDS = 30
@@ -15,15 +15,13 @@ MAX_PREFIX_BYTES = 8 * 1024**2
 
 
 def supported_asset(asset, seconds=1):
-    recipe = asset.get("recipe", {})
+    duration = asset.get("duration", 0)
     return (
-        asset.get("origin") == "generated"
-        and recipe.get("model") == MODEL
-        and recipe.get("output") == "720p"
-        and asset.get("width") == 1152
-        and asset.get("height") == 720
-        and asset.get("audio") is False
-        and OVERLAP / 24 <= asset.get("duration", 0) <= MAX_SECONDS - seconds + 0.001
+        type(duration) in (int, float)
+        and math.isfinite(duration)
+        and duration > 0
+        and math.floor(duration * 24 + 0.5) >= OVERLAP
+        and math.floor(duration * 24 + 0.5) + seconds * 24 <= MAX_SECONDS * 24
     )
 
 
@@ -31,12 +29,114 @@ async def inspect(ident, seconds):
     asset = await asyncio.to_thread(studio_video.detail, ident)
     if not supported_asset(asset, seconds):
         raise ValueError(
-            "Choose an unedited 720p video generated with LTX-Video 2B; the extended video must fit within 30 seconds."
+            "Choose a video with at least 17 frames; the extended video must fit within 30 seconds. Trim longer videos in Edit first."
         )
-    frames = await frame_count(studio_video.file(ident))
-    if frames < OVERLAP or frames + seconds * 24 > MAX_SECONDS * 24:
-        raise ValueError("The extended video must fit within 30 seconds.")
-    return {"asset": asset, "frames": frames}
+    return {"asset": asset, "frames": math.floor(asset["duration"] * 24 + 0.5)}
+
+
+async def normalize_source(ident, info, target):
+    source = studio_video.file(ident)
+    # Canonical sources retain their encoded video frames; other uploads are fitted
+    # inside the landscape canvas so portrait content is not cropped away.
+    try:
+        canonical = (
+            info["asset"]["origin"] == "generated"
+            and info["asset"]["width"] == 1152
+            and info["asset"]["height"] == 720
+            and await frame_count(source) == info["frames"]
+        )
+    except (ValueError, KeyError):
+        canonical = False
+    if canonical:
+        copying = asyncio.create_task(asyncio.to_thread(shutil.copyfile, source, target))
+        try:
+            await asyncio.shield(copying)
+        except asyncio.CancelledError:
+            await copying
+            raise
+    else:
+        filters = "fps=24,scale=1152:720:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,pad=1152:720:(ow-iw)/2:(oh-ih)/2,setsar=1,tpad=stop_mode=clone:stop_duration=30"
+        async with media_ffmpeg.slots:
+            await media_ffmpeg.run(
+                [
+                    "-protocol_whitelist",
+                    "file,pipe",
+                    "-format_whitelist",
+                    studio_video.media_converter.DEMUXERS,
+                    "-i",
+                    str(source),
+                    "-map",
+                    "0:V:0",
+                    "-map",
+                    "0:a:0?",
+                    "-vf",
+                    filters,
+                    "-frames:v",
+                    str(info["frames"]),
+                    "-t",
+                    str(info["frames"] / 24),
+                    "-c:v",
+                    "libx264",
+                    "-crf",
+                    "18",
+                    "-threads",
+                    "1",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-c:a",
+                    "aac",
+                    "-af",
+                    "apad",
+                    "-movflags",
+                    "+faststart",
+                    str(target),
+                ],
+                timeout=120,
+            )
+    if await frame_count(target) != info["frames"]:
+        raise ValueError("The source video could not be normalized to its expected duration.")
+
+
+async def restore_audio(directory, video, frames):
+    source = directory / "source-input.mp4"
+    info = await studio_video.media_converter.probe(source)
+    if not info["audio"]:
+        return video
+    target = directory / "with-audio.mp4"
+    async with media_ffmpeg.slots:
+        await media_ffmpeg.run(
+            [
+                "-protocol_whitelist",
+                "file,pipe",
+                "-format_whitelist",
+                "mov",
+                "-i",
+                str(video),
+                "-protocol_whitelist",
+                "file,pipe",
+                "-format_whitelist",
+                "mov",
+                "-i",
+                str(source),
+                "-map",
+                "0:v:0",
+                "-map",
+                "1:a:0",
+                "-c:v",
+                "copy",
+                "-c:a",
+                "aac",
+                "-af",
+                "apad",
+                "-t",
+                str(frames / 24),
+                "-movflags",
+                "+faststart",
+                str(target),
+            ],
+            timeout=120,
+        )
+    return target
 
 
 async def frame_count(path):

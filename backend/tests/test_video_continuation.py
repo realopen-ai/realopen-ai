@@ -43,16 +43,12 @@ def asset(**changes):
 @pytest.mark.parametrize(
     "changes",
     [
-        {"origin": "upload"},
-        {"origin": "edit"},
-        {"audio": True},
-        {"width": 768},
         {"duration": 0.5},
         {"duration": 30},
-        {"recipe": {"model": "unknown"}},
+        {"duration": float("nan")},
     ],
 )
-def test_ineligible_sources_are_not_silently_resized_or_resampled(changes):
+def test_sources_outside_duration_budget_are_rejected(changes):
     assert not continuation.supported_asset(asset(**changes))
 
 
@@ -420,3 +416,17 @@ def test_restart_recovery_removes_all_continuation_staging_files(tmp_path, monke
         (directory / name).write_bytes(b"partial")
     assert jobs.history()[0]["state"] == "failed"
     assert all(not (directory / name).exists() for name in names)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"origin": "upload"},
+        {"origin": "edit"},
+        {"audio": True},
+        {"width": 768},
+        {"recipe": {"model": "unknown"}},
+    ],
+)
+def test_local_and_edited_sources_can_be_normalized(changes):
+    assert continuation.supported_asset(asset(**changes))

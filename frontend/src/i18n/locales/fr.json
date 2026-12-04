@@ -1536,9 +1536,9 @@
   "studio.video": "Vidéo",
   "studio.video.extend": "Prolonger",
   "studio.video.extendSource": "Continuer depuis une vidéo",
-  "studio.video.chooseVideo": "Choisir une vidéo générée",
+  "studio.video.chooseVideo": "Choisir une vidéo",
   "studio.video.extendHelp": "Poursuivez le mouvement depuis les dernières images. Une nouvelle vidéo contient l’original puis la suite ; la source est conservée.",
-  "studio.video.extendSourceHelp": "Utilisez un clip 720p muet et non modifié généré avec LTX-Video 2B. La durée totale doit rester sous 30 secondes. Le mouvement et l’apparence peuvent varier entre les segments.",
+  "studio.video.extendSourceHelp": "Importez une vidéo locale ou choisissez un clip enregistré. Une copie est adaptée au paysage 720p à 24 i/s. Le son original est conservé, puis prolongé par du silence. La durée totale doit tenir dans 30 secondes. Le mouvement et l’apparence peuvent varier entre les segments.",
   "studio.video.extendUnavailable": "La continuation nécessite actuellement le moteur MLX LTX-Video 2B. Redémarrez le moteur natif après la mise à jour.",
   "studio.video.addSeconds": "+ {n} s",
   "studio.video.duration": "Durée",
@@ -1620,5 +1620,6 @@
   "studio.video.publicEvidence": "Basé sur des résultats publics ; cette configuration n’a pas été mesurée localement sur votre matériel.",
   "studio.video.installSelected": "Installer le modèle sélectionné",
   "studio.video.installFailed": "Échec de l’installation. Consultez le journal du runtime et réessayez.",
-  "studio.video.generatedModelInfo": "{model} · 8 bits · {steps} étapes · Lanczos 720p"
+  "studio.video.generatedModelInfo": "{model} · 8 bits · {steps} étapes · Lanczos 720p",
+  "studio.video.extendTrimFirst": "Utilisez Modifier pour raccourcir cette vidéo et laisser de la place dans la limite de 30 secondes. Conservez au moins 17 images."
 }

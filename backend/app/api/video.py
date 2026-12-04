@@ -112,7 +112,7 @@ async def continue_video(request: Continue):
     except (OSError, ValueError, KeyError):
         raise HTTPException(
             422,
-            "Choose an available 2B-generated clip and leave room in the queue. Extended videos must fit within 30 seconds.",
+            "Choose an available video with at least 17 frames and leave room in the queue. Extended videos must fit within 30 seconds.",
         ) from None
 
 

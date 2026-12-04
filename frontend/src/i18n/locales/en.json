@@ -1536,9 +1536,9 @@
   "studio.video": "Video",
   "studio.video.extend": "Extend",
   "studio.video.extendSource": "Continue from video",
-  "studio.video.chooseVideo": "Choose a generated video",
+  "studio.video.chooseVideo": "Choose a video",
   "studio.video.extendHelp": "Continue motion from the final frames. A new video contains the original followed by the extension; the source stays unchanged.",
-  "studio.video.extendSourceHelp": "Use an unedited, silent 720p clip generated with LTX-Video 2B. The combined clip must fit within 30 seconds. Motion and appearance can drift between segments.",
+  "studio.video.extendSourceHelp": "Upload a local video or choose a saved clip. A working copy is fitted to landscape 720p at 24 fps. Original audio is retained, with silence during the generated extension. Combined length must fit within 30 seconds. Motion and appearance can drift between segments.",
   "studio.video.extendUnavailable": "Continuation currently requires the LTX-Video 2B MLX runtime. Restart the native runtime after updating.",
   "studio.video.addSeconds": "Add {n}s",
   "studio.video.duration": "Duration",
@@ -1620,5 +1620,6 @@
   "studio.video.publicEvidence": "Based on public reports; this runtime has not been benchmarked locally on your hardware.",
   "studio.video.installSelected": "Install selected model",
   "studio.video.installFailed": "Model installation failed. Check the runtime log and retry.",
-  "studio.video.generatedModelInfo": "{model} · 8-bit · {steps} steps · Lanczos 720p"
+  "studio.video.generatedModelInfo": "{model} · 8-bit · {steps} steps · Lanczos 720p",
+  "studio.video.extendTrimFirst": "This video cannot be extended yet. Use Edit to trim it to leave room within 30 seconds; keep at least 17 frames."
 }
