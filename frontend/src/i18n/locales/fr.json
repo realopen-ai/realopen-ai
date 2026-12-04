@@ -1621,5 +1621,7 @@
   "studio.video.installSelected": "Installer le modèle sélectionné",
   "studio.video.installFailed": "Échec de l’installation. Consultez le journal du runtime et réessayez.",
   "studio.video.generatedModelInfo": "{model} · 8 bits · {steps} étapes · Lanczos 720p",
-  "studio.video.extendTrimFirst": "Utilisez Modifier pour raccourcir cette vidéo et laisser de la place dans la limite de 30 secondes. Conservez au moins 17 images."
+  "studio.video.extendTrimFirst": "Utilisez Modifier pour raccourcir cette vidéo et laisser de la place dans la limite de 30 secondes. Conservez au moins 17 images.",
+  "common.cancel": "Annuler",
+  "studio.video.addToQueue": "Ajouter à la file"
 }

@@ -10,6 +10,7 @@ import {
   Download,
   Film,
   Loader2,
+  ListPlus,
   RefreshCw,
   Trash2,
   Upload,
@@ -741,13 +742,17 @@ export function VideoStudio({ active }: { active: boolean }) {
                 >
                   {busy ? (
                     <Loader2 className="animate-spin" />
+                  ) : pending.length > 0 ? (
+                    <ListPlus />
                   ) : (
                     <WandSparkles />
                   )}
                   {t(
-                    workspace === "extend"
-                      ? "studio.video.extend"
-                      : "studio.video.generate",
+                    pending.length > 0
+                      ? "studio.video.addToQueue"
+                      : workspace === "extend"
+                        ? "studio.video.extend"
+                        : "studio.video.generate",
                   )}
                 </Button>
               </>

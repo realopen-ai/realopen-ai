@@ -1621,5 +1621,7 @@
   "studio.video.installSelected": "تثبيت النموذج المحدد",
   "studio.video.installFailed": "فشل التثبيت. راجع سجل بيئة التشغيل وحاول مجددًا.",
   "studio.video.generatedModelInfo": "{model} · 8 بت · {steps} خطوة · Lanczos 720p",
-  "studio.video.extendTrimFirst": "استخدم التعديل لقص الفيديو وترك مساحة ضمن حد 30 ثانية. احتفظ بما لا يقل عن 17 إطارًا."
+  "studio.video.extendTrimFirst": "استخدم التعديل لقص الفيديو وترك مساحة ضمن حد 30 ثانية. احتفظ بما لا يقل عن 17 إطارًا.",
+  "common.cancel": "إلغاء",
+  "studio.video.addToQueue": "إضافة إلى قائمة الانتظار"
 }
