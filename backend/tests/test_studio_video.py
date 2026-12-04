@@ -394,7 +394,7 @@ def test_request_validation_readiness_and_missing_assets(isolated, monkeypatch):
     with client() as c:
         assert (
             c.post(
-                "/api/studio/video/generate", json={"prompt": "hi", "image": "a", "seconds": 3}
+                "/api/studio/video/generate", json={"prompt": "hi", "image": "a", "seconds": 31}
             ).status_code
             == 422
         )

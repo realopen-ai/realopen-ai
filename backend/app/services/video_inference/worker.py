@@ -110,6 +110,8 @@ class Progress(io.TextIOBase):
 
 
 def generate(root, request):
+    if type(request.get("seconds")) is not int or request["seconds"] not in (1, 2):
+        raise ValueError("Native video calls are limited to one or two seconds.")
     selected, spec = selection(request.get("model"))
     import psutil
     import numpy as np
@@ -194,6 +196,10 @@ def generate(root, request):
             frames = frames[17:]
             if len(frames) != request["seconds"] * 24:
                 raise ValueError("The continuation returned an invalid frame count.")
+        if not continuing and request.get("exact_frames") is True:
+            frames = frames[: request["seconds"] * 24]
+            if len(frames) != request["seconds"] * 24:
+                raise ValueError("The worker returned an invalid frame count.")
         emit(event="status", stage="upscale", message="Upscaling to 720p with Lanczos")
         # Export incrementally rather than materializing a second, larger frame array.
         with tempfile.TemporaryDirectory(prefix="ltx-export-") as directory:

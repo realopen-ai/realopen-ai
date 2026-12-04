@@ -85,6 +85,10 @@ async def frame_count(path):
 
 
 async def prepare_tail(ident, frames, target):
+    return await prepare_tail_file(studio_video.file(ident), frames, target)
+
+
+async def prepare_tail_file(source, frames, target):
     async with media_ffmpeg.slots:
         await media_ffmpeg.run(
             [
@@ -93,7 +97,7 @@ async def prepare_tail(ident, frames, target):
                 "-format_whitelist",
                 "mov",
                 "-i",
-                str(studio_video.file(ident)),
+                str(source),
                 "-map",
                 "0:V:0",
                 "-an",
@@ -166,4 +170,76 @@ async def append(ident, extension, directory):
         return target
     finally:
         source_copy.unlink(missing_ok=True)
+        manifest.unlink(missing_ok=True)
+
+
+async def trim_segment(source, target, frames):
+    async with media_ffmpeg.slots:
+        await media_ffmpeg.run(
+            [
+                "-protocol_whitelist",
+                "file,pipe",
+                "-format_whitelist",
+                "mov",
+                "-i",
+                str(source),
+                "-map",
+                "0:v:0",
+                "-an",
+                "-vf",
+                f"trim=end_frame={frames},setpts=PTS-STARTPTS",
+                "-r",
+                "24",
+                "-fps_mode",
+                "cfr",
+                "-c:v",
+                "libx264",
+                "-crf",
+                "18",
+                "-threads",
+                "1",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+                str(target),
+            ],
+            timeout=60,
+        )
+
+
+async def join_sequence(directory, count, include_source):
+    if type(count) is not int or not 1 <= count <= 15:
+        raise ValueError("Invalid video segment count.")
+    names = (["source-input.mp4"] if include_source else []) + [
+        f"segments/{index:03}.mp4" for index in range(count)
+    ]
+    manifest = directory / "concat.txt"
+    target = directory / "joined.mp4"
+    try:
+        manifest.write_text("".join(f"file '{name}'\n" for name in names))
+        async with media_ffmpeg.slots:
+            await media_ffmpeg.run(
+                [
+                    "-protocol_whitelist",
+                    "file,pipe",
+                    "-f",
+                    "concat",
+                    "-safe",
+                    "1",
+                    "-i",
+                    str(manifest),
+                    "-map",
+                    "0:v:0",
+                    "-an",
+                    "-c:v",
+                    "copy",
+                    "-movflags",
+                    "+faststart",
+                    str(target),
+                ],
+                timeout=60,
+            )
+        return target
+    finally:
         manifest.unlink(missing_ok=True)

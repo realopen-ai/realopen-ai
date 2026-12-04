@@ -26,6 +26,11 @@ async def submit(
         raise VideoUnavailable(
             "Enable Video Generation and install the selected model on a compatible runtime."
         )
+    if type(seconds) is not int or not 1 <= seconds <= 30:
+        raise ValueError("Choose a whole-number duration between 1 and 30 seconds.")
+    choice = next((entry for entry in status.get("models", []) if entry.get("id") == selected), {})
+    if seconds > 2 and choice.get("continuation") is not True:
+        raise VideoUnavailable("Long videos require the LTX-Video 2B MLX continuation runtime.")
     if (image is None) == (image_id is None):
         raise ValueError("Choose one starting image.")
     if image_id is not None:
@@ -68,6 +73,8 @@ async def submit_continuation(
         raise VideoUnavailable(
             "Install the LTX-Video 2B MLX model and restart the native runtime to enable continuation."
         )
+    if type(seconds) is not int or not 1 <= seconds <= 30:
+        raise ValueError("Choose a whole-number duration between 1 and 30 seconds.")
     await video_continuation.inspect(source_id, seconds)
     if chat_model:
         from app.services.image_gen import release_chat_memory

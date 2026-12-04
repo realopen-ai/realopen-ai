@@ -1,3 +1,5 @@
+import { VideoDuration } from "./VideoDuration";
+import { validVideoDuration, extensionMaximum } from "@/lib/videoDuration";
 import { canExtendVideo } from "@/lib/videoContinuation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -60,7 +62,7 @@ function stored() {
     return {
       model: typeof v.model === "string" ? v.model : "",
       prompt: typeof v.prompt === "string" ? v.prompt.slice(0, 2000) : "",
-      seconds: v.seconds === 1 ? (1 as const) : (2 as const),
+      seconds: validVideoDuration(v.seconds) ? Number(v.seconds) : 2,
       seed: typeof v.seed === "string" && v.seed ? v.seed : "42",
       random:
         typeof v.random === "boolean"
@@ -71,7 +73,7 @@ function stored() {
     return {
       model: "",
       prompt: "",
-      seconds: 2 as const,
+      seconds: 2,
       seed: "42",
       random: true,
     };
@@ -242,7 +244,8 @@ export function VideoStudio({ active }: { active: boolean }) {
   };
   const rangeError = source ? trimError(source, trimOptions, trim) : null;
   const modelChoices = config?.models.filter(
-    (model) => workspace !== "extend" || model.continuation,
+    (model) =>
+      (workspace !== "extend" && draft.seconds <= 2) || model.continuation,
   );
   const chosenModel =
     modelChoices?.find((model) => model.id === draft.model) ||
@@ -269,6 +272,15 @@ export function VideoStudio({ active }: { active: boolean }) {
           : current.prompt,
     }));
   }
+  const durationMaximum =
+    workspace === "extend"
+      ? selected
+        ? extensionMaximum(selected.duration)
+        : 30
+      : config?.models.some((model) => model.continuation)
+        ? 30
+        : 2;
+  const durationValid = validVideoDuration(draft.seconds, durationMaximum);
   const ready =
     !!config?.enabled && !!chosenModel?.eligible && chosenModel.installed;
   useEffect(
@@ -478,26 +490,18 @@ export function VideoStudio({ active }: { active: boolean }) {
                       setDraft({ ...draft, prompt: e.target.value })
                     }
                   />
-                  <div className="flex gap-1">
-                    {([1, 2] as const).map((seconds) => (
-                      <Button
-                        key={seconds}
-                        size="sm"
-                        variant={
-                          draft.seconds === seconds ? "secondary" : "outline"
-                        }
-                        className="flex-1"
-                        aria-pressed={draft.seconds === seconds}
-                        onClick={() => setDraft({ ...draft, seconds })}
-                      >
-                        {t(
-                          workspace === "extend"
-                            ? "studio.video.addSeconds"
-                            : "studio.video.seconds",
-                        ).replace("{n}", String(seconds))}
-                      </Button>
-                    ))}
-                  </div>
+                  <VideoDuration
+                    value={draft.seconds}
+                    maximum={durationMaximum}
+                    extending={workspace === "extend"}
+                    disabled={busy}
+                    onChange={(seconds) => setDraft({ ...draft, seconds })}
+                  />
+                  {draft.seconds > 2 && (
+                    <p className="text-[11px] text-muted-foreground">
+                      {t("studio.video.longDurationHelp")}
+                    </p>
+                  )}
                   <details className="group/advanced overflow-hidden rounded-xl border border-border/60 bg-background/40">
                     <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-2 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                       <SlidersHorizontal className="size-3.5" />
@@ -675,6 +679,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                       : !image && !imageId) ||
                     !draft.prompt.trim() ||
                     !seedValid ||
+                    !durationValid ||
                     pending.length >= 8
                   }
                   onClick={() =>

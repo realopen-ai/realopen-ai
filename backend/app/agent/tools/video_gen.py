@@ -25,7 +25,8 @@ class VideoGenTool(BaseTool):
         "starting frame, then pass its returned id here. Never invent an image id or use a file path or URL. "
         "To extend an existing generated clip, use video_id (a Studio video id returned by this tool) "
         "instead of an image. Continuation uses the final 17 frames, requires the 2B MLX model, "
-        "and appends exactly 1 or 2 seconds to a new combined clip up to 30 seconds. "
+        "and appends the requested duration to a new combined clip up to 30 seconds. "
+        "Requests longer than 2 seconds are split into small segments automatically; they require the 2B MLX model. "
         "Clips are saved in the Studio video library and shown in chat. "
         "Describe subject movement and camera motion. Omit model to use the hardware profile default; "
         "only change it when requested. Models must already be installed in Settings."
@@ -54,8 +55,9 @@ class VideoGenTool(BaseTool):
             },
             "seconds": {
                 "type": "integer",
-                "enum": [1, 2],
-                "description": "Approximate duration; defaults to 2 seconds.",
+                "minimum": 1,
+                "maximum": 30,
+                "description": "Whole seconds: total generation duration or additional duration when extending. Defaults to 2; maximum combined clip is 30 seconds.",
             },
             "seed": {"type": "integer", "minimum": 0, "maximum": 2**32 - 1},
             "model": {
@@ -84,8 +86,10 @@ class VideoGenTool(BaseTool):
     ):
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 2000:
             return self.invalid_arguments("Describe the motion in 1–2000 characters.")
-        if type(seconds) is not int or seconds not in (1, 2):
-            return self.invalid_arguments("Choose 1 or 2 seconds.")
+        if type(seconds) is not int or not 1 <= seconds <= 30:
+            return self.invalid_arguments(
+                "Choose a whole-number duration between 1 and 30 seconds."
+            )
         if seed is not None and (type(seed) is not int or not 0 <= seed < 2**32):
             return self.invalid_arguments("Use a whole-number seed between 0 and 4294967295.")
         if model is not None and (not isinstance(model, str) or model not in MODELS):
@@ -127,7 +131,7 @@ class VideoGenTool(BaseTool):
 
         def progress(event):
             if queue is not None:
-                stage = event.get("stage") or event.get("message") or "Generating video"
+                stage = event.get("message") or event.get("stage") or "Generating video"
                 queue.put_nowait(
                     {
                         "id": call.id,

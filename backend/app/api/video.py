@@ -33,7 +33,7 @@ class Generate(BaseModel):
     image: str | None = Field(default=None, max_length=28_000_000)
     image_id: UUID | None = None
     model: str | None = Field(default=None, max_length=100)
-    seconds: Literal[1, 2] = 2
+    seconds: int = Field(default=2, ge=1, le=30, strict=True)
     seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
 
     @model_validator(mode="after")
@@ -47,7 +47,7 @@ class Continue(BaseModel):
     model_config = ConfigDict(extra="forbid")
     source_id: UUID
     prompt: str = Field(min_length=1, max_length=2000, pattern=r"\S")
-    seconds: Literal[1, 2] = 2
+    seconds: int = Field(default=2, ge=1, le=30, strict=True)
     seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
     model: str | None = Field(default=None, max_length=100)
 
@@ -136,6 +136,16 @@ async def cancel(ident: UUID):
         return await video_jobs.cancel(ident)
     except (OSError, ValueError, KeyError) as exc:
         raise HTTPException(404, "This job is unavailable.") from exc
+
+
+@router.post("/jobs/{ident}/retry", status_code=202)
+async def retry_job(ident: UUID):
+    try:
+        return await video_jobs.retry(ident)
+    except (OSError, ValueError, KeyError):
+        raise HTTPException(
+            409, "This job cannot be resumed. Check its saved inputs and available queue space."
+        ) from None
 
 
 @router.get("/assets/{ident}")

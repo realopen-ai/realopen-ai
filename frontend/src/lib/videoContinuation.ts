@@ -1,6 +1,8 @@
+import { validVideoDuration } from "./videoDuration.ts";
 import type { VideoAsset } from "../api/videoClient.ts";
-export function canExtendVideo(asset: VideoAsset, seconds: 1 | 2 = 1) {
+export function canExtendVideo(asset: VideoAsset, seconds: number = 1) {
   return (
+    validVideoDuration(seconds) &&
     asset.origin === "generated" &&
     asset.recipe.model === "ltx:Lightricks/LTX-Video-2B-0.9.8" &&
     asset.recipe.output === "720p" &&

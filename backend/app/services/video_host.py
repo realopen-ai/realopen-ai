@@ -33,6 +33,8 @@ class Install(BaseModel):
 
 
 class HostGenerate(Generate):
+    seconds: Literal[1, 2] = 2
+    exact_frames: bool = Field(default=False, strict=True)
     profile: (
         Literal[
             "apple_medium",

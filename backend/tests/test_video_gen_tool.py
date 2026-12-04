@@ -85,7 +85,7 @@ async def test_generated_image_is_resolved_only_from_application_owned_context(g
         {"image_id": "https://example.test/a.png"},
         {"reference_image": 1, "image_id": "frame"},
         {"reference_image": 1, "seconds": True},
-        {"reference_image": 1, "seconds": 3},
+        {"reference_image": 1, "seconds": 31},
         {"reference_image": 1, "seed": -1},
         {"reference_image": 1, "seed": True},
         {"reference_image": 1, "model": "forged"},
