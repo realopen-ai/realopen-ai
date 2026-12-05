@@ -1,4 +1,4 @@
-/** Only locally created media blobs and converter preview responses may be embedded. */
+/** Only local media blobs and canonical Studio media endpoints may be embedded. */
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function mediaPreviewUrl(
   value: string,
@@ -11,6 +11,9 @@ export function mediaPreviewUrl(
   if (local && uuid.test(local[1])) {
     return `/api/studio/converter/${encodeURIComponent(local[1])}/download?preview=true`;
   }
+  const audio = /^\/api\/studio\/audio\/([0-9a-f-]{36})\/audio$/.exec(value);
+  if (audio && uuid.test(audio[1]))
+    return `/api/studio/audio/${encodeURIComponent(audio[1])}/audio`;
   const video = /^\/api\/studio\/video\/assets\/([0-9a-f-]{36})\/media$/.exec(
     value,
   );

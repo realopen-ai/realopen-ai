@@ -47,3 +47,20 @@ test("blob previews reject opaque or malformed origins", () => {
     undefined,
   );
 });
+
+test("saved speech URLs are canonical and reject injected, external, and modified paths", () => {
+  const audio = `/api/studio/audio/${id}/audio`;
+  assert.equal(mediaPreviewUrl(audio, origin), audio);
+  for (const value of [
+    `${audio}?download=true`,
+    `${audio}#fragment`,
+    `${audio}/../secret`,
+    `${audio}\" onerror=\"alert(1)`,
+    `https://example.com${audio}`,
+    `/api/studio/audio/not-a-uuid/audio`,
+    `/api/studio/audio/${id}/audio.wav`,
+    "javascript:alert(1)",
+    "data:text/html,<script>alert(1)</script>",
+  ])
+    assert.equal(mediaPreviewUrl(value, origin), undefined, value);
+});
