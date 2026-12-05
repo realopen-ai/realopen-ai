@@ -1,0 +1,336 @@
+"""Durable, bounded file transcription through the configured voice ASR."""
+
+import asyncio
+from contextlib import suppress
+from datetime import datetime, timezone
+import json
+import logging
+import shutil
+from types import SimpleNamespace
+from uuid import UUID, uuid4
+
+from filelock import FileLock, Timeout
+from app.config import settings
+from app.services import media_converter, media_ffmpeg, studio_audio, studio_video, diffusion
+from app.voice.asr import create_asr_engine
+
+logger = logging.getLogger(__name__)
+PENDING = {"waiting", "running", "cancelling"}
+CHUNK_BYTES = 30 * 16000 * 2
+MAX_TEXT = 1_000_000
+_tasks = {}
+
+
+def root():
+    return settings.get_data_dir() / "studio-transcripts"
+
+
+def folder(ident):
+    base = root().resolve()
+    path = base / str(UUID(str(ident)))
+    if path.is_symlink() or path.resolve().parent != base:
+        raise ValueError("Invalid transcript")
+    return path
+
+
+def read(ident):
+    path = folder(ident) / "record.json"
+    if path.is_symlink():
+        raise ValueError("Invalid transcript")
+    value = json.loads(path.read_text())
+    if (
+        not isinstance(value, dict)
+        or value.get("id") != str(UUID(str(ident)))
+        or value.get("state") not in PENDING | {"completed", "failed", "cancelled"}
+        or not isinstance(value.get("text"), str)
+        or len(value["text"]) > MAX_TEXT
+    ):
+        raise ValueError("Invalid transcript")
+    if value["state"] in PENDING and (folder(ident) / "cancel").exists():
+        value.update(state="cancelling", message="Cancelling after active recognition finishes")
+    return value
+
+
+def write(record):
+    part = folder(record["id"]) / "record.part.json"
+    part.write_text(json.dumps(record, ensure_ascii=False))
+    part.replace(folder(record["id"]) / "record.json")
+
+
+def clean(directory):
+    for name in ("source", "audio.pcm"):
+        (directory / name).unlink(missing_ok=True)
+
+
+def history():
+    result = []
+    if root().is_dir():
+        for path in root().iterdir():
+            try:
+                record = read(path.name)
+                if record["state"] in PENDING:
+                    lock = FileLock(path / ".active", timeout=0)
+                    try:
+                        lock.acquire()
+                    except Timeout:
+                        pass
+                    else:
+                        try:
+                            record.update(
+                                state="failed",
+                                message="Transcription was interrupted. Submit the source again.",
+                            )
+                            clean(path)
+                            write(record)
+                        finally:
+                            lock.release()
+                result.append(
+                    {
+                        key: value
+                        for key, value in record.items()
+                        if key not in {"text", "chunks", "spec"}
+                    }
+                )
+            except (OSError, ValueError, TypeError, KeyError):
+                continue
+    return sorted(result, key=lambda row: row["created_at"], reverse=True)[:50]
+
+
+async def completed_io(function, *args):
+    task = asyncio.create_task(asyncio.to_thread(function, *args))
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        await task
+        raise
+
+
+async def create(*, upload=None, audio_id=None, video_id=None):
+    if sum(value is not None for value in (upload, audio_id, video_id)) != 1:
+        raise ValueError("Choose exactly one source")
+    if not settings.VOICE_ENABLED:
+        raise ValueError("Enable Voice and install its speech recognition model in Settings.")
+    if sum(row["state"] in PENDING for row in history()) >= 8:
+        raise ValueError("The transcription queue is full.")
+    spec = settings.get_voice_config().asr
+    if not spec or not spec.model:
+        raise ValueError("Configure a speech recognition model first.")
+    values = {
+        key: getattr(spec, key, None)
+        for key in ("provider", "model", "revision", "runtime", "language")
+    }
+    upload_info = None
+    directory = None
+    try:
+        if upload is not None:
+            upload_info = await media_converter.upload(upload)
+            source = media_converter.folder(upload_info["id"]) / "source"
+            name = upload_info["name"]
+        elif audio_id is not None:
+            clip = await asyncio.to_thread(studio_audio.detail, audio_id)
+            source = studio_audio.folder(audio_id) / "audio.wav"
+            name = clip["text"][:100] or "Speech clip"
+        else:
+            clip = await asyncio.to_thread(studio_video.detail, video_id)
+            source = studio_video.file(video_id)
+            name = clip["name"]
+        info = await media_converter.probe(source)
+        if not info["audio"] or not 0 < info["duration"] <= 1800:
+            raise ValueError("Choose audio or video with an audio track, up to 30 minutes.")
+        ident = str(uuid4())
+        directory = folder(ident)
+        directory.mkdir(parents=True)
+        await completed_io(shutil.copyfile, source, directory / "source")
+        record = {
+            "id": ident,
+            "name": name,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "state": "waiting",
+            "message": "Waiting for speech recognition",
+            "percent": 0,
+            "duration": info["duration"],
+            "text": "",
+            "chunks": [],
+            "edited": False,
+            "model": values["model"],
+            "spec": values,
+        }
+        if sum(row["state"] in PENDING for row in history()) >= 8:
+            raise ValueError("The transcription queue is full.")
+        lock = FileLock(directory / ".active", timeout=0)
+        lock.acquire()
+        try:
+            write(record)
+            task = asyncio.create_task(run(record, lock))
+        except BaseException:
+            lock.release()
+            raise
+        _tasks[ident] = task
+        task.add_done_callback(
+            lambda finished: _tasks.pop(ident, None) if _tasks.get(ident) is finished else None
+        )
+        return public(record)
+    except BaseException:
+        if directory:
+            shutil.rmtree(directory, ignore_errors=True)
+        raise
+    finally:
+        if upload_info:
+            await asyncio.to_thread(shutil.rmtree, media_converter.folder(upload_info["id"]), True)
+
+
+def public(record):
+    return {key: value for key, value in record.items() if key != "spec"}
+
+
+async def run(record, lock):
+    directory = folder(record["id"])
+    operation = watcher = None
+    try:
+
+        async def work():
+            record.update(state="running", message="Extracting audio", percent=1)
+            write(record)
+            pcm = directory / "audio.pcm"
+            async with media_ffmpeg.slots:
+                await media_ffmpeg.run(
+                    [
+                        "-protocol_whitelist",
+                        "file,pipe",
+                        "-format_whitelist",
+                        media_converter.DEMUXERS,
+                        "-i",
+                        str(directory / "source"),
+                        "-map",
+                        "0:a:0",
+                        "-vn",
+                        "-t",
+                        "1800",
+                        "-ac",
+                        "1",
+                        "-ar",
+                        "16000",
+                        "-f",
+                        "s16le",
+                        str(pcm),
+                    ],
+                    timeout=180,
+                )
+            size = pcm.stat().st_size
+            if not size or size > 1800 * 32000 or size % 2:
+                raise ValueError("Invalid decoded audio")
+            engine = create_asr_engine(SimpleNamespace(**record["spec"], inference_timeout=300))
+            try:
+                with pcm.open("rb") as stream:
+                    offset = 0
+                    while data := stream.read(CHUNK_BYTES):
+                        record.update(
+                            message="Transcribing audio", percent=5 + int(offset / size * 90)
+                        )
+                        write(record)
+                        hardware = None
+                        if not settings.VOICE_RUNTIME_URL:
+                            hardware = await diffusion._lock()
+                        try:
+
+                            async def recognize():
+                                await engine.start_stream()
+                                await engine.feed_audio(data)
+                                return await engine.finish_stream()
+
+                            inference = asyncio.create_task(recognize())
+                            try:
+                                text = await asyncio.shield(inference)
+                            except asyncio.CancelledError:
+                                await inference
+                                raise
+                        finally:
+                            try:
+                                await engine.cancel()
+                            finally:
+                                if hardware:
+                                    hardware.release()
+                        if not isinstance(text, str):
+                            raise ValueError("Invalid ASR response")
+                        chunk = {
+                            "start": offset / 32000,
+                            "end": (offset + len(data)) / 32000,
+                            "text": text.strip(),
+                        }
+                        combined = "\n".join(
+                            value for value in (record["text"], chunk["text"]) if value
+                        )
+                        if len(combined) > MAX_TEXT:
+                            raise ValueError("Transcript exceeds its size limit")
+                        record["chunks"].append(chunk)
+                        record["text"] = combined
+                        offset += len(data)
+                        write(record)
+            finally:
+                await engine.cancel()
+            record.update(state="completed", message="Transcript ready", percent=100)
+            write(record)
+
+        async def watch():
+            while True:
+                if (directory / "cancel").exists():
+                    operation.cancel()
+                    return
+                await asyncio.sleep(0.2)
+
+        operation = asyncio.create_task(work())
+        watcher = asyncio.create_task(watch())
+        await operation
+    except asyncio.CancelledError:
+        record.update(state="cancelled", message="Cancelled")
+    except Exception:
+        logger.exception("Studio transcription failed")
+        record.update(
+            state="failed",
+            message="Transcription failed. Check the speech recognition model and runtime, then retry.",
+        )
+    finally:
+        if operation and not operation.done():
+            operation.cancel()
+            with suppress(asyncio.CancelledError):
+                await operation
+        if watcher:
+            watcher.cancel()
+            with suppress(asyncio.CancelledError):
+                await watcher
+        clean(directory)
+        write(record)
+        lock.release()
+
+
+def cancel(ident):
+    record = read(ident)
+    if record["state"] in PENDING:
+        (folder(ident) / "cancel").touch()
+    return public(read(ident))
+
+
+def update(ident, text):
+    lock = FileLock(folder(ident) / ".active", timeout=0)
+    with lock:
+        record = read(ident)
+        if record["state"] != "completed":
+            raise ValueError("Wait for transcription to finish")
+        record.update(text=text, edited=True)
+        write(record)
+        return public(record)
+
+
+def delete(ident):
+    lock = FileLock(folder(ident) / ".active", timeout=0)
+    with lock:
+        read(ident)
+        shutil.rmtree(folder(ident))
+
+
+async def shutdown():
+    tasks = list(_tasks.items())
+    for ident, _ in tasks:
+        (folder(ident) / "cancel").touch()
+    if tasks:
+        await asyncio.gather(*(task for _, task in tasks), return_exceptions=True)

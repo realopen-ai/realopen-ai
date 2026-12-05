@@ -458,7 +458,19 @@ async def sandbox_terminal(websocket: WebSocket, sandbox_id: str):
 
 @app.post("/v1/warmup/asr")
 async def warm_asr() -> dict:
-    await asr.warm_up()
+    from app.services import diffusion
+
+    async with asr_lock:
+        hardware_lock = await diffusion._lock()
+        try:
+            warming = asyncio.create_task(asr.warm_up())
+            try:
+                await asyncio.shield(warming)
+            except asyncio.CancelledError:
+                await warming
+                raise
+        finally:
+            hardware_lock.release()
     return {"ready": True}
 
 
@@ -574,16 +586,35 @@ async def import_voice(request: Request) -> dict:
 
 @app.post("/v1/asr")
 async def transcribe(request: Request, language: str = "English") -> dict:
-    pcm = await request.body()
-    if not pcm:
-        raise HTTPException(400, "empty PCM body")
-    # The native engines read language from the resolved spec. The query is
-    # retained in the protocol so engines with per-call language controls can
-    # use it without changing Docker's adapter.
+    pcm = bytearray()
+    async for chunk in request.stream():
+        if len(pcm) + len(chunk) > 16000 * 2 * 300:
+            raise HTTPException(413, "Audio exceeds five minutes")
+        pcm.extend(chunk)
+    if not pcm or len(pcm) % 2:
+        raise HTTPException(400, "Expected signed 16-bit PCM")
+    from app.services import diffusion
+
     async with asr_lock:
-        await asr.start_stream()
-        await asr.feed_audio(pcm)
-        text = await asr.finish_stream()
+        hardware_lock = await diffusion._lock()
+        try:
+
+            async def recognize():
+                await asr.start_stream()
+                await asr.feed_audio(bytes(pcm))
+                return await asr.finish_stream()
+
+            inference = asyncio.create_task(recognize())
+            try:
+                text = await asyncio.shield(inference)
+            except asyncio.CancelledError:
+                await inference
+                raise
+        finally:
+            try:
+                await asr.cancel()
+            finally:
+                hardware_lock.release()
     return {"text": text, "language": language}
 
 

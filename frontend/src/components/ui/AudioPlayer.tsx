@@ -1,3 +1,4 @@
+import { mediaPreviewUrl } from "@/lib/mediaPreviewUrl";
 import { handleAudioShortcut } from "@/lib/audioShortcuts";
 import {
   useEffect,
@@ -65,7 +66,7 @@ function Waveform({
     const controller = new AbortController();
     let context: AudioContext | undefined;
     setPeaks([]);
-    if (!analyze) return;
+    if (!analyze || !src) return;
     void fetch(src, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error("Audio unavailable");
@@ -210,16 +211,17 @@ export function AudioPlayer({
   duration?: number;
   label: string;
 }) {
+  const mediaSrc = mediaPreviewUrl(src, window.location.origin);
   const media = useRef<HTMLAudioElement>(null);
   const [player] = useState(() => new AudioPlayback());
   const state = useSyncExternalStore(player.subscribe, player.snapshot);
   useEffect(() => {
     if (media.current) player.attach(media.current, duration);
     return () => player.detach();
-  }, [player, src, duration]);
+  }, [player, mediaSrc, duration]);
   useEffect(() => {
     player.setRange(previewStart, previewEnd, previewPosition?.time);
-  }, [player, src, previewStart, previewEnd, previewPosition]);
+  }, [player, mediaSrc, previewStart, previewEnd, previewPosition]);
   usePlaybackShortcuts(player, shortcutsEnabled, media);
   useEffect(() => {
     const stopOther = (event: Event) => {
@@ -250,13 +252,13 @@ export function AudioPlayer({
             }),
           )
         }
-        src={src}
+        src={mediaSrc}
         preload="metadata"
         className="hidden"
         aria-hidden="true"
       />
       <Waveform
-        src={src}
+        src={mediaSrc || ""}
         analyze={analyzeWaveform}
         progress={progress}
         ready={state.ready && !state.failed}
