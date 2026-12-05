@@ -208,7 +208,7 @@ async def test_inpainting_requires_explicit_attached_mask(generate, monkeypatch)
 
 @pytest.mark.asyncio
 async def test_three_attached_references_are_ordered_and_capability_checked(generate, monkeypatch):
-    from app.services.klein_image import MODEL
+    from app.services.images.klein_image import MODEL
 
     monkeypatch.setattr(config_store, "resolve_tool_model", AsyncMock(return_value=MODEL))
     attached = []

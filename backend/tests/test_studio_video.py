@@ -432,7 +432,7 @@ async def test_subprocess_group_cancellation_kills_encoder_children(isolated, mo
     import signal
     import sys
     from contextlib import aclosing
-    from app.services import diffusion
+    from app.services.images import diffusion
 
     monkeypatch.setattr(type(diffusion.settings), "get_data_dir", lambda self: isolated)
     monkeypatch.setattr(diffusion, "ensure_hf_env", lambda: isolated / "hf")

@@ -20,12 +20,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ImageGeneration
 from app.db.session import get_db
-from app.services import image_studio, prompt_enhancer, image_input
+from app.services.images import studio as image_studio, prompt_enhancer, input as image_input
 from PIL import Image, UnidentifiedImageError
 
 from app.config import settings
-from app.services import diffusion, image_gen
-from app.services.apple_image import MODEL
+from app.services.images import diffusion, generation as image_gen
+from app.services.images.apple_image import MODEL
 
 from app.api.image_request_limits import ImageBodyRoute
 
@@ -164,7 +164,7 @@ class PrepareModelRequest(BaseModel):
 
 @router.post("/prepare")
 async def prepare_reference_model(body: PrepareModelRequest):
-    from app.services.klein_image import MODEL as KLEIN
+    from app.services.images.klein_image import MODEL as KLEIN
 
     if body.model != KLEIN or not settings.HARDWARE_PROFILE.startswith("apple_"):
         raise HTTPException(422, "Choose the supported Klein MLX model.")
@@ -311,7 +311,7 @@ async def generate_direct(body: GenerateRequest, db: AsyncSession = Depends(get_
         )
     references = None
     if body.references is not None:
-        from app.services import klein_image
+        from app.services.images import klein_image
 
         if body.model != klein_image.MODEL:
             raise HTTPException(422, "Choose Klein MLX to combine numbered reference images.")
@@ -355,7 +355,7 @@ async def generate_direct(body: GenerateRequest, db: AsyncSession = Depends(get_
             )
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-    from app.services.klein_image import MODEL as KLEIN
+    from app.services.images.klein_image import MODEL as KLEIN
 
     if body.model == KLEIN and any(
         value is not None

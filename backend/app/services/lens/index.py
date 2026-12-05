@@ -109,7 +109,7 @@ def _read_image(relative_path: str, document_id) -> bytes:
 
 async def source_bytes(db, image: LensImage) -> bytes:
     if getattr(image, "generation_id", None) is not None:
-        from app.services.image_studio import read_image
+        from app.services.images.studio import read_image
 
         return await asyncio.to_thread(read_image, image.generation_id, "enhanced")
 

@@ -7,8 +7,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from app.api import model_manager as api, modules
-from app.services import diffusion, image_gen, video_runtime
-from app.services.klein_image import MODEL as KLEIN
+from app.services.images import diffusion, generation as image_gen
+from app.services import video_runtime
+from app.services.images.klein_image import MODEL as KLEIN
 from app.services.model_manager import generation_models as managed
 from app.services.video_inference.catalog import MODEL, DISTILLED
 

@@ -387,7 +387,7 @@ async def list_available_models() -> Dict[str, Any]:
         if mid and mid not in installed_ids:
             ready = False
             if mid.startswith(("diffusers:", "mflux:")):
-                from app.services.diffusion import is_installed
+                from app.services.images.diffusion import is_installed
 
                 ready = await is_installed(mid)
             profile_models.append(

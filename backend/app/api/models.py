@@ -105,7 +105,7 @@ async def get_available_models():
     current selections and their setup defaults.
     """
     listing = await providers.list_available_models()
-    from app.services import image_gen
+    from app.services.images import generation as image_gen
 
     by_id = {entry["id"]: entry for entry in listing["models"]}
     for entry in await image_gen.catalogue():

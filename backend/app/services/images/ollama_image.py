@@ -13,7 +13,7 @@ from contextlib import aclosing
 import httpx
 
 from app.config import settings
-from app.services import diffusion, image_input
+from app.services.images import diffusion, input as image_input
 
 
 def name(model):

@@ -11,7 +11,7 @@ from functools import lru_cache
 import httpx
 import os
 from app.config import settings
-from app.services import diffusion
+from app.services.images import diffusion
 from app.services.pip_persistence import runtime_tag
 
 from app.services.video_inference.catalog import (

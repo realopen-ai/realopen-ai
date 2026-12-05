@@ -4,7 +4,8 @@ import asyncio
 import logging
 
 from app.config import settings
-from app.services import diffusion, image_gen, video_runtime
+from app.services.images import diffusion, generation as image_gen
+from app.services import video_runtime
 from app.services.video_inference.catalog import MODELS, PROFILES, backend
 
 logger = logging.getLogger(__name__)

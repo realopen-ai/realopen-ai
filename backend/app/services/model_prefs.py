@@ -114,7 +114,7 @@ def _save_prefs(prefs: Dict[str, str]) -> None:
 async def _is_valid_model(model_id: str) -> bool:
     """A pref target is valid when its provider can actually run it."""
     if model_id.startswith(("diffusers:", "mflux:")):
-        from app.services.diffusion import specifications
+        from app.services.images.diffusion import specifications
 
         return model_id in specifications()
     if providers.is_groq_model(model_id):
@@ -199,7 +199,7 @@ async def set_task_model(task: str, model: Optional[str]) -> Dict[str, Any]:
     if task == "image":
         if providers.is_groq_model(model):
             raise ValueError("Image generation runs locally; choose a local image model.")
-        from app.services import image_gen
+        from app.services.images import generation as image_gen
 
         if not await image_gen.is_image_model(model):
             raise ValueError(

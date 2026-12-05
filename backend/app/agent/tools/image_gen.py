@@ -14,7 +14,7 @@ from app.agent.tools.config_base import (
     ToolConfigDefinition,
     register_config,
 )
-from app.services import image_gen as image_gen_service, diffusion, image_input
+from app.services.images import generation as image_gen_service, diffusion, input as image_input
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +93,7 @@ class ImageGenTool(BaseTool):
         resolved_model = await config_store.resolve_tool_model(self.name, task="image")
         references = None
         if reference_images is not None:
-            from app.services import klein_image
+            from app.services.images import klein_image
 
             if resolved_model != klein_image.MODEL:
                 return self.invalid_arguments(

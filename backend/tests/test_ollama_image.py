@@ -10,7 +10,7 @@ import httpx
 import pytest
 from PIL import Image
 
-from app.services import ollama_image, diffusion, image_gen
+from app.services.images import ollama_image, diffusion, generation as image_gen
 
 MODEL = "x/flux2-klein:4b"
 

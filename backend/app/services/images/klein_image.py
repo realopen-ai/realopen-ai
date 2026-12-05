@@ -12,7 +12,7 @@ from contextlib import aclosing
 
 from PIL import Image, ImageOps
 
-from app.services import apple_image, image_input
+from app.services.images import apple_image, input as image_input
 
 MODEL = "mflux:black-forest-labs/FLUX.2-klein-4B"
 SOURCE_SHA = "50a0c0ab15ac55078483105dc0aa5d0e3ba6a5103309f511adb85f3e3ab186e3"
@@ -81,7 +81,7 @@ async def local_events(
     options=None,
     **kwargs,
 ):
-    from app.services import diffusion
+    from app.services.images import diffusion
     from app.config import settings
 
     if model != MODEL or not (profile or settings.HARDWARE_PROFILE).startswith("apple_"):

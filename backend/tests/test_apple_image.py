@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.services import apple_image, diffusion
+from app.services.images import apple_image, diffusion
 
 
 def png(width=16, height=16):
@@ -193,7 +193,7 @@ def test_enhancement_endpoint_returns_new_image(client, monkeypatch):
 @pytest.mark.asyncio
 async def test_explicit_diffusers_selection_on_apple_does_not_migrate_to_mlx(monkeypatch):
     from unittest.mock import AsyncMock
-    from app.services import image_gen
+    from app.services.images import generation as image_gen
 
     monkeypatch.setattr(image_gen.settings, "HARDWARE_PROFILE", "apple_medium")
     monkeypatch.setattr(
@@ -325,7 +325,7 @@ async def test_inpainting_blends_after_mlx_before_upscale(local, monkeypatch, fu
 
 
 def test_failed_encoder_conversion_removes_managed_full_precision_shards(tmp_path, monkeypatch):
-    from app.services import apple_image_worker as worker
+    from app.services.images import apple_image_worker as worker
     import huggingface_hub
 
     cached = tmp_path / "hub"

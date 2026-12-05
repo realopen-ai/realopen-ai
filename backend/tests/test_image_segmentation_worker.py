@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
-    "segment", Path(__file__).resolve().parents[1] / "app/services/image_segmentation_worker.py"
+    "segment", Path(__file__).resolve().parents[1] / "app/services/images/segmentation_worker.py"
 )
 segment = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(segment)

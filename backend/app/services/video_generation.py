@@ -4,7 +4,8 @@ import asyncio
 import base64
 
 from app.config import settings
-from app.services import image_input, image_studio, video_jobs, video_runtime
+from app.services.images import input as image_input, studio as image_studio
+from app.services import video_jobs, video_runtime
 from app.services.video_inference.catalog import PROFILES, selection
 
 
@@ -38,7 +39,7 @@ async def submit(
         image = base64.b64encode(data).decode()
     prepared = await asyncio.to_thread(image_input.prepare, image, (768, 480))
     if chat_model:
-        from app.services.image_gen import release_chat_memory
+        from app.services.images.generation import release_chat_memory
 
         try:
             await release_chat_memory(chat_model)
@@ -77,7 +78,7 @@ async def submit_continuation(
         raise ValueError("Choose a whole-number duration between 1 and 30 seconds.")
     await video_continuation.inspect(source_id, seconds)
     if chat_model:
-        from app.services.image_gen import release_chat_memory
+        from app.services.images.generation import release_chat_memory
 
         await release_chat_memory(chat_model)
     return video_jobs.create(

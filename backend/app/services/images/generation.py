@@ -4,7 +4,7 @@ import asyncio
 import httpx
 
 from app.config import settings
-from app.services import diffusion
+from app.services.images import diffusion
 
 DEFAULT_TIMEOUT_S = 600.0
 
@@ -62,7 +62,7 @@ async def is_image_model(model):
             return True
         except ValueError:
             return False
-    from app.services import ollama_image
+    from app.services.images import ollama_image
 
     try:
         await ollama_image.describe(model)
@@ -74,7 +74,7 @@ async def is_image_model(model):
 async def generation_options(model, options=None, profile=None):
     if backend_for(model) != "ollama":
         return diffusion.generation_options(model, options, profile)
-    from app.services import ollama_image
+    from app.services.images import ollama_image
 
     return ollama_image.generation_options(options, profile)
 
@@ -82,7 +82,7 @@ async def generation_options(model, options=None, profile=None):
 async def preflight(model):
     provider_config(model)
     if backend_for(model) == "ollama":
-        from app.services import ollama_image
+        from app.services.images import ollama_image
 
         info = await ollama_image.describe(model)
         if not info["available"]:
@@ -92,11 +92,11 @@ async def preflight(model):
 
 
 async def catalogue(profile=None):
-    from app.services import ollama_image
+    from app.services.images import ollama_image
 
     entries = diffusion.setup_entries(profile or settings.HARDWARE_PROFILE)
     if (profile or settings.HARDWARE_PROFILE) in {"apple_medium", "apple_large", "apple_xlarge"}:
-        from app.services.klein_image import MODEL
+        from app.services.images.klein_image import MODEL
 
         entries.append({"id": MODEL, "description": "FLUX.2 Klein 4B · Reference images · MLX"})
     # A compatible installed Diffusers model remains selectable on Apple Silicon.
@@ -181,13 +181,13 @@ async def generate(
                 "Choose an image generation model supported by this hardware profile."
             ) from None
     if references:
-        from app.services.klein_image import MODEL
+        from app.services.images.klein_image import MODEL
 
         if resolved != MODEL:
             raise ValueError("Select Klein MLX to combine numbered reference images.")
     config = provider_config(resolved, providers_cfg)
     if provider == "ollama":
-        from app.services import ollama_image
+        from app.services.images import ollama_image
 
         if image is not None or mask is not None or working is not None:
             raise ValueError(
