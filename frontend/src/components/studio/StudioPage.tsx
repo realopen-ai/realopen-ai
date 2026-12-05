@@ -1,3 +1,8 @@
+import {
+  transcriptionQueue,
+  transcriptPending,
+} from "@/lib/transcriptionQueue";
+import { TranscriptionQueuePanel } from "./TranscriptionQueuePanel";
 import { confirmDialog } from "@/lib/appDialogs";
 import {
   useEffect,
@@ -145,11 +150,17 @@ export function StudioPage() {
     videoQueue.subscribe,
     videoQueue.snapshot,
   );
+  const transcriptJobs = useSyncExternalStore(
+    transcriptionQueue.subscribe,
+    transcriptionQueue.snapshot,
+  );
   const failed =
+    transcriptJobs.filter((job) => job.state === "failed").length +
     videoJobs.filter((job) => job.state === "failed").length +
     jobs.filter((job) => job.state === "failed").length +
     audioJobs.filter((job) => job.state === "failed").length;
   const pending =
+    transcriptJobs.filter(transcriptPending).length +
     videoJobs.filter(videoPending).length +
     jobs.filter(isPending).length +
     audioJobs.filter((job) =>
@@ -283,6 +294,7 @@ export function StudioPage() {
           const next = new URLSearchParams(params);
           next.set("mode", "audio");
           next.set("clip", value.id);
+          next.delete("audioMode");
           setParams(next);
         }}
       />
@@ -909,6 +921,16 @@ function CreateImages({
               }}
             />
           </div>
+          <TranscriptionQueuePanel
+            onOpen={(id) => {
+              const next = new URLSearchParams(params);
+              next.set("mode", "audio");
+              next.set("audioMode", "transcribe");
+              next.set("transcript", id);
+              setParams(next);
+              onQueueOpenChange(false);
+            }}
+          />
           <VideoQueuePanel
             onOpen={(value) => {
               const next = new URLSearchParams(params);

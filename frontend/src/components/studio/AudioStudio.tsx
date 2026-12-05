@@ -1,3 +1,4 @@
+import { TranscriptionStudio } from "./TranscriptionStudio";
 import { AudioExportMenu } from "./AudioExportMenu";
 import { VoicePreview } from "@/components/settings/VoiceTools";
 import { confirmDialog } from "@/lib/appDialogs";
@@ -18,11 +19,7 @@ import { Button } from "@/components/ui/button";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 
-export function AudioStudio({
-  active: pageActive = true,
-}: {
-  active?: boolean;
-}) {
+function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
   const t = useT();
   const [params, setParams] = useSearchParams();
   const [text, setText] = useState(() => {
@@ -491,5 +488,51 @@ function AudioRecent({
         ))}
       </div>
     </section>
+  );
+}
+
+export function AudioStudio({ active = true }: { active?: boolean }) {
+  const t = useT();
+  const [params, setParams] = useSearchParams();
+  const transcribing = params.get("audioMode") === "transcribe";
+  const [visited, setVisited] = useState(transcribing);
+  useEffect(() => {
+    if (transcribing) setVisited(true);
+  }, [transcribing]);
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="mx-auto flex w-full max-w-360 gap-1 px-4 pt-4 sm:px-6">
+        <Button
+          size="xs"
+          variant={!transcribing ? "secondary" : "ghost"}
+          onClick={() => {
+            const next = new URLSearchParams(params);
+            next.delete("audioMode");
+            setParams(next, { replace: true });
+          }}
+        >
+          {t("studio.textToSpeech")}
+        </Button>
+        <Button
+          size="xs"
+          variant={transcribing ? "secondary" : "ghost"}
+          onClick={() => {
+            const next = new URLSearchParams(params);
+            next.set("audioMode", "transcribe");
+            setParams(next, { replace: true });
+          }}
+        >
+          {t("transcribe.title")}
+        </Button>
+      </div>
+      <div hidden={transcribing} className="min-h-0 flex-1">
+        <SpeechStudio active={active && !transcribing} />
+      </div>
+      {visited && (
+        <div hidden={!transcribing} className="min-h-0 flex-1">
+          <TranscriptionStudio active={active && transcribing} />
+        </div>
+      )}
+    </div>
   );
 }
