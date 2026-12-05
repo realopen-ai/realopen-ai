@@ -313,7 +313,7 @@ def main():
                 )
             },
             "encoder_worker_sha256": bench.sha256(
-                bench.PROJECT / "backend/app/services/apple_image_worker.py"
+                bench.PROJECT / "backend/app/services/images/apple_image_worker.py"
             ),
             "base_manifest_sha256": bench.sha256(assets / "transformer-mlx-q8/conversion.json"),
             "encoder_manifest_sha256": bench.sha256(
