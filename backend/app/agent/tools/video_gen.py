@@ -9,8 +9,8 @@ from uuid import UUID, uuid4
 from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
 from app.agent.tools.config_base import ToolConfigDefinition, register_config
 from app.config import settings
-from app.services import video_generation, video_jobs
-from app.services.video_inference.catalog import MODELS, PROFILES
+from app.services.video import generation as video_generation, jobs as video_jobs
+from app.services.video.inference.catalog import MODELS, PROFILES
 
 logger = logging.getLogger(__name__)
 

@@ -11,8 +11,8 @@ import pytest
 from PIL import Image
 from app.agent.tools.video_gen import VideoGenTool
 from app.agent.tools import tool_defaults
-from app.services import video_generation as generation, video_jobs as jobs, video_runtime
-from app.services.video_inference.catalog import MODEL
+from app.services.video import generation, jobs, runtime as video_runtime
+from app.services.video.inference.catalog import MODEL
 
 
 @pytest.fixture

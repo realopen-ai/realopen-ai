@@ -11,7 +11,8 @@ from uuid import UUID, uuid4
 
 from filelock import FileLock, Timeout
 from app.config import settings
-from app.services import media_converter, media_ffmpeg, studio_audio, studio_video
+from app.services import media_converter, media_ffmpeg, studio_audio
+from app.services.video import studio as studio_video
 from app.services.images import diffusion
 from app.voice.asr import create_asr_engine
 

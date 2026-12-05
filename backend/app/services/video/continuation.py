@@ -7,7 +7,8 @@ import json
 import math
 import shutil
 
-from app.services import media_ffmpeg, studio_video
+from app.services import media_ffmpeg
+from app.services.video import studio as studio_video
 
 OVERLAP = 17
 MAX_SECONDS = 30

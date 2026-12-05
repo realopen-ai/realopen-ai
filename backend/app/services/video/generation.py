@@ -5,8 +5,8 @@ import base64
 
 from app.config import settings
 from app.services.images import input as image_input, studio as image_studio
-from app.services import video_jobs, video_runtime
-from app.services.video_inference.catalog import PROFILES, selection
+from app.services.video import jobs as video_jobs, runtime as video_runtime
+from app.services.video.inference.catalog import PROFILES, selection
 
 
 class VideoUnavailable(RuntimeError):
@@ -63,7 +63,7 @@ async def submit(
 async def submit_continuation(
     *, source_id, prompt, seconds=2, seed=None, model=None, chat_model=None
 ):
-    from app.services import video_continuation
+    from app.services.video import continuation as video_continuation
 
     if not settings.is_module_enabled("video_generation"):
         raise VideoUnavailable("Enable Video Generation before extending a clip.")

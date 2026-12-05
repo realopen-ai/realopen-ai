@@ -8,10 +8,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from app.api import model_manager as api, modules
 from app.services.images import diffusion, generation as image_gen
-from app.services import video_runtime
+from app.services.video import runtime as video_runtime
 from app.services.images.klein_image import MODEL as KLEIN
 from app.services.model_manager import generation_models as managed
-from app.services.video_inference.catalog import MODEL, DISTILLED
+from app.services.video.inference.catalog import MODEL, DISTILLED
 
 
 @pytest.fixture

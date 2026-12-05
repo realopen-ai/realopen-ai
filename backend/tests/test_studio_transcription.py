@@ -16,9 +16,9 @@ from app.api import transcription as api
 from app.services import (
     studio_transcription as service,
     studio_audio,
-    studio_video,
     media_converter,
 )
+from app.services.video import studio as studio_video
 from app.voice.remote import RemoteAsrEngine
 
 

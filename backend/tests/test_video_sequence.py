@@ -13,15 +13,15 @@ from PIL import Image
 import pytest
 
 from app.api import video as api
-from app.services import (
-    studio_video,
-    video_continuation,
-    video_generation,
-    video_jobs as jobs,
-    video_runtime,
+from app.services.video import (
+    studio as studio_video,
+    continuation as video_continuation,
+    generation as video_generation,
+    jobs as jobs,
+    runtime as video_runtime,
 )
-from app.services.video_host import HostGenerate, HostContinue
-from app.services.video_inference.catalog import MODEL
+from app.services.video.host import HostGenerate, HostContinue
+from app.services.video.inference.catalog import MODEL
 from pydantic import ValidationError
 
 

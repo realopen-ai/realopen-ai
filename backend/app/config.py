@@ -389,7 +389,7 @@ class ModuleConfig:
         import httpx
 
         if model_id.startswith("ltx:"):
-            from app.services.video_runtime import MODELS, status
+            from app.services.video.runtime import MODELS, status
 
             return model_id in MODELS and (await status(model_id))["installed"]
         if model_id.startswith(("diffusers:", "mflux:")):

@@ -1888,7 +1888,7 @@ async def test_chat_chains_image_to_video_and_persists_video_progress(agent, mon
     from app.agent.base import ToolCall
     from app.agent.tools.video_gen import VideoGenTool
     from app.agent.tools.image_gen import ImageGenTool
-    from app.services import video_generation, video_jobs
+    from app.services.video import generation as video_generation, jobs as video_jobs
 
     class StartingFrame(ImageGenTool):
         name = "use_image_gen"

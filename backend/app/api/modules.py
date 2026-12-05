@@ -297,8 +297,8 @@ async def install_module(request: InstallModuleRequest):
         )
 
     if request.module == "video_generation":
-        from app.services import video_runtime
-        from app.services.video_inference.catalog import selection
+        from app.services.video import runtime as video_runtime
+        from app.services.video.inference.catalog import selection
 
         try:
             selected, _ = selection(request.model, profile_name)

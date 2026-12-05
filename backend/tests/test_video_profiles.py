@@ -17,9 +17,9 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.api import video as api
-from app.services import video_runtime as runtime
-from app.services.video_inference.catalog import MODEL, DISTILLED, DEV, MODELS, selection
-from app.services.video_inference.rope import temporal_positions
+from app.services.video import runtime as runtime
+from app.services.video.inference.catalog import MODEL, DISTILLED, DEV, MODELS, selection
+from app.services.video.inference.rope import temporal_positions
 
 
 @pytest.mark.parametrize(
@@ -167,9 +167,9 @@ def test_cuda_worker_contracts_without_loading_large_models(
     monkeypatch, tmp_path, model, vram, expected_policy, pipeline_name
 ):
     """Exercise the real orchestration with explicit stand-ins for unavailable GPU libraries."""
-    sys.path.insert(0, str(runtime.HERE / "video_inference"))
+    sys.path.insert(0, str(runtime.HERE / "inference"))
     spec = importlib.util.spec_from_file_location(
-        "cuda_contract", runtime.HERE / "video_inference/cuda_pipeline.py"
+        "cuda_contract", runtime.HERE / "inference/cuda_pipeline.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

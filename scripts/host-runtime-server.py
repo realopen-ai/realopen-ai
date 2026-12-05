@@ -50,7 +50,7 @@ from native.services import NativeSearchRuntime  # noqa: E402
 from app.services.model_manager.jobs import ModelJobs  # noqa: E402
 from app.services.model_manager.host_api import model_host_router  # noqa: E402
 from app.services.images.diffusion_host import router as diffusion_router  # noqa: E402
-from app.services.video_host import router as video_router  # noqa: E402
+from app.services.video.host import router as video_router  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
