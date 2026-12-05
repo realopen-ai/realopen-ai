@@ -393,7 +393,7 @@ class ModuleConfig:
 
             return model_id in MODELS and (await status(model_id))["installed"]
         if model_id.startswith(("diffusers:", "mflux:")):
-            from app.services.diffusion import is_installed
+            from app.services.images.diffusion import is_installed
 
             return await is_installed(model_id)
         try:

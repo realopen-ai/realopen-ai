@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from PIL import Image
-from app.services import diffusion
+from app.services.images import diffusion
 
 MODEL = "diffusers:stabilityai/sd-turbo"
 
@@ -205,7 +205,7 @@ async def test_host_transport_propagates_profile_and_failure(local, monkeypatch)
 
 def test_progress_counts_actual_scheduler_timesteps(monkeypatch):
     from types import SimpleNamespace
-    from app.services import diffusion_worker
+    from app.services.images import diffusion_worker
 
     events = []
     monkeypatch.setattr(diffusion_worker, "emit", lambda event, **kwargs: events.append(kwargs))
@@ -363,7 +363,7 @@ async def test_legacy_mlx_inpainting_host_is_rejected_before_generation(
 async def test_local_inpainting_normalizes_once_and_reuses_working_bytes(
     local, monkeypatch, colour, full, error
 ):
-    from app.services import image_input
+    from app.services.images import input as image_input
 
     monkeypatch.setattr(diffusion, "installed", lambda *args: True)
     source = io.BytesIO()
@@ -441,7 +441,7 @@ def test_host_stream_errors_keep_internal_details_in_logs(
 ):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from app.services import diffusion_host
+    from app.services.images import diffusion_host
 
     secret = "/private/models/checkpoint: secret-access-token"
 

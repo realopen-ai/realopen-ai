@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from app.agent.base import get_tool_registry
 from app.config import settings, ModuleConfig
-from app.services import diffusion
+from app.services.images import diffusion
 from contextlib import aclosing
 from app.core.logger import is_debug
 

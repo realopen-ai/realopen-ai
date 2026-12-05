@@ -4,8 +4,8 @@ import io
 import pytest
 from PIL import Image
 
-from app.services import diffusion, klein_image
-from app.services.klein_image_worker import verified_blob
+from app.services.images import diffusion, klein_image
+from app.services.images.klein_image_worker import verified_blob
 
 
 def test_capabilities_and_profile_gating():
@@ -59,7 +59,7 @@ def test_klein_readiness_does_not_depend_on_original_ollama_path(tmp_path, monke
 )
 def test_tensor_loader_reserves_worker_file_handles(monkeypatch, soft, hard, expected):
     import resource
-    from app.services.klein_image_worker import reserve_tensor_file_handles
+    from app.services.images.klein_image_worker import reserve_tensor_file_handles
 
     if soft is None:
         soft = hard = resource.RLIM_INFINITY
@@ -72,7 +72,7 @@ def test_tensor_loader_reserves_worker_file_handles(monkeypatch, soft, hard, exp
 
 def test_tensor_loader_reports_insufficient_hard_limit(monkeypatch):
     import resource
-    from app.services.klein_image_worker import reserve_tensor_file_handles
+    from app.services.images.klein_image_worker import reserve_tensor_file_handles
 
     monkeypatch.setattr(resource, "getrlimit", lambda kind: (256, 512))
     with pytest.raises(RuntimeError, match="open-file limit"):
@@ -81,7 +81,7 @@ def test_tensor_loader_reports_insufficient_hard_limit(monkeypatch):
 
 def test_tensor_loader_reports_limit_change_failure(monkeypatch):
     import resource
-    from app.services.klein_image_worker import reserve_tensor_file_handles
+    from app.services.images.klein_image_worker import reserve_tensor_file_handles
 
     monkeypatch.setattr(resource, "getrlimit", lambda kind: (256, 4096))
 

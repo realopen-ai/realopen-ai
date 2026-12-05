@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Literal
 
-from app.services import diffusion
+from app.services.images import diffusion
 
 from app.api.image_request_limits import ImageBodyRoute
 

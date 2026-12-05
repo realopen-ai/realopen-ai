@@ -7,7 +7,7 @@ import numpy as np
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
-    "blend", Path(__file__).resolve().parents[1] / "app/services/image_blending_worker.py"
+    "blend", Path(__file__).resolve().parents[1] / "app/services/images/blending_worker.py"
 )
 blend = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(blend)

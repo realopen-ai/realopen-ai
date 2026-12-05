@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import images
-from app.services import prompt_enhancer as enhancer
+from app.services.images import prompt_enhancer as enhancer
 
 
 @pytest.fixture

@@ -2,7 +2,7 @@
 
 from unittest.mock import AsyncMock
 import pytest
-from app.services import image_gen, diffusion
+from app.services.images import generation as image_gen, diffusion
 
 MODEL = "diffusers:stabilityai/sd-turbo"
 
@@ -98,7 +98,7 @@ async def test_saved_ollama_image_preference_is_authoritative(monkeypatch):
 async def test_ollama_selection_routes_to_ollama_without_substitution(
     generator, monkeypatch, model
 ):
-    from app.services import ollama_image
+    from app.services.images import ollama_image
 
     info = {"available": True}
     monkeypatch.setattr(ollama_image, "describe", AsyncMock(return_value=info))
@@ -114,7 +114,7 @@ async def test_ollama_selection_routes_to_ollama_without_substitution(
 
 @pytest.mark.asyncio
 async def test_unavailable_ollama_does_not_fall_back_or_release_chat(generator, monkeypatch):
-    from app.services import ollama_image
+    from app.services.images import ollama_image
 
     monkeypatch.setattr(
         ollama_image,

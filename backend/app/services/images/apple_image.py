@@ -23,7 +23,7 @@ STAGES = ("encoder", "mlx", "upscale", "blend")
 
 
 def root():
-    from app.services import diffusion
+    from app.services.images import diffusion
 
     return diffusion.environment() / "apple"
 
@@ -77,7 +77,7 @@ def installed():
 
 
 async def _stage(stage, payload, timeout):
-    from app.services import diffusion
+    from app.services.images import diffusion
 
     request = {"hf_home": str(hf_home()), "root": str(assets()), **payload}
     async with aclosing(
@@ -104,7 +104,7 @@ async def _stage(stage, payload, timeout):
 
 
 async def _install():
-    from app.services import diffusion
+    from app.services.images import diffusion
 
     for stage in STAGES:
         if runtime_ready(stage):
@@ -178,7 +178,7 @@ async def local_events(
     mask=None,
     working=None,
 ):
-    from app.services import diffusion
+    from app.services.images import diffusion
 
     if not (profile or settings.HARDWARE_PROFILE).startswith("apple_"):
         raise ValueError("MLX image generation requires an Apple Silicon hardware profile.")
@@ -219,7 +219,7 @@ async def local_events(
                     if mask is not None and image is None:
                         raise ValueError("Inpainting requires a source image.")
                     if image is not None:
-                        from app.services.image_input import normalize, validate_strength
+                        from app.services.images.input import normalize, validate_strength
 
                         strength = validate_strength(strength, spec["steps"])
                         if working is None:
@@ -267,7 +267,7 @@ async def local_events(
                         async with aclosing(_stage(stage, payload, timeout)) as stream:
                             async for event in stream:
                                 yield event
-                    from app.services.image_input import full_selection
+                    from app.services.images.input import full_selection
 
                     if mask_path is not None and not await asyncio.to_thread(
                         full_selection, working.mask

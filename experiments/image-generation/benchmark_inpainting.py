@@ -273,7 +273,7 @@ def main():
             },
             "encoder_manifest_sha256": sha256(assets / "text-encoder-quanto-int8/conversion.json"),
             "worker_sha256": sha256(HERE / "_inpainting_worker.py"),
-            "encoder_worker_sha256": sha256(PROJECT / "backend/app/services/apple_image_worker.py"),
+            "encoder_worker_sha256": sha256(PROJECT / "backend/app/services/images/apple_image_worker.py"),
         }
         if args.dry_run:
             print(

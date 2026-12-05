@@ -193,7 +193,7 @@ def inference(request):
 
     production = load_module(
         "klein_experiment_production",
-        PROJECT / "backend/app/services/klein_image_worker.py",
+        PROJECT / "backend/app/services/images/klein_image_worker.py",
     )
     folder = Path(request["output"]).parent
     report = {
@@ -566,7 +566,7 @@ def coordinate(args, cases):
     from PIL import Image, ImageOps
 
     sys.path.insert(0, str(PROJECT / "backend"))
-    from app.services import image_input, klein_image
+    from app.services.images import input as image_input, klein_image
 
     candidates = list((PROJECT / "data/image-generation").glob("*/apple/klein-model"))
     model = (
@@ -631,9 +631,9 @@ def coordinate(args, cases):
             Path(__file__).resolve(),
             SUITE,
             ORDER_SUITE,
-            PROJECT / "backend/app/services/klein_image.py",
-            PROJECT / "backend/app/services/klein_image_worker.py",
-            PROJECT / "backend/app/services/image_input.py",
+            PROJECT / "backend/app/services/images/klein_image.py",
+            PROJECT / "backend/app/services/images/klein_image_worker.py",
+            PROJECT / "backend/app/services/images/input.py",
         )
     }
     site_packages = list(python.parent.parent.glob("lib/python*/site-packages"))

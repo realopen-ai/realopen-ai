@@ -11,7 +11,7 @@ class ContextTests(unittest.TestCase):
         import mlx.core as mx
         from PIL import Image, ImageDraw
 
-        path = Path(__file__).resolve().parents[1] / "app/services/apple_inpaint_worker.py"
+        path = Path(__file__).resolve().parents[1] / "app/services/images/apple_inpaint_worker.py"
         spec = importlib.util.spec_from_file_location("inpaint", path)
         worker = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(worker)
@@ -39,7 +39,7 @@ class ContextTests(unittest.TestCase):
     def test_small_painted_region_is_present_in_latent_conditioning(self):
         from PIL import Image
 
-        path = Path(__file__).resolve().parents[1] / "app/services/apple_inpaint_worker.py"
+        path = Path(__file__).resolve().parents[1] / "app/services/images/apple_inpaint_worker.py"
         spec = importlib.util.spec_from_file_location("inpaint", path)
         worker = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(worker)

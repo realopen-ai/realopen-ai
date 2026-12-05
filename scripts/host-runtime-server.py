@@ -49,7 +49,7 @@ from search_runtime import SearchRuntime  # noqa: E402
 from native.services import NativeSearchRuntime  # noqa: E402
 from app.services.model_manager.jobs import ModelJobs  # noqa: E402
 from app.services.model_manager.host_api import model_host_router  # noqa: E402
-from app.services.diffusion_host import router as diffusion_router  # noqa: E402
+from app.services.images.diffusion_host import router as diffusion_router  # noqa: E402
 from app.services.video_host import router as video_router  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -458,7 +458,7 @@ async def sandbox_terminal(websocket: WebSocket, sandbox_id: str):
 
 @app.post("/v1/warmup/asr")
 async def warm_asr() -> dict:
-    from app.services import diffusion
+    from app.services.images import diffusion
 
     async with asr_lock:
         hardware_lock = await diffusion._lock()
@@ -593,7 +593,7 @@ async def transcribe(request: Request, language: str = "English") -> dict:
         pcm.extend(chunk)
     if not pcm or len(pcm) % 2:
         raise HTTPException(400, "Expected signed 16-bit PCM")
-    from app.services import diffusion
+    from app.services.images import diffusion
 
     async with asr_lock:
         hardware_lock = await diffusion._lock()
@@ -623,7 +623,7 @@ async def synthesize(payload: SpeechRequest) -> StreamingResponse:
     selected = _tts_for_voice(payload.voice or str(cfg.tts.voice or "mary"))
 
     async def chunks():
-        from app.services import diffusion
+        from app.services.images import diffusion
 
         hardware_lock = await diffusion._lock()
         try:

@@ -16,8 +16,8 @@ from sqlalchemy.dialects import postgresql
 from app.api import images
 from app.config import settings
 from app.db.models import ImageGeneration, LensImage
-from app.services import diffusion, image_studio, image_input
-from app.services.apple_image import MODEL
+from app.services.images import diffusion, studio as image_studio, input as image_input
+from app.services.images.apple_image import MODEL
 
 
 def png(size=16):
@@ -32,7 +32,8 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "HARDWARE_PROFILE", "apple_medium")
     monkeypatch.setattr(type(settings), "is_module_enabled", lambda self, name: True)
     monkeypatch.setattr(diffusion, "is_installed", AsyncMock(return_value=True))
-    from app.services import model_prefs, ollama_image
+    from app.services import model_prefs
+    from app.services.images import ollama_image
 
     monkeypatch.setattr(ollama_image, "models", AsyncMock(return_value=[]))
 
@@ -450,7 +451,7 @@ async def test_precommit_failure_cleans_unpublished_files(setup):
 
 
 def test_studio_routes_selected_ollama_model_and_persists_backend(setup, monkeypatch):
-    from app.services import ollama_image
+    from app.services.images import ollama_image
 
     monkeypatch.setattr(
         ollama_image,
@@ -486,7 +487,7 @@ def test_studio_routes_selected_ollama_model_and_persists_backend(setup, monkeyp
 
 
 def test_numbered_references_persist_in_order_and_rerun_without_uploads(setup, monkeypatch):
-    from app.services.klein_image import MODEL as KLEIN
+    from app.services.images.klein_image import MODEL as KLEIN
 
     _, db, api = setup
     worker = AsyncMock(return_value={"image": png(64), "width": 64, "height": 64, "seed": 42})
@@ -545,7 +546,7 @@ def test_numbered_references_persist_in_order_and_rerun_without_uploads(setup, m
     ],
 )
 def test_invalid_references_never_start_worker(setup, monkeypatch, references):
-    from app.services.klein_image import MODEL as KLEIN
+    from app.services.images.klein_image import MODEL as KLEIN
 
     worker = AsyncMock()
     monkeypatch.setattr(images.image_gen, "generate", worker)
@@ -559,7 +560,7 @@ def test_invalid_references_never_start_worker(setup, monkeypatch, references):
 
 
 def test_reference_modes_are_capability_gated(setup, monkeypatch):
-    from app.services.klein_image import MODEL as KLEIN
+    from app.services.images.klein_image import MODEL as KLEIN
 
     worker = AsyncMock()
     monkeypatch.setattr(images.image_gen, "generate", worker)
@@ -576,7 +577,7 @@ def test_reference_modes_are_capability_gated(setup, monkeypatch):
 
 @pytest.mark.parametrize("error_type", [ValueError, RuntimeError, OSError])
 def test_preparation_errors_keep_internal_details_in_logs(setup, monkeypatch, caplog, error_type):
-    from app.services.klein_image import MODEL as KLEIN
+    from app.services.images.klein_image import MODEL as KLEIN
 
     secret = "/private/models/checkpoint: secret-access-token"
 

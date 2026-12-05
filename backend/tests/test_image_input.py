@@ -8,7 +8,7 @@ from unittest.mock import patch
 import pytest
 from PIL import Image
 
-from app.services import image_input, diffusion_worker
+from app.services.images import input as image_input, diffusion_worker
 
 
 def encode(image, format="PNG"):

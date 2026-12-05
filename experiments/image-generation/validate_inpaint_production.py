@@ -29,7 +29,7 @@ async def generate(args, plan, output):
     import shutil
 
     sys.path.insert(0, str(PROJECT / "backend"))
-    from app.services import apple_image, image_input
+    from app.services.images import apple_image, input as image_input
 
     if not apple_image.installed():
         raise ValueError(
@@ -161,13 +161,13 @@ def main():
                 for p in [
                     Path(__file__),
                     *[
-                        PROJECT / "backend/app/services" / n
+                        PROJECT / "backend/app/services/images" / n
                         for n in (
                             "apple_image.py",
                             "apple_image_worker.py",
                             "apple_inpaint_worker.py",
-                            "image_segmentation_worker.py",
-                            "image_blending_worker.py",
+                            "segmentation_worker.py",
+                            "blending_worker.py",
                         )
                     ],
                 ]

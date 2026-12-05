@@ -60,7 +60,12 @@ UPSCALERS = {
 def service_module(name):
     import importlib.util
 
-    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(name + ".py"))
+    names = {
+        "image_segmentation_worker": "segmentation_worker",
+        "image_blending_worker": "blending_worker",
+    }
+    target = names.get(name, name)
+    spec = importlib.util.spec_from_file_location(target, Path(__file__).with_name(target + ".py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

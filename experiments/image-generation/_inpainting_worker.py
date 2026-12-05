@@ -105,7 +105,7 @@ def inputs(request):
 
 def encode(request):
     # Reuse the installed, tested Quanto encoder in a separate process. No model-manager calls.
-    path = PROJECT / "backend/app/services/apple_image_worker.py"
+    path = PROJECT / "backend/app/services/images/apple_image_worker.py"
     spec = importlib.util.spec_from_file_location("installed_apple_encoder", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

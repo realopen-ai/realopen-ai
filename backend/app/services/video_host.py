@@ -7,7 +7,8 @@ from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 from app.api.image_request_limits import ImageBodyRoute
 from app.api.video import Generate
-from app.services import image_input, video_runtime
+from app.services.images import input as image_input
+from app.services import video_runtime
 import base64
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal

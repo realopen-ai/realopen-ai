@@ -137,7 +137,7 @@ async def test_chat_cancellation_cancels_owned_queue_job(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_shared_submit_validates_readiness_and_releases_chat_before_queuing(monkeypatch):
-    from app.services import image_gen
+    from app.services.images import generation as image_gen
 
     monkeypatch.setattr(generation.settings, "HARDWARE_PROFILE", "apple_medium")
     monkeypatch.setattr(type(generation.settings), "is_module_enabled", lambda *args: True)

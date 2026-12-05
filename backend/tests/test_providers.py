@@ -667,7 +667,7 @@ async def test_nonstream_error_payload_is_not_an_empty_success(monkeypatch, mode
 
 @pytest.mark.asyncio
 async def test_image_preference_retains_selected_backend(ollama_up, tmp_state, monkeypatch):
-    from app.services import image_gen
+    from app.services.images import generation as image_gen
     from unittest.mock import AsyncMock
 
     monkeypatch.setattr(image_gen, "is_image_model", AsyncMock(return_value=True))

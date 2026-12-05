@@ -39,7 +39,7 @@ def specifications(profile=None):
     }
 
     if (profile or settings.HARDWARE_PROFILE) in {"apple_medium", "apple_large", "apple_xlarge"}:
-        from app.services.klein_image import MODEL, SPEC
+        from app.services.images.klein_image import MODEL, SPEC
 
         result[MODEL] = SPEC.copy()
     return result
@@ -82,7 +82,7 @@ def specification(model, profile=None):
 def capabilities(model, profile=None):
     spec = specification(model, profile)
     apple = model.startswith("mflux:")
-    from app.services.klein_image import MODEL
+    from app.services.images.klein_image import MODEL
 
     klein = model == MODEL
     return {
@@ -166,14 +166,14 @@ def runtime_ready():
 
 
 def installed(model, profile=None):
-    from app.services import klein_image
+    from app.services.images import klein_image
 
     if model == klein_image.MODEL:
         return (profile or settings.HARDWARE_PROFILE).startswith(
             "apple_"
         ) and klein_image.installed()
     if model.startswith("mflux:"):
-        from app.services import apple_image
+        from app.services.images import apple_image
 
         return bool(specifications(profile).get(model)) and apple_image.installed()
     try:
@@ -322,7 +322,7 @@ async def local_events(
     working=None,
     references=None,
 ):
-    from app.services import klein_image
+    from app.services.images import klein_image
 
     if references and model != klein_image.MODEL:
         raise ValueError("Select Klein MLX to combine numbered reference images.")
@@ -347,7 +347,7 @@ async def local_events(
     if mask is not None and (operation != "generate" or image is None):
         raise ValueError("Inpainting requires a source image.")
     if operation == "generate" and image is not None:
-        from app.services.image_input import normalize, validate_strength
+        from app.services.images.input import normalize, validate_strength
 
         chosen = generation_options(model, options, profile)
         strength = validate_strength(strength, chosen["steps"])
@@ -358,7 +358,7 @@ async def local_events(
         image = base64.b64encode(working.source).decode()
         mask = base64.b64encode(working.mask).decode() if working.mask is not None else None
     if model.startswith("mflux:"):
-        from app.services import apple_image
+        from app.services.images import apple_image
 
         async with aclosing(
             apple_image.local_events(
@@ -553,7 +553,7 @@ async def generate(
     if mask is not None and image is None:
         raise ValueError("Inpainting requires a source image.")
     if image is not None:
-        from app.services.image_input import normalize
+        from app.services.images.input import normalize
 
         chosen = generation_options(model, options)
         if working is None:
@@ -584,7 +584,7 @@ async def generate(
                 result = event
     if not result or not result.get("image"):
         raise RuntimeError("The image worker returned no image. Please retry.")
-    from app.services.image_input import validate_output
+    from app.services.images.input import validate_output
 
     chosen = generation_options(model, options)
     scale = 4 if model.startswith("mflux:") and chosen["upscaler"] != "none" else 1
