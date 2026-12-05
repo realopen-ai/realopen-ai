@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 from filelock import FileLock, Timeout
 from app.config import settings
-from app.services import studio_video, video_sequence
+from app.services.video import studio as studio_video, sequence as video_sequence
 
 logger = logging.getLogger(__name__)
 PENDING = {"waiting", "running", "cancelling"}

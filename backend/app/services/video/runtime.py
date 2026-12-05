@@ -14,7 +14,7 @@ from app.config import settings
 from app.services.images import diffusion
 from app.services.pip_persistence import runtime_tag
 
-from app.services.video_inference.catalog import (
+from app.services.video.inference.catalog import (
     MODEL,
     MODELS,
     PROFILES,
@@ -269,7 +269,7 @@ async def local_events(operation, profile=None, model=None, **payload):
         done = False
         async with aclosing(
             diffusion._process(
-                [python, "-I", HERE / "video_inference/worker.py"],
+                [python, "-I", HERE / "inference/worker.py"],
                 request,
                 timeout=1800
                 if operation == "install"

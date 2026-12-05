@@ -18,14 +18,14 @@ from fastapi.testclient import TestClient
 
 from app.api import video as api
 from app.agent.tools.video_gen import VideoGenTool
-from app.services import (
-    studio_video,
-    video_continuation as continuation,
-    video_generation,
-    video_jobs as jobs,
-    video_runtime,
+from app.services.video import (
+    studio as studio_video,
+    continuation,
+    generation as video_generation,
+    jobs,
+    runtime as video_runtime,
 )
-from app.services.video_inference.catalog import MODEL
+from app.services.video.inference.catalog import MODEL
 
 
 def asset(**changes):
@@ -278,7 +278,7 @@ async def test_chat_routes_existing_video_to_continuation(monkeypatch):
 
 @pytest.mark.parametrize("seconds", [1, 2])
 def test_worker_uses_temporal_prefix_and_exports_only_new_frames(tmp_path, monkeypatch, seconds):
-    path = Path(__file__).parents[1] / "app/services/video_inference/worker.py"
+    path = Path(__file__).parents[1] / "app/services/video/inference/worker.py"
     spec = importlib.util.spec_from_file_location("continuation_worker", path)
     worker = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(worker)

@@ -5,8 +5,8 @@ import logging
 
 from app.config import settings
 from app.services.images import diffusion, generation as image_gen
-from app.services import video_runtime
-from app.services.video_inference.catalog import MODELS, PROFILES, backend
+from app.services.video import runtime as video_runtime
+from app.services.video.inference.catalog import MODELS, PROFILES, backend
 
 logger = logging.getLogger(__name__)
 

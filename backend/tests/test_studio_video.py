@@ -14,12 +14,11 @@ from filelock import FileLock, Timeout
 from PIL import Image
 from pydantic import ValidationError
 from app.api import video as api
-from app.services import (
-    media_converter,
-    media_ffmpeg,
-    studio_video as video,
-    video_jobs as jobs,
-    video_runtime as runtime,
+from app.services import media_converter, media_ffmpeg
+from app.services.video import (
+    studio as video,
+    jobs as jobs,
+    runtime as runtime,
 )
 
 
@@ -480,7 +479,7 @@ def test_production_progress_protocol_does_not_disappear_in_redirected_stdout(mo
     import importlib.util
 
     spec = importlib.util.spec_from_file_location(
-        "studio_video_worker", runtime.HERE / "video_inference/worker.py"
+        "studio_video_worker", runtime.HERE / "inference/worker.py"
     )
     worker = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(worker)
@@ -593,7 +592,7 @@ def test_weight_reuse_verifies_hash_before_linking(isolated, monkeypatch):
     from types import SimpleNamespace
 
     spec = importlib.util.spec_from_file_location(
-        "studio_video_installer", runtime.HERE / "video_inference/worker.py"
+        "studio_video_installer", runtime.HERE / "inference/worker.py"
     )
     worker = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(worker)

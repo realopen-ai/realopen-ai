@@ -6,7 +6,7 @@ import logging
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from app.services import video_host
+from app.services.video import host as video_host
 
 
 @pytest.mark.parametrize("exception", [OSError, RuntimeError, ValueError])

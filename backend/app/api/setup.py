@@ -783,7 +783,7 @@ async def pull_setup_models(request: InstallSetupModelsRequest):
                     yield f"data: {json.dumps(event)}\n\n"
 
         if any(m.get("kind") == "video_model" for m in models_to_pull):
-            from app.services import video_runtime
+            from app.services.video import runtime as video_runtime
 
             async with aclosing(
                 video_runtime.install_events(

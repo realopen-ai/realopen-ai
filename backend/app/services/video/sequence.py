@@ -8,8 +8,8 @@ import json
 import secrets
 import shutil
 
-from app.services import studio_video, video_continuation as continuation, video_runtime
-from app.services.video_inference.catalog import REVISION
+from app.services.video import studio as studio_video, continuation, runtime as video_runtime
+from app.services.video.inference.catalog import REVISION
 
 TRANSIENT = (
     "result.mp4",
