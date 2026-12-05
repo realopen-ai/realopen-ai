@@ -52,7 +52,7 @@ class RemoteAsrEngine(AsrProvider):
             return ""
         language = str(getattr(self._spec, "language", None) or "")
         try:
-            async with httpx.AsyncClient(timeout=45.0) as client:
+            async with httpx.AsyncClient(timeout=getattr(self._spec, "inference_timeout", 45.0)) as client:
                 response = await client.post(
                     f"{_base_url()}/v1/asr",
                     params={"language": language},

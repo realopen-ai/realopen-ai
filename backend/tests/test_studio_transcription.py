@@ -1,0 +1,416 @@
+"""Real FFmpeg extraction with a deterministic ASR substitute; no model download."""
+
+import asyncio
+import io
+import shutil
+import subprocess
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from uuid import uuid4
+
+from fastapi import FastAPI, UploadFile
+import httpx
+import pytest
+
+from app.api import transcription as api
+from app.services import (
+    studio_transcription as service,
+    studio_audio,
+    studio_video,
+    media_converter,
+)
+from app.voice.remote import RemoteAsrEngine
+
+
+class Lock:
+    released = False
+
+    def release(self):
+        self.released = True
+
+
+@pytest.fixture
+def environment(tmp_path, monkeypatch):
+    if not shutil.which("ffmpeg"):
+        pytest.skip("FFmpeg unavailable")
+    monkeypatch.setattr(service, "root", lambda: tmp_path / "transcripts")
+    monkeypatch.setattr(studio_audio, "root", lambda: tmp_path / "audio")
+    monkeypatch.setattr(studio_video, "root", lambda: tmp_path / "video")
+    monkeypatch.setattr(media_converter, "root", lambda: tmp_path / "uploads")
+    monkeypatch.setattr(service.settings, "VOICE_ENABLED", True)
+    monkeypatch.setattr(service.settings, "VOICE_RUNTIME_URL", "")
+    monkeypatch.setattr(
+        type(service.settings),
+        "get_voice_config",
+        lambda self: SimpleNamespace(
+            asr=SimpleNamespace(
+                model="test-asr", provider="qwen3-asr", revision="fixed", runtime="mlx", language=""
+            )
+        ),
+    )
+    locks = []
+
+    async def lock():
+        value = Lock()
+        locks.append(value)
+        return value
+
+    monkeypatch.setattr(service.diffusion, "_lock", lock)
+    return tmp_path, locks
+
+
+@pytest.fixture(scope="module")
+def wav(tmp_path_factory):
+    path = tmp_path_factory.mktemp("transcribe-audio") / "long.wav"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=8000",
+            "-t",
+            "61",
+            "-c:a",
+            "pcm_s16le",
+            str(path),
+        ],
+        check=True,
+    )
+    return path.read_bytes()
+
+
+class Engine:
+    def __init__(self):
+        self.chunks = []
+        self.cancelled = 0
+
+    async def start_stream(self):
+        pass
+
+    async def feed_audio(self, pcm):
+        self.chunks.append(pcm)
+
+    async def finish_stream(self):
+        return "مرحبا hello " + str(len(self.chunks))
+
+    async def cancel(self):
+        self.cancelled += 1
+
+
+async def submit(wav):
+    return await service.create(upload=UploadFile(io.BytesIO(wav), filename="../../voice.wav"))
+
+
+@pytest.mark.asyncio
+async def test_bounded_chunks_offsets_cleanup_and_editable_exports(environment, wav, monkeypatch):
+    engine = Engine()
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: engine)
+    job = await submit(wav)
+    await service._tasks[job["id"]]
+    record = service.read(job["id"])
+    assert record["state"] == "completed" and record["name"] == "voice.wav"
+    assert [len(chunk) for chunk in engine.chunks] == [960000, 960000, 32000]
+    assert [(chunk["start"], chunk["end"]) for chunk in record["chunks"]] == [
+        (0, 30),
+        (30, 60),
+        (60, 61),
+    ]
+    assert len(record["text"].splitlines()) == 3 and all(lock.released for lock in environment[1])
+    assert not (service.folder(job["id"]) / "source").exists()
+    assert not (service.folder(job["id"]) / "audio.pcm").exists()
+    assert not list(media_converter.root().iterdir())
+    assert "text" not in service.history()[0] and "spec" not in service.public(record)
+    app = FastAPI()
+    app.include_router(api.router, prefix="/api")
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        edited = "Edited العربية <script>alert(1)</script>"
+        response = await client.put(f"/api/studio/transcripts/{job['id']}", json={"text": edited})
+        assert response.status_code == 200 and response.json()["edited"]
+        txt = await client.get(f"/api/studio/transcripts/{job['id']}/export?format=txt")
+        assert txt.text == edited and txt.headers["content-type"].startswith("text/plain")
+        assert txt.headers["x-content-type-options"] == "nosniff"
+        data = await client.get(f"/api/studio/transcripts/{job['id']}/export?format=json")
+        assert (
+            data.json()["text"] == edited
+            and "chunks" not in data.json()
+            and "spec" not in data.json()
+        )
+        assert (
+            await client.get(f"/api/studio/transcripts/{job['id']}/export?format=html")
+        ).status_code == 422
+        assert (await client.post("/api/studio/transcripts", json={})).status_code == 422
+        assert (
+            await client.post(
+                "/api/studio/transcripts", json={"audio_id": str(uuid4()), "video_id": str(uuid4())}
+            )
+        ).status_code == 422
+        assert (await client.delete(f"/api/studio/transcripts/{job['id']}")).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_cancellation_waits_for_inference_before_unlock_and_cleanup(
+    environment, wav, monkeypatch
+):
+    started = asyncio.Event()
+    finish = asyncio.Event()
+    engine = Engine()
+
+    async def slow():
+        started.set()
+        await finish.wait()
+        return "Done"
+
+    engine.finish_stream = slow
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: engine)
+    job = await submit(wav)
+    await started.wait()
+    assert service.cancel(job["id"])["state"] == "cancelling"
+    await asyncio.sleep(0.3)
+    assert not environment[1][0].released and (service.folder(job["id"]) / "source").exists()
+    with pytest.raises(Exception):
+        service.update(job["id"], "Invalid while active")
+    finish.set()
+    await service._tasks[job["id"]]
+    assert service.read(job["id"])["state"] == "cancelled"
+    assert environment[1][0].released and engine.cancelled
+    assert not (service.folder(job["id"]) / "source").exists()
+
+
+@pytest.mark.asyncio
+async def test_saved_speech_source_is_not_modified(environment, wav, monkeypatch):
+    clip = studio_audio.save("Hello", "anna", wav)
+    original = studio_audio.read(clip["id"])
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: Engine())
+    job = await service.create(audio_id=clip["id"])
+    await service._tasks[job["id"]]
+    assert service.read(job["id"])["state"] == "completed"
+    assert studio_audio.read(clip["id"]) == original
+
+
+@pytest.mark.asyncio
+async def test_silent_video_rejected_and_audio_video_accepted(environment, monkeypatch):
+    path = environment[0] / "silent.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:size=64x64:rate=24",
+            "-t",
+            "1",
+            "-c:v",
+            "libx264",
+            "-threads",
+            "1",
+            str(path),
+        ],
+        check=True,
+    )
+    source = await studio_video.publish(path)
+    with pytest.raises(ValueError, match="audio track"):
+        await service.create(video_id=source["id"])
+    with pytest.raises(ValueError, match="exactly one"):
+        await service.create(audio_id=uuid4(), video_id=uuid4())
+    path = environment[0] / "sound.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:size=64x64:rate=24",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440",
+            "-t",
+            "1",
+            "-c:v",
+            "libx264",
+            "-threads",
+            "1",
+            "-c:a",
+            "aac",
+            str(path),
+        ],
+        check=True,
+    )
+    source = await studio_video.publish(path)
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: Engine())
+    job = await service.create(video_id=source["id"])
+    await service._tasks[job["id"]]
+    assert service.read(job["id"])["state"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_worker_error_is_redacted_and_staging_removed(environment, wav, monkeypatch):
+    engine = Engine()
+
+    async def fail():
+        raise RuntimeError("secret /private/internal/file")
+
+    engine.finish_stream = fail
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: engine)
+    job = await submit(wav)
+    await service._tasks[job["id"]]
+    record = service.read(job["id"])
+    assert record["state"] == "failed" and "secret" not in record["message"]
+    assert not (service.folder(job["id"]) / "audio.pcm").exists()
+    assert all(lock.released for lock in environment[1])
+
+
+def test_orphan_recovery_and_path_guards(environment):
+    ident = str(uuid4())
+    directory = service.folder(ident)
+    directory.mkdir(parents=True)
+    service.write(
+        {
+            "id": ident,
+            "name": "Orphan",
+            "state": "running",
+            "text": "partial",
+            "created_at": "2026-12-04T00:00:00Z",
+        }
+    )
+    (directory / "source").write_bytes(b"private")
+    (directory / "audio.pcm").write_bytes(b"private")
+    assert service.history()[0]["state"] == "failed" and not (directory / "source").exists()
+    with pytest.raises(ValueError):
+        service.folder("../outside")
+    (directory / "record.json").unlink()
+    (directory / "record.json").symlink_to(environment[0] / "outside")
+    with pytest.raises(ValueError):
+        service.read(ident)
+
+
+@pytest.mark.asyncio
+async def test_config_only_requires_asr_not_tts(monkeypatch):
+    monkeypatch.setattr(
+        api,
+        "get_voice_status",
+        AsyncMock(
+            return_value={
+                "enabled": True,
+                "ready": False,
+                "asr": {"valid": True},
+                "tts": {"valid": False},
+            }
+        ),
+    )
+    monkeypatch.setattr(api.media_ffmpeg, "inventory", lambda: ({"pcm_s16le"}, set()))
+    assert (await api.config())["ready"] is True
+
+
+@pytest.mark.asyncio
+async def test_remote_asr_uses_extended_timeout_only_when_requested(monkeypatch):
+    calls = []
+
+    class Client:
+        def __init__(self, timeout):
+            calls.append(timeout)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def post(self, *args, **kwargs):
+            return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"text": "hello"})
+
+    monkeypatch.setattr(httpx, "AsyncClient", Client)
+    for value in (SimpleNamespace(), SimpleNamespace(inference_timeout=300)):
+        engine = RemoteAsrEngine(value)
+        await engine.start_stream()
+        await engine.feed_audio(b"\x00\x00")
+        assert await engine.finish_stream() == "hello"
+    assert calls == [45, 300]
+
+
+@pytest.mark.asyncio
+async def test_native_asr_holds_hardware_until_cancelled_inference_finishes(
+    environment, monkeypatch
+):
+    import ast
+    from pathlib import Path
+    from fastapi import HTTPException
+
+    code = ast.parse((Path(__file__).parents[2] / "scripts/host-runtime-server.py").read_text())
+    node = next(
+        value
+        for value in code.body
+        if isinstance(value, ast.AsyncFunctionDef) and value.name == "transcribe"
+    )
+    node.decorator_list = []
+    started = asyncio.Event()
+    finish = asyncio.Event()
+    engine = Engine()
+
+    async def slow():
+        started.set()
+        await finish.wait()
+        return "Finished"
+
+    engine.finish_stream = slow
+    namespace = {
+        "asyncio": asyncio,
+        "HTTPException": HTTPException,
+        "Request": object,
+        "asr": engine,
+        "asr_lock": asyncio.Lock(),
+    }
+    exec(compile(ast.Module(body=[node], type_ignores=[]), "native-asr", "exec"), namespace)
+
+    async def stream():
+        yield b"\x00\x00"
+
+    task = asyncio.create_task(namespace["transcribe"](SimpleNamespace(stream=stream)))
+    await started.wait()
+    task.cancel()
+    await asyncio.sleep(0)
+    assert not environment[1][0].released
+    finish.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert environment[1][0].released and engine.cancelled == 1
+
+    async def invalid():
+        yield b"odd"
+
+    with pytest.raises(HTTPException) as failure:
+        await namespace["transcribe"](SimpleNamespace(stream=invalid))
+    assert failure.value.status_code == 400
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "asr,healthy,expected",
+    [
+        ({"provider": "qwen3-asr", "model": "asr", "loaded": False}, True, True),
+        ({"valid": False}, True, False),
+        ({"provider": "qwen3-asr", "loaded": False}, False, False),
+    ],
+)
+async def test_native_readiness_accepts_lazy_models_but_not_unhealthy_hosts(
+    monkeypatch, asr, healthy, expected
+):
+    monkeypatch.setattr(
+        api,
+        "get_voice_status",
+        AsyncMock(return_value={"enabled": True, "ready": healthy, "asr": asr}),
+    )
+    monkeypatch.setattr(api.media_ffmpeg, "inventory", lambda: ({"pcm_s16le"}, set()))
+    assert (await api.config())["ready"] is expected
