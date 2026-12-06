@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import voice
-from app.services import audio_exports, studio_audio
+from app.services.media import audio_exports, studio_audio
 
 
 @pytest.fixture

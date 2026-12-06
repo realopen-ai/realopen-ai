@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 from app.api import converter as api
-from app.services import media_converter as media, media_ffmpeg
+from app.services.media import converter as media, ffmpeg as media_ffmpeg
 
 
 @pytest.fixture

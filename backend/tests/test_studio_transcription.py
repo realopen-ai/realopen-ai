@@ -13,10 +13,10 @@ import httpx
 import pytest
 
 from app.api import transcription as api
-from app.services import (
+from app.services.media import (
     studio_transcription as service,
     studio_audio,
-    media_converter,
+    converter as media_converter,
 )
 from app.services.video import studio as studio_video
 from app.voice.remote import RemoteAsrEngine

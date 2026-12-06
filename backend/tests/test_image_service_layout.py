@@ -40,7 +40,7 @@ def test_moved_requirements_and_shared_hardware_namespace(monkeypatch, tmp_path)
     from app.config import settings
     from app.services.images import apple_image, diffusion
     from app.services.video import runtime as video_runtime
-    from app.services import studio_transcription
+    from app.services.media import studio_transcription
 
     monkeypatch.setattr(type(settings), "get_data_dir", lambda self: tmp_path)
     assert diffusion.REQUIREMENTS.is_file()

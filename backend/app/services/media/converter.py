@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import Literal
 from app.config import settings
-from app.services import media_ffmpeg
+from app.services.media import ffmpeg as media_ffmpeg
 from PIL import features
 
 MAX_UPLOAD = 100 * 1024**2

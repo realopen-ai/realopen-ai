@@ -101,7 +101,8 @@ def test_studio_voice_reaches_native_runtime_and_saved_clip(monkeypatch, tmp_pat
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from app.api import voice
-    from app.services import studio_audio, voice_settings
+    from app.services.media import studio_audio
+    from app.services import voice_settings
 
     payloads = []
 

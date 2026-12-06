@@ -309,7 +309,7 @@ class StudioSpeechRequest(ReadAloudRequest):
 
 @router.post("/studio/audio")
 async def generate_studio_audio(body: StudioSpeechRequest, request: Request):
-    from app.services import studio_audio
+    from app.services.media import studio_audio
 
     voice = body.voice or voice_settings.get()["voice"]
     task = asyncio.create_task(read_aloud(ReadAloudRequest(text=body.text, voice=voice)))
@@ -329,14 +329,14 @@ async def generate_studio_audio(body: StudioSpeechRequest, request: Request):
 
 @router.get("/studio/audio")
 async def studio_audio_history(offset: int = Query(default=0, ge=0, le=100000)):
-    from app.services import studio_audio
+    from app.services.media import studio_audio
 
     return await asyncio.to_thread(studio_audio.history, offset)
 
 
 @router.get("/studio/audio-formats")
 async def studio_audio_formats():
-    from app.services import audio_exports
+    from app.services.media import audio_exports
 
     return await asyncio.to_thread(audio_exports.capabilities)
 
@@ -345,7 +345,7 @@ async def studio_audio_formats():
 async def export_studio_audio(
     ident: UUID, request: Request, format: Literal["wav", "mp3", "flac"] = "wav"
 ):
-    from app.services import audio_exports
+    from app.services.media import audio_exports
 
     task = asyncio.create_task(audio_exports.export(ident, format))
     try:
@@ -380,7 +380,7 @@ async def export_studio_audio(
 
 @router.get("/studio/audio/{ident}")
 async def studio_audio_detail(ident: UUID):
-    from app.services import studio_audio
+    from app.services.media import studio_audio
 
     try:
         return await asyncio.to_thread(studio_audio.detail, ident)
@@ -390,7 +390,7 @@ async def studio_audio_detail(ident: UUID):
 
 @router.get("/studio/audio/{ident}/audio")
 async def studio_audio_file(ident: UUID, download: bool = False):
-    from app.services import studio_audio
+    from app.services.media import studio_audio
 
     try:
         await asyncio.to_thread(studio_audio.detail, ident)
@@ -407,7 +407,7 @@ async def studio_audio_file(ident: UUID, download: bool = False):
 
 @router.delete("/studio/audio/{ident}", status_code=204)
 async def delete_studio_audio(ident: UUID):
-    from app.services import studio_audio
+    from app.services.media import studio_audio
 
     try:
         await asyncio.to_thread(studio_audio.delete, ident)

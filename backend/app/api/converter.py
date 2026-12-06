@@ -11,8 +11,8 @@ from pydantic import BaseModel, Field, ConfigDict
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.routing import APIRoute
-from app.services import media_converter as converter
-from app.services import conversion_archive
+from app.services.media import converter
+from app.services.media import conversion_archive
 
 logger = logging.getLogger(__name__)
 

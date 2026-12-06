@@ -25,7 +25,7 @@ def test_relocated_worker_reaches_validation_in_isolated_python(tmp_path):
 
 def test_video_layout_keeps_shared_services_and_dependency_files(monkeypatch, tmp_path):
     from app.config import settings
-    from app.services import studio_transcription
+    from app.services.media import studio_transcription
     from app.services.images import diffusion
     from app.services.video import runtime, jobs, studio, generation, sequence, host
     from app.services.pip_persistence import runtime_tag
