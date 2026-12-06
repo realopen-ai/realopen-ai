@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.config import settings
-from app.services import media_converter, media_ffmpeg, studio_audio
+from app.services.media import converter as media_converter, ffmpeg as media_ffmpeg, studio_audio
 
 MAX_SIZE = 512 * 1024**2
 

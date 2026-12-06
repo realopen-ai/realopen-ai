@@ -14,7 +14,7 @@ from filelock import FileLock, Timeout
 from PIL import Image
 from pydantic import ValidationError
 from app.api import video as api
-from app.services import media_converter, media_ffmpeg
+from app.services.media import converter as media_converter, ffmpeg as media_ffmpeg
 from app.services.video import (
     studio as video,
     jobs as jobs,

@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from app.api import voice
-from app.services import studio_audio
+from app.services.media import studio_audio
 from app.voice import tts
 
 

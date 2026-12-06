@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from filelock import Timeout
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.api.voice import get_voice_status
-from app.services import studio_transcription as service, media_ffmpeg
+from app.services.media import studio_transcription as service, ffmpeg as media_ffmpeg
 
 router = APIRouter(prefix="/studio/transcripts", tags=["studio-transcription"])
 

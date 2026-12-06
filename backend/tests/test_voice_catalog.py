@@ -254,7 +254,7 @@ def test_native_catalog_rename_delete_and_engine_eviction(native_host, storage):
 def test_preview_returns_wav_without_publishing_or_changing_preferences(api, monkeypatch, tmp_path):
     from types import SimpleNamespace
     from app.voice import tts
-    from app.services import studio_audio
+    from app.services.media import studio_audio
 
     client, state, _, _ = api
 

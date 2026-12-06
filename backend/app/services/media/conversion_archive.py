@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from app.services import media_converter
+from app.services.media import converter as media_converter
 
 MAX_ARCHIVE_BYTES = 512 * 1024**2
 _slots = asyncio.Semaphore(1)

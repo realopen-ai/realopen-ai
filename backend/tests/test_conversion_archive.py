@@ -11,7 +11,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from app.api import converter as api
-from app.services import conversion_archive as archive, media_converter as media
+from app.services.media import conversion_archive as archive, converter as media
 
 
 @pytest.fixture

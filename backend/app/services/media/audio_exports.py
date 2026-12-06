@@ -8,7 +8,7 @@ import tempfile
 from functools import lru_cache
 from pathlib import Path
 
-from app.services import studio_audio, media_ffmpeg
+from app.services.media import studio_audio, ffmpeg as media_ffmpeg
 
 FORMATS = {
     "wav": ("audio/wav", None, []),

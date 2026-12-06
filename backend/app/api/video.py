@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.api.converter import UploadLimitRoute
 from app.api.image_request_limits import ImageBodyRoute
 from app.config import settings
-from app.services import media_ffmpeg
+from app.services.media import ffmpeg as media_ffmpeg
 from app.services.video import (
     generation as video_generation,
     studio as studio_video,
