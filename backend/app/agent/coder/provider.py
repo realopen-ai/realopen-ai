@@ -14,7 +14,7 @@ from app.agent.protocol import model_messages
 from app.agent.tracing import observe, timestamp
 from app.prompts import format_prompt
 from app.services import providers, tool_capabilities
-from app.services import coder_settings
+from app.services.sandbox import coder_settings
 from app.services.context_compactor import context_budget, compact_conversation
 from app.services.agent_activity import activity_events
 

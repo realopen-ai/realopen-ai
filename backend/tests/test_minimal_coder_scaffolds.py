@@ -16,7 +16,7 @@ from app.agent.coder import provider, tooling
 from app.agent.coder.scaffold_selection import scaffold_tools
 from app.agent.coder.working_state import RunState
 from app.config import settings
-from app.services import coder_settings
+from app.services.sandbox import coder_settings
 from test_coder_reliability import workspace as workspace_fixture
 
 

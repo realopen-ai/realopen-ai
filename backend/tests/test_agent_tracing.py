@@ -18,7 +18,7 @@ from app.agent.coder.checkpoints import PlanCheckpoints, PLAN_TOOLS
 from app.agent.coder.tools.update_plan import execute as save_plan
 from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, ToolRegistry
 from app.config import settings
-from app.services import coder_settings
+from app.services.sandbox import coder_settings
 from app.services import agent_settings, context_compactor
 from app.prompts import get_prompt
 from app.core.prompt_security import untrusted_context_message

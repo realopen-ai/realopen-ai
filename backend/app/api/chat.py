@@ -34,7 +34,7 @@ from app.db.models import Conversation, Document
 from app.agent.service import run_agent_stream
 from app.agent.routing import is_find_command, is_sources_command
 from app.agent.coder.resume import resume_coder_stream
-from app.services.coder_tasks import resumable_task
+from app.services.sandbox.coder_tasks import resumable_task
 from app.config import settings
 from app.core.logger import get_debug_logger, RequestTimer, is_debug
 from app.db.session import get_db, async_session_factory

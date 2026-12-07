@@ -19,7 +19,7 @@ from pathlib import Path
 import httpx
 
 from app.config import settings
-from app.services import coder_settings
+from app.services.sandbox import coder_settings
 
 try:
     import fcntl
