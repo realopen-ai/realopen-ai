@@ -3,7 +3,7 @@
  *
  * The dedicated UI for the web-search provider matrix. The provider
  * implementation lives in the backend service
- * (app/services/web_search.py); this component only
+ * (app/services/web/providers/); this component only
  * describes/configures it:
  *
  *   SearxNG   — enabled, base URL (empty = default), max results, timeout

@@ -24,7 +24,7 @@ from app.agent.tools.rag_search import RagSearchTool
 from app.agent.tools.web_search import WebSearchTool
 from app.agent.tools.web_fetch import WebFetchTool
 from app.agent.tools.quizzes import CreateQuizTool
-from app.services import web_search
+from app.services.web import search as web_search
 from app.services.inference_stats import runtime_usage
 from app.services.blocks import BlockBuilder
 from app.services.artifact_sources import sections_for
@@ -1750,8 +1750,8 @@ async def test_web_command_respects_saved_search_preferences(
         )
     )
     searxng = AsyncMock()
-    monkeypatch.setattr(web_search, "search_wikipedia", wikipedia)
-    monkeypatch.setattr(web_search, "search_searxng", searxng)
+    monkeypatch.setattr(web_search.wikipedia, "search_wikipedia", wikipedia)
+    monkeypatch.setattr(web_search.searxng, "search_searxng", searxng)
     captured = script(
         monkeypatch, [[{"content": "Done.", "done": True}]] if enabled else []
     )

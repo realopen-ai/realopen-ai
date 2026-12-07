@@ -3,13 +3,13 @@
 import httpx
 import pytest
 
-from app.services import web_search
+from app.services.web import search as web_search
 
 
 def mock_api(monkeypatch, handler):
     client = httpx.AsyncClient
     monkeypatch.setattr(
-        web_search.httpx,
+        web_search.degoog.httpx,
         "AsyncClient",
         lambda **kwargs: client(transport=httpx.MockTransport(handler), **kwargs),
     )
@@ -39,7 +39,7 @@ async def test_native_results_and_limit(monkeypatch):
         )
 
     mock_api(monkeypatch, respond)
-    name, results = await web_search.search_degoog(
+    name, results = await web_search.degoog.search_degoog(
         "numpy & arrays",
         base_url="http://degoog:4444/prefix/",
         max_results=1,
@@ -78,7 +78,7 @@ async def test_native_results_and_limit(monkeypatch):
 async def test_invalid_or_unconfigured_instance(monkeypatch, payload, message):
     mock_api(monkeypatch, lambda _: httpx.Response(200, json=payload))
     with pytest.raises(RuntimeError, match=message):
-        await web_search.search_degoog("test")
+        await web_search.degoog.search_degoog("test")
 
 
 @pytest.mark.asyncio
@@ -93,7 +93,7 @@ async def test_real_empty_search_is_not_configuration_error(monkeypatch):
             },
         ),
     )
-    assert await web_search.search_degoog("no hits") == ("degoog", [])
+    assert await web_search.degoog.search_degoog("no hits") == ("degoog", [])
 
 
 @pytest.mark.asyncio
@@ -111,7 +111,7 @@ async def test_failure_does_not_hide_other_provider_results(monkeypatch, failure
     async def searxng(*args, **kwargs):
         return "searxng", [{"title": "Peer result", "url": "https://example.org"}]
 
-    monkeypatch.setattr(web_search, "search_searxng", searxng)
+    monkeypatch.setattr(web_search.searxng, "search_searxng", searxng)
     outcome = await web_search.search("test", {"degoog": {"enabled": True}})
     assert outcome["results"][0]["title"] == "Peer result"
     assert len(outcome["errors"]) == 1
@@ -122,6 +122,6 @@ async def test_disabled_by_default_and_legacy_configs(monkeypatch):
     async def must_not_run(*args, **kwargs):
         pytest.fail("Disabled Degoog was called")
 
-    monkeypatch.setattr(web_search, "search_degoog", must_not_run)
+    monkeypatch.setattr(web_search.degoog, "search_degoog", must_not_run)
     outcome = await web_search.search("test", {"searxng": {"enabled": False}})
     assert outcome["no_providers"]
