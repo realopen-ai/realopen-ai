@@ -51,7 +51,8 @@ from app.api.skills import router as skills_router  # noqa: E402
 from app.api.voice import router as voice_router  # noqa: E402
 from app.api.sandboxes import router as sandboxes_router, terminal_proxy  # noqa: E402
 from app.core.logger import is_debug  # noqa: E402
-from app.services import agent_settings, coder_settings  # noqa: E402
+from app.services import agent_settings  # noqa: E402
+from app.services import coder_settings  # noqa: E402
 from app.services.web import search_services  # noqa: E402
 from app.services import skills as skill_store  # noqa: E402
 from app.services.temporary_chats import discard_session  # noqa: E402
@@ -347,7 +348,7 @@ async def lifespan(app: FastAPI):
         from sqlalchemy import select
         from app.db.models import Sandbox, SandboxTask
         from app.db.session import async_session_factory
-        from app.services import sandbox_host
+        from app.services.sandbox import host as sandbox_host
 
         while True:
             await asyncio.sleep(30)

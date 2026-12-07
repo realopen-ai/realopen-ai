@@ -603,7 +603,7 @@ async def test_lifespan_idle_sandbox_monitor_stops_only_idle_sandboxes(
     monkeypatch.setattr("app.db.session.async_session_factory", lambda: fake_session)
 
     stop_calls = mock.AsyncMock()
-    monkeypatch.setattr("app.services.sandbox_host.call", stop_calls)
+    monkeypatch.setattr("app.services.sandbox.host.call", stop_calls)
 
     # The monitor sleeps 30 s between ticks. Replace ONLY that sleep: the
     # first tick returns immediately (one DB pass), the second cancels the

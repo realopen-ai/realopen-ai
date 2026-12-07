@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Conversation, Sandbox
 from app.db.session import async_session_factory
-from app.services import sandbox_host
+from app.services.sandbox import host as sandbox_host
 
 DEFAULT_CPU_LIMIT = 2.0
 DEFAULT_MEMORY_LIMIT_MB = 2048

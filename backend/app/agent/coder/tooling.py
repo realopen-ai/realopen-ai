@@ -15,7 +15,7 @@ from app.agent.coder.tools.workspace import (
     source_fingerprint,
     workspace_path,
 )
-from app.services import sandbox_host
+from app.services.sandbox import host as sandbox_host
 
 __all__ = [
     "BACKENDS",

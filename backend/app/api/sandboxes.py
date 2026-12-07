@@ -26,8 +26,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Conversation, Sandbox, SandboxCommand, SandboxTask
 from app.db.session import get_db
-from app.services import sandbox_host
-from app.services.sandbox_manager import provision_sandbox
+from app.services.sandbox import host as sandbox_host
+from app.services.sandbox.manager import provision_sandbox
 
 router = APIRouter(prefix="/sandboxes", tags=["sandboxes"])
 logger = logging.getLogger(__name__)
