@@ -17,10 +17,10 @@ from app.agent.base import (
 )
 from app.db.models import ArtifactVersion
 from app.db.session import async_session_factory
-from app.services.artifact_sources import sections_for
+from app.services.artifacts.sources import sections_for
 from pathlib import PurePosixPath
 from types import SimpleNamespace
-from app.services import artifacts as service
+from app.services.artifacts import store as service
 from app.api.artifacts import UpdateArtifact
 from app.agent.tools import config_store
 from app.agent.validation import argument_errors

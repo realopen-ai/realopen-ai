@@ -27,7 +27,7 @@ from app.agent.tools.quizzes import CreateQuizTool
 from app.services.web import search as web_search
 from app.services.inference_stats import runtime_usage
 from app.services.blocks import BlockBuilder
-from app.services.artifact_sources import sections_for
+from app.services.artifacts.sources import sections_for
 from app.services.chat_command_sources import PinnedArtifact
 from app.db.models import ArtifactVersion
 from app.services.rag import Chunk

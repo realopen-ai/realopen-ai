@@ -49,14 +49,14 @@ from app.config import settings
 from app.services.temporary_chats import report_output_directory
 from app.services import model_prefs
 from app.services import providers
-from app.services.artifact_sources import (
+from app.services.artifacts.sources import (
     capture_source,
     sections_for,
     markdown_heading_starts,
 )
 from app.core.prompt_security import untrusted_context_message
 from app.services.context_compactor import context_budget, estimate_request_tokens
-from app.services.report_evidence import bounded_evidence
+from app.services.artifacts.report_evidence import bounded_evidence
 from app.prompts import get_prompt, format_prompt
 from app.services import agent_settings
 

@@ -1,4 +1,4 @@
-"""Tests for the PPTX generation service (app/services/pptx_gen.py) — the
+"""Tests for the PPTX generation service (app/services/artifacts/pptx_gen.py) — the
 theme-engine rewrite. The existing test_pptx_*_viewer.py files cover the
 slide/notes VIEWERS; this file covers the GENERATOR itself.
 
@@ -49,7 +49,7 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-from app.services import pptx_gen as pg  # noqa: E402
+from app.services.artifacts import pptx_gen as pg  # noqa: E402
 
 SAMPLE_MD = """# Deck Title
 > Opening notes here.
@@ -966,10 +966,10 @@ class TestGenerateSlideMarkdown:
         )
         with (
             patch(
-                "app.services.pptx_gen.model_prefs.resolve_task_model",
+                "app.services.artifacts.pptx_gen.model_prefs.resolve_task_model",
                 AsyncMock(return_value="test-model"),
             ),
-            patch("app.services.pptx_gen.providers.chat_once", chat),
+            patch("app.services.artifacts.pptx_gen.providers.chat_once", chat),
         ):
             content = await pg._generate_slide_markdown("My Topic", None)
 
@@ -987,10 +987,10 @@ class TestGenerateSlideMarkdown:
         chat = AsyncMock(return_value={"message": {"content": "# T"}})
         with (
             patch(
-                "app.services.pptx_gen.model_prefs.resolve_task_model",
+                "app.services.artifacts.pptx_gen.model_prefs.resolve_task_model",
                 AsyncMock(return_value="m"),
             ),
-            patch("app.services.pptx_gen.providers.chat_once", chat),
+            patch("app.services.artifacts.pptx_gen.providers.chat_once", chat),
         ):
             await pg._generate_slide_markdown("T", "Intro; Close")
         user_content = chat.await_args.args[1][1]["content"]
@@ -1001,9 +1001,9 @@ class TestGenerateSlideMarkdown:
     async def test_explicit_model_skips_task_resolution(self):
         resolve = AsyncMock(return_value="should-not-be-used")
         with (
-            patch("app.services.pptx_gen.model_prefs.resolve_task_model", resolve),
+            patch("app.services.artifacts.pptx_gen.model_prefs.resolve_task_model", resolve),
             patch(
-                "app.services.pptx_gen.providers.chat_once",
+                "app.services.artifacts.pptx_gen.providers.chat_once",
                 AsyncMock(return_value={"message": {"content": "# T"}}),
             ),
         ):
@@ -1016,11 +1016,11 @@ class TestGenerateSlideMarkdown:
         fenced = "```markdown\n# Title\n- bullet\n```"
         with (
             patch(
-                "app.services.pptx_gen.model_prefs.resolve_task_model",
+                "app.services.artifacts.pptx_gen.model_prefs.resolve_task_model",
                 AsyncMock(return_value="m"),
             ),
             patch(
-                "app.services.pptx_gen.providers.chat_once",
+                "app.services.artifacts.pptx_gen.providers.chat_once",
                 AsyncMock(return_value={"message": {"content": fenced}}),
             ),
         ):
@@ -1031,11 +1031,11 @@ class TestGenerateSlideMarkdown:
     async def test_empty_content_raises(self):
         with (
             patch(
-                "app.services.pptx_gen.model_prefs.resolve_task_model",
+                "app.services.artifacts.pptx_gen.model_prefs.resolve_task_model",
                 AsyncMock(return_value="m"),
             ),
             patch(
-                "app.services.pptx_gen.providers.chat_once",
+                "app.services.artifacts.pptx_gen.providers.chat_once",
                 AsyncMock(return_value={"message": {"content": "   "}}),
             ),
         ):
@@ -1045,7 +1045,7 @@ class TestGenerateSlideMarkdown:
     @pytest.mark.asyncio
     async def test_no_model_configured_raises(self):
         with patch(
-            "app.services.pptx_gen.model_prefs.resolve_task_model",
+            "app.services.artifacts.pptx_gen.model_prefs.resolve_task_model",
             AsyncMock(return_value=""),
         ):
             with pytest.raises(RuntimeError, match="No LLM model configured"):

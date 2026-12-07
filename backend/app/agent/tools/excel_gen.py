@@ -38,7 +38,7 @@ from app.agent.tools.config_base import (
     ToolConfigDefinition,
     register_config,
 )
-from app.services.excel_gen import generate_spreadsheet
+from app.services.artifacts.excel_gen import generate_spreadsheet
 
 logger = logging.getLogger(__name__)
 

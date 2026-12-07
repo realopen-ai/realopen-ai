@@ -26,7 +26,7 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-from app.services import report_gen  # noqa: E402
+from app.services.artifacts import report_gen  # noqa: E402
 
 SAMPLE_MD = """# The State of Renewable Energy in 2026
 *A comprehensive analysis of global trends and technology maturity*

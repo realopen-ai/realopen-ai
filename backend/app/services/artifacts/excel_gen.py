@@ -234,7 +234,7 @@ from app.config import settings
 from app.services.temporary_chats import report_output_directory
 from app.services import model_prefs
 from app.services import providers
-from app.services.artifact_sources import capture_source, workbook_json
+from app.services.artifacts.sources import capture_source, workbook_json
 from app.services.patterns import PATTERN_BUILDERS, PATTERN_FILLABLE, PATTERN_KEYWORDS
 from app.prompts import get_prompt
 

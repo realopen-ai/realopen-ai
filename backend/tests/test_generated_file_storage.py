@@ -12,7 +12,7 @@ from pptx import Presentation
 from app.config import settings
 from app.agent.tracing import Trace
 from app.api import reports
-from app.services import pptx_gen, report_gen, excel_gen
+from app.services.artifacts import pptx_gen, report_gen, excel_gen
 from app.services.integrations import libreoffice
 
 

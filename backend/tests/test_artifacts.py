@@ -16,15 +16,16 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 from app.config import settings
 from app.db.models import Artifact, ArtifactVersion, Document, Notebook
-from app.services import artifacts as service, ocr, document_extraction
-from app.services.artifact_sources import (
+from app.services.artifacts import store as service
+from app.services import ocr, document_extraction
+from app.services.artifacts.sources import (
     sections_for,
     capture_source,
     workbook_json,
     workbook_spec,
 )
-from app.services.artifact_summary import summarize_sections
-from app.services.artifact_refs import ArtifactReference, validate_reference
+from app.services.artifacts.summary import summarize_sections
+from app.services.artifacts.refs import ArtifactReference, validate_reference
 from app.services.chat_command_sources import PinnedArtifact, find_artifact_text
 from app.api import artifacts as api
 from test_flashcards import AsyncAdapter
@@ -99,7 +100,7 @@ async def generated(
     directory.mkdir(exist_ok=True)
     fmt = {"report": "docx", "presentation": "pptx", "excel": "xlsx"}[kind]
     if kind == "report":
-        from app.services.report_gen import _generate_docx
+        from app.services.artifacts.report_gen import _generate_docx
 
         _generate_docx(source, directory / f"{identifier}.docx", "Original")
     else:
@@ -224,7 +225,7 @@ async def test_presentation_targeted_edit_and_historical_export(store):
 
 @pytest.mark.asyncio
 async def test_existing_outputs_without_source_are_read_only(store):
-    from app.services.report_gen import _generate_docx
+    from app.services.artifacts.report_gen import _generate_docx
 
     identifier = uuid.uuid4()
     directory = store.root / "reports"
@@ -933,7 +934,7 @@ async def test_cancelled_summary_retry_retains_only_completed_batches(tmp_path, 
 @pytest.mark.asyncio
 async def test_temporary_artifact_updates_keep_original_and_skip_database(monkeypatch):
     from app.agent.tools.artifacts import ReadArtifactTool, UpdateArtifactTool
-    from app.services.artifact_sources import capture_source
+    from app.services.artifacts.sources import capture_source
     from app.services.temporary_chats import TemporaryChat
 
     def unexpected_session():
@@ -963,7 +964,7 @@ async def test_temporary_artifact_updates_keep_original_and_skip_database(monkey
         output.write_text(source)
         return f"reports/{output.name}"
 
-    monkeypatch.setattr("app.services.artifacts.render", render)
+    monkeypatch.setattr("app.services.artifacts.store.render", render)
     result = await UpdateArtifactTool().execute(
         artifact_id=str(ident),
         expected_version=1,

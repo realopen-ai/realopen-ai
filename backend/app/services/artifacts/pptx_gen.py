@@ -70,7 +70,7 @@ from app.config import settings
 from app.services.temporary_chats import report_output_directory
 from app.services import model_prefs
 from app.services import providers
-from app.services.artifact_sources import capture_source
+from app.services.artifacts.sources import capture_source
 from app.prompts import get_prompt
 
 logger = logging.getLogger(__name__)
@@ -118,7 +118,7 @@ def get_custom_templates_dir() -> Path:
 
 
 def _get_templates_dir() -> Path:
-    return Path(__file__).resolve().parent.parent / "templates" / "pptx"
+    return Path(__file__).resolve().parent.parent.parent / "templates" / "pptx"
 
 
 AVAILABLE_TEMPLATES = ["corporate", "modern", "elegant"]

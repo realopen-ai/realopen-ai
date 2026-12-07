@@ -19,7 +19,7 @@ from pathlib import Path
 from fastapi import HTTPException
 
 from app.db.models import Artifact, ArtifactVersion, Document, DocumentChunk, Memory
-from app.services.artifact_sources import sections_for
+from app.services.artifacts.sources import sections_for
 from app.services.lens.encoders import image_mime
 from app.services.memory import MemoryManager
 from app.services import rag
@@ -368,7 +368,7 @@ class TemporaryChat:
         )
 
     async def save_reports(self, db, written_files):
-        from app.services.artifacts import file_path
+        from app.services.artifacts.store import file_path
 
         saved = {}
         for ident, versions in self.versions.items():

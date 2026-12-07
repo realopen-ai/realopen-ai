@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, ConfigDict, model_validator
 from sqlalchemy import select
 from app.db.session import async_session_factory
 from app.db.models import ArtifactVersion
-from app.services import artifacts as service
+from app.services.artifacts import store as service
 
 router = APIRouter(prefix="/artifacts", tags=["artifacts"])
 

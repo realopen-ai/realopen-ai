@@ -19,7 +19,7 @@ from app.db.models import (
 )
 from app.learn.schemas import CardInput, DeckInput, ReviewInput, normalized, similar_question
 from app.learn.scheduler import schedule_review
-from app.services.artifact_refs import validate_reference
+from app.services.artifacts.refs import validate_reference
 from app.learn.notebooks import selected_document_ids
 
 

@@ -19,7 +19,7 @@ from app.agent.tools.config_base import (
     ToolConfigDefinition,
     register_config,
 )
-from app.services.pptx_gen import (
+from app.services.artifacts.pptx_gen import (
     generate_presentation,
     _get_available_templates_from_db,
     _get_templates_with_descriptions,

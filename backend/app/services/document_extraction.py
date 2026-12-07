@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from app.services import ocr
 from app.services.rag import extract_content_async
-from app.services.artifact_sources import sections_for
+from app.services.artifacts.sources import sections_for
 import fitz
 
 
