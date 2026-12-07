@@ -102,7 +102,7 @@ def test_macos_cloud_python_uses_checkout_local_cache(tmp_path, monkeypatch):
         ("app.services.voice.settings", "_path", "voice-settings.json"),
         ("app.api.workspace", "_get_templates_dir", "templates/pptx/custom"),
         ("app.services.pip_persistence", "_data_dir", ""),
-        ("app.services.voice_model_installer", "get_data_dir", ""),
+        ("app.services.voice.model_installer", "get_data_dir", ""),
         ("app.voice.hf_cache", "_data_dir", ""),
         ("app.voice.models_store", "_default_models_dir", "models/voice"),
     ],

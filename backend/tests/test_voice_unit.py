@@ -923,7 +923,7 @@ class TestVoiceStatusEndpoint:
         )
 
     def test_linux_runtime_cannot_resolve_cuda_torch_transitively(self, monkeypatch):
-        from app.services import voice_model_installer as vmi
+        from app.services.voice import model_installer as vmi
 
         monkeypatch.setattr(vmi, "_on_apple_host", lambda: False)
         torch_pkg = vmi.RUNTIME_PACKAGES["torch-cpu"]
@@ -1054,7 +1054,7 @@ class TestTtsNaturalWarmup:
 
     @pytest.fixture(autouse=True)
     def vmi(self, tmp_path, monkeypatch):
-        from app.services import voice_model_installer as vmi_module
+        from app.services.voice import model_installer as vmi_module
 
         models_root = tmp_path / "models"
         monkeypatch.setattr(vmi_module, "_MODELS_DIR_OVERRIDE", models_root)
@@ -1082,7 +1082,7 @@ class TestTtsNaturalWarmup:
         yield vmi_module
 
     def _spec(self):
-        from app.services.voice_model_installer import VoiceModelSpec
+        from app.services.voice.model_installer import VoiceModelSpec
 
         return VoiceModelSpec(
             kind="tts",
@@ -1093,7 +1093,7 @@ class TestTtsNaturalWarmup:
         )
 
     def _cfg(self, spec):
-        from app.services.voice_model_installer import VoiceConfig
+        from app.services.voice.model_installer import VoiceConfig
 
         return VoiceConfig(asr=ASR_SPEC, tts=spec)
 
@@ -1178,14 +1178,14 @@ class TestTtsNaturalWarmup:
 
 class TestPullLockAndRenameGuard:
     def test_pull_lock_serializes_concurrent_installs(self):
-        from app.services import voice_model_installer as vmi
+        from app.services.voice import model_installer as vmi
 
         lock = vmi._PULL_LOCK
         assert isinstance(lock, asyncio.Lock) or type(lock).__name__ == "Lock"
 
     @pytest.mark.asyncio
     async def test_second_install_waits_for_first(self, monkeypatch):
-        from app.services import voice_model_installer as vmi
+        from app.services.voice import model_installer as vmi
 
         events: list = []
         gate = asyncio.Event()
@@ -1951,7 +1951,7 @@ class TestWarmupSubprocess:
     @pytest.mark.asyncio
     async def test_timeout_terminates_child(self, tmp_path, monkeypatch):
         from app.services import pip_persistence as pp
-        from app.services import voice_model_installer as vmi
+        from app.services.voice import model_installer as vmi
 
         monkeypatch.setattr(hf_cache, "_HF_HOME_OVERRIDE", str(tmp_path / "hf"))
         monkeypatch.setattr(pp, "_SITE_PACKAGES_OVERRIDE", tmp_path / "site")
@@ -1973,7 +1973,7 @@ class TestWarmupSubprocess:
 class TestAsrNaturalInstall:
     @pytest.fixture(autouse=True)
     def _pin(self, tmp_path, monkeypatch):
-        from app.services import voice_model_installer as vmi
+        from app.services.voice import model_installer as vmi
 
         models_root = tmp_path / "models"
         monkeypatch.setattr(vmi, "_MODELS_DIR_OVERRIDE", models_root)
@@ -2177,7 +2177,7 @@ class TestFullInstallPipeline:
     @pytest.fixture(autouse=True)
     def _pin(self, tmp_path, monkeypatch):
         from app.services import pip_persistence as pp
-        from app.services import voice_model_installer as vmi
+        from app.services.voice import model_installer as vmi
 
         models_root = tmp_path / "models"
         monkeypatch.setattr(vmi, "_MODELS_DIR_OVERRIDE", models_root)

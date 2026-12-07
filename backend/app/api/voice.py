@@ -246,7 +246,7 @@ def _runtime_missing() -> List[str]:
     Uses the installer's find_spec-based probe — cheap, no model loading.
     """
     try:
-        from app.services import voice_model_installer
+        from app.services.voice import model_installer as voice_model_installer
 
         return [
             f"Runtime: {entry.get('description') or entry.get('id')}"

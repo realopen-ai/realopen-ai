@@ -39,7 +39,7 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from app.api import setup as setup_api  # noqa: E402
 from app.config import settings  # noqa: E402
-from app.services import voice_model_installer as vmi  # noqa: E402
+from app.services.voice import model_installer as vmi  # noqa: E402
 from app.services.lens import install as lens_install  # noqa: E402
 from app.voice import models_store as voice_models_store  # noqa: E402
 

@@ -1,6 +1,6 @@
 """Runtime voice-model readiness + manifest validation (read side).
 
-The setup wizard (``app/services/voice_model_installer.py``) warms the
+The setup wizard (``app/services/voice/model_installer.py``) warms the
 PERSISTED HuggingFace hub cache (``data/huggingface/hub`` — natural
 downloads, exactly like running the packages on a laptop) and writes the
 manifest; this module OWNS the read side used at runtime by the voice
@@ -471,7 +471,7 @@ def voice_dependency_status() -> dict:
 def _missing_runtime_entries() -> list:
     """Missing/outdated configured runtime packages (cheap import/version probe)."""
     try:
-        from app.services.voice_model_installer import voice_runtime_entries
+        from app.services.voice.model_installer import voice_runtime_entries
 
         return voice_runtime_entries()
     except Exception as e:  # noqa: BLE001 — status must remain available

@@ -52,7 +52,7 @@ async def test_public_model_listing_recovers_from_expired_login(monkeypatch):
     from types import SimpleNamespace
     import huggingface_hub
     from huggingface_hub.errors import HfHubHTTPError
-    from app.services.voice_model_installer import _list_hf_files
+    from app.services.voice.model_installer import _list_hf_files
 
     calls = []
 

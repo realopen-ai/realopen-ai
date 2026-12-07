@@ -86,7 +86,7 @@ def _voice_dep(
     """Build a voice-runtime pip Dependency (kind "pip").
 
     NOTE: which packages the voice feature *needs* is resolved from
-    profiles.yml via app.services.voice_model_installer — these catalog
+    profiles.yml via app.services.voice.model_installer — these catalog
     entries only describe HOW each package is installed so the existing
     Settings ▸ Dependencies UI can show/install them.
     """
@@ -137,7 +137,7 @@ CATALOG: list[Dependency] = [
         ],
     ),
     # ── Voice runtime (pip) ──────────────────────────────────────────
-    # Mirrors RUNTIME_PACKAGES in app/services/voice_model_installer.py
+    # Mirrors RUNTIME_PACKAGES in app/services/voice/model_installer.py
     # (kept consistent by backend/tests).
     _voice_dep(
         "mlx-qwen3-asr",

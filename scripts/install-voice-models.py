@@ -3,7 +3,7 @@
 RealOpen-AI — Host-side voice model installer (thin delegator).
 
 The ONE real installer lives in the backend
-(``backend/app/services/voice_model_installer.py``): it lets HuggingFace
+(``backend/app/services/voice/model_installer.py``): it lets HuggingFace
 handle the model downloads NATURALLY (``huggingface_hub.snapshot_download``
 for ASR, ``pocket_tts.TTSModel.load_model`` for TTS) into the PERSISTED
 hub cache (``data/huggingface/hub`` — pinned via HF_HOME, survived by the
@@ -114,7 +114,7 @@ def main() -> int:
         cmd = [
             str(py),
             "-m",
-            "app.services.voice_model_installer",
+            "app.services.voice.model_installer",
         ]
         if args.profile:
             cmd += ["--profile", args.profile]
@@ -138,9 +138,9 @@ def main() -> int:
         "  1. Web setup wizard — start the app and open the setup flow; the\n"
         "     voice models download naturally into data/huggingface/hub.\n"
         "  2. Docker:   docker compose exec backend python -m \\\n"
-        "                 app.services.voice_model_installer\n"
+        "                 app.services.voice.model_installer\n"
         "  3. Dev venv: cd backend && poetry install && python -m \\\n"
-        "                 app.services.voice_model_installer\n"
+        "                 app.services.voice.model_installer\n"
     )
     return 2
 

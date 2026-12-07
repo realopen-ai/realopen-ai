@@ -46,7 +46,7 @@ from pydantic import BaseModel, StrictBool
 from app.agent.base import get_tool_registry
 from app.config import settings, VALID_PROFILES
 from app.services.images import diffusion
-from app.services import voice_model_installer
+from app.services.voice import model_installer as voice_model_installer
 from app.services.web import search_services
 from app.services.lens.install import lens_setup_entries, stream_install_lens
 from app.agent.tools import config_store
