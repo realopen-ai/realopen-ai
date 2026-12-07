@@ -490,7 +490,7 @@ class Message(Base):
     # search_vector is a GENERATED ALWAYS AS tsvector column managed by
     # PostgreSQL (see migration f1a5b3c9d2e7). It is NOT mapped as a
     # regular Column here to avoid ORM write attempts — queries that need
-    # it use raw SQL (see app/services/session_search.py).
+    # it use raw SQL (see app/services/chat/session_search.py).
 
     conversation = relationship(
         "Conversation",

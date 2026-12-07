@@ -29,7 +29,7 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-from app.services import title_generator as title_generator  # noqa: E402
+from app.services.chat import titles as title_generator  # noqa: E402
 
 CONV_ID = uuid.uuid4()
 

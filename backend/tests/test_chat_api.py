@@ -1635,7 +1635,7 @@ async def test_patch_conversation_title_and_pin(client, env):
 @pytest.mark.asyncio
 async def test_search_past_conversations(client, env):
     # the endpoint imports search_past_messages lazily from the module
-    import app.services.session_search as session_search
+    import app.services.chat.session_search as session_search
 
     recorded = {}
 
@@ -1666,7 +1666,7 @@ async def test_search_past_conversations(client, env):
 
 @pytest.mark.asyncio
 async def test_search_past_conversations_error_500(client, env):
-    import app.services.session_search as session_search
+    import app.services.chat.session_search as session_search
 
     async def failing_search(db, query, limit=10, exclude_conversation_id=None):
         raise RuntimeError("search backend down")

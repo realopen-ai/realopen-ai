@@ -58,7 +58,7 @@ from app.services.chat.conversations import persist_message_standalone
 from app.services.chat.conversations import update_message_standalone
 from app.services.chat.conversations import DEFAULT_TITLE
 from app.services.memory.extractor import maybe_run_memory_extraction
-from app.services.title_generator import maybe_generate_and_save_title
+from app.services.chat.titles import maybe_generate_and_save_title
 from app.services.chat.streams import get_stream, start_stream, stop_stream
 from app.services.memory.conversation import maybe_summarize_conversation
 from app.services.agent_activity import activity_events
@@ -1790,7 +1790,7 @@ async def search_past_conversations(
     This endpoint powers the Brain page's past-conversations search UI
     and is also callable by the LLM via the search_past_conversations tool.
     """
-    from app.services.session_search import search_past_messages
+    from app.services.chat.session_search import search_past_messages
 
     try:
         async with async_session_factory() as db:
