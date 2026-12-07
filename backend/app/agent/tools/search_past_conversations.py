@@ -29,7 +29,7 @@ from app.agent.tools.config_base import (
     register_config,
 )
 from app.db.session import async_session_factory
-from app.services.session_search import (
+from app.services.chat.session_search import (
     search_past_messages,
     format_results_for_llm,
 )

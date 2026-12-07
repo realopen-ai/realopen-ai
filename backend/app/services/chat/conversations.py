@@ -15,12 +15,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
 from app.db.models import Conversation, Message, Document
-from app.services.chat_streams import get_stream
+from app.services.chat.streams import get_stream
 
 logger = logging.getLogger(__name__)
 
 # Default title applied to freshly created conversations. The auto-titling
-# service (services/title_generator.py) replaces it with a short LLM-
+# service (services/chat/titles.py) replaces it with a short LLM-
 # generated title after the first user message.
 DEFAULT_TITLE = "New Chat"
 

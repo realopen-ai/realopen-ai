@@ -1,5 +1,5 @@
 """
-Direct unit tests for app/services/conversations.py — the persistence service
+Direct unit tests for app/services/chat/conversations.py — the persistence service
 layer used by the chat API and the voice WebSocket session.
 
 Functions covered (with a recording FakeSession — NO live Postgres):
@@ -39,7 +39,7 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.db import models  # noqa: E402
-from app.services import conversations as svc  # noqa: E402
+from app.services.chat import conversations as svc  # noqa: E402
 
 CONV_ID = uuid.uuid4()
 

@@ -619,7 +619,7 @@ class Settings(BaseSettings):
     # When the first user message lands in a conversation still titled
     # "New Chat", a short 2-3 word title is generated with the utility
     # model and streamed to the frontend as a `conversation_title` SSE
-    # event. See services/title_generator.py.
+    # event. See services/chat/titles.py.
     TITLE_GENERATION_ENABLED: bool = True
     # Model role used for title generation — same default as the memory
     # extractor, so profiles.yml's `default_utility` (smaller model) is

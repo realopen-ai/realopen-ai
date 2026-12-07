@@ -17,7 +17,7 @@ from app.agent.coder.working_state import RunState
 from app.api import coder_tasks as api
 from app.db.session import get_db
 from app.services.sandbox import coder_tasks, host as sandbox_host
-from app.services.chat_streams import start_stream
+from app.services.chat.streams import start_stream
 from test_agent_tracing import coder_setup, trace_setup, coder_responses  # noqa: F401
 
 

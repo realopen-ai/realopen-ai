@@ -231,7 +231,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.properties import PageSetupProperties
 
 from app.config import settings
-from app.services.temporary_chats import report_output_directory
+from app.services.chat.temporary import report_output_directory
 from app.services import model_prefs
 from app.services import providers
 from app.services.artifacts.sources import capture_source, workbook_json

@@ -13,7 +13,7 @@ Scope:
 Mocks:
 - async_session_factory is replaced by an in-memory fake context manager
   (NO database connection).
-- app.services.session_search.search_past_messages is patched in the
+- app.services.chat.session_search.search_past_messages is patched in the
   tool's namespace — the real SQL never runs; result formatting still
   uses the real implementation.
 - config_store.get_tool_config is patched where a persisted tool

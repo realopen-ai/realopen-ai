@@ -44,8 +44,8 @@ import httpx
 from app.config import settings
 from app.core.logger import get_debug_logger
 from app.db.session import async_session_factory
-from app.services import conversations as conv_service
-from app.services.conversations import DEFAULT_TITLE
+from app.services.chat import conversations as conv_service
+from app.services.chat.conversations import DEFAULT_TITLE
 from app.prompts import format_prompt
 
 logger = logging.getLogger(__name__)

@@ -1,4 +1,4 @@
-"""Tests for app/services/session_search.py (past-transcript keyword search).
+"""Tests for app/services/chat/session_search.py (past-transcript keyword search).
 
 What is tested:
   - _sanitize_tsquery: tokenization, minimum length, empty input, quoting.
@@ -13,7 +13,7 @@ What is tested:
 What is mocked:
   - The AsyncSession is replaced by FakeRowDB, which answers raw text()
     statements with canned rows — no real Postgres, no tsvector.
-  - app.services.session_search._ilike_fallback is patched when testing
+  - app.services.chat.session_search._ilike_fallback is patched when testing
     the hand-off from the primary path.
 """
 
@@ -23,8 +23,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from sqlalchemy import TextClause
 
-import app.services.session_search as ss
-from app.services.session_search import (
+import app.services.chat.session_search as ss
+from app.services.chat.session_search import (
     _ilike_fallback,
     _sanitize_tsquery,
     format_results_for_llm,

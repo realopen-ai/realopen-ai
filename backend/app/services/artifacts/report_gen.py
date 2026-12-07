@@ -46,7 +46,7 @@ from pathlib import Path
 from typing import Optional
 
 from app.config import settings
-from app.services.temporary_chats import report_output_directory
+from app.services.chat.temporary import report_output_directory
 from app.services import model_prefs
 from app.services import providers
 from app.services.artifacts.sources import (

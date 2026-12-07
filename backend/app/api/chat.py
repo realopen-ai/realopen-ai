@@ -38,9 +38,9 @@ from app.services.sandbox.coder_tasks import resumable_task
 from app.config import settings
 from app.core.logger import get_debug_logger, RequestTimer, is_debug
 from app.db.session import get_db, async_session_factory
-from app.services import conversations as conv_service
-from app.services import temporary_chats
-from app.services.chat_command_sources import (
+from app.services.chat import conversations as conv_service
+from app.services.chat import temporary as temporary_chats
+from app.services.chat.command_sources import (
     MAX_SELECTION,
     PinnedArtifact,
     list_sources,
@@ -53,13 +53,13 @@ from app.services import model_prefs
 from app.services.lens.attachments import save_images
 from app.services import providers
 from app.services import rag as rag_service
-from app.services.blocks import BlockBuilder as _BlockBuilder
-from app.services.conversations import persist_message_standalone
-from app.services.conversations import update_message_standalone
-from app.services.conversations import DEFAULT_TITLE
+from app.services.chat.blocks import BlockBuilder as _BlockBuilder
+from app.services.chat.conversations import persist_message_standalone
+from app.services.chat.conversations import update_message_standalone
+from app.services.chat.conversations import DEFAULT_TITLE
 from app.services.memory.extractor import maybe_run_memory_extraction
-from app.services.title_generator import maybe_generate_and_save_title
-from app.services.chat_streams import get_stream, start_stream, stop_stream
+from app.services.chat.titles import maybe_generate_and_save_title
+from app.services.chat.streams import get_stream, start_stream, stop_stream
 from app.services.memory.conversation import maybe_summarize_conversation
 from app.services.agent_activity import activity_events
 from app.services.background_queue import (
@@ -268,7 +268,7 @@ async def _persist_message(
     """Persist a message using an independent DB session with explicit commit.
 
     Thin alias over the shared ``persist_message_standalone`` in
-    app/services/conversations.py (moved here so the voice WebSocket
+    app/services/chat/conversations.py (moved here so the voice WebSocket
     session can reuse the exact same persistence path). Behavior is
     identical to the previous inline implementation.
 
@@ -1790,7 +1790,7 @@ async def search_past_conversations(
     This endpoint powers the Brain page's past-conversations search UI
     and is also callable by the LLM via the search_past_conversations tool.
     """
-    from app.services.session_search import search_past_messages
+    from app.services.chat.session_search import search_past_messages
 
     try:
         async with async_session_factory() as db:

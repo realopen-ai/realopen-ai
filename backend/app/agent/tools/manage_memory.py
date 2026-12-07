@@ -41,7 +41,7 @@ from typing import List
 
 from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
 from app.db.session import async_session_factory
-from app.services.temporary_chats import MemoryDraft
+from app.services.chat.temporary import MemoryDraft
 from app.services.memory.store import MemoryManager, VALID_CATEGORIES
 
 logger = logging.getLogger(__name__)

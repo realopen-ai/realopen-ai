@@ -220,7 +220,7 @@ async def test_temporary_exact_search_stays_with_selected_attachment(monkeypatch
     from io import BytesIO
 
     from fastapi import UploadFile
-    from app.services.temporary_chats import TemporaryChat
+    from app.services.chat.temporary import TemporaryChat
 
     chat = TemporaryChat(uuid.uuid4())
     target, other = await chat.attach(

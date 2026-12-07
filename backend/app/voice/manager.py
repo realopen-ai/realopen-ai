@@ -21,7 +21,7 @@ from typing import Dict, Optional
 from fastapi import HTTPException, WebSocket
 
 from app.voice.session import VoiceSession
-from app.services.temporary_chats import get_session
+from app.services.chat.temporary import get_session
 
 logger = logging.getLogger(__name__)
 
