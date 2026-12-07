@@ -125,7 +125,7 @@ async def _run_extraction_job(
 
     # 2. Run extraction.
     try:
-        from app.services.memory_extractor import extract_and_store
+        from app.services.memory.extractor import extract_and_store
 
         added = await extract_and_store(
             messages=extraction_messages,

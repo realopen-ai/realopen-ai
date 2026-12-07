@@ -14,7 +14,7 @@ Scope:
   - _log: bad format args fall back to concatenation instead of raising
 
 Mocks:
-  - app.services.memory_extractor.extract_and_store (imported lazily inside
+  - app.services.memory.extractor.extract_and_store (imported lazily inside
     the job) — no LLM/Ollama call is ever made.
   - settings.MEMORY_BG_QUEUE_* timing knobs — polls use tiny real sleeps
     (≤50 ms) so no test hangs; no fake clocks needed.
@@ -32,7 +32,7 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from app.config import settings  # noqa: E402
 from app.services import background_queue as bgq  # noqa: E402
-from app.services import memory_extractor  # noqa: E402
+from app.services.memory import extractor as memory_extractor  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

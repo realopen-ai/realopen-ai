@@ -13,7 +13,8 @@ from app.agent import service
 from app.agent.base import ToolResult, ToolRegistry
 from app.agent.coder import provider as coder_provider
 from app.config import settings
-from app.services import context_compactor as cc, conversation_memory as cm
+from app.services import context_compactor as cc
+from app.services.memory import conversation as cm
 from app.services import chat_streams
 from app.services.agent_activity import activity_events
 from app.services.chat_streams import start_stream

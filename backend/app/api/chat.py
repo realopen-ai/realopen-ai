@@ -57,10 +57,10 @@ from app.services.blocks import BlockBuilder as _BlockBuilder
 from app.services.conversations import persist_message_standalone
 from app.services.conversations import update_message_standalone
 from app.services.conversations import DEFAULT_TITLE
-from app.services.memory_extractor import maybe_run_memory_extraction
+from app.services.memory.extractor import maybe_run_memory_extraction
 from app.services.title_generator import maybe_generate_and_save_title
 from app.services.chat_streams import get_stream, start_stream, stop_stream
-from app.services.conversation_memory import maybe_summarize_conversation
+from app.services.memory.conversation import maybe_summarize_conversation
 from app.services.agent_activity import activity_events
 from app.services.background_queue import (
     mark_stream_active,
@@ -318,7 +318,7 @@ async def _persist_assistant_snapshot(
 
 # ─── Memory extraction helper ──────────────────────────────────────────
 #
-# The implementation moved to app/services/memory_extractor.py (public
+# The implementation moved to app/services/memory/extractor.py (public
 # function ``maybe_run_memory_extraction``) so the voice WebSocket session
 # shares the exact same post-turn behavior. The private alias below keeps
 # every internal reference in this module unchanged.
@@ -332,7 +332,7 @@ async def _maybe_run_memory_extraction(
     """Check the conversation watermark and enqueue memory extraction if due.
 
     Thin alias over the shared ``maybe_run_memory_extraction`` in
-    app/services/memory_extractor.py — same behavior, same return shape
+    app/services/memory/extractor.py — same behavior, same return shape
     (added_count, did_run, pending).
     """
     return await maybe_run_memory_extraction(
