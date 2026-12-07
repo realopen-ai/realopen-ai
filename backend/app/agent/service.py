@@ -71,7 +71,7 @@ from app.services.temporary_chats import (
     TemporaryChat,
     report_output_directory,
 )
-from app.services.report_evidence import evidence_records
+from app.services.artifacts.report_evidence import evidence_records
 from app.services import skills as skill_store
 from app.services.conversation_memory import build_cross_session_context
 from app.core import metrics as app_metrics

@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Template
 from app.db.session import get_db
-from app.services.pptx_gen import AVAILABLE_TEMPLATES, get_custom_templates_dir
+from app.services.artifacts.pptx_gen import AVAILABLE_TEMPLATES, get_custom_templates_dir
 
 from app.config import settings
 

@@ -20,9 +20,9 @@ from app.services import providers, model_prefs
 from app.services.artifacts.summary import summarize_sections
 from app.learn.notebooks import permits_artifact, source_catalog
 from app.services.document_extraction import extract, save_snapshot
-from app.services.report_gen import _generate_pdf, _generate_docx
-from app.services.pptx_gen import _parse_slides, _resolve_theme, _build_pptx
-from app.services.excel_gen import validate_workbook_spec, _build_xlsx, _normalize_spec
+from app.services.artifacts.report_gen import _generate_pdf, _generate_docx
+from app.services.artifacts.pptx_gen import _parse_slides, _resolve_theme, _build_pptx
+from app.services.artifacts.excel_gen import validate_workbook_spec, _build_xlsx, _normalize_spec
 from app.services.integrations.libreoffice import (
     convert_pptx_to_pdf,
     _convert_office_to_pdf_in_cache,

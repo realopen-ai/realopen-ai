@@ -4,8 +4,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.config import settings
-from app.services.artifacts import store as artifacts
-from app.services import report_gen
+from app.services.artifacts import store as artifacts, report_gen
 from app.services.artifacts.sources import sections_for
 from app.services.artifacts.summary import summarize_sections
 from app.agent.tools import report_gen as report_tool
@@ -194,7 +193,7 @@ async def test_cutoff_omits_unfinished_sentence_and_marks_abridged(
 @pytest.mark.parametrize("template", ["modern", "corporate", "elegant"])
 def test_presentation_layouts_preserve_authored_body(tmp_path, template):
     from pptx import Presentation
-    from app.services.pptx_gen import _parse_slides, _resolve_theme, _build_pptx
+    from app.services.artifacts.pptx_gen import _parse_slides, _resolve_theme, _build_pptx
 
     source = "# Cover\nFirst body.\n\n---\n\n## Section\nSection body.\n\n---\n\n# Conclusion\nClosing body."
     _, theme = _resolve_theme(template)

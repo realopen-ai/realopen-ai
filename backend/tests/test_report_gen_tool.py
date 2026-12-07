@@ -11,7 +11,7 @@ Scope:
   _validate_report_custom validator.
 
 Mocks:
-- app.services.report_gen.generate_report is patched in the tool's
+- app.services.artifacts.report_gen.generate_report is patched in the tool's
   namespace (no LLM, no WeasyPrint/python-docx run, no file writes).
 - config_store.tool_model_override / get_tool_config are patched where
   a persisted tool configuration is needed.

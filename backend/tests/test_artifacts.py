@@ -100,7 +100,7 @@ async def generated(
     directory.mkdir(exist_ok=True)
     fmt = {"report": "docx", "presentation": "pptx", "excel": "xlsx"}[kind]
     if kind == "report":
-        from app.services.report_gen import _generate_docx
+        from app.services.artifacts.report_gen import _generate_docx
 
         _generate_docx(source, directory / f"{identifier}.docx", "Original")
     else:
@@ -225,7 +225,7 @@ async def test_presentation_targeted_edit_and_historical_export(store):
 
 @pytest.mark.asyncio
 async def test_existing_outputs_without_source_are_read_only(store):
-    from app.services.report_gen import _generate_docx
+    from app.services.artifacts.report_gen import _generate_docx
 
     identifier = uuid.uuid4()
     directory = store.root / "reports"

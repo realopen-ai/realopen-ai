@@ -118,7 +118,7 @@ def get_custom_templates_dir() -> Path:
 
 
 def _get_templates_dir() -> Path:
-    return Path(__file__).resolve().parent.parent / "templates" / "pptx"
+    return Path(__file__).resolve().parent.parent.parent / "templates" / "pptx"
 
 
 AVAILABLE_TEMPLATES = ["corporate", "modern", "elegant"]
