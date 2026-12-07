@@ -68,7 +68,7 @@ def test_factories_use_host_runtime_when_configured(monkeypatch):
 @pytest.mark.asyncio
 async def test_explicit_speech_voice_does_not_use_saved_chat_voice(monkeypatch):
     import json
-    from app.services import voice_settings
+    from app.services.voice import settings as voice_settings
 
     payloads = []
 
@@ -102,7 +102,7 @@ def test_studio_voice_reaches_native_runtime_and_saved_clip(monkeypatch, tmp_pat
     from fastapi.testclient import TestClient
     from app.api import voice
     from app.services.media import studio_audio
-    from app.services import voice_settings
+    from app.services.voice import settings as voice_settings
 
     payloads = []
 

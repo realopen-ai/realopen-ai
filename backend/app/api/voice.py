@@ -39,7 +39,8 @@ import httpx
 
 from app.config import settings
 from app.voice import models_store
-from app.services import model_prefs, voice_settings
+from app.services import model_prefs
+from app.services.voice import settings as voice_settings
 
 logger = logging.getLogger(__name__)
 
@@ -185,7 +186,7 @@ async def put_voice_settings(request: VoiceSettingsRequest):
 
 @router.get("/voice/voices")
 async def get_voices():
-    from app.services.voice_catalog import BUILTINS
+    from app.services.voice.catalog import BUILTINS
 
     builtins = list(BUILTINS)
     custom = []
@@ -432,7 +433,7 @@ async def _check_voice(name):
 
 @router.get("/voice/catalog")
 async def voice_catalog():
-    from app.services import voice_catalog as catalog
+    from app.services.voice import catalog as catalog
 
     if not settings.VOICE_RUNTIME_URL:
         return {
@@ -531,7 +532,7 @@ async def preview_voice(body: VoiceSelectionRequest, request: Request):
 
 
 async def _manage_custom_voice(ident, method, payload=None):
-    from app.services.voice_catalog import validate_custom_id
+    from app.services.voice.catalog import validate_custom_id
 
     try:
         validate_custom_id(ident)
@@ -567,7 +568,7 @@ async def rename_custom_voice(ident: str, body: VoiceRenameRequest):
 async def delete_custom_voice(ident: str):
     selected = voice_settings.get()["voice"]
     replacing = selected == "custom:" + ident
-    from app.services.voice_catalog import validate_custom_id
+    from app.services.voice.catalog import validate_custom_id
 
     try:
         validate_custom_id(ident)

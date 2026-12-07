@@ -38,7 +38,7 @@ from app.config import settings  # noqa: E402
 from app.voice.asr import create_asr_engine  # noqa: E402
 from app.voice.tts import create_tts_engine  # noqa: E402
 from app.voice.hf_cache import online_hub  # noqa: E402
-from app.services import voice_catalog  # noqa: E402
+from app.services.voice import catalog as voice_catalog  # noqa: E402
 from sandbox_runtime import (  # noqa: E402
     PREVIEW_PORTS,
     FileConflictError,
