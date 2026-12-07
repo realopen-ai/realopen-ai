@@ -4,7 +4,7 @@
 
 
 def test_voice_runtime_probe_does_not_expose_internal_exception(monkeypatch):
-    from app.services import voice_model_installer
+    from app.services.voice import model_installer as voice_model_installer
     from app.voice import models_store
 
     def fail():

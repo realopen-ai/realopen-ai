@@ -3,7 +3,7 @@ Voice model installer — natural HuggingFace downloads into the persisted
 data volume.
 
 Used by the setup wizard (``POST /api/setup/pull-models`` SSE stream) and
-by the CLI (``python -m app.services.voice_model_installer``).
+by the CLI (``python -m app.services.voice.model_installer``).
 
 **Design (user directive, 2026-09-19)** — let HuggingFace handle the model
 downloads the way the packages do it NATURALLY (exactly like running
@@ -208,7 +208,7 @@ def _find_profiles_yml() -> Optional[Path]:
     order as app.config.load_profiles."""
     candidates = [
         Path("/app/profiles.yml"),  # Inside Docker container
-        Path(__file__).resolve().parent.parent.parent.parent / "profiles.yml",
+        Path(__file__).resolve().parent.parent.parent.parent.parent / "profiles.yml",
     ]
     for p in candidates:
         if p.exists():

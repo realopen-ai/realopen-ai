@@ -46,7 +46,8 @@ from typing import Any, AsyncIterator, Dict, List, Optional
 from fastapi import WebSocket, WebSocketDisconnect
 
 from app.agent.service import run_agent_stream
-from app.services import model_prefs, voice_settings
+from app.services import model_prefs
+from app.services.voice import settings as voice_settings
 from app.config import settings
 from app.services.background_queue import mark_stream_active, mark_stream_idle
 from app.services.chat.blocks import BlockBuilder

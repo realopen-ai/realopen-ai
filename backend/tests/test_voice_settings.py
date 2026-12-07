@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from app.services import voice_settings
+from app.services.voice import settings as voice_settings
 
 
 @pytest.fixture()

@@ -93,7 +93,7 @@ class RemoteTtsEngine(TtsProvider):
 
     async def synthesize(self, text: str) -> AsyncIterator[bytes]:
         self._cancelled = False
-        from app.services import voice_settings
+        from app.services.voice import settings as voice_settings
 
         selected = voice_settings.get()
         try:

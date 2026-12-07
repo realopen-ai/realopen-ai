@@ -15,7 +15,7 @@ Scope (the lines the existing test_voice_*.py files leave uncovered):
 Mocks:
   - httpx.AsyncClient inside app/api/voice.py — the host voice runtime is
     never contacted for real.
-  - app.services.voice_settings (get/update) and model_prefs.task_row.
+  - app.services.voice.settings (get/update) and model_prefs.task_row.
   - app.voice.models_store.voice_dependency_status for the status gate.
   - No real audio processing, no model loading, no network.
 """
@@ -35,8 +35,8 @@ if str(BACKEND_ROOT) not in sys.path:
 from app.api import voice as voice_api  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.services import model_prefs  # noqa: E402
-from app.services import voice_model_installer as vmi  # noqa: E402
-from app.services import voice_settings  # noqa: E402
+from app.services.voice import model_installer as vmi  # noqa: E402
+from app.services.voice import settings as voice_settings  # noqa: E402
 from app.voice import models_store as voice_models_store  # noqa: E402
 
 app = FastAPI()

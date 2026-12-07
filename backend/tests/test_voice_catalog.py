@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import voice
-from app.services import voice_catalog
+from app.services.voice import catalog as voice_catalog
 
 
 @pytest.fixture
