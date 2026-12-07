@@ -26,7 +26,7 @@ from app.services.artifacts.sources import (
 )
 from app.services.artifacts.summary import summarize_sections
 from app.services.artifacts.refs import ArtifactReference, validate_reference
-from app.services.chat_command_sources import PinnedArtifact, find_artifact_text
+from app.services.chat.command_sources import PinnedArtifact, find_artifact_text
 from app.api import artifacts as api
 from test_flashcards import AsyncAdapter
 
@@ -935,7 +935,7 @@ async def test_cancelled_summary_retry_retains_only_completed_batches(tmp_path, 
 async def test_temporary_artifact_updates_keep_original_and_skip_database(monkeypatch):
     from app.agent.tools.artifacts import ReadArtifactTool, UpdateArtifactTool
     from app.services.artifacts.sources import capture_source
-    from app.services.temporary_chats import TemporaryChat
+    from app.services.chat.temporary import TemporaryChat
 
     def unexpected_session():
         pytest.fail("Temporary artifact operations opened a database session")

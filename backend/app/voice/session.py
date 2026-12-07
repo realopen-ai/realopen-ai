@@ -51,7 +51,7 @@ from app.config import settings
 from app.services.background_queue import mark_stream_active, mark_stream_idle
 from app.services.chat.blocks import BlockBuilder
 from app.services.chat.conversations import persist_message_standalone
-from app.services.temporary_chats import TemporaryChat
+from app.services.chat.temporary import TemporaryChat
 from app.services.memory.extractor import maybe_run_memory_extraction
 from app.voice import FRAME_FAR, FRAME_MIC, FRAME_TTS, models_store
 from app.voice.aec import create_aec

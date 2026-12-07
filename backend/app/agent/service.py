@@ -65,7 +65,7 @@ from app.services.context_compactor import (
 )
 from app.services import model_prefs, ocr
 from app.services import providers
-from app.services.temporary_chats import (
+from app.services.chat.temporary import (
     READ_TOOLS,
     STAGED_TOOLS,
     TemporaryChat,
@@ -78,7 +78,7 @@ from app.core import metrics as app_metrics
 from app.db.session import async_session_factory
 from app.db.models import Document
 from app.services.artifacts.store import catalog, register_generated
-from app.services.chat_command_sources import (
+from app.services.chat.command_sources import (
     COMMANDS,
     PinnedArtifact,
     find_artifact_text,

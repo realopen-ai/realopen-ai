@@ -28,10 +28,10 @@ from app.services.web import search as web_search
 from app.services.inference_stats import runtime_usage
 from app.services.chat.blocks import BlockBuilder
 from app.services.artifacts.sources import sections_for
-from app.services.chat_command_sources import PinnedArtifact
+from app.services.chat.command_sources import PinnedArtifact
 from app.db.models import ArtifactVersion
 from app.services.rag import Chunk
-from app.services.temporary_chats import Attachment, TemporaryChat
+from app.services.chat.temporary import Attachment, TemporaryChat
 from test_agent_protocol import agent as agent_fixture, script, call, run
 
 
@@ -1214,7 +1214,7 @@ async def test_find_selected_generated_presentation(agent, monkeypatch, temporar
         chat.reports[str(selected)] = {"filename": title, "type": "presentation"}
         chat.versions[selected] = [version]
     else:
-        from app.services import chat_command_sources as chat_command_sources
+        from app.services.chat import command_sources as chat_command_sources
 
         monkeypatch.setattr(
             service,
@@ -1831,7 +1831,7 @@ async def test_sources_lists_current_temporary_attachments_without_inference(
     agent, monkeypatch
 ):
     import uuid
-    from app.services.temporary_chats import Attachment, TemporaryChat
+    from app.services.chat.temporary import Attachment, TemporaryChat
 
     session = TemporaryChat(uuid.uuid4())
     current_id = uuid.uuid4()

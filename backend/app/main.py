@@ -55,7 +55,7 @@ from app.services import agent_settings  # noqa: E402
 from app.services.sandbox import coder_settings  # noqa: E402
 from app.services.web import search_services  # noqa: E402
 from app.services import skills as skill_store  # noqa: E402
-from app.services.temporary_chats import discard_session  # noqa: E402
+from app.services.chat.temporary import discard_session  # noqa: E402
 from app.db.session import async_session_factory  # noqa: E402
 from app.core.middleware import DebugLoggingMiddleware  # noqa: E402
 

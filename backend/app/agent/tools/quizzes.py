@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
 from app.db.session import async_session_factory
-from app.services.temporary_chats import stage_learning_result
+from app.services.chat.temporary import stage_learning_result
 from app.learn.quizzes import QuizInput, QUESTION_SCHEMA, save_quiz
 from app.learn.quiz_sources import (
     validate_web_sources,

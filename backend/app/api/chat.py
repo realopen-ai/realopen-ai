@@ -39,8 +39,8 @@ from app.config import settings
 from app.core.logger import get_debug_logger, RequestTimer, is_debug
 from app.db.session import get_db, async_session_factory
 from app.services.chat import conversations as conv_service
-from app.services import temporary_chats as temporary_chats
-from app.services.chat_command_sources import (
+from app.services.chat import temporary as temporary_chats
+from app.services.chat.command_sources import (
     MAX_SELECTION,
     PinnedArtifact,
     list_sources,
