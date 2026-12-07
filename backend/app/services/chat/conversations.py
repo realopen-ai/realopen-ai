@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
 from app.db.models import Conversation, Message, Document
-from app.services.chat_streams import get_stream
+from app.services.chat.streams import get_stream
 
 logger = logging.getLogger(__name__)
 

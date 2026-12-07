@@ -404,7 +404,7 @@ def test_grounded_references_round_trip_display_metadata():
 
 
 def test_chat_persistence_preserves_artifact_identity_and_revision():
-    from app.services.blocks import BlockBuilder
+    from app.services.chat.blocks import BlockBuilder
 
     builder = BlockBuilder()
     builder.on_tool_call_update(

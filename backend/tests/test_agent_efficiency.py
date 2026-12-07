@@ -26,7 +26,7 @@ from app.agent.tools.web_fetch import WebFetchTool
 from app.agent.tools.quizzes import CreateQuizTool
 from app.services.web import search as web_search
 from app.services.inference_stats import runtime_usage
-from app.services.blocks import BlockBuilder
+from app.services.chat.blocks import BlockBuilder
 from app.services.artifacts.sources import sections_for
 from app.services.chat_command_sources import PinnedArtifact
 from app.db.models import ArtifactVersion
@@ -1214,7 +1214,7 @@ async def test_find_selected_generated_presentation(agent, monkeypatch, temporar
         chat.reports[str(selected)] = {"filename": title, "type": "presentation"}
         chat.versions[selected] = [version]
     else:
-        from app.services import chat_command_sources
+        from app.services import chat_command_sources as chat_command_sources
 
         monkeypatch.setattr(
             service,

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import SandboxTask
 from app.db.session import get_db
-from app.services.chat_streams import stop_stream
+from app.services.chat.streams import stop_stream
 from app.services.sandbox.coder_tasks import ACTIVE_TASKS, task_view
 
 router = APIRouter(prefix="/coder/tasks", tags=["coder"])

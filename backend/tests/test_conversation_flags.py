@@ -3,7 +3,7 @@ Tests for conversation sidebar organization: pin / archive / rename.
 
 Covers the three layers touched by the three-dots conversation menu:
 
-1. Service layer (app/services/conversations.py):
+1. Service layer (app/services/chat/conversations.py):
    - set_conversation_flags — pin/unpin/archive/unarchive value matrices,
      including the cross-flag rules (pin implies unarchive, archive implies
      unpin) and the not-found path.
@@ -35,7 +35,7 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-from app.services import conversations as conv_service  # noqa: E402
+from app.services.chat import conversations as conv_service  # noqa: E402
 
 CONV_ID = uuid.uuid4()
 

@@ -49,8 +49,8 @@ from app.agent.service import run_agent_stream
 from app.services import model_prefs, voice_settings
 from app.config import settings
 from app.services.background_queue import mark_stream_active, mark_stream_idle
-from app.services.blocks import BlockBuilder
-from app.services.conversations import persist_message_standalone
+from app.services.chat.blocks import BlockBuilder
+from app.services.chat.conversations import persist_message_standalone
 from app.services.temporary_chats import TemporaryChat
 from app.services.memory.extractor import maybe_run_memory_extraction
 from app.voice import FRAME_FAR, FRAME_MIC, FRAME_TTS, models_store
@@ -763,7 +763,7 @@ class VoiceSession:
             return self._history_messages
 
         from app.db.session import async_session_factory
-        from app.services import conversations as conv_service
+        from app.services.chat import conversations as conv_service
 
         messages: List[Dict[str, str]] = []
         try:

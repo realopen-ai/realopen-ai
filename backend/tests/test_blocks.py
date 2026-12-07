@@ -1,6 +1,6 @@
 import time
 
-from app.services.blocks import BlockBuilder
+from app.services.chat.blocks import BlockBuilder
 
 
 def test_finish_open_thinking_finalizes_interrupted_block():

@@ -17,7 +17,7 @@ from app.agent.tools.flashcards import CreateFlashcardDeckTool
 from app.agent.tools.notes import CreateStudyNoteTool
 from app.agent.tools.web_search import WebSearchTool, web_search_service
 from app.agent.tools.vision import VisionTool
-from app.services.blocks import BlockBuilder
+from app.services.chat.blocks import BlockBuilder
 from app.agent.protocol import (
     assistant_call_message,
     model_messages,

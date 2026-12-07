@@ -8,8 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
 from app.db.models import Notebook, NotebookItem, Conversation
 from app.learn import notebooks as service
-from app.services import conversations
-from app.services.chat_streams import get_stream
+from app.services.chat import conversations
+from app.services.chat.streams import get_stream
 
 router = APIRouter(prefix="/learn/notebooks", tags=["learn"])
 

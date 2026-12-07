@@ -1747,7 +1747,7 @@ def test_log_helper_falls_back_on_format_mismatch(monkeypatch, capsys):
 async def test_temporary_stream_is_unlinked_and_can_be_discarded(
     client, env, monkeypatch
 ):
-    from app.services import temporary_chats
+    from app.services import temporary_chats as temporary_chats
 
     ident = uuid.uuid4()
     received = {}
@@ -1782,7 +1782,7 @@ async def test_save_temporary_chat_promotes_staged_output_once(
     client, env, monkeypatch
 ):
     from app.db.models import Message
-    from app.services import temporary_chats
+    from app.services import temporary_chats as temporary_chats
 
     ident = uuid.uuid4()
     session = temporary_chats.get_session(ident)
@@ -1878,7 +1878,7 @@ async def test_temporary_document_upload_streams_ingestion_progress(client, env)
 
 @pytest.mark.asyncio
 async def test_temporary_report_download_uses_session_file(client, env):
-    from app.services import temporary_chats
+    from app.services import temporary_chats as temporary_chats
 
     session = temporary_chats.get_session(uuid.uuid4())
     report_id = uuid.uuid4()
@@ -1906,8 +1906,8 @@ async def test_temporary_report_download_uses_session_file(client, env):
 async def test_chat_forwards_and_persists_explicit_sources(
     client, env, multipart, monkeypatch
 ):
-    from app.services import chat_command_sources
-    from app.services.conversations import message_to_dict
+    from app.services import chat_command_sources as chat_command_sources
+    from app.services.chat.conversations import message_to_dict
 
     monkeypatch.setattr(
         chat_command_sources,
@@ -1937,8 +1937,8 @@ async def test_chat_forwards_and_persists_explicit_sources(
 async def test_chat_forwards_and_persists_versioned_preview_source(
     client, env, multipart, monkeypatch
 ):
-    from app.services import chat_command_sources
-    from app.services.conversations import message_to_dict
+    from app.services import chat_command_sources as chat_command_sources
+    from app.services.chat.conversations import message_to_dict
 
     title = "Case Study.pptx · v2 · Findings"
     monkeypatch.setattr(
