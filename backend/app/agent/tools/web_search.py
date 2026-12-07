@@ -1,11 +1,11 @@
 """Web search tool (use_websearch) — thin execution wrapper.
 
 The provider IMPLEMENTATIONS (SearXNG / Degoog / ArXiv / Wikipedia / Google)
-live in app/services/web_search.py, like the other services; this
+live in app/services/web/search.py, like the other services; this
 module holds the tool itself and its CONFIGURATION definition
 (Brain ▸ Tools), which follows the standard layering:
 
-    TOOL IMPLEMENTATION      → app/services/web_search.py
+    TOOL IMPLEMENTATION      → app/services/web/search.py
     TOOL CONFIG DEFINITION   → this file (config_base)
     TOOL CONFIG DATA         → PostgreSQL (tool_configs)
 
@@ -30,7 +30,7 @@ from app.agent.tools.config_base import (
     register_config,
 )
 from app.agent.tools import config_store
-from app.services import web_search as web_search_service
+from app.services.web import search as web_search_service
 
 logger = logging.getLogger(__name__)
 

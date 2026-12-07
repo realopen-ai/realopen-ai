@@ -10,7 +10,7 @@ from app.agent import service
 from app.agent.base import ToolRegistry
 from app.agent.tools.discovery import ReadToolResultTool
 from app.agent.tools.web_fetch import WebFetchTool
-from app.services import web_fetch
+from app.services.web import fetch as web_fetch
 from test_agent_protocol import agent as agent_fixture, call, run
 
 

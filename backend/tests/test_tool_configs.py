@@ -18,7 +18,7 @@ Covers the full pipeline required by the task spec:
 5. Web Search — provider matrix read from the persisted config:
    toggling providers changes which search backends run; results are
    interleaved and labeled; failing providers are skipped. The
-   provider implementations live in app/services/web_search.py
+   provider implementations live in app/services/web/search.py
    (like the other services) — tests patch the service functions.
 6. Secrets  — stored in the secret store (never in the config JSON),
    masked in API responses, validated before saving, cleared via null.
@@ -48,7 +48,7 @@ from app.agent import service  # noqa: E402
 from app.agent.tools import config_store  # noqa: E402
 from app.agent.tools.web_search import WebSearchTool  # noqa
 from app.services import providers, secrets as secret_store  # noqa: E402
-from app.services import web_search as web_search_service  # noqa: E402
+from app.services.web import search as web_search_service  # noqa: E402
 
 # ─── Fakes: dict-backed DB session ─────────────────────────────────
 
@@ -872,7 +872,7 @@ class TestWebSearchProviders:
         self, client, monkeypatch
     ):
         from app.api import setup as setup_api
-        from app.services import search_services
+        from app.services.web import search_services
 
         client.app.include_router(setup_api.router, prefix="/api")
         monkeypatch.setattr(setup_api, "_apply_profile_and_modules", lambda *args: None)
@@ -1187,7 +1187,7 @@ class TestWebSearchProviders:
                 captured["url"] = url
                 return R()
 
-        monkeypatch.setattr("app.services.web_search.httpx.AsyncClient", FakeClient)
+        monkeypatch.setattr("app.services.web.search.httpx.AsyncClient", FakeClient)
         self._set_providers(
             client, {"searxng": {"base_url": "http://custom-searx:9000"}}
         )
@@ -1263,7 +1263,7 @@ class TestWebSearchProviders:
                 captured["params"] = params
                 return R()
 
-        monkeypatch.setattr("app.services.web_search.httpx.AsyncClient", FakeClient)
+        monkeypatch.setattr("app.services.web.search.httpx.AsyncClient", FakeClient)
         result = await websearch_tool.execute(query="hello")
         assert result.success
         assert captured["url"] == "https://www.googleapis.com/customsearch/v1"

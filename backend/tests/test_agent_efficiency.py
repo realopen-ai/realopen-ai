@@ -24,7 +24,7 @@ from app.agent.tools.rag_search import RagSearchTool
 from app.agent.tools.web_search import WebSearchTool
 from app.agent.tools.web_fetch import WebFetchTool
 from app.agent.tools.quizzes import CreateQuizTool
-from app.services import web_search
+from app.services.web import search as web_search
 from app.services.inference_stats import runtime_usage
 from app.services.blocks import BlockBuilder
 from app.services.artifact_sources import sections_for

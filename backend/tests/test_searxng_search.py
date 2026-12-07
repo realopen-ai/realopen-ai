@@ -6,7 +6,7 @@ import httpx
 import pytest
 import yaml
 
-from app.services import web_search
+from app.services.web import search as web_search
 
 
 @pytest.mark.asyncio

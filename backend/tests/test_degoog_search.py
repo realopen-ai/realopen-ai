@@ -3,7 +3,7 @@
 import httpx
 import pytest
 
-from app.services import web_search
+from app.services.web import search as web_search
 
 
 def mock_api(monkeypatch, handler):

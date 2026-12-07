@@ -4,7 +4,7 @@ This is the EXECUTION layer for the Web Search tool (use_websearch),
 following the same layering as the other services (report_gen,
 pptx_gen, excel_gen…):
 
-    TOOL IMPLEMENTATION      → this service (app/services/web_search.py)
+    TOOL IMPLEMENTATION      → this service (app/services/web/search.py)
     TOOL CONFIG DEFINITION   → app/agent/tools/web_search.py (config_base)
     TOOL CONFIG DATA         → PostgreSQL (tool_configs, via config_store)
 
@@ -42,7 +42,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app.services.search_services import provider_url
+from app.services.web.search_services import provider_url
 
 logger = logging.getLogger(__name__)
 

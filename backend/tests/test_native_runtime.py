@@ -24,7 +24,7 @@ from native import dependencies
 from native.processes import Processes, RuntimeLock, wait_http
 from native.services import NativeSearchRuntime, Services
 from app.api.frontend import install_frontend
-from app.services import search_services
+from app.services.web import search_services
 from app.config import settings
 
 

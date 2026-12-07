@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
-from app.services import web_fetch
+from app.services.web import fetch as web_fetch
 from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
