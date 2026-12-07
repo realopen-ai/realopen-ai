@@ -56,8 +56,8 @@ from app.config import settings
 from app.core.logger import is_debug
 from app.core.prompt_security import untrusted_context_message
 from app.prompts import format_prompt
-from app.services.memory import get_relevant_memories
-from app.services.context_relevance import relevant_context
+from app.services.memory.store import get_relevant_memories
+from app.services.memory.relevance import relevant_context
 from app.services import tool_capabilities, structured_outputs, agent_settings
 from app.services.context_compactor import (
     compact_conversation,

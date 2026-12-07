@@ -54,7 +54,7 @@ from sqlalchemy import select
 from app.config import settings
 from app.db.models import Conversation, Message
 from app.db.session import async_session_factory
-from app.services.memory import (
+from app.services.memory.store import (
     MemoryManager,
     _fingerprint_memories,
     _get_audit_fingerprint,

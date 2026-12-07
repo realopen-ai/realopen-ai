@@ -25,7 +25,7 @@ What is mocked:
     reaches OLLAMA_BASE_URL (http://localhost:11434 is NOT running here).
   - app.services.memory_extractor.async_session_factory is patched to hand
     out FakeDB sessions (no real Postgres).
-  - app.services.memory.get_embedding is patched (AsyncMock → None) so the
+  - app.services.memory.store.get_embedding is patched (AsyncMock → None) so the
     vector dedup tier is inert; app.services.embeddings.get_embedding is
     patched for the audit rewrite path.
   - settings.resolve_model / interval / audit interval via monkeypatch.
@@ -41,7 +41,7 @@ import httpx
 import pytest
 from sqlalchemy import Select, TextClause
 
-import app.services.memory as memory_service
+import app.services.memory.store as memory_service
 import app.services.memory_extractor as me
 from app.config import settings
 from app.db.models import Conversation, Memory, Message

@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.db.session import async_session_factory
-from app.services.memory import MemoryManager
+from app.services.memory.store import MemoryManager
 from app.services.memory_extractor import audit_memories
 
 logger = logging.getLogger(__name__)
