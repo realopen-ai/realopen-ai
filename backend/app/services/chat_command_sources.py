@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.db.models import Artifact, Document
 from app.learn.notebooks import source_catalog
-from app.services.artifacts import get_artifact, get_version, metadata, select_sections
+from app.services.artifacts.store import get_artifact, get_version, metadata, select_sections
 
 
 COMMANDS = frozenset({"/find", "/summarize", "/note", "/flashcards", "/quiz"})

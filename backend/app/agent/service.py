@@ -77,7 +77,7 @@ from app.services.conversation_memory import build_cross_session_context
 from app.core import metrics as app_metrics
 from app.db.session import async_session_factory
 from app.db.models import Document
-from app.services.artifacts import catalog, register_generated
+from app.services.artifacts.store import catalog, register_generated
 from app.services.chat_command_sources import (
     COMMANDS,
     PinnedArtifact,

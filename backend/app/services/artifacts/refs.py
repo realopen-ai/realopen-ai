@@ -2,7 +2,7 @@
 
 import uuid
 from pydantic import BaseModel, Field, ConfigDict
-from app.services.artifacts import get_artifact, get_version, read
+from app.services.artifacts.store import get_artifact, get_version, read
 
 
 class ArtifactReference(BaseModel):

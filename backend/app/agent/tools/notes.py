@@ -12,7 +12,7 @@ from app.services.temporary_chats import stage_learning_result
 from app.learn.notes import NoteInput, create_note
 from app.learn.service import check_sources
 from app.db.models import DocumentChunk
-from app.services.artifact_refs import (
+from app.services.artifacts.refs import (
     ArtifactReference,
     REFERENCE_SCHEMA,
     validate_reference,

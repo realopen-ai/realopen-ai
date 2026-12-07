@@ -4,9 +4,10 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.config import settings
-from app.services import artifacts, report_gen
-from app.services.artifact_sources import sections_for
-from app.services.artifact_summary import summarize_sections
+from app.services.artifacts import store as artifacts
+from app.services import report_gen
+from app.services.artifacts.sources import sections_for
+from app.services.artifacts.summary import summarize_sections
 from app.agent.tools import report_gen as report_tool
 
 

@@ -27,7 +27,8 @@ from app.learn import notebooks
 from app.learn.notes import NoteInput, create_note
 from app.learn.schemas import DeckInput
 from app.learn.service import create_deck
-from app.services import artifacts, rag, conversations
+from app.services.artifacts import store as artifacts
+from app.services import rag, conversations
 from app.agent import service as agent_service
 from test_flashcards import AsyncAdapter
 

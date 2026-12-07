@@ -1,4 +1,4 @@
-"""Tests for the PPTX generation service (app/services/pptx_gen.py) — the
+"""Tests for the PPTX generation service (app/services/artifacts/pptx_gen.py) — the
 theme-engine rewrite. The existing test_pptx_*_viewer.py files cover the
 slide/notes VIEWERS; this file covers the GENERATOR itself.
 

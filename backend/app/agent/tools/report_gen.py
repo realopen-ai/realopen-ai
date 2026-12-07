@@ -39,7 +39,7 @@ from app.agent.tools.config_base import (
 )
 from app.services.report_gen import generate_report
 from app.agent.tools import config_store
-from app.services import artifacts as artifact_service
+from app.services.artifacts import store as artifact_service
 from app.db.session import async_session_factory
 from fastapi import HTTPException
 

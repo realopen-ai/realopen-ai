@@ -13,7 +13,7 @@ from app.db.session import async_session_factory
 from app.services.temporary_chats import stage_learning_result
 from app.learn.schemas import DeckInput
 from app.learn.service import create_deck
-from app.services.artifact_refs import REFERENCE_SCHEMA
+from app.services.artifacts.refs import REFERENCE_SCHEMA
 
 logger = logging.getLogger(__name__)
 

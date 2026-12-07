@@ -18,7 +18,7 @@ from app.learn.quizzes import Question
 from app.learn.quiz_sources import validate_web_sources, grounding_summary
 from app.services.report_evidence import evidence_records
 from app.services.web.fetch import FetchedPage
-from app.services.artifact_refs import ArtifactReference
+from app.services.artifacts.refs import ArtifactReference
 from test_quizzes import client as quiz_client, database as quiz_database
 from test_flashcards import AsyncAdapter
 

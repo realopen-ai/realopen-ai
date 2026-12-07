@@ -14,10 +14,10 @@ from fastapi import HTTPException
 from sqlalchemy import select, update, or_, false, text
 from app.db.models import Artifact, ArtifactVersion, Document, Message
 from app.services.safe_paths import confined_path
-from app.services.artifact_sources import sections_for, workbook_spec
+from app.services.artifacts.sources import sections_for, workbook_spec
 from app.api.reports import _get_data_dir
 from app.services import providers, model_prefs
-from app.services.artifact_summary import summarize_sections
+from app.services.artifacts.summary import summarize_sections
 from app.learn.notebooks import permits_artifact, source_catalog
 from app.services.document_extraction import extract, save_snapshot
 from app.services.report_gen import _generate_pdf, _generate_docx

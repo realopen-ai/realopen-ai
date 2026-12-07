@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from app.learn.quizzes import QuizInput, Question
 from app.prompts import format_prompt
 from app.services import model_prefs, providers
-from app.services.artifact_refs import ArtifactReference
+from app.services.artifacts.refs import ArtifactReference
 
 
 class GenerateQuiz(BaseModel):

@@ -17,7 +17,7 @@ from app.db.models import (
     ArtifactVersion,
 )
 from app.learn.service import now, utc, check_sources
-from app.services.artifact_refs import (
+from app.services.artifacts.refs import (
     ArtifactReference,
     REFERENCE_SCHEMA,
     validate_reference,
