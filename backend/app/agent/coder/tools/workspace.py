@@ -4,7 +4,7 @@ import json
 import posixpath
 import shlex
 
-from app.services import sandbox_host
+from app.services.sandbox import host as sandbox_host
 
 # Only application source/configuration participates in progress. Dependency
 # trees, generated builds, test caches and runtime databases do not invalidate

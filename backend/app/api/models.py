@@ -4,7 +4,8 @@ from pydantic import BaseModel
 from app.config import settings
 from app.services import model_prefs
 from app.services import providers
-from app.services import agent_settings, coder_settings
+from app.services import agent_settings
+from app.services.sandbox import coder_settings
 from app.db.session import get_db
 
 router = APIRouter()

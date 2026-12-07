@@ -13,7 +13,7 @@ Scope:
   _validate_code_exec_custom validator.
 
 Mocks:
-- app.services.sandbox_commands.persist_general_code_command is patched
+- app.services.sandbox.commands.persist_general_code_command is patched
   (never a real DB session).
 - subprocess.run is patched to raise TimeoutExpired for the timeout
   branch (no real slow child processes).

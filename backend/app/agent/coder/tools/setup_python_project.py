@@ -3,7 +3,7 @@
 import json
 import re
 from collections.abc import Callable
-from app.services import sandbox_host
+from app.services.sandbox import host as sandbox_host
 from app.agent.coder.tools.schema import _function
 
 SCHEMA = _function(

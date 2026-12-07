@@ -368,7 +368,7 @@ async def test_api_replacement_quota_charges_only_size_delta(monkeypatch):
 
 
 def test_host_payload_contains_only_runtime_fields():
-    from app.services.sandbox_host import payload
+    from app.services.sandbox.host import payload
 
     sandbox = SimpleNamespace(
         id="abc",
@@ -390,7 +390,7 @@ def test_host_payload_contains_only_runtime_fields():
 
 
 def test_host_payload_includes_persistent_preview_commands():
-    from app.services.sandbox_host import payload
+    from app.services.sandbox.host import payload
 
     sandbox = SimpleNamespace(
         id="abc",
@@ -475,7 +475,7 @@ def test_start_restores_previews_only_when_container_transitions_to_running():
 
 @pytest.mark.asyncio
 async def test_preview_command_is_saved_per_port(monkeypatch):
-    from app.services import sandbox_manager
+    from app.services.sandbox import manager as sandbox_manager
 
     record = SimpleNamespace(id="sandbox-id", preview_commands={"6969": "old backend"})
 
@@ -508,7 +508,7 @@ async def test_preview_command_is_saved_per_port(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_preview_query_cannot_override_sandbox_identity(monkeypatch):
-    from app.services import sandbox_host
+    from app.services.sandbox import host as sandbox_host
 
     captured = {}
 
@@ -562,7 +562,7 @@ def test_coder_tool_is_registered():
 
 
 def test_sandbox_exec_envelope_splits_stdout_and_stderr():
-    from app.services.sandbox_commands import split_command_output
+    from app.services.sandbox.commands import split_command_output
 
     stdout, stderr = split_command_output(
         json.dumps({"stdout": "ok\n", "stderr": "warning\n", "exit_code": 0}),
@@ -573,7 +573,7 @@ def test_sandbox_exec_envelope_splits_stdout_and_stderr():
 
 
 def test_failed_plain_command_output_is_stderr():
-    from app.services.sandbox_commands import split_command_output
+    from app.services.sandbox.commands import split_command_output
 
     assert split_command_output("command refused", 2) == ("", "command refused")
 

@@ -20,7 +20,7 @@ from app.agent.tools.config_base import (
     ToolConfigDefinition,
     register_config,
 )
-from app.services.sandbox_commands import persist_general_code_command
+from app.services.sandbox.commands import persist_general_code_command
 
 logger = logging.getLogger(__name__)
 

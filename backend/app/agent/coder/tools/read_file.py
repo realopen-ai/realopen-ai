@@ -2,7 +2,7 @@
 
 import json
 import hashlib
-from app.services import sandbox_host
+from app.services.sandbox import host as sandbox_host
 from app.agent.coder.tools.common import MAX_READ_CHARS
 from app.agent.coder.tools.common import MAX_READ_LINES
 from app.agent.coder.tools.schema import _function

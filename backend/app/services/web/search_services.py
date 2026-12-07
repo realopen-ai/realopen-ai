@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.config import settings
-from app.services import sandbox_host
+from app.services.sandbox import host as sandbox_host
 
 logger = logging.getLogger(__name__)
 LOCAL_URLS = {"searxng": "http://searxng:8080", "degoog": "http://degoog:4444"}

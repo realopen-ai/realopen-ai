@@ -3,7 +3,7 @@
 import json
 import shlex
 
-from app.services import sandbox_host
+from app.services.sandbox import host as sandbox_host
 
 MANIFEST_NAMES = {
     "pyproject.toml",
