@@ -59,7 +59,7 @@ extend-exclude = ["alembic/versions"]
 select = ["E4", "E7", "E9", "F"]
 
 [tool.ruff.lint.per-file-ignores]
-"app/services/memory.py" = ["F841"]
+"app/services/memory/store.py" = ["F841"]
 "app/services/patterns/*.py" = ["E731", "F841"]
 
 [build-system]

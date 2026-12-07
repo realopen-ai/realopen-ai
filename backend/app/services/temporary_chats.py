@@ -21,7 +21,7 @@ from fastapi import HTTPException
 from app.db.models import Artifact, ArtifactVersion, Document, DocumentChunk, Memory
 from app.services.artifacts.sources import sections_for
 from app.services.lens.encoders import image_mime
-from app.services.memory import MemoryManager
+from app.services.memory.store import MemoryManager
 from app.services import rag
 
 MAX_ATTACHMENTS_BYTES = 64 * 1024 * 1024

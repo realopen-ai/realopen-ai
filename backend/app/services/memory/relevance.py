@@ -1,6 +1,6 @@
 """Conservative relevance gates for automatic context, not explicit searches."""
 
-from app.services.memory import content_tokens
+from app.services.memory.store import content_tokens
 
 # Request boilerplate is not a reason to retrieve an unrelated old task.
 _REQUEST_WORDS = frozenset(

@@ -1,4 +1,4 @@
-"""Tests for app/services/memory.py (MemoryManager + pure helpers).
+"""Tests for app/services/memory/store.py (MemoryManager + pure helpers).
 
 What is tested:
   - Pure text helpers: tokenize, get_text_similarity, content_tokens,
@@ -17,7 +17,7 @@ What is tested:
 What is mocked:
   - The AsyncSession is replaced by FakeDB (a tiny in-memory double that
     routes db.execute() by SQLAlchemy statement type) — NO real Postgres.
-  - app.services.memory.get_embedding is patched (AsyncMock) so no call
+  - app.services.memory.store.get_embedding is patched (AsyncMock) so no call
     ever reaches Ollama at OLLAMA_BASE_URL.
 """
 
@@ -28,9 +28,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from sqlalchemy import Select, TextClause, Update
 
-import app.services.memory as memory_service
+import app.services.memory.store as memory_service
 from app.db.models import AppState, Memory
-from app.services.memory import (
+from app.services.memory.store import (
     MemoryManager,
     _fingerprint_memories,
     _get_app_state,

@@ -52,7 +52,7 @@ from app.services.background_queue import mark_stream_active, mark_stream_idle
 from app.services.blocks import BlockBuilder
 from app.services.conversations import persist_message_standalone
 from app.services.temporary_chats import TemporaryChat
-from app.services.memory_extractor import maybe_run_memory_extraction
+from app.services.memory.extractor import maybe_run_memory_extraction
 from app.voice import FRAME_FAR, FRAME_MIC, FRAME_TTS, models_store
 from app.voice.aec import create_aec
 from app.voice.asr import AsrError, AsrProvider, create_asr_engine
