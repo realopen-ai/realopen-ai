@@ -1750,8 +1750,8 @@ async def test_web_command_respects_saved_search_preferences(
         )
     )
     searxng = AsyncMock()
-    monkeypatch.setattr(web_search, "search_wikipedia", wikipedia)
-    monkeypatch.setattr(web_search, "search_searxng", searxng)
+    monkeypatch.setattr(web_search.wikipedia, "search_wikipedia", wikipedia)
+    monkeypatch.setattr(web_search.searxng, "search_searxng", searxng)
     captured = script(
         monkeypatch, [[{"content": "Done.", "done": True}]] if enabled else []
     )

@@ -35,7 +35,7 @@ async def test_upstream_failure_is_not_an_empty_success(
         )
 
     monkeypatch.setattr(
-        web_search.httpx,
+        web_search.searxng.httpx,
         "AsyncClient",
         lambda **kwargs: original_client(
             transport=httpx.MockTransport(respond),
@@ -44,9 +44,9 @@ async def test_upstream_failure_is_not_an_empty_success(
     )
     if raises:
         with pytest.raises(RuntimeError, match="SearXNG.*duckduckgo: CAPTCHA"):
-            await web_search.search_searxng("NumPy")
+            await web_search.searxng.search_searxng("NumPy")
     else:
-        provider, hits = await web_search.search_searxng("NumPy")
+        provider, hits = await web_search.searxng.search_searxng("NumPy")
         assert provider == "searxng"
         assert len(hits) == len(results)
 
