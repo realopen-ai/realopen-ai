@@ -16,7 +16,7 @@ Python dependencies retain their provider-aware persistent pip install path.
 from __future__ import annotations
 
 import asyncio
-from app.services import ocr
+from app.services.documents import ocr
 import importlib.metadata
 import importlib.util
 import json

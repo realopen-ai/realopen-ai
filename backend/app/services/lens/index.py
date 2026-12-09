@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.config import settings
 from app.db.models import Document, DocumentChunk, LensImage, LensPassage, ImageGeneration
 from app.db.session import async_session_factory
-from app.services import ocr
+from app.services.documents import ocr
 from app.services.safe_paths import confined_path
 from app.services.model_manager.lens_models import model_paths
 from .config import get_lens_config

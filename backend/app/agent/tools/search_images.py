@@ -27,7 +27,7 @@ from app.services.lens.search import (
     find_images,
 )
 from app.services.lens.encoders import LensEncoderUnavailable
-from app.services.ocr import MAX_IMAGE_BYTES
+from app.services.documents.ocr import MAX_IMAGE_BYTES
 from app.services.model_manager.lens_models import recommended_lens_models
 
 MAX_MATCHES = 5
