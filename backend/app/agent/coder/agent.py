@@ -61,7 +61,7 @@ from app.core.prompt_security import untrusted_context_message
 from app.services import tool_capabilities, agent_settings
 from app.services.sandbox import host as sandbox_host
 from app.services.sandbox import coder_settings
-from app.services import skills as skill_store
+from app.services.skills import store as skill_store
 from app.services.model_prefs import resolve_task_model
 from app.services.sandbox.commands import persist_command, split_command_output
 from app.services.sandbox.manager import provision_sandbox

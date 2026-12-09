@@ -22,7 +22,7 @@ from app.agent.coder.scaffolding import composition, crud
 from app.agent.coder.scaffolding.contracts import Contribution, Feature
 from app.agent.coder.scaffolding.spec import AppSpec
 from app.agent.coder.working_state import RunState
-from app.services import skills
+from app.services.skills import store as skills
 
 SPEC = {
     "name": "Inventory & contacts",

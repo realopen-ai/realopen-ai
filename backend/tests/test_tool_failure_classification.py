@@ -30,7 +30,7 @@ from app.agent.tools import (
     web_search,
     config_store,
 )
-from app.services import skills
+from app.services.skills import store as skills
 
 
 @asynccontextmanager

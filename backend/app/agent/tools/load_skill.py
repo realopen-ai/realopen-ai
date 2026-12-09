@@ -3,7 +3,7 @@
 import time
 
 from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
-from app.services import skills
+from app.services.skills import store as skills
 
 
 class LoadSkillTool(BaseTool):

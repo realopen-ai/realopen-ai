@@ -237,7 +237,7 @@ def routing_catalog(role: str) -> str:
 
 def install_builtin_skills():
     """Refresh known unchanged defaults, preserving every customized skill tree."""
-    coder = Path(__file__).resolve().parent.parent / "agent" / "coder"
+    coder = Path(__file__).resolve().parent.parent.parent / "agent" / "coder"
     bundled = coder / "skills"
     if not bundled.exists():
         return

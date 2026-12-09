@@ -10,7 +10,7 @@ Scope:
   resource paths (ValueError).
 
 Mocks:
-- None for the tool itself: app.services.skills runs for real against a
+- None for the tool itself: app.services.skills.store runs for real against a
   per-test SKILLS_DIR (monkeypatched to tmp_path, same pattern as
   tests/test_skills.py). No DB, no network.
 """
@@ -27,7 +27,7 @@ if str(BACKEND_ROOT) not in sys.path:
 import app.agent.tools  # noqa: E402,F401
 from app.agent.base import ToolType, get_tool_registry  # noqa: E402
 from app.agent.tools.load_skill import LoadSkillTool  # noqa: E402
-from app.services import skills  # noqa: E402
+from app.services.skills import store as skills  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
