@@ -17,7 +17,7 @@ flag per conversation; the queue polls it and waits until idle before
 running each job.
 
 USAGE:
-    from app.services.background_queue import enqueue_extraction_job
+    from app.services.memory.background import enqueue_extraction_job
 
     # After the chat stream finishes:
     enqueue_extraction_job(conv_id, extraction_messages, audit_after=True)
@@ -42,7 +42,7 @@ def _log(msg: str, *args) -> None:
         formatted = msg % args if args else msg
     except (TypeError, ValueError):
         formatted = f"{msg} {args}"
-    print(f"[bg_queue] {formatted}", flush=True)
+    print(f"[memory.background] {formatted}", flush=True)
 
 
 # ── Active-stream tracking ──────────────────────────────────────────

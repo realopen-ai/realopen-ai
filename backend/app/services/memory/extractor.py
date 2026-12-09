@@ -803,7 +803,7 @@ async def maybe_run_memory_extraction(
     but hasn't completed yet (fire-and-forget). The frontend can use this
     to show a "memory update queued" indicator.
     """
-    from app.services.background_queue import enqueue_extraction_job
+    from app.services.memory.background import enqueue_extraction_job
 
     interval = settings.MEMORY_EXTRACTION_INTERVAL
     if interval <= 0:
