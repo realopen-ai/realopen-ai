@@ -14,8 +14,7 @@ from app.agent.coder.tools import workspace as tool_workspace
 from app.config import load_profiles
 from app.agent.coder.working_state import RunState, compact_output, validation_kind
 from app.services.skills import store as skills
-from app.services import agent_settings
-from app.services.agent_runtime import context_compactor
+from app.services.agent_runtime import context_compactor, settings as agent_settings
 
 
 def test_hardware_profiles_default_to_official_ornith_coder_tags():

@@ -19,7 +19,7 @@ from app.core.prompt_security import GUARD_OPEN, GUARD_CLOSE
 from app.services.artifacts import report_gen
 from app.services.artifacts.report_evidence import evidence_records, bounded_evidence
 from app.services.agent_runtime.context_compactor import context_budget, estimate_request_tokens
-from app.services import agent_settings
+from app.services.agent_runtime import settings as agent_settings
 
 
 def test_only_successful_source_tools_are_evidence():

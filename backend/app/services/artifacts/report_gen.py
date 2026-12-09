@@ -58,7 +58,7 @@ from app.core.prompt_security import untrusted_context_message
 from app.services.agent_runtime.context_compactor import context_budget, estimate_request_tokens
 from app.services.artifacts.report_evidence import bounded_evidence
 from app.prompts import get_prompt, format_prompt
-from app.services import agent_settings
+from app.services.agent_runtime import settings as agent_settings
 
 logger = logging.getLogger(__name__)
 

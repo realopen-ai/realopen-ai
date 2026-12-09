@@ -26,14 +26,9 @@ from app.agent.protocol import (
 )
 from app.config import settings
 from app.core.prompt_security import GUARD_CLOSE
-from app.services import (
-    providers,
-    tool_capabilities,
-    agent_settings,
-)
-from app.services.agent_runtime import context_compactor as cc
-
-
+from app.services import providers
+from app.services.agent_runtime import context_compactor as cc, settings as agent_settings
+from app.services import tool_capabilities
 class Echo(BaseTool):
     name = "echo"
     description = "Echo input"

@@ -51,7 +51,7 @@ from app.api.skills import router as skills_router  # noqa: E402
 from app.api.voice import router as voice_router  # noqa: E402
 from app.api.sandboxes import router as sandboxes_router, terminal_proxy  # noqa: E402
 from app.core.logger import is_debug  # noqa: E402
-from app.services import agent_settings  # noqa: E402
+from app.services.agent_runtime import settings as agent_settings  # noqa: E402
 from app.services.sandbox import coder_settings  # noqa: E402
 from app.services.web import search_services  # noqa: E402
 from app.services.skills import store as skill_store  # noqa: E402
