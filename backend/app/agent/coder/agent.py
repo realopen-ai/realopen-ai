@@ -47,7 +47,7 @@ from app.agent.protocol import (
     normalize_native_calls,
     model_messages,
 )
-from app.services.context_compactor import (
+from app.services.agent_runtime.context_compactor import (
     compact_conversation,
     context_budget,
     estimate_request_tokens,

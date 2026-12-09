@@ -21,9 +21,9 @@ from app.db.models import AppState
 from app.db.session import get_db
 from app.services import (
     agent_settings,
-    context_compactor,
     tool_capabilities,
 )
+from app.services.agent_runtime import context_compactor
 from app.services.sandbox import coder_settings
 
 

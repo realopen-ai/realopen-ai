@@ -3,7 +3,8 @@
 from dataclasses import dataclass, replace
 
 from app.agent.coder.tools.update_plan import SCHEMA
-from app.services import agent_settings, context_compactor
+from app.services import agent_settings
+from app.services.agent_runtime import context_compactor
 
 PLAN_TOOLS = [SCHEMA]
 

@@ -1,4 +1,4 @@
-"""Tests for app/services/context_compactor.py.
+"""Tests for app/services/agent_runtime/context_compactor.py.
 
 What is tested:
   - Token estimation: _estimate_tokens, _estimate_message_tokens (string,
@@ -25,7 +25,7 @@ What is tested:
 
 What is mocked:
   - httpx.AsyncClient is replaced with a fake client class (no network).
-  - app.services.context_compactor._llm_summarize is patched for the
+  - app.services.agent_runtime.context_compactor._llm_summarize is patched for the
     compact_conversation / summarize_conversation orchestration tests.
 """
 
@@ -36,9 +36,9 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-import app.services.context_compactor as cc
+import app.services.agent_runtime.context_compactor as cc
 from app.config import settings
-from app.services.context_compactor import (
+from app.services.agent_runtime.context_compactor import (
     _build_compaction_text,
     _estimate_context_window,
     _estimate_message_tokens,
