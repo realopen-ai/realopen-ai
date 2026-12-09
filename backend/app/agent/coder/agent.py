@@ -53,7 +53,7 @@ from app.services.context_compactor import (
     estimate_request_tokens,
 )
 from app.services.sandbox.coder_tasks import resumable_task
-from app.services.agent_activity import activity_events
+from app.services.agent_runtime.activity import activity_events
 from app.db.models import Conversation, Sandbox, SandboxTask
 from app.db.session import async_session_factory
 from app.prompts import get_prompt, format_prompt
