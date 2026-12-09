@@ -15,7 +15,8 @@ from sqlalchemy import select, update, or_, false, text
 from app.db.models import Artifact, ArtifactVersion, Document, Message
 from app.services.safe_paths import confined_path
 from app.services.artifacts.sources import sections_for, workbook_spec
-from app.api.reports import _get_data_dir
+from app.config import settings
+from app.services.artifacts.limits import MAX_SOURCE
 from app.services.inference import providers, model_prefs
 from app.services.artifacts.summary import summarize_sections
 from app.learn.notebooks import permits_artifact, source_catalog
@@ -25,7 +26,6 @@ from app.services.artifacts.pptx_gen import _parse_slides, _resolve_theme, _buil
 from app.services.artifacts.excel_gen import validate_workbook_spec, _build_xlsx, _normalize_spec
 from app.services.documents.libreoffice import convert_pptx_to_pdf, _convert_office_to_pdf_in_cache
 
-MAX_SOURCE = 2_000_000
 MAX_READ = 12000
 
 
@@ -37,7 +37,7 @@ async def identity_lock(db, identifier):
 
 
 def data_dir():
-    return _get_data_dir()
+    return settings.get_data_dir()
 
 
 def file_path(relative):

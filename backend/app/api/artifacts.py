@@ -1,45 +1,15 @@
 """Artifact browser/API. Agent callers additionally enforce conversation scope."""
 
 import uuid
-from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field, ConfigDict, model_validator
 from sqlalchemy import select
 from app.db.session import async_session_factory
 from app.db.models import ArtifactVersion
 from app.services.artifacts import store as service
+from app.services.artifacts.schemas import RestoreArtifact, UpdateArtifact
 
 router = APIRouter(prefix="/artifacts", tags=["artifacts"])
-
-
-class SectionEdit(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    section_id: str = Field(min_length=1, max_length=128)
-    operation: Literal["replace", "delete"] = "replace"
-    content: str | None = Field(
-        default=None, min_length=1, max_length=service.MAX_SOURCE
-    )
-
-    @model_validator(mode="after")
-    def validate_operation(self):
-        if self.operation == "delete":
-            if self.content is not None:
-                raise ValueError("Delete operations must omit content")
-        elif self.content is None or not self.content.strip():
-            raise ValueError("Replace operations require nonempty content")
-        return self
-
-
-class UpdateArtifact(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    expected_version: int = Field(ge=1)
-    changes: list[SectionEdit] = Field(min_length=1, max_length=20)
-
-
-class RestoreArtifact(BaseModel):
-    expected_version: int = Field(ge=1)
-    version: int = Field(ge=1)
 
 
 @router.get("")

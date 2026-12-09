@@ -21,7 +21,7 @@ from app.services.artifacts.sources import sections_for
 from pathlib import PurePosixPath
 from types import SimpleNamespace
 from app.services.artifacts import store as service
-from app.api.artifacts import UpdateArtifact
+from app.services.artifacts.schemas import UpdateArtifact
 from app.agent.tools import config_store
 from app.agent.validation import argument_errors
 

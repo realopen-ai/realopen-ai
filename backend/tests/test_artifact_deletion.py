@@ -15,7 +15,7 @@ from sqlalchemy import text
 
 from app.agent.tools.artifacts import UpdateArtifactTool
 from app.agent.validation import argument_errors
-from app.api.artifacts import SectionEdit
+from app.services.artifacts.schemas import SectionEdit
 from app.services.artifacts import store as service
 from app.services.artifacts.sources import sections_for
 from test_artifacts import generated, store as artifact_store  # noqa: F401
