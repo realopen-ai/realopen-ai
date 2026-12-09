@@ -14,7 +14,7 @@ import logging
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
-from app.services.deps_manager import (
+from app.services.dependencies.manager import (
     get_catalog,
     get_dependency,
     is_installed,

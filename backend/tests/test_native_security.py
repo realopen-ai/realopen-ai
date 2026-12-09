@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.api import deps as deps_api
 from app.api.frontend import install_frontend
-from app.services import deps_manager
+from app.services.dependencies import manager as deps_manager
 
 
 @pytest.fixture

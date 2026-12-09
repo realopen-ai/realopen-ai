@@ -332,7 +332,7 @@ async def lifespan(app: FastAPI):
     # --no-download to reinstall from cached .debs.
     # Debian handles dependency resolution, triggers, ldconfig, etc.
     try:
-        from app.services.deps_manager import verify_deps_on_startup
+        from app.services.dependencies.manager import verify_deps_on_startup
 
         await verify_deps_on_startup()
     except Exception as e:

@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from app.services.documents import ocr
-from app.services import deps_manager
+from app.services.dependencies import manager as deps_manager
 
 
 def test_both_images_ship_only_english():

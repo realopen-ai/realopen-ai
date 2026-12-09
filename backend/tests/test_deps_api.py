@@ -31,7 +31,7 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.api import deps as deps_api  # noqa: E402
-from app.services.deps_manager import Dependency  # noqa: E402
+from app.services.dependencies.manager import Dependency  # noqa: E402
 
 app = FastAPI()
 app.include_router(deps_api.router, prefix="/api")
@@ -76,8 +76,7 @@ def test_pip_constraints_file_resolves_next_to_pip_persistence():
 
 @pytest.mark.asyncio
 async def test_persistent_install_failure_does_not_disclose_exception(monkeypatch):
-    from app.services import deps_manager
-    from app.services.dependencies import pip_persistence
+    from app.services.dependencies import manager as deps_manager, pip_persistence
 
     async def broken_install(*args):
         raise RuntimeError("private-token /private/server/path")

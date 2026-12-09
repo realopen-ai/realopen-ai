@@ -358,7 +358,7 @@ class RuntimePackage:
 
 
 # Registry of the voice runtime packages. Mirrors the "voice" category
-# entries in app/services/deps_manager.py CATALOG.
+# entries in app/services/dependencies/manager.py CATALOG.
 RUNTIME_PACKAGES: Dict[str, RuntimePackage] = {
     p.id: p
     for p in (
