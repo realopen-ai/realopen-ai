@@ -167,7 +167,9 @@ async def test_thumbnail_serves_jpeg(client, tmp_path, monkeypatch):
     src = tmp_path / "Company Strategy.pdf"
     src.write_bytes(b"fake-pdf")
 
-    from app.services.integrations import libreoffice as lo
+    from app.services.documents import libreoffice as lo
+    from app.services.documents import previews as document_previews
+    from app.services.documents import preview_cache as document_cache
 
     def fake_resolve(rel):
         return src
@@ -177,8 +179,8 @@ async def test_thumbnail_serves_jpeg(client, tmp_path, monkeypatch):
 
     with patch.object(
         documents.rag_service, "resolve_document_path", fake_resolve
-    ), patch.object(lo, "render_document_thumbnail", fake_thumb), patch.object(
-        lo, "document_preview_format", lambda p: "pdf"
+    ), patch.object(document_previews, "render_document_thumbnail", fake_thumb), patch.object(
+        document_cache, "document_preview_format", lambda p: "pdf"
     ), patch.object(
         lo, "is_available", lambda: True
     ):

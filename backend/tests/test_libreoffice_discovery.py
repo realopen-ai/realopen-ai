@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.integrations import libreoffice as lo
+from app.services.documents import libreoffice as lo
 
 
 def launcher(path, script="echo 'LibreOffice test-version'"):

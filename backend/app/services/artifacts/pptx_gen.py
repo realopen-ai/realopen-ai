@@ -1452,11 +1452,12 @@ async def generate_presentation(
     # the presentation was created, or generation failed at the time).
     thumb_path = reports_dir / f"{report_id}_thumb.jpg"
     try:
-        from app.services.integrations import libreoffice
+        from app.services.documents import libreoffice
+        from app.services.documents import previews as document_previews
 
         if libreoffice.is_available():
             _log("generating thumbnail via LibreOffice...")
-            cached = await libreoffice.generate_and_cache_thumbnail(
+            cached = await document_previews.generate_and_cache_thumbnail(
                 output_path, thumb_path, max_width=400
             )
             if cached:
