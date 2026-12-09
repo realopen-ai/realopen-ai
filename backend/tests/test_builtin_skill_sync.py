@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from app.services import builtin_skill_sync as sync
+from app.services.skills import builtin_sync as sync
 
 
 @pytest.fixture

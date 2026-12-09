@@ -12,7 +12,7 @@ import yaml
 
 from app.config import settings
 from app.services.safe_paths import bounded_text, confined_path
-from app.services import builtin_skill_sync
+from app.services.skills import builtin_sync as builtin_skill_sync
 
 SKILL_FILE = "SKILL.md"
 VALID_ROLES = {"general", "coder", "voice"}
