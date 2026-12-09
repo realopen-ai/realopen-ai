@@ -1,4 +1,4 @@
-"""Tests for the PPTX schematic thumbnail generator (app/services/thumbnail_gen.py).
+"""Tests for the PPTX schematic thumbnail generator (app/services/artifacts/pptx_thumbnails.py).
 
 Scope:
   - color/geometry helpers: _hex_to_rgb, _emu_to_px
@@ -34,7 +34,7 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-from app.services import thumbnail_gen as tg  # noqa: E402
+from app.services.artifacts import pptx_thumbnails as tg  # noqa: E402
 
 P_NS = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
 A_NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'

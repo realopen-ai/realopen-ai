@@ -344,7 +344,7 @@ async def test_seed_default_templates_seeds_all_defaults_when_files_exist(
     _pretend_pptx_files_exist(monkeypatch)
 
     thumb = mock.MagicMock(return_value="thumb-b64")
-    monkeypatch.setattr("app.services.thumbnail_gen.generate_schematic_thumbnail", thumb)
+    monkeypatch.setattr("app.services.artifacts.pptx_thumbnails.generate_schematic_thumbnail", thumb)
 
     with caplog.at_level(logging.INFO, logger="app.main"):
         await main._seed_default_templates()
@@ -374,7 +374,7 @@ async def test_seed_default_templates_seeds_only_slugs_with_files(main, monkeypa
     monkeypatch.setattr("app.db.session.async_session_factory", lambda: fake)
     _pretend_pptx_files_exist(monkeypatch, only_slugs={"modern"})
     monkeypatch.setattr(
-        "app.services.thumbnail_gen.generate_schematic_thumbnail",
+        "app.services.artifacts.pptx_thumbnails.generate_schematic_thumbnail",
         mock.MagicMock(return_value="t"),
     )
 
@@ -397,7 +397,7 @@ async def test_seed_default_templates_thumbnail_failure_still_seeds(
         raise RuntimeError("thumbnail blew up")
 
     monkeypatch.setattr(
-        "app.services.thumbnail_gen.generate_schematic_thumbnail", broken_thumb
+        "app.services.artifacts.pptx_thumbnails.generate_schematic_thumbnail", broken_thumb
     )
 
     with caplog.at_level(logging.WARNING, logger="app.main"):

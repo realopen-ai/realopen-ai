@@ -189,7 +189,7 @@ async def _seed_default_templates():
                 # Auto-generate schematic thumbnail
                 thumbnail_b64 = None
                 try:
-                    from app.services.thumbnail_gen import generate_schematic_thumbnail
+                    from app.services.artifacts.pptx_thumbnails import generate_schematic_thumbnail
 
                     thumbnail_b64 = generate_schematic_thumbnail(pptx_path, meta["display_name"])
                 except Exception as e:
