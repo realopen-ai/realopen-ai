@@ -46,7 +46,7 @@ from typing import Any, AsyncIterator, Dict, List, Optional
 from fastapi import WebSocket, WebSocketDisconnect
 
 from app.agent.service import run_agent_stream
-from app.services import model_prefs
+from app.services.inference import model_prefs
 from app.services.voice import settings as voice_settings
 from app.config import settings
 from app.services.memory.background import mark_stream_active, mark_stream_idle
@@ -130,7 +130,7 @@ async def _resolve_model_label() -> str:
     (model_prefs.resolve_chat_request_model('default')), with a safe
     fallback when the model registry is unreachable."""
     try:
-        from app.services import model_prefs
+        from app.services.inference import model_prefs
 
         return await model_prefs.resolve_chat_request_model("default")
     except Exception:

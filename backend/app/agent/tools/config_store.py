@@ -31,7 +31,7 @@ from sqlalchemy import select
 from app.agent.base import get_tool_registry
 from app.agent.tools.config_base import definition_for_tool
 from app.agent.tools.tool_defaults import LEGACY_ALWAYS_TOOLS
-from app.services import model_prefs
+from app.services.inference import model_prefs
 from app.services.inference import providers
 
 logger = logging.getLogger(__name__)

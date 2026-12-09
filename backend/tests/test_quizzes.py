@@ -13,8 +13,7 @@ from pydantic import ValidationError
 from app.db.models import QuizAttempt
 from app.learn.quizzes import QuizInput, Question, attempt_dict
 from app.learn.quiz_grading import grade
-from app.services import model_prefs
-from app.services.inference import providers
+from app.services.inference import model_prefs, providers
 from app.api.quizzes import router
 from app.db.session import get_db
 from app.db.models import Flashcard, FlashcardProgress, FlashcardReview

@@ -707,8 +707,7 @@ async def test_summary_tool_progress_uses_parent_id_and_persists(store, monkeypa
 @pytest.mark.asyncio
 async def test_summary_retry_reuses_completed_batches(tmp_path, monkeypatch):
     import httpx
-    from app.services.inference import providers
-    from app.services import model_prefs
+    from app.services.inference import providers, model_prefs
 
     monkeypatch.setattr(settings, "REALOPEN_DATA_DIR", str(tmp_path))
 

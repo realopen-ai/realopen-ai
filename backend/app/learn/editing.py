@@ -7,8 +7,7 @@ import re
 from fastapi import HTTPException
 from pydantic import ValidationError
 from app.learn.schemas import CardInput, CardRewrite, DeckInput
-from app.services.inference import providers
-from app.services import model_prefs
+from app.services.inference import providers, model_prefs
 
 logger = logging.getLogger(__name__)
 

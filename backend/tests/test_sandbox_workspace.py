@@ -547,7 +547,7 @@ async def test_preview_query_cannot_override_sandbox_identity(monkeypatch):
 
 
 def test_coder_model_slot_uses_dedicated_role():
-    from app.services.model_prefs import TASK_SLOTS
+    from app.services.inference.model_prefs import TASK_SLOTS
 
     assert TASK_SLOTS["coder"]["fallback_role"] == "default_coder"
 

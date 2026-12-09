@@ -62,7 +62,7 @@ from app.config import settings
 from app.db.models import Document, DocumentChunk
 from app.db.session import async_session_factory
 from app.services.retrieval.embeddings import get_embedding, get_embeddings
-from app.services import model_prefs
+from app.services.inference import model_prefs
 from app.services.inference import providers
 from app.prompts import get_prompt
 

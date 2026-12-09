@@ -39,7 +39,7 @@ import httpx
 
 from app.config import settings
 from app.voice import models_store
-from app.services import model_prefs
+from app.services.inference import model_prefs
 from app.services.voice import settings as voice_settings
 
 logger = logging.getLogger(__name__)

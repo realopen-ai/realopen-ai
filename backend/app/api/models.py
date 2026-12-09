@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 
 from app.config import settings
-from app.services import model_prefs
+from app.services.inference import model_prefs
 from app.services.inference import providers
 from app.services.agent_runtime import settings as agent_settings
 from app.services.sandbox import coder_settings
