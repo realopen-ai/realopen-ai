@@ -12,7 +12,7 @@ import yaml
 
 from app.config import settings
 from app.services.safe_paths import bounded_text, confined_path
-from app.services import builtin_skill_sync
+from app.services.skills import builtin_sync as builtin_skill_sync
 
 SKILL_FILE = "SKILL.md"
 VALID_ROLES = {"general", "coder", "voice"}
@@ -237,7 +237,7 @@ def routing_catalog(role: str) -> str:
 
 def install_builtin_skills():
     """Refresh known unchanged defaults, preserving every customized skill tree."""
-    coder = Path(__file__).resolve().parent.parent / "agent" / "coder"
+    coder = Path(__file__).resolve().parent.parent.parent / "agent" / "coder"
     bundled = coder / "skills"
     if not bundled.exists():
         return

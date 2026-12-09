@@ -1,7 +1,7 @@
 """Code-scanning security regression tests."""
 
 import pytest
-from app.services import skills
+from app.services.skills import store as skills
 
 
 def test_skill_parent_symlink_cannot_read_outside_resource(tmp_path, monkeypatch):

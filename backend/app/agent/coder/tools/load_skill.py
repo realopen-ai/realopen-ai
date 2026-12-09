@@ -1,6 +1,6 @@
 """load skill tool: schema and execution."""
 
-from app.services import skills as skill_store
+from app.services.skills import store as skill_store
 from app.agent.coder.tools.schema import _function
 
 SCHEMA = _function(

@@ -73,7 +73,7 @@ from app.services.chat.temporary import (
     report_output_directory,
 )
 from app.services.artifacts.report_evidence import evidence_records
-from app.services import skills as skill_store
+from app.services.skills import store as skill_store
 from app.services.memory.conversation import build_cross_session_context
 from app.core import metrics as app_metrics
 from app.db.session import async_session_factory
