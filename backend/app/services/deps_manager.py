@@ -663,7 +663,7 @@ async def _install_pip(
 ) -> AsyncGenerator[dict, None]:
     """Install a pip dependency through the PERSISTENT wheelhouse.
 
-    Uses :mod:`app.services.pip_persistence` (the LibreOffice-style pip
+    Uses :mod:`app.services.dependencies.pip_persistence` (the LibreOffice-style pip
     strategy): the wheel lands in ``data/pip-wheels`` and the install runs
     offline-first from there — so the package survives container rebuilds
     via the startup replay instead of being re-downloaded each time.
@@ -685,7 +685,7 @@ async def _install_pip(
     }
 
     try:
-        from app.services import pip_persistence
+        from app.services.dependencies import pip_persistence
     except Exception:  # pragma: no cover — module lives in the same package
         pip_persistence = None  # type: ignore[assignment]
 

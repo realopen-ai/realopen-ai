@@ -12,7 +12,7 @@ import httpx
 import os
 from app.config import settings
 from app.services.images import diffusion
-from app.services.pip_persistence import runtime_tag
+from app.services.dependencies.pip_persistence import runtime_tag
 
 from app.services.video.inference.catalog import (
     MODEL,

@@ -28,7 +28,7 @@ def test_video_layout_keeps_shared_services_and_dependency_files(monkeypatch, tm
     from app.services.media import studio_transcription
     from app.services.images import diffusion
     from app.services.video import runtime, jobs, studio, generation, sequence, host
-    from app.services.pip_persistence import runtime_tag
+    from app.services.dependencies.pip_persistence import runtime_tag
 
     monkeypatch.setattr(type(settings), "get_data_dir", lambda self: tmp_path)
     assert runtime.root() == tmp_path / "video-generation" / runtime_tag()

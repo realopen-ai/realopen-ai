@@ -1818,7 +1818,7 @@ class TestAsrRuntimeFactory:
 class TestPipPersistence:
     @pytest.fixture(autouse=True)
     def _pin_dirs(self, tmp_path, monkeypatch):
-        from app.services import pip_persistence as pp
+        from app.services.dependencies import pip_persistence as pp
 
         monkeypatch.setattr(pp, "_WHEELHOUSE_OVERRIDE", tmp_path / "wheels")
         monkeypatch.setattr(pp, "_PIP_CACHE_OVERRIDE", tmp_path / "cache")
@@ -1950,7 +1950,7 @@ class TestPipPersistence:
 class TestWarmupSubprocess:
     @pytest.mark.asyncio
     async def test_timeout_terminates_child(self, tmp_path, monkeypatch):
-        from app.services import pip_persistence as pp
+        from app.services.dependencies import pip_persistence as pp
         from app.services.voice import model_installer as vmi
 
         monkeypatch.setattr(hf_cache, "_HF_HOME_OVERRIDE", str(tmp_path / "hf"))
@@ -2176,7 +2176,7 @@ class TestOfflineLoadRegression:
 class TestFullInstallPipeline:
     @pytest.fixture(autouse=True)
     def _pin(self, tmp_path, monkeypatch):
-        from app.services import pip_persistence as pp
+        from app.services.dependencies import pip_persistence as pp
         from app.services.voice import model_installer as vmi
 
         models_root = tmp_path / "models"

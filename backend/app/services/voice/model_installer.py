@@ -26,7 +26,7 @@ persisted data directory so everything survives rebuilds:
   status lines — the package owns the actual byte stream). Afterwards
   the manifest records the resulting ``models--*`` repos/snapshots.
 * **Runtime pip packages** — installed through
-  :mod:`app.services.pip_persistence` (a wheelhouse in the data volume +
+  :mod:`app.services.dependencies.pip_persistence` (a wheelhouse in the data volume +
   offline-first installs), so they persist like LibreOffice: after a
   rebuild the backend startup replays them offline from the wheelhouse.
 
@@ -117,7 +117,7 @@ try:  # httpx is a hard backend dependency, but keep the module importable
 except ImportError:  # pragma: no cover - only hit in exotic environments
     httpx = None  # type: ignore[assignment]
 
-from app.services import pip_persistence
+from app.services.dependencies import pip_persistence
 from app.voice.hf_cache import (
     dir_size_bytes,
     ensure_hf_env,

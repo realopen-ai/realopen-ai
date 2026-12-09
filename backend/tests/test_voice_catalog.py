@@ -204,7 +204,7 @@ def native_host(storage, monkeypatch):
     from pathlib import Path
     from types import SimpleNamespace
     from app.config import settings
-    from app.services import pip_persistence
+    from app.services.dependencies import pip_persistence
     from app.voice import asr, tts
     from native import services
 

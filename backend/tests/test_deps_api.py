@@ -64,9 +64,20 @@ def sse_events(body: str):
     return events
 
 
+def test_pip_constraints_file_resolves_next_to_pip_persistence():
+    from app.services.dependencies import pip_persistence
+
+    args = pip_persistence._constraint_args()
+    assert args[:1] == ["--constraint"]
+    constraints = Path(args[1])
+    assert constraints == Path(pip_persistence.__file__).with_name("voice-runtime-constraints.txt")
+    assert constraints.is_file()
+
+
 @pytest.mark.asyncio
 async def test_persistent_install_failure_does_not_disclose_exception(monkeypatch):
-    from app.services import deps_manager, pip_persistence
+    from app.services import deps_manager
+    from app.services.dependencies import pip_persistence
 
     async def broken_install(*args):
         raise RuntimeError("private-token /private/server/path")

@@ -57,7 +57,7 @@ def main(tmp_path_factory):
     sys.path-register) a persistent site-packages target under the repo's
     data/ directory. The test hook keeps the side effect inside tmp.
     """
-    import app.services.pip_persistence as pip_persistence
+    import app.services.dependencies.pip_persistence as pip_persistence
 
     persist_root = tmp_path_factory.mktemp("pip_persistence")
     site_dir = persist_root / "site"

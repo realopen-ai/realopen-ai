@@ -18,7 +18,7 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app.services.pip_persistence import activate_persistent_site_packages  # noqa: E402
+from app.services.dependencies.pip_persistence import activate_persistent_site_packages  # noqa: E402
 
 activate_persistent_site_packages()
 
