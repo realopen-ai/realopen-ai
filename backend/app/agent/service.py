@@ -59,7 +59,7 @@ from app.prompts import format_prompt
 from app.services.memory.store import get_relevant_memories
 from app.services.memory.relevance import relevant_context
 from app.services import tool_capabilities, agent_settings
-from app.services import structured_outputs
+from app.services.agent_runtime import structured_outputs
 from app.services.agent_runtime.context_compactor import (
     compact_conversation,
     context_budget,
