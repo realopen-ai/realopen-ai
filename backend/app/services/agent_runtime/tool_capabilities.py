@@ -18,7 +18,7 @@ from pathlib import Path
 import httpx
 
 from app.config import settings
-from app.services import providers
+from app.services.inference import providers
 from app.services.agent_runtime import settings as agent_settings
 
 logger = logging.getLogger(__name__)

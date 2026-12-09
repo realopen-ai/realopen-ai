@@ -429,7 +429,7 @@ async def generate_direct(body: GenerateRequest, db: AsyncSession = Depends(get_
         async def produce():
             started = time.monotonic()
             try:
-                from app.services.model_prefs import resolve_task_model
+                from app.services.inference.model_prefs import resolve_task_model
 
                 chat_model = await resolve_task_model("chat")
                 result = await image_gen.generate(

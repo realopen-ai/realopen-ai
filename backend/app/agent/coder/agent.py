@@ -62,7 +62,7 @@ from app.services.agent_runtime import settings as agent_settings, tool_capabili
 from app.services.sandbox import host as sandbox_host
 from app.services.sandbox import coder_settings
 from app.services.skills import store as skill_store
-from app.services.model_prefs import resolve_task_model
+from app.services.inference.model_prefs import resolve_task_model
 from app.services.sandbox.commands import persist_command, split_command_output
 from app.services.sandbox.manager import provision_sandbox
 

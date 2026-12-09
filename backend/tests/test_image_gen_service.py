@@ -82,7 +82,7 @@ async def test_memory_release_only_targets_initiating_chat_model(generator, monk
 
 @pytest.mark.asyncio
 async def test_saved_ollama_image_preference_is_authoritative(monkeypatch):
-    from app.services import model_prefs
+    from app.services.inference import model_prefs
 
     monkeypatch.setattr(model_prefs, "get_prefs", lambda: {"image": "x/flux2-klein:4b"})
     monkeypatch.setattr(diffusion, "specifications", lambda: {MODEL: {}})

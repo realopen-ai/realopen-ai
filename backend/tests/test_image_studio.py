@@ -32,7 +32,7 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "HARDWARE_PROFILE", "apple_medium")
     monkeypatch.setattr(type(settings), "is_module_enabled", lambda self, name: True)
     monkeypatch.setattr(diffusion, "is_installed", AsyncMock(return_value=True))
-    from app.services import model_prefs
+    from app.services.inference import model_prefs
     from app.services.images import ollama_image
 
     monkeypatch.setattr(ollama_image, "models", AsyncMock(return_value=[]))

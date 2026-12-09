@@ -36,7 +36,7 @@ import httpx
 
 from app.config import settings
 from app.agent.tracing import observe, observe_provider_request
-from app.services.inference_stats import runtime_usage
+from app.services.inference.stats import runtime_usage
 
 # ─── Groq constants ─────────────────────────────────────────────────
 

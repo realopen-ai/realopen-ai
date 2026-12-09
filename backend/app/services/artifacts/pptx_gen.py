@@ -68,8 +68,8 @@ from pptx.util import Emu, Inches, Pt
 
 from app.config import settings
 from app.services.chat.temporary import report_output_directory
-from app.services import model_prefs
-from app.services import providers
+from app.services.inference import model_prefs
+from app.services.inference import providers
 from app.services.artifacts.sources import capture_source
 from app.prompts import get_prompt
 

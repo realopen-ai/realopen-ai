@@ -49,9 +49,9 @@ from app.services.chat.command_sources import (
 )
 from app.services.safe_paths import confined_path
 from app.services.documents.previews import render_document_thumbnail
-from app.services import model_prefs
+from app.services.inference import model_prefs
 from app.services.lens.attachments import save_images
-from app.services import providers
+from app.services.inference import providers
 from app.services.retrieval import rag as rag_service
 from app.services.chat.blocks import BlockBuilder as _BlockBuilder
 from app.services.chat.conversations import persist_message_standalone

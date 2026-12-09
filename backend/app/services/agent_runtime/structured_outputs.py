@@ -5,7 +5,7 @@ import re
 import httpx
 
 from app.config import settings
-from app.services import providers
+from app.services.inference import providers
 
 _unsupported = set()
 
