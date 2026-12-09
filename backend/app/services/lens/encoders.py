@@ -7,7 +7,7 @@ from io import BytesIO
 
 from PIL import Image, ImageOps
 
-from app.services import ocr
+from app.services.documents import ocr
 from app.services.model_manager.lens_models import MANIFEST, model_paths
 from .config import LensConfig
 

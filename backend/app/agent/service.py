@@ -63,7 +63,8 @@ from app.services.context_compactor import (
     compact_conversation,
     context_budget,
 )
-from app.services import model_prefs, ocr
+from app.services import model_prefs
+from app.services.documents import ocr
 from app.services import providers
 from app.services.chat.temporary import (
     READ_TOOLS,

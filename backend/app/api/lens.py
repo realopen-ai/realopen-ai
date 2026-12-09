@@ -23,9 +23,9 @@ from app.services.lens.encoders import (
     model_version,
 )
 from app.services.lens.index import source_bytes
-from app.services import ocr
+from app.services.documents import ocr
 from app.services.model_manager.lens_models import model_paths
-from app.services.ocr import MAX_IMAGE_BYTES
+from app.services.documents.ocr import MAX_IMAGE_BYTES
 
 router = APIRouter(prefix="/lens", tags=["lens"])
 logger = logging.getLogger(__name__)

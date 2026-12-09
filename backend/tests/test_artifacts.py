@@ -17,7 +17,8 @@ from sqlalchemy.pool import StaticPool
 from app.config import settings
 from app.db.models import Artifact, ArtifactVersion, Document, Notebook
 from app.services.artifacts import store as service
-from app.services import ocr, document_extraction
+from app.services.documents import ocr
+from app.services import document_extraction
 from app.services.artifacts.sources import (
     sections_for,
     capture_source,
