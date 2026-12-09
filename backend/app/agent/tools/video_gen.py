@@ -6,8 +6,8 @@ import logging
 import time
 from uuid import UUID, uuid4
 
-from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
-from app.agent.tools.config_base import ToolConfigDefinition, register_config
+from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
+from app.agent.tools.config_base import ToolConfigDefinition
 from app.config import settings
 from app.services.video import generation as video_generation, jobs as video_jobs
 from app.services.video.inference.catalog import MODELS, PROFILES
@@ -200,8 +200,7 @@ class VideoGenTool(BaseTool):
             return ToolResult(False, message, call)
 
 
-register_config(
-    ToolConfigDefinition(
+TOOL_CONFIG = ToolConfigDefinition(
         tool_name=VideoGenTool.name,
         display_name=VideoGenTool.display_name,
         description=VideoGenTool.description,
@@ -210,5 +209,3 @@ register_config(
             for ident in PROFILES.get(settings.HARDWARE_PROFILE, ())
         ],
     )
-)
-tool_registry.register(VideoGenTool())

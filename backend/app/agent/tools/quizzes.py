@@ -8,7 +8,7 @@ import uuid
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
+from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
 from app.db.session import async_session_factory
 from app.services.chat.temporary import stage_learning_result
 from app.learn.quizzes import QuizInput, QUESTION_SCHEMA, save_quiz
@@ -149,6 +149,3 @@ class CreateQuizTool(BaseTool):
         return ToolResult(
             call.status == "completed", output, call, failure_kind, validation_issues
         )
-
-
-tool_registry.register(CreateQuizTool())

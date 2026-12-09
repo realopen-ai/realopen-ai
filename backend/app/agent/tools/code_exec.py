@@ -14,11 +14,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
 
-from app.agent.base import BaseTool, ToolResult, ToolCall, ToolType, tool_registry
+from app.agent.base import BaseTool, ToolResult, ToolCall, ToolType
 from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
-    register_config,
 )
 from app.services.sandbox.commands import persist_general_code_command
 
@@ -238,8 +237,7 @@ CODE_EXEC_CONFIG = ToolConfigDefinition(
     validate_custom=_validate_code_exec_custom,
 )
 
-register_config(CODE_EXEC_CONFIG)
+TOOL_CONFIG = CODE_EXEC_CONFIG
 
 
 # Register the tool
-tool_registry.register(CodeExecTool())

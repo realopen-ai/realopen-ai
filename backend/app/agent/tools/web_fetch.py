@@ -7,12 +7,11 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
+from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
 from app.services.web import fetch as web_fetch
 from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
-    register_config,
 )
 
 # Fallbacks when the persisted configuration predates the settings —
@@ -169,8 +168,7 @@ WEB_FETCH_CONFIG = ToolConfigDefinition(
     validate_custom=_validate_webfetch_custom,
 )
 
-register_config(WEB_FETCH_CONFIG)
+TOOL_CONFIG = WEB_FETCH_CONFIG
 
 
 # Register the tool
-tool_registry.register(WebFetchTool())

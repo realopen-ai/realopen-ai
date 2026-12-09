@@ -23,11 +23,10 @@ from typing import Any, Dict, List
 
 import httpx
 
-from app.agent.base import BaseTool, ToolResult, ToolCall, ToolType, tool_registry
+from app.agent.base import BaseTool, ToolResult, ToolCall, ToolType
 from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
-    register_config,
 )
 from app.agent.tools import config_store
 from app.services.web import search as web_search_service
@@ -491,8 +490,7 @@ _attach_provider_schemas()
 # Attach the mini-request validator (defined above) to the secret
 # descriptor — the tools API calls it before persisting a new key.
 WEB_SEARCH_CONFIG.secrets[0]["validate"] = validate_google_secret
-register_config(WEB_SEARCH_CONFIG)
+TOOL_CONFIG = WEB_SEARCH_CONFIG
 
 
 # Register the tool
-tool_registry.register(WebSearchTool())

@@ -2,7 +2,7 @@
 
 import time
 
-from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
+from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
 from app.services.skills import store as skills
 
 
@@ -63,6 +63,3 @@ class LoadSkillTool(BaseTool):
             call.completed_at = time.time()
             call.error = str(exc)
             return ToolResult(False, f"Could not load skill: {exc}", call)
-
-
-tool_registry.register(LoadSkillTool())

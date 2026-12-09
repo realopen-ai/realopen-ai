@@ -6,7 +6,7 @@ import time
 import uuid
 from fastapi import HTTPException
 from pydantic import ValidationError
-from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
+from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
 from app.db.session import async_session_factory
 from app.services.chat.temporary import stage_learning_result
 from app.learn.notes import NoteInput, create_note
@@ -220,6 +220,3 @@ class CreateStudyNoteTool(BaseTool):
         call.output = output
         call.completed_at = time.time()
         return ToolResult(call.status == "completed", output, call, failure_kind)
-
-
-tool_registry.register(CreateStudyNoteTool())

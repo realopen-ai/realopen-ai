@@ -30,11 +30,10 @@ import uuid
 from app.learn.notebooks import selected_document_ids
 from typing import Optional, List
 
-from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
+from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
 from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
-    register_config,
 )
 from app.db.session import async_session_factory
 from app.services.retrieval import rag as rag_service
@@ -364,9 +363,8 @@ RAG_SEARCH_CONFIG = ToolConfigDefinition(
     validate_custom=_validate_rag_custom,
 )
 
-register_config(RAG_SEARCH_CONFIG)
+TOOL_CONFIG = RAG_SEARCH_CONFIG
 
 
 # Register the tool
-tool_registry.register(RagSearchTool())
 logger.info("[rag_tool] RagSearchTool registered")
