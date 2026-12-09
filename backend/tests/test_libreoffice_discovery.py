@@ -74,6 +74,8 @@ def test_nonexecutable_bundle_is_skipped(discovery, monkeypatch):
 
 
 def test_probe_cache_reuses_health_check_and_invalidates_after_repair(discovery, monkeypatch):
+    # Keep the expiry bucket fixed while testing file-identity invalidation.
+    monkeypatch.setattr(lo.time, "monotonic", lambda: 1.0)
     path = launcher(managed(discovery), "exit 127")
     calls = []
     original = subprocess.run
