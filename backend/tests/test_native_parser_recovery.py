@@ -5,7 +5,8 @@ from copy import deepcopy
 import pytest
 
 from app.agent import service
-from app.services import providers, tool_capabilities
+from app.services import providers
+from app.services.agent_runtime import tool_capabilities
 from test_agent_protocol import agent as agent_fixture, call, run
 
 
