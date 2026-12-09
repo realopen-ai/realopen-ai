@@ -571,7 +571,7 @@ class TestEmbeddingSemaphore:
         """get_embedding should acquire the semaphore before making
         the HTTP call. We verify this by checking that the semaphore
         exists and is bounded."""
-        from app.services import embeddings
+        from app.services.retrieval import embeddings
 
         # Reset the singleton to ensure clean state
         embeddings._EMBED_SEMAPHORE = None
@@ -586,7 +586,7 @@ class TestEmbeddingSemaphore:
     async def test_embeddings_max_concurrency_5(self):
         """At most 5 embedding calls should be in-flight at once."""
         import asyncio
-        from app.services import embeddings
+        from app.services.retrieval import embeddings
 
         # Reset the semaphore
         embeddings._EMBED_SEMAPHORE = None

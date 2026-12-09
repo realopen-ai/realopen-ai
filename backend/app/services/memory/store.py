@@ -35,7 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db.models import AppState, Memory
-from app.services.embeddings import get_embedding
+from app.services.retrieval.embeddings import get_embedding
 
 logger = logging.getLogger(__name__)
 

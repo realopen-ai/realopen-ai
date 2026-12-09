@@ -683,7 +683,7 @@ class Memory(Base):
     uses = Column(Integer, default=0)
     conversation_id = Column(UUID(as_uuid=True), ForeignKey("conversations.id"), nullable=True)
     # 768-dim to match nomic-embed-text (see migration a8f3c2e1b7d4).
-    # Populated by app.services.embeddings.get_embedding() on insert/update.
+    # Populated by app.services.retrieval.embeddings.get_embedding() on insert/update.
     embedding = Column(Vector(768), nullable=True)
     # GENERATED ALWAYS AS (to_tsvector('simple', text)) STORED — managed by
     # PostgreSQL, used for BM25 keyword ranking in hybrid retrieval.
