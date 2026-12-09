@@ -20,7 +20,7 @@ from app.config import settings
 from app.prompts import get_prompt
 from app.core.prompt_security import untrusted_context_message
 from app.agent.protocol import model_messages
-from app.services import providers
+from app.services.inference import providers
 from app.services.agent_runtime import settings as agent_settings
 
 logger = logging.getLogger(__name__)

@@ -3,7 +3,8 @@
 import json
 import re
 from fastapi import HTTPException
-from app.services import providers, model_prefs
+from app.services.inference import providers
+from app.services import model_prefs
 from app.learn.editing import parse_proposal, proposal_schema
 from app.learn.notes import NoteContent
 

@@ -20,7 +20,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.services import model_prefs
-from app.services import providers
+from app.services.inference import providers
 
 # ─── Shared fixtures ────────────────────────────────────────────────
 

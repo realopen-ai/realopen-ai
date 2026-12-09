@@ -707,7 +707,8 @@ async def test_summary_tool_progress_uses_parent_id_and_persists(store, monkeypa
 @pytest.mark.asyncio
 async def test_summary_retry_reuses_completed_batches(tmp_path, monkeypatch):
     import httpx
-    from app.services import providers, model_prefs
+    from app.services.inference import providers
+    from app.services import model_prefs
 
     monkeypatch.setattr(settings, "REALOPEN_DATA_DIR", str(tmp_path))
 
@@ -898,7 +899,7 @@ async def test_reference_rederives_source_metadata_instead_of_trusting_caller(st
 @pytest.mark.asyncio
 async def test_cancelled_summary_retry_retains_only_completed_batches(tmp_path, monkeypatch):
     import asyncio
-    from app.services import providers
+    from app.services.inference import providers
 
     monkeypatch.setattr(settings, "REALOPEN_DATA_DIR", str(tmp_path))
     artifact = SimpleNamespace(id=uuid.uuid4())

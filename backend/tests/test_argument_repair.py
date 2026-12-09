@@ -19,7 +19,7 @@ from app.agent.protocol import assistant_call_message, tool_result_message
 from app.agent.tools.quizzes import CreateQuizTool
 from app.agent.tools.flashcards import CreateFlashcardDeckTool
 from app.agent.tools.notes import CreateStudyNoteTool
-from app.services import providers
+from app.services.inference import providers
 from app.services.agent_runtime import structured_outputs
 from app.config import settings
 from app.agent.validation import argument_errors, argument_issues

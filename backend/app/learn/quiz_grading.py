@@ -6,7 +6,8 @@ import logging
 import re
 import unicodedata
 
-from app.services import model_prefs, providers
+from app.services import model_prefs
+from app.services.inference import providers
 
 logger = logging.getLogger(__name__)
 

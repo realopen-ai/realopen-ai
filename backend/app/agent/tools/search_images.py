@@ -16,7 +16,7 @@ from app.agent.tools.config_base import (
 )
 from app.db.session import async_session_factory
 from app.prompts import get_prompt
-from app.services import providers
+from app.services.inference import providers
 from app.services.lens.config import get_lens_config
 from app.services.lens.search import (
     CHAT_ATTACHMENTS,

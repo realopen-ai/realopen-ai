@@ -11,7 +11,7 @@ import re
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.services import providers as provider_service
+from app.services.inference import providers as provider_service
 
 router = APIRouter()
 

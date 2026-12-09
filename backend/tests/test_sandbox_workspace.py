@@ -1136,7 +1136,7 @@ def test_exec_route_is_not_shadowed_by_generic_lifecycle_action():
 async def test_agent_stream_forwards_nested_coder_events(monkeypatch):
     from app.agent import service
     from app.agent.base import ToolCall, ToolResult, ToolType, get_tool_registry
-    from app.services import providers
+    from app.services.inference import providers
 
     provider_round = 0
     execution_count = 0

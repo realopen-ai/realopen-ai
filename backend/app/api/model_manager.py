@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.config import settings
-from app.services import providers
+from app.services.inference import providers
 from app.services.model_manager.host_api import RemoveRequest
 from app.services.model_manager.lens_models import recommended_lens_models
 from app.services.model_manager.local_catalog import (

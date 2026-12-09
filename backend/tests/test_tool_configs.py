@@ -47,7 +47,8 @@ from app.agent.base import BaseTool, ToolResult, get_tool_registry  # noqa: E402
 from app.agent import service  # noqa: E402
 from app.agent.tools import config_store  # noqa: E402
 from app.agent.tools.web_search import WebSearchTool  # noqa
-from app.services import providers, secrets as secret_store  # noqa: E402
+from app.services.inference import providers  # noqa: E402
+from app.services import secrets as secret_store  # noqa: E402
 from app.services.web import search as web_search_service  # noqa: E402
 
 # ─── Fakes: dict-backed DB session ─────────────────────────────────

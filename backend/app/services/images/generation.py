@@ -17,7 +17,7 @@ def _providers_config():
 
 
 async def release_chat_memory(model):
-    from app.services.providers import is_groq_model
+    from app.services.inference.providers import is_groq_model
 
     if not model or is_groq_model(model):
         return

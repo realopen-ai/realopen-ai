@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from app.config import settings
-from app.services import providers
+from app.services.inference import providers
 
 # ─── Task slot definitions ──────────────────────────────────────────
 

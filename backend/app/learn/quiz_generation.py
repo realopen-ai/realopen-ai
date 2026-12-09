@@ -9,7 +9,8 @@ from pydantic import BaseModel, Field
 
 from app.learn.quizzes import QuizInput, Question
 from app.prompts import format_prompt
-from app.services import model_prefs, providers
+from app.services import model_prefs
+from app.services.inference import providers
 from app.services.artifacts.refs import ArtifactReference
 
 
