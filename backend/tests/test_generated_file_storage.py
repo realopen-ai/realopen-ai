@@ -13,7 +13,7 @@ from app.config import settings
 from app.agent.tracing import Trace
 from app.api import reports
 from app.services.artifacts import pptx_gen, report_gen, excel_gen
-from app.services.integrations import libreoffice
+from app.services.documents import libreoffice
 
 
 @pytest.mark.parametrize("service", [pptx_gen, report_gen, excel_gen])

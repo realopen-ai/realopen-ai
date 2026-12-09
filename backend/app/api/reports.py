@@ -140,7 +140,8 @@ async def get_report_thumbnail(report_id: str):
     # Step 2: Generate on-demand if PPTX exists + LibreOffice available
     if pptx_path.exists() and pptx_path.is_file():
         try:
-            from app.services.integrations import libreoffice
+            from app.services.documents import libreoffice
+            from app.services.documents import previews as document_previews
 
             if not libreoffice.is_available():
                 # LibreOffice not installed — can't generate a thumbnail
@@ -150,7 +151,7 @@ async def get_report_thumbnail(report_id: str):
                 )
 
             # Generate + cache the thumbnail
-            cached = await libreoffice.generate_and_cache_thumbnail(
+            cached = await document_previews.generate_and_cache_thumbnail(
                 pptx_path, thumb_path, max_width=400
             )
 
@@ -254,9 +255,12 @@ async def get_report_slides(
             detail=f"{format.upper()} file not found: {safe_id}",
         )
 
-    from app.services.integrations import libreoffice
+    from app.services.documents import libreoffice
+    from app.services.documents import previews as document_previews
+    from app.services.documents import rendering as document_rendering
+    from app.services.documents import preview_cache as document_cache
 
-    cache_dir = _report_path(reports_dir, libreoffice.viewer_cache_dir(source_path).name)
+    cache_dir = _report_path(reports_dir, document_cache.viewer_cache_dir(source_path).name)
     # Cached files are also user-visible; do not follow redirected cache entries.
     if cache_dir.exists():
         for entry in cache_dir.iterdir():
@@ -264,8 +268,8 @@ async def get_report_slides(
     _report_path(reports_dir, f"{safe_id}.pdf")
 
     async with _get_slide_gen_lock(safe_id):
-        if libreoffice.is_slide_cache_valid(source_path, cache_dir):
-            manifest = libreoffice.read_slides_manifest(cache_dir)
+        if document_cache.is_slide_cache_valid(source_path, cache_dir):
+            manifest = document_cache.read_slides_manifest(cache_dir)
         else:
             if format in ("pptx", "docx", "xlsx") and not libreoffice.is_available():
                 raise HTTPException(
@@ -275,7 +279,7 @@ async def get_report_slides(
                         f"installed. You can still download the .{format} file."
                     ),
                 )
-            if format == "pdf" and not libreoffice.can_rasterize_pdf():
+            if format == "pdf" and not document_rendering.can_rasterize_pdf():
                 raise HTTPException(
                     status_code=404,
                     detail=(
@@ -284,7 +288,7 @@ async def get_report_slides(
                         "You can still download the .pdf file."
                     ),
                 )
-            manifest = await libreoffice.convert_document_to_page_images(
+            manifest = await document_previews.convert_document_to_page_images(
                 source_path, cache_dir
             )
 
@@ -345,9 +349,9 @@ async def get_report_slide_image(
         for entry in cache_dir.iterdir():
             _report_path(cache_dir, entry.name)
 
-    from app.services.integrations import libreoffice
+    from app.services.documents import preview_cache as document_cache
 
-    manifest = libreoffice.read_slides_manifest(cache_dir)
+    manifest = document_cache.read_slides_manifest(cache_dir)
     if manifest is None:
         raise HTTPException(
             status_code=404,
@@ -361,7 +365,7 @@ async def get_report_slide_image(
         )
 
     image_path = _report_path(
-        cache_dir, libreoffice.slide_image_name(slide_number, thumb=(variant == "thumb"))
+        cache_dir, document_cache.slide_image_name(slide_number, thumb=(variant == "thumb"))
     )
     if not (image_path.exists() and image_path.is_file()):
         raise HTTPException(status_code=404, detail="Slide image missing on disk.")
@@ -412,7 +416,7 @@ async def get_report_pdf(report_id: str):
     # Step 2: Convert on-demand if PPTX exists + LibreOffice available
     if pptx_path.exists() and pptx_path.is_file():
         try:
-            from app.services.integrations import libreoffice
+            from app.services.documents import libreoffice
 
             if not libreoffice.is_available():
                 raise HTTPException(

@@ -711,7 +711,7 @@ async def _convert_legacy_bytes(
     import shutil
     import tempfile
 
-    from app.services.integrations import libreoffice
+    from app.services.documents import libreoffice
 
     if not libreoffice.is_available():
         return None, ""

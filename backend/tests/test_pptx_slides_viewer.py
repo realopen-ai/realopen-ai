@@ -30,7 +30,10 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.api import reports  # noqa: E402
-from app.services.integrations import libreoffice  # noqa: E402
+from app.services.documents import libreoffice  # noqa: E402
+from app.services.documents import previews as document_previews  # noqa: E402
+from app.services.documents import rendering as document_rendering  # noqa: E402
+from app.services.documents import preview_cache as document_cache  # noqa: E402
 
 # ══════════════════════════════════════════════════════════════════════
 # Helpers
@@ -56,7 +59,7 @@ def _write_fake_cache(pptx: Path, count: int = 2) -> Path:
 
     from PIL import Image
 
-    cache_dir = libreoffice.slides_cache_dir(pptx)
+    cache_dir = document_cache.slides_cache_dir(pptx)
     cache_dir.mkdir(parents=True, exist_ok=True)
     buf = io.BytesIO()
     Image.new("RGB", (1600, 900), (200, 60, 60)).save(buf, format="JPEG")
@@ -66,14 +69,14 @@ def _write_fake_cache(pptx: Path, count: int = 2) -> Path:
     thumb_jpeg = buf2.getvalue()
 
     for i in range(1, count + 1):
-        (cache_dir / libreoffice.slide_image_name(i)).write_bytes(full_jpeg)
-        (cache_dir / libreoffice.slide_image_name(i, thumb=True)).write_bytes(
+        (cache_dir / document_cache.slide_image_name(i)).write_bytes(full_jpeg)
+        (cache_dir / document_cache.slide_image_name(i, thumb=True)).write_bytes(
             thumb_jpeg
         )
 
     st = pptx.stat()
     manifest = {
-        "version": libreoffice.SLIDES_MANIFEST_VERSION,
+        "version": document_cache.SLIDES_MANIFEST_VERSION,
         "count": count,
         "width": 1600,
         "height": 900,
@@ -103,56 +106,56 @@ def _make_client(tmp_data: Path, monkeypatch) -> httpx.AsyncClient:
 
 
 def test_slide_image_naming():
-    assert libreoffice.slide_image_name(1) == "slide_001.jpg"
-    assert libreoffice.slide_image_name(12) == "slide_012.jpg"
-    assert libreoffice.slide_image_name(1234) == "slide_1234.jpg"
-    assert libreoffice.slide_image_name(3, thumb=True) == "slide_003_t.jpg"
+    assert document_cache.slide_image_name(1) == "slide_001.jpg"
+    assert document_cache.slide_image_name(12) == "slide_012.jpg"
+    assert document_cache.slide_image_name(1234) == "slide_1234.jpg"
+    assert document_cache.slide_image_name(3, thumb=True) == "slide_003_t.jpg"
 
 
 def test_slides_cache_dir_derivation(tmp_path):
     pptx = tmp_path / "reports" / "abc.pptx"
-    assert libreoffice.slides_cache_dir(pptx) == tmp_path / "reports" / "abc_slides"
+    assert document_cache.slides_cache_dir(pptx) == tmp_path / "reports" / "abc_slides"
 
 
 def test_read_slides_manifest_missing(tmp_path):
-    assert libreoffice.read_slides_manifest(tmp_path) is None
+    assert document_cache.read_slides_manifest(tmp_path) is None
 
 
 def test_read_slides_manifest_corrupt(tmp_path):
     (tmp_path / "manifest.json").write_text("{not json")
-    assert libreoffice.read_slides_manifest(tmp_path) is None
+    assert document_cache.read_slides_manifest(tmp_path) is None
 
 
 def test_read_slides_manifest_wrong_version(tmp_path):
     (tmp_path / "manifest.json").write_text(json.dumps({"version": 999, "count": 3}))
-    assert libreoffice.read_slides_manifest(tmp_path) is None
+    assert document_cache.read_slides_manifest(tmp_path) is None
 
 
 def test_read_slides_manifest_valid(tmp_path):
     (tmp_path / "manifest.json").write_text(
-        json.dumps({"version": libreoffice.SLIDES_MANIFEST_VERSION, "count": 3})
+        json.dumps({"version": document_cache.SLIDES_MANIFEST_VERSION, "count": 3})
     )
-    m = libreoffice.read_slides_manifest(tmp_path)
+    m = document_cache.read_slides_manifest(tmp_path)
     assert m is not None and m["count"] == 3
 
 
 def test_cache_invalid_when_pptx_missing(tmp_path):
     pptx = tmp_path / "nope.pptx"
-    assert libreoffice.is_slide_cache_valid(pptx) is False
+    assert document_cache.is_slide_cache_valid(pptx) is False
 
 
 def test_cache_invalid_without_manifest(tmp_path):
     pptx = _make_pptx(tmp_path / "a.pptx")
-    cache = libreoffice.slides_cache_dir(pptx)
+    cache = document_cache.slides_cache_dir(pptx)
     cache.mkdir()
     (cache / "slide_001.jpg").write_bytes(b"x")
-    assert libreoffice.is_slide_cache_valid(pptx) is False
+    assert document_cache.is_slide_cache_valid(pptx) is False
 
 
 def test_cache_valid_complete(tmp_path):
     pptx = _make_pptx(tmp_path / "a.pptx")
     _write_fake_cache(pptx, count=3)
-    assert libreoffice.is_slide_cache_valid(pptx) is True
+    assert document_cache.is_slide_cache_valid(pptx) is True
 
 
 def test_cache_invalid_on_mtime_change(tmp_path):
@@ -163,7 +166,7 @@ def test_cache_invalid_on_mtime_change(tmp_path):
     future = time.time() + 10
     os.utime(pptx, (future, future))
     assert pptx.stat().st_size == size_before
-    assert libreoffice.is_slide_cache_valid(pptx) is False
+    assert document_cache.is_slide_cache_valid(pptx) is False
 
 
 def test_cache_invalid_on_size_change(tmp_path):
@@ -174,21 +177,21 @@ def test_cache_invalid_on_size_change(tmp_path):
     with open(pptx, "ab") as f:
         f.write(b"\0" * 64)
     os.utime(pptx, (mtime, mtime))
-    assert libreoffice.is_slide_cache_valid(pptx) is False
+    assert document_cache.is_slide_cache_valid(pptx) is False
 
 
 def test_cache_invalid_when_slide_file_deleted(tmp_path):
     pptx = _make_pptx(tmp_path / "a.pptx")
     cache = _write_fake_cache(pptx, count=3)
     (cache / "slide_002.jpg").unlink()
-    assert libreoffice.is_slide_cache_valid(pptx) is False
+    assert document_cache.is_slide_cache_valid(pptx) is False
 
 
 def test_cache_invalid_when_thumb_deleted(tmp_path):
     pptx = _make_pptx(tmp_path / "a.pptx")
     cache = _write_fake_cache(pptx, count=3)
     (cache / "slide_003_t.jpg").unlink()
-    assert libreoffice.is_slide_cache_valid(pptx) is False
+    assert document_cache.is_slide_cache_valid(pptx) is False
 
 
 def test_write_slides_manifest_roundtrip(tmp_path):
@@ -196,9 +199,9 @@ def test_write_slides_manifest_roundtrip(tmp_path):
     cache = tmp_path / "cache"
     cache.mkdir()
     pages = [{"index": 1, "width": 1600, "height": 900}]
-    m = libreoffice._write_slides_manifest(cache, pptx, pages)
+    m = document_cache._write_slides_manifest(cache, pptx, pages)
     assert m["count"] == 1
-    on_disk = libreoffice.read_slides_manifest(cache)
+    on_disk = document_cache.read_slides_manifest(cache)
     assert on_disk == m
     assert on_disk["source_size"] == pptx.stat().st_size
 
@@ -245,7 +248,7 @@ def test_slides_endpoint_generates_and_returns_manifest(tmp_path, monkeypatch):
         return json.loads((_write_fake_cache(p, count=3) / "manifest.json").read_text())
 
     monkeypatch.setattr(libreoffice, "is_available", lambda: True)
-    monkeypatch.setattr(libreoffice, "convert_pptx_to_slide_images", fake_convert)
+    monkeypatch.setattr(document_previews, "convert_pptx_to_slide_images", fake_convert)
 
     async def run():
         client = _make_client(tmp_path, monkeypatch)
@@ -272,7 +275,7 @@ def test_slides_endpoint_serves_from_cache_without_conversion(tmp_path, monkeypa
     async def boom(*a, **kw):  # pragma: no cover - must not run
         raise AssertionError("convert must not be called for a fresh cache")
 
-    monkeypatch.setattr(libreoffice, "convert_pptx_to_slide_images", boom)
+    monkeypatch.setattr(document_previews, "convert_pptx_to_slide_images", boom)
 
     async def run():
         client = _make_client(tmp_path, monkeypatch)
@@ -293,7 +296,7 @@ def test_slides_endpoint_404_when_conversion_fails(tmp_path, monkeypatch):
     async def fail(*a, **kw):
         return None
 
-    monkeypatch.setattr(libreoffice, "convert_pptx_to_slide_images", fail)
+    monkeypatch.setattr(document_previews, "convert_pptx_to_slide_images", fail)
 
     async def run():
         client = _make_client(tmp_path, monkeypatch)
@@ -428,19 +431,19 @@ def test_fitz_renderer_produces_slides_and_thumbs(tmp_path):
     cache = tmp_path / "cache"
     cache.mkdir()
 
-    pages = libreoffice._render_pdf_pages_with_fitz(
-        pdf, cache, libreoffice.SLIDE_MAX_WIDTH, libreoffice.SLIDE_THUMB_WIDTH
+    pages = document_rendering._render_pdf_pages_with_fitz(
+        pdf, cache, document_cache.SLIDE_MAX_WIDTH, document_cache.SLIDE_THUMB_WIDTH
     )
 
     assert pages is not None and len(pages) == 3
     for i in range(1, 4):
-        full = cache / libreoffice.slide_image_name(i)
-        thumb = cache / libreoffice.slide_image_name(i, thumb=True)
+        full = cache / document_cache.slide_image_name(i)
+        thumb = cache / document_cache.slide_image_name(i, thumb=True)
         assert full.is_file() and full.read_bytes()[:2] == b"\xff\xd8"
         assert thumb.is_file() and thumb.read_bytes()[:2] == b"\xff\xd8"
 
     # Dimensions recorded and bounded.
-    assert pages[0]["width"] <= libreoffice.SLIDE_MAX_WIDTH
+    assert pages[0]["width"] <= document_cache.SLIDE_MAX_WIDTH
     assert pages[0]["width"] > 0 and pages[0]["height"] > 0
 
 
@@ -453,14 +456,14 @@ def test_pdftoppm_fallback_renderer(tmp_path):
     cache = tmp_path / "cache"
     cache.mkdir()
 
-    pages = libreoffice._render_pdf_pages_with_pdftoppm(
-        pdf, cache, libreoffice.SLIDE_MAX_WIDTH, libreoffice.SLIDE_THUMB_WIDTH
+    pages = document_rendering._render_pdf_pages_with_pdftoppm(
+        pdf, cache, document_cache.SLIDE_MAX_WIDTH, document_cache.SLIDE_THUMB_WIDTH
     )
 
     assert pages is not None and len(pages) == 2
     for i in range(1, 3):
-        full = cache / libreoffice.slide_image_name(i)
-        thumb = cache / libreoffice.slide_image_name(i, thumb=True)
+        full = cache / document_cache.slide_image_name(i)
+        thumb = cache / document_cache.slide_image_name(i, thumb=True)
         assert full.is_file() and full.read_bytes()[:2] == b"\xff\xd8"
         assert thumb.is_file()
 
@@ -475,13 +478,13 @@ def test_end_to_end_pptx_to_slide_images(tmp_path):
     """Real pipeline: python-pptx deck → soffice PDF → per-slide JPEGs."""
     pptx = _make_pptx(tmp_path / "reports" / "e2e.pptx", ("A", "B", "C"))
 
-    manifest = asyncio.run(libreoffice.convert_pptx_to_slide_images(pptx))
+    manifest = asyncio.run(document_previews.convert_pptx_to_slide_images(pptx))
 
     assert manifest is not None
     assert manifest["count"] == 3
-    cache = libreoffice.slides_cache_dir(pptx)
+    cache = document_cache.slides_cache_dir(pptx)
     for i in range(1, 4):
-        full = cache / libreoffice.slide_image_name(i)
+        full = cache / document_cache.slide_image_name(i)
         assert full.is_file()
         assert full.read_bytes()[:2] == b"\xff\xd8"
         assert full.stat().st_size > 5_000, "slide render suspiciously small"
@@ -498,10 +501,10 @@ def test_end_to_end_pptx_to_slide_images(tmp_path):
         "convert_pptx_to_pdf",
         side_effect=AssertionError("cached path must not reconvert"),
     ):
-        m2 = asyncio.run(libreoffice.convert_pptx_to_slide_images(pptx))
+        m2 = asyncio.run(document_previews.convert_pptx_to_slide_images(pptx))
     assert m2 == manifest
 
-    assert libreoffice.is_slide_cache_valid(pptx) is True
+    assert document_cache.is_slide_cache_valid(pptx) is True
 
 
 @pytest.mark.skipif(not _soffice_available(), reason="LibreOffice not installed")
@@ -509,7 +512,7 @@ def test_end_to_end_pptx_to_slide_images(tmp_path):
 def test_stale_cache_regenerates_after_pptx_change(tmp_path):
     pptx = _make_pptx(tmp_path / "reports" / "stale.pptx", ("A", "B"))
 
-    m1 = asyncio.run(libreoffice.convert_pptx_to_slide_images(pptx))
+    m1 = asyncio.run(document_previews.convert_pptx_to_slide_images(pptx))
     assert m1["count"] == 2
 
     # Simulate regeneration: 3 slides + new mtime.
@@ -517,11 +520,11 @@ def test_stale_cache_regenerates_after_pptx_change(tmp_path):
     _make_pptx(pptx, ("A", "B", "C"))
     os.utime(pptx)  # refresh mtime to now
 
-    assert libreoffice.is_slide_cache_valid(pptx) is False
+    assert document_cache.is_slide_cache_valid(pptx) is False
 
-    m2 = asyncio.run(libreoffice.convert_pptx_to_slide_images(pptx))
+    m2 = asyncio.run(document_previews.convert_pptx_to_slide_images(pptx))
     assert m2["count"] == 3
-    assert libreoffice.is_slide_cache_valid(pptx) is True
+    assert document_cache.is_slide_cache_valid(pptx) is True
 
 
 @pytest.mark.skipif(not _soffice_available(), reason="LibreOffice not installed")
@@ -535,7 +538,7 @@ def test_stale_cached_pdf_is_dropped(tmp_path):
     old = time.time() - 3600
     os.utime(stale_pdf, (old, old))
 
-    manifest = asyncio.run(libreoffice.convert_pptx_to_slide_images(pptx))
+    manifest = asyncio.run(document_previews.convert_pptx_to_slide_images(pptx))
     assert manifest is not None
     assert stale_pdf.stat().st_size > 100, "stale pdf should have been replaced"
 

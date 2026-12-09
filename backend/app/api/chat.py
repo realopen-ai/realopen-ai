@@ -48,7 +48,7 @@ from app.services.chat.command_sources import (
     selection_blocks,
 )
 from app.services.safe_paths import confined_path
-from app.services.integrations.libreoffice import render_document_thumbnail
+from app.services.documents.previews import render_document_thumbnail
 from app.services import model_prefs
 from app.services.lens.attachments import save_images
 from app.services import providers

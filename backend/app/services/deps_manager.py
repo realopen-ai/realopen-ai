@@ -31,7 +31,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import AsyncGenerator, Callable, Optional
 from app.config import settings
-from app.services.integrations.libreoffice import _find_soffice
+from app.services.documents.libreoffice import _find_soffice
 
 logger = logging.getLogger(__name__)
 

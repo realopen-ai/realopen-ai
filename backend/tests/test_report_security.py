@@ -4,7 +4,8 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import HTTPException
 from app.api import reports
-from app.services.integrations import libreoffice
+from app.services.documents import libreoffice
+from app.services.documents import preview_cache as document_cache
 
 
 @pytest.mark.asyncio
@@ -34,7 +35,7 @@ def test_slide_manifest_does_not_follow_symlink(tmp_path):
     private.write_text('{"version": 1, "count": 1}')
     (cache / "manifest.json").symlink_to(private)
     with pytest.raises(ValueError, match="Symbolic"):
-        libreoffice.read_slides_manifest(cache)
+        document_cache.read_slides_manifest(cache)
 
 
 @pytest.mark.asyncio
@@ -44,7 +45,7 @@ async def test_report_slide_does_not_follow_symlink(tmp_path, monkeypatch):
     monkeypatch.setattr(reports, "_get_data_dir", lambda: tmp_path)
     cache = tmp_path / "reports" / "demo_slides"
     cache.mkdir(parents=True)
-    (cache / "manifest.json").write_text(json.dumps({"version": libreoffice.SLIDES_MANIFEST_VERSION, "count": 1}))
+    (cache / "manifest.json").write_text(json.dumps({"version": document_cache.SLIDES_MANIFEST_VERSION, "count": 1}))
     private = tmp_path / "private.jpg"
     private.write_bytes(b"private")
     (cache / "slide_001.jpg").symlink_to(private)

@@ -465,17 +465,19 @@ async def get_document_thumbnail(document_id: str):
     onError fallback to a file-type icon, so a 404 degrades gracefully.
     """
     from fastapi.responses import Response
-    from app.services.integrations import libreoffice
+    from app.services.documents import libreoffice
+    from app.services.documents import previews as document_previews
+    from app.services.documents import preview_cache as document_cache
 
     doc, file_path = await _get_document_file(document_id)
 
-    if libreoffice.document_preview_format(file_path) is None:
+    if document_cache.document_preview_format(file_path) is None:
         raise HTTPException(
             status_code=404,
             detail=f"No preview available for .{file_path.suffix.lstrip('.')} files",
         )
 
-    thumb_bytes = await libreoffice.render_document_thumbnail(file_path)
+    thumb_bytes = await document_previews.render_document_thumbnail(file_path)
     if thumb_bytes is None:
         raise HTTPException(
             status_code=404,
@@ -504,11 +506,12 @@ async def get_document_pages(document_id: str):
     /documents/{id}/pages/{n}?variant=full|thumb. The mtime recorded in
     the manifest doubles as the frontend's cache-buster (?v=).
     """
-    from app.services.integrations import libreoffice
+    from app.services.documents import libreoffice
+    from app.services.documents import previews as document_previews
 
     doc, file_path = await _get_document_file(document_id)
 
-    manifest = await libreoffice.render_document_pages(file_path)
+    manifest = await document_previews.render_document_pages(file_path)
     if manifest is None:
         raise HTTPException(
             status_code=404,
@@ -535,7 +538,8 @@ async def get_document_pages(document_id: str):
 async def get_document_page(document_id: str, page_number: int, variant: str = "full"):
     """Serve one rendered page JPEG (variant=full|thumb, 1-based index)."""
     from fastapi.responses import FileResponse
-    from app.services.integrations import libreoffice
+    from app.services.documents import previews as document_previews
+    from app.services.documents import preview_cache as document_cache
 
     if variant not in ("full", "thumb"):
         raise HTTPException(status_code=400, detail="variant must be 'full' or 'thumb'")
@@ -544,11 +548,11 @@ async def get_document_page(document_id: str, page_number: int, variant: str = "
 
     doc, file_path = await _get_document_file(document_id)
 
-    cache_dir = libreoffice.document_preview_cache_dir(file_path)
-    manifest = await libreoffice.render_document_pages(file_path)
+    cache_dir = document_cache.document_preview_cache_dir(file_path)
+    manifest = await document_previews.render_document_pages(file_path)
     if manifest is None or page_number > manifest["count"]:
         raise HTTPException(status_code=404, detail=f"Page {page_number} not available")
-    img_path = cache_dir / libreoffice.slide_image_name(
+    img_path = cache_dir / document_cache.slide_image_name(
         page_number, thumb=(variant == "thumb")
     )
     if not img_path.is_file():

@@ -34,11 +34,13 @@ Mocks:
   - documents.async_session_factory → an in-memory FakeSession (no Postgres)
   - app.services.rag (rag_service) functions — no real digestion, no
     embeddings, no Ollama calls.
-  - app.services.integrations.libreoffice — render/manifest calls return
+  - app.services.documents.libreoffice — render/manifest calls return
     canned results; no soffice subprocess is ever spawned.
   - resolve_document_path → tmp_path files where a real file is needed.
 """
 
+from app.services.documents import previews as document_previews
+from app.services.documents import preview_cache as document_cache
 import asyncio
 import json
 import sys
@@ -741,7 +743,7 @@ async def test_download_streams_file(client, tmp_path):
 @pytest_asyncio.fixture
 async def preview_doc(client, tmp_path, monkeypatch):
     """A doc whose file exists on disk, with libreoffice patched out."""
-    from app.services.integrations import libreoffice as lo
+    from app.services.documents import libreoffice as lo
 
     http, session, doc, _ = client
     src = tmp_path / "notes.txt"
@@ -764,7 +766,7 @@ async def test_thumbnail_file_missing_on_disk_404(client, monkeypatch, tmp_path)
 @pytest.mark.asyncio
 async def test_thumbnail_unpreviewable_format_404(preview_doc, monkeypatch):
     http, doc, lo, src = preview_doc
-    monkeypatch.setattr(lo, "document_preview_format", lambda p: None)
+    monkeypatch.setattr(document_cache, "document_preview_format", lambda p: None)
     r = await http.get(f"/api/documents/{doc.id}/thumbnail")
     assert r.status_code == 404
     assert "No preview available for .txt files" in r.json()["detail"]
@@ -775,13 +777,13 @@ async def test_thumbnail_render_failed_with_libreoffice_installed_404(
     preview_doc, monkeypatch
 ):
     http, doc, lo, src = preview_doc
-    monkeypatch.setattr(lo, "document_preview_format", lambda p: "pdf")
+    monkeypatch.setattr(document_cache, "document_preview_format", lambda p: "pdf")
     monkeypatch.setattr(lo, "is_available", lambda: True)
 
     async def failing_render(path, **kwargs):
         return None
 
-    monkeypatch.setattr(lo, "render_document_thumbnail", failing_render)
+    monkeypatch.setattr(document_previews, "render_document_thumbnail", failing_render)
     r = await http.get(f"/api/documents/{doc.id}/thumbnail")
     assert r.status_code == 404
     assert "rendering failed for this file" in r.json()["detail"]
@@ -792,13 +794,13 @@ async def test_thumbnail_render_failed_without_libreoffice_404(
     preview_doc, monkeypatch
 ):
     http, doc, lo, src = preview_doc
-    monkeypatch.setattr(lo, "document_preview_format", lambda p: "pdf")
+    monkeypatch.setattr(document_cache, "document_preview_format", lambda p: "pdf")
     monkeypatch.setattr(lo, "is_available", lambda: False)
 
     async def failing_render(path, **kwargs):
         return None
 
-    monkeypatch.setattr(lo, "render_document_thumbnail", failing_render)
+    monkeypatch.setattr(document_previews, "render_document_thumbnail", failing_render)
     r = await http.get(f"/api/documents/{doc.id}/thumbnail")
     assert r.status_code == 404
     assert "LibreOffice is not installed" in r.json()["detail"]
@@ -814,7 +816,7 @@ async def test_pages_manifest_shape(preview_doc, monkeypatch):
     async def fake_pages(path):
         return {"count": 3, "width": 800, "height": 600, "source_mtime": 1234}
 
-    monkeypatch.setattr(lo, "render_document_pages", fake_pages)
+    monkeypatch.setattr(document_previews, "render_document_pages", fake_pages)
     r = await http.get(f"/api/documents/{doc.id}/pages")
     assert r.status_code == 200
     body = r.json()
@@ -833,7 +835,7 @@ async def test_pages_manifest_missing_width_defaults_to_zero(preview_doc, monkey
     async def sparse_manifest(path):
         return {"count": 1}
 
-    monkeypatch.setattr(lo, "render_document_pages", sparse_manifest)
+    monkeypatch.setattr(document_previews, "render_document_pages", sparse_manifest)
     r = await http.get(f"/api/documents/{doc.id}/pages")
     assert r.status_code == 200
     body = r.json()
@@ -851,7 +853,7 @@ async def test_pages_manifest_render_none_404(preview_doc, monkeypatch, availabl
     async def no_pages(path):
         return None
 
-    monkeypatch.setattr(lo, "render_document_pages", no_pages)
+    monkeypatch.setattr(document_previews, "render_document_pages", no_pages)
     r = await http.get(f"/api/documents/{doc.id}/pages")
     assert r.status_code == 404
     expected = "this file could not be rendered" if available else (
@@ -886,7 +888,7 @@ async def test_page_image_beyond_count_404(preview_doc, monkeypatch):
     async def two_pages(path):
         return {"count": 2}
 
-    monkeypatch.setattr(lo, "render_document_pages", two_pages)
+    monkeypatch.setattr(document_previews, "render_document_pages", two_pages)
     r = await http.get(f"/api/documents/{doc.id}/pages/3")
     assert r.status_code == 404
     assert "Page 3 not available" in r.json()["detail"]
@@ -899,8 +901,8 @@ async def test_page_image_not_rendered_yet_404(preview_doc, monkeypatch, tmp_pat
     async def one_page(path):
         return {"count": 1}
 
-    monkeypatch.setattr(lo, "render_document_pages", one_page)
-    monkeypatch.setattr(lo, "document_preview_cache_dir", lambda p: tmp_path / "cache")
+    monkeypatch.setattr(document_previews, "render_document_pages", one_page)
+    monkeypatch.setattr(document_cache, "document_preview_cache_dir", lambda p: tmp_path / "cache")
     r = await http.get(f"/api/documents/{doc.id}/pages/1")
     assert r.status_code == 404
     assert "Page 1 not rendered" in r.json()["detail"]
@@ -923,8 +925,8 @@ async def test_page_image_serves_jpeg(
     async def one_page(path):
         return {"count": 1}
 
-    monkeypatch.setattr(lo, "render_document_pages", one_page)
-    monkeypatch.setattr(lo, "document_preview_cache_dir", lambda p: cache)
+    monkeypatch.setattr(document_previews, "render_document_pages", one_page)
+    monkeypatch.setattr(document_cache, "document_preview_cache_dir", lambda p: cache)
     r = await http.get(f"/api/documents/{doc.id}/pages/1?variant={variant}")
     assert r.status_code == 200
     assert r.content == payload

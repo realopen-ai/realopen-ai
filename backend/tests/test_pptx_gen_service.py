@@ -128,7 +128,7 @@ def reports_dir(tmp_path, monkeypatch):
 
 @pytest.fixture
 def no_libreoffice():
-    with patch("app.services.integrations.libreoffice.is_available", return_value=False):
+    with patch("app.services.documents.libreoffice.is_available", return_value=False):
         yield
 
 
@@ -1151,11 +1151,11 @@ class TestGeneratePresentation:
                 pg, "_generate_slide_markdown", AsyncMock(return_value="# T\n- a")
             ),
             patch(
-                "app.services.integrations.libreoffice.is_available",
+                "app.services.documents.libreoffice.is_available",
                 return_value=True,
             ),
             patch(
-                "app.services.integrations.libreoffice.generate_and_cache_thumbnail",
+                "app.services.documents.previews.generate_and_cache_thumbnail",
                 thumbnail,
             ),
         ):
@@ -1174,11 +1174,11 @@ class TestGeneratePresentation:
                 pg, "_generate_slide_markdown", AsyncMock(return_value="# T\n- a")
             ),
             patch(
-                "app.services.integrations.libreoffice.is_available",
+                "app.services.documents.libreoffice.is_available",
                 return_value=True,
             ),
             patch(
-                "app.services.integrations.libreoffice.generate_and_cache_thumbnail",
+                "app.services.documents.previews.generate_and_cache_thumbnail",
                 AsyncMock(side_effect=RuntimeError("soffice crashed")),
             ),
         ):
@@ -1194,11 +1194,11 @@ class TestGeneratePresentation:
                 pg, "_generate_slide_markdown", AsyncMock(return_value="# T\n- a")
             ),
             patch(
-                "app.services.integrations.libreoffice.is_available",
+                "app.services.documents.libreoffice.is_available",
                 return_value=True,
             ),
             patch(
-                "app.services.integrations.libreoffice.generate_and_cache_thumbnail",
+                "app.services.documents.previews.generate_and_cache_thumbnail",
                 AsyncMock(return_value=False),
             ),
         ):
