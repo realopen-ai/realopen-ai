@@ -11,7 +11,7 @@ from typing import Literal
 
 from app.services.images import diffusion
 
-from app.api.image_request_limits import ImageBodyRoute
+from app.core.request_limits import ImageBodyRoute
 
 router = APIRouter(prefix="/v1/images", route_class=ImageBodyRoute)
 logger = logging.getLogger(__name__)

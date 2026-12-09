@@ -27,7 +27,7 @@ from app.config import settings
 from app.services.images import diffusion, generation as image_gen
 from app.services.images.apple_image import MODEL
 
-from app.api.image_request_limits import ImageBodyRoute
+from app.core.request_limits import ImageBodyRoute
 
 router = APIRouter(prefix="/images", tags=["images"], route_class=ImageBodyRoute)
 logger = logging.getLogger(__name__)
