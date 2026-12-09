@@ -35,7 +35,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 from app.db.session import async_session_factory
-from app.services import rag as rag_service
+from app.services.retrieval import rag as rag_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter()

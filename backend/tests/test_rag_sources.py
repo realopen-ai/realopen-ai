@@ -8,7 +8,7 @@ renders as source cards. Pure functions — no DB or network.
 
 import pytest
 
-from app.services import rag
+from app.services.retrieval import rag
 
 # ─── Fixtures ────────────────────────────────────────────────────────
 

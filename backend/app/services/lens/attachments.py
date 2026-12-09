@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from app.db.models import Document
 from app.db.session import async_session_factory
-from app.services import rag
+from app.services.retrieval import rag
 from app.services.chat.temporary import attachment_filename
 from .encoders import image_mime
 

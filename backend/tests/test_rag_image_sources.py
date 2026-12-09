@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.services import rag
+from app.services.retrieval import rag
 
 # ─── Image path serialization ─────────────────────────────────────
 

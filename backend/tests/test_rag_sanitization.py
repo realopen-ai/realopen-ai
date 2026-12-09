@@ -23,7 +23,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.services import rag
+from app.services.retrieval import rag
 
 # ─── _sanitize_text_for_pg unit tests ───────────────────────────────
 
@@ -220,10 +220,10 @@ class TestVisionSanitization:
         fake_client.__aenter__ = AsyncMock(return_value=fake_client)
         fake_client.__aexit__ = AsyncMock(return_value=None)
 
-        with patch("app.services.rag.settings") as mock_settings, patch(
-            "app.services.rag.asyncio.to_thread",
+        with patch("app.services.retrieval.rag.settings") as mock_settings, patch(
+            "app.services.retrieval.rag.asyncio.to_thread",
             return_value=b"fake png bytes",
-        ), patch("app.services.rag.base64.b64encode", return_value=b"fakeb64"), patch(
+        ), patch("app.services.retrieval.rag.base64.b64encode", return_value=b"fakeb64"), patch(
             "httpx.AsyncClient", return_value=fake_client
         ):
             mock_settings.resolve_model = MagicMock(return_value="llama3.2-vision")
@@ -232,7 +232,7 @@ class TestVisionSanitization:
             mock_settings.OLLAMA_BASE_URL = "http://localhost:11434"
 
             # Mock _normalize_image too since it uses PIL
-            with patch("app.services.rag._normalize_image", return_value=b"png"):
+            with patch("app.services.retrieval.rag._normalize_image", return_value=b"png"):
                 result = await rag.describe_image_with_vision(b"fake image")
 
         assert "\x00" not in result
@@ -300,9 +300,9 @@ class TestDigestErrorHandler:
 
         # Make digestion fail by having save_uploaded_file raise
         with patch(
-            "app.services.rag.save_uploaded_file",
+            "app.services.retrieval.rag.save_uploaded_file",
             new=AsyncMock(side_effect=RuntimeError("Simulated extraction failure")),
-        ), patch("app.services.rag.async_session_factory") as mock_factory:
+        ), patch("app.services.retrieval.rag.async_session_factory") as mock_factory:
             # Each call to async_session_factory() returns a new FakeFreshSession
             mock_factory.return_value.__aenter__ = AsyncMock(
                 return_value=FakeFreshSession()
@@ -392,10 +392,10 @@ class TestBatchedPersistence:
 
         # Stub out everything except the persistence phase
         with patch(
-            "app.services.rag.save_uploaded_file",
+            "app.services.retrieval.rag.save_uploaded_file",
             new=AsyncMock(return_value="documents/x/f.pdf"),
         ), patch(
-            "app.services.rag.extract_content_async",
+            "app.services.retrieval.rag.extract_content_async",
             new=AsyncMock(
                 return_value=rag.ExtractionResult(
                     pages=[rag.ExtractedPage(page_number=1, text="x" * 100)],
@@ -403,12 +403,12 @@ class TestBatchedPersistence:
                 )
             ),
         ), patch(
-            "app.services.rag.chunk_pages", return_value=chunks
+            "app.services.retrieval.rag.chunk_pages", return_value=chunks
         ), patch(
-            "app.services.rag.get_embeddings",
+            "app.services.retrieval.rag.get_embeddings",
             new=AsyncMock(return_value=[[0.1] * 768 for _ in range(25)]),
         ), patch(
-            "app.services.rag.async_session_factory"
+            "app.services.retrieval.rag.async_session_factory"
         ) as mock_factory:
             # IMPORTANT: each call to async_session_factory() must return
             # a NEW FakeFreshSession. Using side_effect (not return_value)
@@ -518,20 +518,20 @@ class TestDbSessionReleasedDuringCpuWork:
                 pass
 
         with patch(
-            "app.services.rag.save_uploaded_file",
+            "app.services.retrieval.rag.save_uploaded_file",
             new=AsyncMock(return_value="documents/x/f.pdf"),
-        ), patch("app.services.rag.extract_content_async", new=slow_extract), patch(
-            "app.services.rag.chunk_pages",
+        ), patch("app.services.retrieval.rag.extract_content_async", new=slow_extract), patch(
+            "app.services.retrieval.rag.chunk_pages",
             return_value=[
                 rag.Chunk(
                     text="c", chunk_index=0, page_number=1, line_start=1, line_end=1
                 )
             ],
         ), patch(
-            "app.services.rag.get_embeddings",
+            "app.services.retrieval.rag.get_embeddings",
             new=AsyncMock(return_value=[[0.1] * 768]),
         ), patch(
-            "app.services.rag.async_session_factory"
+            "app.services.retrieval.rag.async_session_factory"
         ) as mock_factory:
             mock_factory.return_value.__aenter__ = AsyncMock(
                 return_value=FakeFreshSession()

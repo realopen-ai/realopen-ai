@@ -9,7 +9,7 @@ Why a tool (not always-inject):
 
 The tool:
   1. Receives a `query` from the LLM (the question to ground).
-  2. Calls app.services.rag.search_documents with the active conversation_id
+  2. Calls app.services.retrieval.rag.search_documents with the active conversation_id
      so private docs tied to this conversation are included alongside
      public docs.
   3. Returns the chunks as a formatted string for the LLM (with [Source N]
@@ -37,7 +37,7 @@ from app.agent.tools.config_base import (
     register_config,
 )
 from app.db.session import async_session_factory
-from app.services import rag as rag_service
+from app.services.retrieval import rag as rag_service
 
 logger = logging.getLogger(__name__)
 
