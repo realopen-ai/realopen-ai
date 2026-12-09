@@ -18,7 +18,7 @@ from app.agent.tools.artifacts import ReadArtifactTool
 from app.core.prompt_security import GUARD_OPEN, GUARD_CLOSE
 from app.services.artifacts import report_gen
 from app.services.artifacts.report_evidence import evidence_records, bounded_evidence
-from app.services.context_compactor import context_budget, estimate_request_tokens
+from app.services.agent_runtime.context_compactor import context_budget, estimate_request_tokens
 from app.services import agent_settings
 
 

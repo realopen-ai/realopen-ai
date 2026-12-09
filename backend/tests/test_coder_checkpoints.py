@@ -18,7 +18,8 @@ from app.agent.coder.context import CoderMemory
 from app.agent.coder.tools.update_plan import execute as save_plan
 from app.agent.coder.working_state import RunState
 from app.agent.protocol import assistant_call_message, tool_result_message
-from app.services import agent_settings, context_compactor as cc
+from app.services import agent_settings
+from app.services.agent_runtime import context_compactor as cc
 from app.services.sandbox import coder_settings
 from app.config import settings
 

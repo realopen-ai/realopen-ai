@@ -4,7 +4,7 @@ import json
 
 from app.agent.coder.tools.schema import _function
 from app.agent.validation import argument_errors
-from app.services import context_compactor
+from app.services.agent_runtime import context_compactor
 from app.services.sandbox import coder_settings
 
 SCHEMA = _function(

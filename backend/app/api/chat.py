@@ -61,7 +61,7 @@ from app.services.memory.extractor import maybe_run_memory_extraction
 from app.services.chat.titles import maybe_generate_and_save_title
 from app.services.chat.streams import get_stream, start_stream, stop_stream
 from app.services.memory.conversation import maybe_summarize_conversation
-from app.services.agent_activity import activity_events
+from app.services.agent_runtime.activity import activity_events
 from app.services.background_queue import (
     mark_stream_active,
     mark_stream_idle,

@@ -47,13 +47,13 @@ from app.agent.protocol import (
     normalize_native_calls,
     model_messages,
 )
-from app.services.context_compactor import (
+from app.services.agent_runtime.context_compactor import (
     compact_conversation,
     context_budget,
     estimate_request_tokens,
 )
 from app.services.sandbox.coder_tasks import resumable_task
-from app.services.agent_activity import activity_events
+from app.services.agent_runtime.activity import activity_events
 from app.db.models import Conversation, Sandbox, SandboxTask
 from app.db.session import async_session_factory
 from app.prompts import get_prompt, format_prompt

@@ -51,15 +51,16 @@ from app.agent.artifact_edit_state import ArtifactEditState
 from app.agent import routing
 from app.agent.results import compact_result
 from app.agent.base import ToolArgumentError
-from app.services.agent_activity import activity_events
+from app.services.agent_runtime.activity import activity_events
 from app.config import settings
 from app.core.logger import is_debug
 from app.core.prompt_security import untrusted_context_message
 from app.prompts import format_prompt
 from app.services.memory.store import get_relevant_memories
 from app.services.memory.relevance import relevant_context
-from app.services import tool_capabilities, structured_outputs, agent_settings
-from app.services.context_compactor import (
+from app.services import tool_capabilities, agent_settings
+from app.services.agent_runtime import structured_outputs
+from app.services.agent_runtime.context_compactor import (
     compact_conversation,
     context_budget,
 )

@@ -13,10 +13,10 @@ from app.agent import service
 from app.agent.base import ToolResult, ToolRegistry
 from app.agent.coder import provider as coder_provider
 from app.config import settings
-from app.services import context_compactor as cc
+from app.services.agent_runtime import context_compactor as cc
 from app.services.memory import conversation as cm
 from app.services.chat import streams as chat_streams
-from app.services.agent_activity import activity_events
+from app.services.agent_runtime.activity import activity_events
 from app.services.chat.streams import start_stream
 from test_agent_protocol import agent as agent_fixture, run, script, call
 

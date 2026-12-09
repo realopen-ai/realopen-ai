@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Conversation, Message
 from app.services.retrieval.embeddings import get_embedding
-from app.services.context_compactor import summarize_conversation
+from app.services.agent_runtime.context_compactor import summarize_conversation
 from app.config import settings
 from app.services.memory.relevance import relevant_context, topic_tokens
 
