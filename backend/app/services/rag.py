@@ -1302,9 +1302,9 @@ async def digest_document(
             )
         )
         t1 = time.time()
-        # document_extraction imports this module's extraction adapters.
+        # documents.extraction imports this module's extraction adapters.
         # Keep this import lazy to avoid a circular module initialization.
-        from app.services.document_extraction import extract, save_snapshot
+        from app.services.documents.extraction import extract, save_snapshot
 
         extraction, snapshot = await extract(file_bytes, filename)
         try:
