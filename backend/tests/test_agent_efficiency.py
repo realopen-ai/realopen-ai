@@ -25,7 +25,7 @@ from app.agent.tools.web_search import WebSearchTool
 from app.agent.tools.web_fetch import WebFetchTool
 from app.agent.tools.quizzes import CreateQuizTool
 from app.services.web import search as web_search
-from app.services.inference_stats import runtime_usage
+from app.services.inference.stats import runtime_usage
 from app.services.chat.blocks import BlockBuilder
 from app.services.artifacts.sources import sections_for
 from app.services.chat.command_sources import PinnedArtifact
