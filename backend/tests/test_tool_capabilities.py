@@ -9,7 +9,8 @@ import pytest
 from app.agent import service
 from app.agent.coder import provider as coder
 from app.config import settings
-from app.services import providers, tool_capabilities as capabilities
+from app.services import providers
+from app.services.agent_runtime import tool_capabilities as capabilities
 
 
 def error(status, message):

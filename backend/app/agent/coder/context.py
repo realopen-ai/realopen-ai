@@ -3,8 +3,7 @@
 import json
 from dataclasses import dataclass, field
 
-from app.services import agent_settings
-from app.services.agent_runtime import context_compactor
+from app.services.agent_runtime import context_compactor, settings as agent_settings
 from app.services.sandbox import coder_settings
 from app.core.prompt_security import untrusted_context_message
 from app.prompts import get_prompt

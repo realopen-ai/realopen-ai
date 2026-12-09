@@ -41,7 +41,7 @@ if str(BACKEND_ROOT) not in sys.path:
 @pytest.fixture(autouse=True)
 def isolated_tool_capabilities(tmp_path):
     """Tests must neither consume nor change learned real-model capabilities."""
-    from app.services import tool_capabilities
+    from app.services.agent_runtime import tool_capabilities
 
     # Do not depend on pytest's shared monkeypatch fixture here: changing its
     # setup order can invert teardown of nested API-client monkeypatches.

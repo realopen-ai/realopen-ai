@@ -16,8 +16,7 @@ from app.agent.coder.starters import BACKENDS, FRONTENDS
 from app.agent.coder.working_state import RunState
 from app.agent.protocol import assistant_call_message, tool_result_message
 from app.config import settings
-from app.services import agent_settings
-from app.services.agent_runtime import context_compactor as cc
+from app.services.agent_runtime import context_compactor as cc, settings as agent_settings
 from app.services.sandbox import coder_settings
 
 

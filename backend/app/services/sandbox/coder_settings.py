@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.config import settings
 from app.db.models import AppState
-from app.services import agent_settings
+from app.services.agent_runtime import settings as agent_settings
 
 logger = logging.getLogger(__name__)
 STATE_KEY = "ai.coder_preferences"

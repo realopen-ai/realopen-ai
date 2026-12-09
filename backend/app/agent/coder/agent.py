@@ -58,7 +58,7 @@ from app.db.models import Conversation, Sandbox, SandboxTask
 from app.db.session import async_session_factory
 from app.prompts import get_prompt, format_prompt
 from app.core.prompt_security import untrusted_context_message
-from app.services import tool_capabilities, agent_settings
+from app.services.agent_runtime import settings as agent_settings, tool_capabilities
 from app.services.sandbox import host as sandbox_host
 from app.services.sandbox import coder_settings
 from app.services.skills import store as skill_store
