@@ -1,4 +1,4 @@
-"""Tests for the sequential background job queue (app/services/background_queue.py).
+"""Tests for the sequential background job queue (app/services/memory/background.py).
 
 Scope:
   - active-stream tracking: mark_stream_active / mark_stream_idle /
@@ -31,7 +31,7 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.config import settings  # noqa: E402
-from app.services import background_queue as bgq  # noqa: E402
+from app.services.memory import background as bgq  # noqa: E402
 from app.services.memory import extractor as memory_extractor  # noqa: E402
 
 

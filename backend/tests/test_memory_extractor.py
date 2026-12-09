@@ -1089,7 +1089,7 @@ async def test_notebook_material_does_not_become_global_memory(monkeypatch):
     db = FakeDB(get_map={(Conversation, conv.id): conv})
     with (
         patch.object(me, "async_session_factory", _fake_session_factory([db])),
-        patch("app.services.background_queue.enqueue_extraction_job") as enqueue,
+        patch("app.services.memory.background.enqueue_extraction_job") as enqueue,
     ):
         assert await maybe_run_memory_extraction(conv.id, "source material", []) == (
             0,
@@ -1126,7 +1126,7 @@ async def test_maybe_run_due_enqueues_job(monkeypatch):
     with (
         patch.object(me, "async_session_factory", factory),
         patch(
-            "app.services.background_queue.enqueue_extraction_job", enqueue_mock
+            "app.services.memory.background.enqueue_extraction_job", enqueue_mock
         ),
     ):
         result = await maybe_run_memory_extraction(
@@ -1159,7 +1159,7 @@ async def test_maybe_run_context_window_slicing(monkeypatch):
     with (
         patch.object(me, "async_session_factory", factory),
         patch(
-            "app.services.background_queue.enqueue_extraction_job", enqueue_mock
+            "app.services.memory.background.enqueue_extraction_job", enqueue_mock
         ),
     ):
         await maybe_run_memory_extraction(conv.id, "answer", request_messages)
@@ -1211,7 +1211,7 @@ async def test_maybe_run_watermark_failure_still_enqueues(monkeypatch):
     enqueue_mock = MagicMock()
     with (
         patch.object(me, "async_session_factory", _FlakyFactory()),
-        patch("app.services.background_queue.enqueue_extraction_job", enqueue_mock),
+        patch("app.services.memory.background.enqueue_extraction_job", enqueue_mock),
     ):
         result = await maybe_run_memory_extraction(
             conv.id, "the answer", [_msg("user", "question")]
