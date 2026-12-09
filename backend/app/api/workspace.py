@@ -165,7 +165,7 @@ async def create_template(
     print(f"Thumbnail provided: {final_thumbnail}")
     if not final_thumbnail:
         try:
-            from app.services.thumbnail_gen import generate_schematic_thumbnail
+            from app.services.artifacts.pptx_thumbnails import generate_schematic_thumbnail
 
             print("generating thumbnail...")
             final_thumbnail = generate_schematic_thumbnail(file_path, display_name)

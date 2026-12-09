@@ -32,7 +32,7 @@ What is mocked:
   - get_db dependency → FakeSession with queued results (no live Postgres)
   - workspace._get_templates_dir / _get_data_dir → pytest tmp_path (no
     writes into the repository, no real data dir)
-  - app.services.thumbnail_gen.generate_schematic_thumbnail → constant
+  - app.services.artifacts.pptx_thumbnails.generate_schematic_thumbnail → constant
     (auto-thumbnail fallback path)
 
 python-pptx and Pillow are exercised for real (pure in-memory/bytes work).
@@ -362,7 +362,7 @@ async def test_create_template_slug_collision_409(db, client, dirs):
 
 @pytest.mark.asyncio
 async def test_create_template_auto_thumbnail_fallback(db, client, dirs, monkeypatch):
-    import app.services.thumbnail_gen as thumb_mod
+    import app.services.artifacts.pptx_thumbnails as thumb_mod
 
     db._results = [FakeResult(None)]
     monkeypatch.setattr(
@@ -381,7 +381,7 @@ async def test_create_template_auto_thumbnail_fallback(db, client, dirs, monkeyp
 async def test_create_template_auto_thumbnail_failure_is_non_fatal(
     db, client, dirs, monkeypatch
 ):
-    import app.services.thumbnail_gen as thumb_mod
+    import app.services.artifacts.pptx_thumbnails as thumb_mod
 
     def broken(path, name):
         raise RuntimeError("no fontconfig")

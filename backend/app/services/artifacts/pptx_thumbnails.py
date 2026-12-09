@@ -30,7 +30,7 @@ def _log(msg: str, *args) -> None:
         formatted = msg % args if args else msg
     except (TypeError, ValueError):
         formatted = f"{msg} {args}"
-    print(f"[thumbnail_gen] {formatted}", flush=True)
+    print(f"[pptx_thumbnails] {formatted}", flush=True)
 
 
 # ── Color helpers ────────────────────────────────────────────────────
