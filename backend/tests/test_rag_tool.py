@@ -16,7 +16,7 @@ import pytest
 
 from app.agent.base import get_tool_registry
 from app.agent.tools.rag_search import RagSearchTool
-from app.services import rag
+from app.services.retrieval import rag
 
 
 @pytest.fixture(autouse=True)
@@ -111,7 +111,7 @@ async def test_rag_tool_returns_formatted_output_and_sources():
     mock_db_ctx.__aexit__.return_value = None
 
     with patch(
-        "app.services.rag.search_documents",
+        "app.services.retrieval.rag.search_documents",
         new=AsyncMock(return_value=mock_sources),
     ), patch(
         "app.db.session.async_session_factory",
@@ -148,7 +148,7 @@ async def test_rag_tool_invalid_conversation_id_falls_back_to_public():
     mock_db_ctx.__aexit__.return_value = None
 
     with patch(
-        "app.services.rag.search_documents",
+        "app.services.retrieval.rag.search_documents",
         new=AsyncMock(return_value=[]),
     ) as mock_search, patch(
         "app.db.session.async_session_factory",
@@ -174,7 +174,7 @@ async def test_rag_tool_no_conversation_id_searches_public_only():
     mock_db_ctx.__aexit__.return_value = None
 
     with patch(
-        "app.services.rag.search_documents",
+        "app.services.retrieval.rag.search_documents",
         new=AsyncMock(return_value=[]),
     ) as mock_search, patch(
         "app.db.session.async_session_factory",
@@ -200,7 +200,7 @@ async def test_rag_tool_search_exception_returns_error_result():
     mock_db_ctx.__aexit__.return_value = None
 
     with patch(
-        "app.services.rag.search_documents",
+        "app.services.retrieval.rag.search_documents",
         new=AsyncMock(side_effect=RuntimeError("DB exploded")),
     ), patch(
         "app.db.session.async_session_factory",

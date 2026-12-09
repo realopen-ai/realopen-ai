@@ -657,7 +657,7 @@ async def audit_memories() -> dict:
                     # Update text + regenerate embedding if text changed
                     if new_text != (memory.text or ""):
                         memory.text = new_text
-                        from app.services.embeddings import get_embedding
+                        from app.services.retrieval.embeddings import get_embedding
 
                         memory.embedding = await get_embedding(new_text)
                     if item.get("category"):

@@ -8,7 +8,7 @@ import uuid
 import time
 from pathlib import Path
 from app.services.documents import ocr
-from app.services.rag import extract_content_async
+from app.services.retrieval.rag import extract_content_async
 from app.services.artifacts.sources import sections_for
 import fitz
 

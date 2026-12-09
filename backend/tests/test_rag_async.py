@@ -24,7 +24,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.services import rag
+from app.services.retrieval import rag
 
 
 class _FakeFreshSession:
@@ -120,7 +120,7 @@ async def test_extract_content_async_runs_in_thread_pool():
             mime_type="application/pdf",
         )
 
-    with patch("app.services.rag.extract_content", side_effect=slow_extractor):
+    with patch("app.services.retrieval.rag.extract_content", side_effect=slow_extractor):
         # Start an asyncio task that increments a counter every 50ms.
         # If the event loop is free, this runs ~6 times during the 0.3s
         # extraction. If blocked, it runs 0 times during extraction.
@@ -182,20 +182,20 @@ async def test_digest_progress_events_fire_during_digestion(mock_db, conv_id):
 
     # Stub out all the side-effecting pieces of digest_document
     with (
-        patch("app.services.rag.async_session_factory", new=_fake_factory),
+        patch("app.services.retrieval.rag.async_session_factory", new=_fake_factory),
         patch("app.services.documents.extraction.extract_content_async", new=slow_extract),
         patch(
-            "app.services.rag.save_uploaded_file",
+            "app.services.retrieval.rag.save_uploaded_file",
             new=AsyncMock(return_value="documents/x/file.txt"),
         ),
         patch(
-            "app.services.rag.chunk_pages",
+            "app.services.retrieval.rag.chunk_pages",
             return_value=[
                 rag.Chunk(text="c", chunk_index=0, page_number=1, line_start=1, line_end=1)
             ],
         ),
-        patch("app.services.rag.get_embeddings", new=AsyncMock(return_value=[[0.1] * 768])),
-        patch("app.services.rag._sha256", return_value="fakehash"),
+        patch("app.services.retrieval.rag.get_embeddings", new=AsyncMock(return_value=[[0.1] * 768])),
+        patch("app.services.retrieval.rag._sha256", return_value="fakehash"),
     ):
         # We can't actually commit Document/DocumentChunk rows without a
         # real DB, but we can verify the progress events fire during
@@ -257,20 +257,20 @@ async def test_digest_does_not_block_concurrent_tasks(mock_db, conv_id):
     ticker_task = asyncio.create_task(ticker())
     try:
         with (
-            patch("app.services.rag.async_session_factory", new=_fake_factory),
+            patch("app.services.retrieval.rag.async_session_factory", new=_fake_factory),
             patch("app.services.documents.extraction.extract_content_async", new=slow_extract),
             patch(
-                "app.services.rag.save_uploaded_file",
+                "app.services.retrieval.rag.save_uploaded_file",
                 new=AsyncMock(return_value="documents/x/file.txt"),
             ),
             patch(
-                "app.services.rag.chunk_pages",
+                "app.services.retrieval.rag.chunk_pages",
                 return_value=[
                     rag.Chunk(text="c", chunk_index=0, page_number=1, line_start=1, line_end=1)
                 ],
             ),
-            patch("app.services.rag.get_embeddings", new=AsyncMock(return_value=[[0.1] * 768])),
-            patch("app.services.rag._sha256", return_value="fakehash"),
+            patch("app.services.retrieval.rag.get_embeddings", new=AsyncMock(return_value=[[0.1] * 768])),
+            patch("app.services.retrieval.rag._sha256", return_value="fakehash"),
         ):
             await rag.digest_document(
                 mock_db,

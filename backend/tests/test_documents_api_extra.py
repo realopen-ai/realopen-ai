@@ -32,7 +32,7 @@ file extends coverage to the remaining endpoints and branches:
 
 Mocks:
   - documents.async_session_factory → an in-memory FakeSession (no Postgres)
-  - app.services.rag (rag_service) functions — no real digestion, no
+  - app.services.retrieval.rag (rag_service) functions — no real digestion, no
     embeddings, no Ollama calls.
   - app.services.documents.libreoffice — render/manifest calls return
     canned results; no soffice subprocess is ever spawned.
@@ -59,7 +59,7 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from app.api import documents  # noqa: E402
 from app.db import models  # noqa: E402
-from app.services import rag as rag_service  # noqa: E402
+from app.services.retrieval import rag as rag_service  # noqa: E402
 
 app = FastAPI()
 app.include_router(documents.router, prefix="/api")

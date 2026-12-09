@@ -95,7 +95,7 @@ def test_macos_cloud_python_uses_checkout_local_cache(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     "module,function,suffix",
     [
-        ("app.services.rag", "get_data_dir", ""),
+        ("app.services.retrieval.rag", "get_data_dir", ""),
         ("app.api.workspace", "_get_data_dir", ""),
         ("app.api.reports", "_get_data_dir", ""),
         ("app.api.setup", "_get_data_dir", ""),

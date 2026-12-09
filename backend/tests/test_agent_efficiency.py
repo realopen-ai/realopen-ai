@@ -30,7 +30,7 @@ from app.services.chat.blocks import BlockBuilder
 from app.services.artifacts.sources import sections_for
 from app.services.chat.command_sources import PinnedArtifact
 from app.db.models import ArtifactVersion
-from app.services.rag import Chunk
+from app.services.retrieval.rag import Chunk
 from app.services.chat.temporary import Attachment, TemporaryChat
 from test_agent_protocol import agent as agent_fixture, script, call, run
 

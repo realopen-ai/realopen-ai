@@ -52,7 +52,7 @@ from app.services.documents.previews import render_document_thumbnail
 from app.services import model_prefs
 from app.services.lens.attachments import save_images
 from app.services import providers
-from app.services import rag as rag_service
+from app.services.retrieval import rag as rag_service
 from app.services.chat.blocks import BlockBuilder as _BlockBuilder
 from app.services.chat.conversations import persist_message_standalone
 from app.services.chat.conversations import update_message_standalone

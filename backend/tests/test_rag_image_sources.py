@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.services import rag
+from app.services.retrieval import rag
 
 # ─── Image path serialization ─────────────────────────────────────
 
@@ -267,7 +267,7 @@ def test_rag_py_uses_asyncio_to_thread():
     """
     from pathlib import Path
 
-    src_path = Path(__file__).resolve().parent.parent / "app" / "services" / "rag.py"
+    src_path = Path(__file__).resolve().parent.parent / "app" / "services" / "retrieval" / "rag.py"
     src = src_path.read_text(encoding="utf-8")
 
     # asyncio.to_thread must be used for extraction, chunking, and file writes
@@ -294,7 +294,7 @@ def test_docx_extractor_uses_top_level_document_import():
     """
     from pathlib import Path
 
-    src_path = Path(__file__).resolve().parent.parent / "app" / "services" / "rag.py"
+    src_path = Path(__file__).resolve().parent.parent / "app" / "services" / "retrieval" / "rag.py"
     src = src_path.read_text(encoding="utf-8")
 
     # The correct import must be present

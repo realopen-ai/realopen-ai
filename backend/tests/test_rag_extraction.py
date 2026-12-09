@@ -14,7 +14,7 @@ import io
 
 import pytest
 
-from app.services import rag
+from app.services.retrieval import rag
 
 # ─── TXT ─────────────────────────────────────────────────────────────
 
