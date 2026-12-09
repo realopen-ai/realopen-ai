@@ -57,7 +57,7 @@ def main(tmp_path_factory):
     sys.path-register) a persistent site-packages target under the repo's
     data/ directory. The test hook keeps the side effect inside tmp.
     """
-    import app.services.pip_persistence as pip_persistence
+    import app.services.dependencies.pip_persistence as pip_persistence
 
     persist_root = tmp_path_factory.mktemp("pip_persistence")
     site_dir = persist_root / "site"
@@ -423,7 +423,7 @@ def mocked_lifespan_deps(main, monkeypatch):
     seed_and_load = mock.AsyncMock(return_value={"seeded": 2, "loaded": 5})
     monkeypatch.setattr("app.agent.tools.config_store.seed_and_load", seed_and_load)
     verify_deps = mock.AsyncMock()
-    monkeypatch.setattr("app.services.deps_manager.verify_deps_on_startup", verify_deps)
+    monkeypatch.setattr("app.services.dependencies.manager.verify_deps_on_startup", verify_deps)
     apply_config = mock.Mock()
     monkeypatch.setattr(main, "_apply_module_config", apply_config)
     return SimpleNamespace(

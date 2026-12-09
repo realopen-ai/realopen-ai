@@ -7,7 +7,7 @@ from pathlib import Path
 # Optional voice runtimes live in a durable, platform/Python-keyed target.
 # Activate it before importing routers or the voice manager so a container
 # rebuild only needs to re-use the persisted packages, never reinstall them.
-from app.services.pip_persistence import activate_persistent_site_packages
+from app.services.dependencies.pip_persistence import activate_persistent_site_packages
 
 activate_persistent_site_packages()
 
@@ -332,7 +332,7 @@ async def lifespan(app: FastAPI):
     # --no-download to reinstall from cached .debs.
     # Debian handles dependency resolution, triggers, ldconfig, etc.
     try:
-        from app.services.deps_manager import verify_deps_on_startup
+        from app.services.dependencies.manager import verify_deps_on_startup
 
         await verify_deps_on_startup()
     except Exception as e:

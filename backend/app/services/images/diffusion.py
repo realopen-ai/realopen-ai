@@ -17,7 +17,7 @@ import httpx
 from filelock import FileLock, Timeout
 
 from app.config import settings
-from app.services.pip_persistence import runtime_tag
+from app.services.dependencies.pip_persistence import runtime_tag
 from app.voice.hf_cache import ensure_hf_env, hf_home
 
 HERE = Path(__file__).parent

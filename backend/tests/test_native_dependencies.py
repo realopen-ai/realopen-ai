@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.config import settings
-from app.services import deps_manager as deps
+from app.services.dependencies import manager as deps
 from app.services.documents import libreoffice
 
 

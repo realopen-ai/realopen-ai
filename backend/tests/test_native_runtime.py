@@ -101,7 +101,7 @@ def test_macos_cloud_python_uses_checkout_local_cache(tmp_path, monkeypatch):
         ("app.api.setup", "_get_data_dir", ""),
         ("app.services.voice.settings", "_path", "voice-settings.json"),
         ("app.api.workspace", "_get_templates_dir", "templates/pptx/custom"),
-        ("app.services.pip_persistence", "_data_dir", ""),
+        ("app.services.dependencies.pip_persistence", "_data_dir", ""),
         ("app.services.voice.model_installer", "get_data_dir", ""),
         ("app.voice.hf_cache", "_data_dir", ""),
         ("app.voice.models_store", "_default_models_dir", "models/voice"),
@@ -200,7 +200,7 @@ def test_external_search_services_never_start_or_stop_local_processes(tmp_path):
 
 @pytest.mark.parametrize("mode", ["native", "docker"])
 def test_host_runtime_import_health_and_shutdown_lifespan(tmp_path, monkeypatch, mode):
-    from app.services import pip_persistence
+    from app.services.dependencies import pip_persistence
     from app.voice import asr, tts
     from native import services
     import search_runtime
