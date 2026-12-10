@@ -50,3 +50,10 @@ def isolated_tool_capabilities(tmp_path):
             tool_capabilities, "_directory", lambda: tmp_path / "tool_capabilities"
         )
         yield
+
+
+def pytest_configure(config):
+    """Initialize built-in tools explicitly before collecting registry consumers."""
+    from app.agent.bootstrap import register_tools
+
+    register_tools()

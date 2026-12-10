@@ -8,11 +8,10 @@ import time
 from dataclasses import dataclass
 from uuid import UUID
 
-from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
+from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
 from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
-    register_config,
 )
 from app.db.session import async_session_factory
 from app.prompts import get_prompt
@@ -296,8 +295,7 @@ def _profile_models():
     ]
 
 
-register_config(
-    ToolConfigDefinition(
+TOOL_CONFIG = ToolConfigDefinition(
         tool_name=SearchImagesTool.name,
         display_name=SearchImagesTool.display_name,
         description=SearchImagesTool.description,
@@ -317,5 +315,3 @@ register_config(
         ],
         validate_custom=_validate_sources,
     )
-)
-tool_registry.register(SearchImagesTool())

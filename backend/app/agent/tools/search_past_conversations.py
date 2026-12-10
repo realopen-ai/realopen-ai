@@ -22,11 +22,10 @@ import logging
 import time
 from typing import Any, Dict, List, Optional
 
-from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
+from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
 from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
-    register_config,
 )
 from app.db.session import async_session_factory
 from app.services.chat.session_search import (
@@ -197,9 +196,8 @@ SPC_CONFIG = ToolConfigDefinition(
     validate_custom=_validate_spc_custom,
 )
 
-register_config(SPC_CONFIG)
+TOOL_CONFIG = SPC_CONFIG
 
 
 # Register the tool
-tool_registry.register(SearchPastConversationsTool())
 logger.info("[search_past_conv] SearchPastConversationsTool registered")

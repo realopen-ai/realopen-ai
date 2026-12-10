@@ -32,11 +32,10 @@ import logging
 import time
 from typing import Any, Dict, List, Optional
 
-from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
+from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
 from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
-    register_config,
 )
 from app.services.artifacts.excel_gen import generate_spreadsheet
 
@@ -289,9 +288,8 @@ EXCEL_GEN_CONFIG = ToolConfigDefinition(
     validate_custom=_validate_excel_custom,
 )
 
-register_config(EXCEL_GEN_CONFIG)
+TOOL_CONFIG = EXCEL_GEN_CONFIG
 
 
 # Register the tool
-tool_registry.register(ExcelGenTool())
 logger.info("[excel_gen_tool] ExcelGenTool registered")

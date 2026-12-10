@@ -39,7 +39,6 @@ from app import prompts as app_prompts  # noqa: E402
 
 # Importing the tools package registers every tool (including
 # ExcelGenTool) in the global registry at import time.
-import app.agent.tools  # noqa: E402,F401
 
 # ─────────────────────────────────────────────────────────────────────
 # 1. Cell / range helpers

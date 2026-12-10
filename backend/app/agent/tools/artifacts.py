@@ -13,7 +13,6 @@ from app.agent.base import (
     ToolResult,
     ToolType,
     ToolArgumentError,
-    tool_registry,
 )
 from app.db.models import ArtifactVersion
 from app.db.session import async_session_factory
@@ -21,7 +20,7 @@ from app.services.artifacts.sources import sections_for
 from pathlib import PurePosixPath
 from types import SimpleNamespace
 from app.services.artifacts import store as service
-from app.api.artifacts import UpdateArtifact
+from app.services.artifacts.schemas import UpdateArtifact
 from app.agent.tools import config_store
 from app.agent.validation import argument_errors
 
@@ -426,13 +425,3 @@ class SummarizeArtifactTool(ArtifactTool):
     name = "summarize_artifact"
     display_name = "Summarize artifact"
     description = "Summarize an entire large file using bounded section-by-section processing with source references. Use read_artifact for exact passages or small sections instead."
-
-
-for tool in (
-    ListArtifactsTool(),
-    ReadArtifactTool(),
-    UpdateArtifactTool(),
-    ExportArtifactTool(),
-    SummarizeArtifactTool(),
-):
-    tool_registry.register(tool)

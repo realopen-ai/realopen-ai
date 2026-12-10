@@ -17,7 +17,7 @@ from uuid import UUID
 
 import httpx
 
-from app.agent.base import BaseTool, ToolResult, ToolCall, ToolType, tool_registry
+from app.agent.base import BaseTool, ToolResult, ToolCall, ToolType
 from app.config import settings
 from app.db.models import LensImage
 from app.db.session import async_session_factory
@@ -25,7 +25,6 @@ from app.services.lens.index import source_bytes
 from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
-    register_config,
 )
 
 logger = logging.getLogger(__name__)
@@ -256,8 +255,7 @@ VISION_CONFIG = ToolConfigDefinition(
     validate_custom=_validate_vision_custom,
 )
 
-register_config(VISION_CONFIG)
+TOOL_CONFIG = VISION_CONFIG
 
 
 # Register the tool
-tool_registry.register(VisionTool())

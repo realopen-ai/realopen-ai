@@ -237,8 +237,10 @@ async def lifespan(app: FastAPI):
     else:
         logger.info("✅ Setup complete — running normally")
 
-    # Import tools to register them in the global registry
-    import app.agent.tools  # noqa: F401 — registers all tools
+    # Populate tool/configuration registries before applying runtime module toggles.
+    from app.agent.bootstrap import register_tools
+
+    register_tools()
 
     if is_debug():
         from app.agent.base import get_tool_registry

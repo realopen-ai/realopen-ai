@@ -30,12 +30,10 @@ from app.agent.base import (
     ToolResult,
     ToolType,
     ToolArgumentError,
-    tool_registry,
 )
 from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
-    register_config,
 )
 from app.services.artifacts.report_gen import generate_report
 from app.agent.tools import config_store
@@ -389,9 +387,8 @@ REPORT_GEN_CONFIG = ToolConfigDefinition(
     validate_custom=_validate_report_custom,
 )
 
-register_config(REPORT_GEN_CONFIG)
+TOOL_CONFIG = REPORT_GEN_CONFIG
 
 
 # Register the tool
-tool_registry.register(ReportGenTool())
 logger.info("[report_gen_tool] ReportGenTool registered")

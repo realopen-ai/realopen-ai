@@ -5,8 +5,8 @@ import json
 import logging
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
-from app.api.image_request_limits import ImageBodyRoute
-from app.api.video import Generate
+from app.core.request_limits import ImageBodyRoute
+from app.services.video.schemas import Generate
 from app.services.images import input as image_input
 from app.services.video import runtime as video_runtime
 import base64

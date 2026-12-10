@@ -374,7 +374,7 @@ def test_disabled_provider_is_rejected_before_streaming(setup, monkeypatch):
 
 
 def test_image_request_limit_checks_declared_and_chunked_bodies(setup, monkeypatch):
-    from app.api import image_request_limits
+    from app.core import request_limits as image_request_limits
 
     monkeypatch.setattr(image_request_limits, "MAX_IMAGE_BODY", 32)
     assert (

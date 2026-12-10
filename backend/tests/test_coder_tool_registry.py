@@ -9,15 +9,8 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.agent.coder import tooling
-from app.agent.coder.tools import (
-    CODER_TOOLS,
-    TOOL_MODULES,
-    TOOL_REGISTRY,
-    commands,
-    dispatch_tool,
-    start_preview,
-    workspace,
-)
+from app.agent.coder.registry import CODER_TOOLS, TOOL_MODULES, TOOL_REGISTRY, dispatch_tool
+from app.agent.coder.tools import commands, start_preview, workspace
 
 
 TOOL_NAMES = (

@@ -29,7 +29,6 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 # Importing the tools package registers every tool in the global registry.
-import app.agent.tools  # noqa: E402,F401
 from app.agent.base import ToolType, get_tool_registry  # noqa: E402
 from app.agent.tools.config_base import config_registry  # noqa: E402
 from app.agent.tools.vision import (  # noqa: E402

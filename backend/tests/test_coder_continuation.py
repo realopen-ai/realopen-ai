@@ -8,7 +8,7 @@ import pytest
 
 from app.agent.coder import provider
 from app.agent.coder.context import tokens
-from app.agent.coder.tools import dispatch_tool
+from app.agent.coder.registry import dispatch_tool
 from app.agent.coder.working_state import RunState, inspection_step
 from app.agent.protocol import assistant_call_message, tool_result_message
 from app.config import settings

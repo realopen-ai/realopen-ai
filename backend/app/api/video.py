@@ -6,10 +6,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.converter import UploadLimitRoute
-from app.api.image_request_limits import ImageBodyRoute
+from app.core.request_limits import ImageBodyRoute
+from app.services.video.schemas import Generate
 from app.config import settings
 from app.services.media import ffmpeg as media_ffmpeg
 from app.services.video import (
@@ -25,22 +26,6 @@ class VideoRoute(ImageBodyRoute, UploadLimitRoute):
 
 
 router = APIRouter(prefix="/studio/video", tags=["studio"], route_class=VideoRoute)
-
-
-class Generate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    prompt: str = Field(min_length=1, max_length=2000)
-    image: str | None = Field(default=None, max_length=28_000_000)
-    image_id: UUID | None = None
-    model: str | None = Field(default=None, max_length=100)
-    seconds: int = Field(default=2, ge=1, le=30, strict=True)
-    seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
-
-    @model_validator(mode="after")
-    def valid(self):
-        if not self.prompt.strip() or (self.image is None) == (self.image_id is None):
-            raise ValueError("Choose one starting image and describe its motion")
-        return self
 
 
 class Continue(BaseModel):

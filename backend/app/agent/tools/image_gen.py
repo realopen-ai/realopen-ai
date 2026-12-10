@@ -8,11 +8,10 @@ from base64 import b64decode, b64encode
 from uuid import UUID
 from uuid import uuid4
 
-from app.agent.base import BaseTool, ToolResult, ToolCall, ToolType, tool_registry
+from app.agent.base import BaseTool, ToolResult, ToolCall, ToolType
 from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
-    register_config,
 )
 from app.services.images import generation as image_gen_service, diffusion, input as image_input
 
@@ -364,5 +363,4 @@ IMAGE_GEN_CONFIG = ToolConfigDefinition(
     ],
     validate_custom=_validate_image_gen_custom,
 )
-register_config(IMAGE_GEN_CONFIG)
-tool_registry.register(ImageGenTool())
+TOOL_CONFIG = IMAGE_GEN_CONFIG
