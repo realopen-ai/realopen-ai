@@ -106,6 +106,12 @@ jobs:
       - name: Validate whitespace in pull request
         run: git diff --check "${{ github.event.pull_request.base.sha }}" HEAD
         if: github.event_name == 'pull_request'
+      - name: Set up Python for architecture checks
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Check architecture boundaries
+        run: make check-architecture
       - name: Validate hardware profiles
         run: make validate-profiles
       - name: Validate module profiles
