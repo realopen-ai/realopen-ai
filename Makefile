@@ -230,3 +230,8 @@ migrate-storage:
 
 migrate-native:
 	@bash scripts/start-native.sh migrate
+
+# Static architecture checks need only Python, without application dependencies.
+.PHONY: check-architecture
+check-architecture:
+	python3 scripts/check-architecture.py

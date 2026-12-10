@@ -33,22 +33,6 @@ Copy [.env.native.example](../.env.native.example) to `.env.native` only if you 
 
 Core setup installs Tesseract with English and PDF rendering libraries. Settings → Dependencies uses the platform package manager for supported optional tools. Native macOS LibreOffice installs into `data/native/apps/`; existing system installations are detected and reused. If administrator access is needed, the UI shows a terminal command rather than requesting your password. Docker's APT recovery is never replayed on native startup. Optional monitoring remains available through the existing Compose monitoring commands.
 
-### Docker storage and one-time migration
-
-New Docker storage uses root `data/` bind mounts, including uploads, module state, caches, monitoring data and sandbox workspaces. PostgreSQL physical storage remains separate: Docker uses `data/postgres/docker/`; native uses `data/postgres/native/`. PostgreSQL data directories cannot be shared between operating systems/builds, and these two databases do not synchronize after migration. Documents, generated assets and other application files remain in shared `data/`.
-
-For an existing named-volume installation, **before recreating its containers**:
-
-```sh
-python3 scripts/migrate-storage.py    # or: make migrate-storage
-bash scripts/start-native.sh migrate # or: make migrate-native
-bash scripts/start-native.sh
-```
-
-The first command stops this installation's writers, exports PostgreSQL as a portable dump, stops its database and sandbox containers, and copies legacy volumes into `data/`. It also discovers Compose volumes left by `compose down`. Original volumes and backup archives are retained. Nonempty destinations are refused. The second command restores the dump into an empty managed native database, with checksum verification and a single transaction. External databases are never restored over. If Docker already uses bind mounts, run the first command to produce a fresh export before switching. A new native start refuses to silently create an empty database alongside an unmigrated Docker database.
-
-Do not run Docker and native app instances concurrently against shared application files. To return to Docker after native writes, use a deliberate logical database export/restore; restarting the original Docker database shows its original snapshot. Keep the original volumes and migration backups until you have verified your data. Direct `docker compose up` bypasses the Makefile migration preflight, so migrate first.
-
 ## Important files
 
 | File | Purpose |
