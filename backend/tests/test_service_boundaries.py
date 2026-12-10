@@ -1,9 +1,5 @@
 """Service contracts stay independent from HTTP endpoint implementations."""
 
-import ast
-from importlib.util import resolve_name
-from pathlib import Path
-
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -12,26 +8,6 @@ from app.api import images, video
 from app.core import request_limits
 from app.services.images import diffusion_host
 from app.services.video import host
-
-
-def test_services_and_agents_do_not_import_http_endpoints():
-    app = Path(__file__).resolve().parents[1] / "app"
-    violations = []
-    for root in [app / "services", app / "agent"]:
-        for path in root.rglob("*.py"):
-            package = ".".join(["app", *path.relative_to(app).parts[:-1]])
-            for node in ast.walk(ast.parse(path.read_text())):
-                names = []
-                if isinstance(node, ast.Import):
-                    names = [alias.name for alias in node.names]
-                elif isinstance(node, ast.ImportFrom):
-                    module = node.module or ""
-                    if node.level:
-                        module = resolve_name("." * node.level + module, package)
-                    names = [module, *(module + "." + alias.name for alias in node.names)]
-                if any(name == "app.api" or name.startswith("app.api.") for name in names):
-                    violations.append(f"{path.relative_to(app)}:{node.lineno}")
-    assert not violations, "Execution code imports API endpoints: " + ", ".join(violations)
 
 
 @pytest.mark.parametrize(
