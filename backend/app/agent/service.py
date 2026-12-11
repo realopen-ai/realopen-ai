@@ -486,7 +486,7 @@ async def _list_search_sources(conversation_id, notebook, document_scope, tempor
                 "chunks": len(item.chunks),
                 "createdAt": int(item.created_at.replace(tzinfo=UTC).timestamp() * 1000),
             }
-            for item in temporary_chat.attachments
+            for item in temporary_chat.visible_attachments
             if item.id in document_scope
         ]
         has_more = False
@@ -537,7 +537,7 @@ async def _find_attachment_text(
         async with async_session_factory() as db:
             attachment_ids = await selected_document_ids(db, conversation_id)
     elif attachment_ids is None and temporary_chat:
-        attachment_ids = [item.id for item in temporary_chat.attachments if not item.image]
+        attachment_ids = [item.id for item in temporary_chat.visible_attachments if not item.image]
     elif attachment_ids is None and conversation_id:
         async with async_session_factory() as db:
             attachment_ids = (
@@ -850,7 +850,7 @@ async def run_agent_stream(
             )
         ]
 
-    if temporary_chat and temporary_chat.attachments and not explicit_sources:
+    if temporary_chat and temporary_chat.visible_attachments and not explicit_sources:
         context_messages.append(
             untrusted_context_message(
                 "temporary attachment metadata",
@@ -861,7 +861,7 @@ async def run_agent_stream(
                             "filename": item.filename,
                             "image": item.image,
                         }
-                        for item in temporary_chat.attachments
+                        for item in temporary_chat.visible_attachments
                     ]
                 ),
             )
@@ -1089,7 +1089,9 @@ async def run_agent_stream(
         if attachment_ids is not None:
             document_scope = attachment_ids
         elif temporary_chat:
-            document_scope = [item.id for item in temporary_chat.attachments if not item.image]
+            document_scope = [
+                item.id for item in temporary_chat.visible_attachments if not item.image
+            ]
             document_scope = document_scope or None
         else:
             document_scope = [
