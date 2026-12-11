@@ -164,6 +164,8 @@ async def add_message(
     deliverables: Optional[list] = None,
     modality: Optional[str] = None,
     completion_status: str = "completed",
+    response_versions: Optional[list] = None,
+    response_version_index: Optional[int] = None,
 ) -> Message:
     """Add a message to a conversation.
 
@@ -196,6 +198,8 @@ async def add_message(
         deliverables=deliverables,
         modality=modality,
         completion_status=completion_status,
+        response_versions=response_versions,
+        response_version_index=response_version_index,
         created_at=datetime.utcnow(),
     )
     db.add(msg)
@@ -283,6 +287,7 @@ async def update_message_standalone(
     generation_duration: Optional[float] = None,
     deliverables: Optional[list] = None,
     completion_status: str = "streaming",
+    model: Optional[str] = None,
 ) -> bool:
     """Update a streamed assistant message using an independent session."""
     from app.db.session import async_session_factory
@@ -293,6 +298,7 @@ async def update_message_standalone(
                 update(Message)
                 .where(Message.id == message_id)
                 .values(
+                    **({"model": model} if model is not None else {}),
                     content=content,
                     blocks=blocks,
                     generation_duration=generation_duration,
@@ -414,4 +420,59 @@ async def message_to_dict(msg: Message) -> dict:
 
     result["completionStatus"] = getattr(msg, "completion_status", "completed")
 
+    versions = getattr(msg, "response_versions", None)
+    if isinstance(versions, list) and versions:
+        latest = dict(result)
+        versions = [*versions, latest]
+        index = getattr(msg, "response_version_index", None)
+        if not isinstance(index, int) or not 0 <= index < len(versions):
+            index = len(versions) - 1
+        result = {
+            **versions[index],
+            "id": str(msg.id),
+            "conversationId": str(msg.conversation_id),
+            "role": msg.role,
+        }
+        result["responseVersions"] = versions
+        result["responseVersionIndex"] = index
     return result
+
+
+async def prepare_regeneration(
+    db: AsyncSession, conversation_id: uuid.UUID, message_id: uuid.UUID,
+) -> tuple[list[dict[str, str]], uuid.UUID]:
+    """Archive the current response without inserting another user turn."""
+    message = await db.scalar(
+        select(Message)
+        .where(
+            Message.id == message_id,
+            Message.conversation_id == conversation_id,
+            Message.role == "assistant",
+        )
+        .with_for_update()
+    )
+    if message is None:
+        raise HTTPException(404, "Assistant message not found")
+    if message.completion_status == "streaming":
+        raise HTTPException(409, "Wait for the current response to finish")
+    # Regeneration keeps later turns intact. The model context stops at this
+    # response's preceding user turn; it never sees the response being replaced.
+    history = await get_messages(db, conversation_id)
+    index = next((i for i, item in enumerate(history) if item.id == message.id), None)
+    if index is None or index == 0 or history[index - 1].role != "user":
+        raise HTTPException(409, "The response has no preceding user message")
+    context = [await message_to_dict(item) for item in history[:index]]
+    snapshot = await message_to_dict(message)
+    versions = snapshot.pop("responseVersions", None)
+    snapshot.pop("responseVersionIndex", None)
+    # The last version is the latest stored response, even when viewing an older one.
+    message.response_versions = versions if versions else [snapshot]
+    message.response_version_index = None
+    message.completion_status = "streaming"
+    message.content = ""
+    message.blocks = []
+    message.deliverables = None
+    message.generation_duration = None
+    await db.flush()
+    source_user_id = history[index - 1].id
+    return [{"role": item["role"], "content": item["content"]} for item in context], source_user_id

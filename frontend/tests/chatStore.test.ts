@@ -1009,3 +1009,109 @@ test("reload merges historical image progress into the completed call and keeps 
     "hydration must not mutate API data",
   );
 });
+
+test("response versions restore each reply's blocks and duration", () => {
+  const first = messageDTO({
+    content: "first",
+    generationDuration: 2,
+    blocks: [{ type: "text", content: "first" }],
+  });
+  const second = messageDTO({
+    content: "second",
+    generationDuration: 4,
+    blocks: [{ type: "text", content: "second" }],
+  });
+  const restored = dtoToMessage(
+    messageDTO({
+      ...first,
+      responseVersions: [first, second],
+      responseVersionIndex: 0,
+    }),
+  );
+  assert.equal(restored.content, "first");
+  assert.equal(restored.responseVersionIndex, 0);
+  assert.deepEqual(
+    restored.responseVersions?.map((v) => [
+      v.content,
+      v.generationDuration,
+      v.blocks?.[0].content,
+    ]),
+    [
+      ["first", 2, "first"],
+      ["second", 4, "second"],
+    ],
+  );
+});
+
+test("reconnecting regeneration keeps the partial response out of archived versions", () => {
+  const first = messageDTO({ content: "first" });
+  const live = messageDTO({
+    content: "partial",
+    completionStatus: "streaming",
+  });
+  const restored = dtoToMessage({
+    ...live,
+    responseVersions: [first, live],
+    responseVersionIndex: 1,
+  });
+  assert.equal(restored.content, "partial");
+  assert.equal(restored.isStreaming, true);
+  assert.equal(restored.responseVersionIndex, 1);
+  assert.deepEqual(
+    restored.responseVersions?.map((v) => v.content),
+    ["first"],
+  );
+});
+
+test("saving a temporary chat preserves all response versions and the selected index", async () => {
+  const first = dtoToMessage(
+    messageDTO({
+      content: "first",
+      blocks: [{ type: "text", content: "first" }],
+    }),
+  );
+  const latest = dtoToMessage(
+    messageDTO({
+      content: "latest",
+      blocks: [{ type: "text", content: "latest" }],
+    }),
+  );
+  reset({
+    conversations: [
+      conversation("temp", {
+        temporary: true,
+        messages: [
+          {
+            ...first,
+            responseVersions: [first, latest],
+            responseVersionIndex: 0,
+          },
+        ],
+      }),
+    ],
+  });
+  let payload: Record<string, any> | undefined;
+  const mock = installFetch((url, init) => {
+    if (url === "/api/conversations/import-temporary") {
+      payload = JSON.parse(String(init?.body));
+      return jsonResponse({ conversation: conversation("temp"), messages: [] });
+    }
+    return jsonResponse({}, 404);
+  });
+  try {
+    await useChatStore.getState().saveTemporaryConversation("temp");
+    assert.equal(payload?.messages[0].content, "latest");
+    assert.equal(payload?.messages[0].response_version_index, 0);
+    assert.equal(payload?.messages[0].response_versions[0].content, "first");
+    assert.equal(
+      payload?.messages[0].response_versions[0].blocks[0].content,
+      "first",
+    );
+    assert.equal(
+      Boolean(useChatStore.getState().conversations[0].temporary),
+      false,
+    );
+  } finally {
+    mock.restore();
+  }
+});

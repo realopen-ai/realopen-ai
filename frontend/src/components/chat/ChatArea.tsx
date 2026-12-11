@@ -1,3 +1,4 @@
+import { regenerationHistory } from "@/lib/chatRegeneration";
 import type { ArtifactChatDraft, PinnedArtifact } from "@/api/artifactsClient";
 import { useRef, useEffect, useCallback, useState } from "react";
 import { useLocation, useParams, useNavigate } from "react-router-dom";
@@ -576,6 +577,24 @@ export function ChatArea({
                 completionStatus: "completed",
               });
           }
+          if (current?.responseVersions) {
+            const completed = {
+              ...current,
+              responseVersions: undefined,
+              responseVersionIndex: undefined,
+              isStreaming: false,
+              completionStatus:
+                current.completionStatus === "streaming"
+                  ? ("completed" as const)
+                  : current.completionStatus,
+            };
+            useChatStore
+              .getState()
+              .updateMessage(capturedConvId, assistantMsgId, {
+                responseVersions: [...current.responseVersions, completed],
+                responseVersionIndex: current.responseVersions.length,
+              });
+          }
           useChatStore
             .getState()
             .setStreaming(capturedConvId, assistantMsgId, false);
@@ -623,6 +642,27 @@ export function ChatArea({
           useChatStore
             .getState()
             .setStreaming(capturedConvId, assistantMsgId, false);
+          const failed = useChatStore
+            .getState()
+            .conversations.find((c) => c.id === capturedConvId)
+            ?.messages.find((m) => m.id === assistantMsgId);
+          if (failed?.responseVersions) {
+            useChatStore
+              .getState()
+              .updateMessage(capturedConvId, assistantMsgId, {
+                responseVersions: [
+                  ...failed.responseVersions,
+                  {
+                    ...failed,
+                    responseVersions: undefined,
+                    responseVersionIndex: undefined,
+                    isStreaming: false,
+                    completionStatus: "error",
+                  },
+                ],
+                responseVersionIndex: failed.responseVersions.length,
+              });
+          }
           // Still redirect even on error so the URL reflects the conversation
           // (only if the user hasn't navigated away)
           if (
@@ -649,6 +689,7 @@ export function ChatArea({
       content: string,
       options?: {
         modelOverride?: string;
+        regenerateMessageId?: string;
         resumeCoderTaskId?: string;
         shrug?: boolean;
         images?: File[];
@@ -701,35 +742,76 @@ export function ChatArea({
       const convBeforeSend = useChatStore
         .getState()
         .conversations.find((c) => c.id === convId);
+      const regenerationIndex = options?.regenerateMessageId
+        ? (convBeforeSend?.messages.findIndex(
+            (m) => m.id === options.regenerateMessageId,
+          ) ?? -1)
+        : -1;
+      const history = options?.regenerateMessageId
+        ? regenerationHistory(
+            convBeforeSend?.messages ?? [],
+            options.regenerateMessageId,
+          )
+        : (convBeforeSend?.messages ?? []);
+      if (!history) return;
       const allMessages = [
-        ...(convBeforeSend?.messages ?? []).map((m) => ({
+        ...history.map((m) => ({
           role: m.role,
           content: m.content,
         })),
-        { role: "user" as const, content },
+        ...(options?.regenerateMessageId
+          ? []
+          : [{ role: "user" as const, content }]),
       ];
 
       // Now add the user and assistant messages to the store for UI display
       // Capture the user message ID so we can attach document digestion
       // progress events to it later (real-time inline progress indicator).
-      const userMsgId = store.addMessage(convId, {
-        role: "user",
-        content,
-        shrugOverlay: options?.shrug,
-        hasImage: !!(options?.images && options.images.length > 0),
-        hasDocument: !!(options?.documents && options.documents.length > 0),
-        imageCount: options?.images?.length ?? 0,
-        localImageFiles: options?.images,
-        documentCount: options?.documents?.length ?? 0,
-        selectedSourceIds: options?.selectedSourceIds,
-        pinnedArtifact: options?.pinnedArtifact,
-        selectedSourceTitles: options?.selectedSourceTitles,
-      });
-      const assistantMsgId = store.addMessage(convId, {
-        role: "assistant",
-        content: "",
-        model: options?.resumeCoderTaskId ? undefined : modelForMessage,
-      });
+      const userMsgId = options?.regenerateMessageId
+        ? history[history.length - 1].id
+        : store.addMessage(convId, {
+            role: "user",
+            content,
+            shrugOverlay: options?.shrug,
+            hasImage: !!(options?.images && options.images.length > 0),
+            hasDocument: !!(options?.documents && options.documents.length > 0),
+            imageCount: options?.images?.length ?? 0,
+            localImageFiles: options?.images,
+            documentCount: options?.documents?.length ?? 0,
+            selectedSourceIds: options?.selectedSourceIds,
+            pinnedArtifact: options?.pinnedArtifact,
+            selectedSourceTitles: options?.selectedSourceTitles,
+          });
+      const previousResponse =
+        regenerationIndex >= 0
+          ? convBeforeSend!.messages[regenerationIndex]
+          : undefined;
+      const versions = previousResponse
+        ? (previousResponse.responseVersions ?? [
+            { ...previousResponse, responseVersions: undefined },
+          ])
+        : undefined;
+      const assistantMsgId =
+        options?.regenerateMessageId ??
+        store.addMessage(convId, {
+          role: "assistant",
+          content: "",
+          model: options?.resumeCoderTaskId ? undefined : modelForMessage,
+        });
+      if (previousResponse) {
+        store.updateMessage(convId, assistantMsgId, {
+          content: "",
+          blocks: [],
+          deliverables: [],
+          generationDuration: undefined,
+          completedAt: undefined,
+          completionStatus: "streaming",
+          activeActivities: [],
+          model: modelForMessage,
+          responseVersions: versions,
+          responseVersionIndex: versions!.length,
+        });
+      }
       store.setStreaming(convId, assistantMsgId, true);
 
       // Optimistic preview title from the first user message — shows
@@ -774,6 +856,7 @@ export function ChatArea({
         temporary,
         modelOverride: options?.modelOverride,
         shrug: options?.shrug,
+        regenerateMessageId: options?.regenerateMessageId,
         resumeCoderTaskId: options?.resumeCoderTaskId,
         selectedSourceIds: options?.selectedSourceIds,
         pinnedArtifact: options?.pinnedArtifact,
@@ -955,10 +1038,12 @@ export function ChatArea({
         selectedSourceIds,
         pinnedArtifact,
         selectedSourceTitles,
+        regenerateMessageId,
       } = (e as CustomEvent).detail;
       if (conversationId !== effectiveConvId) return;
       const { command } = parseSlashCommand(content);
       handleSend(content, {
+        regenerateMessageId,
         modelOverride: command?.modelOverride,
         shrug: command?.shrug,
         selectedSourceIds,
