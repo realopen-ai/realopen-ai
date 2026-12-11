@@ -864,6 +864,23 @@ export function ChatArea({
       const streamOptions = {
         conversationId: capturedConvId,
         temporary,
+        userMessageId: userMsgId,
+        attachmentSourceMessageId:
+          options?.reuseUserMessageId || options?.regenerateMessageId
+            ? (history[history.length - 1]?.attachmentSourceMessageId ??
+              userMsgId)
+            : userMsgId,
+        activeMessageIds: [
+          ...new Set([
+            ...history.flatMap((m) => [
+              m.id,
+              ...(m.attachmentSourceMessageId
+                ? [m.attachmentSourceMessageId]
+                : []),
+            ]),
+            userMsgId,
+          ]),
+        ],
         modelOverride: options?.modelOverride,
         shrug: options?.shrug,
         reuseUserMessageId: options?.reuseUserMessageId,

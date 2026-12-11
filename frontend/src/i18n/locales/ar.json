@@ -2,7 +2,6 @@
   "message.editPrompt": "تعديل الرسالة",
   "message.cancelEdit": "إلغاء",
   "message.saveAndSend": "حفظ وإرسال",
-  "message.saveToEdit": "احفظ هذه المحادثة المؤقتة لتعديل الرسائل",
   "message.promptVersions": "إصدارات الرسالة",
   "message.previousPrompt": "الرسالة السابقة",
   "message.nextPrompt": "الرسالة التالية",

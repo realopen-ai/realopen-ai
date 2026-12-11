@@ -582,10 +582,15 @@ export async function createConversation(
 }
 
 export async function importTemporaryConversation(body: {
+  active_leaf_client_id?: string;
   id: string;
   title: string;
   model: string;
   messages: {
+    client_id?: string;
+    parent_client_id?: string | null;
+    branch_leaf_client_id?: string;
+    attachment_source_client_id?: string;
     role: "user" | "assistant";
     content: string;
     model?: string;

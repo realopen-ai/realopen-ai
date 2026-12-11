@@ -2195,11 +2195,6 @@ export function MessageBubble({
   const [editContent, setEditContent] = useState(message.content);
   const [branchBusy, setBranchBusy] = useState(false);
   const [branchError, setBranchError] = useState(false);
-  const temporaryChat = useChatStore(
-    (state) =>
-      state.conversations.find((c) => c.id === conversationId)?.temporary ??
-      false,
-  );
   const lastUserWithoutReply = useChatStore(
     (state) =>
       state.conversations
@@ -2433,15 +2428,13 @@ export function MessageBubble({
               </button>
               {message.role === "user" && (
                 <button
-                  disabled={chatBusy || branchBusy || temporaryChat}
+                  disabled={chatBusy || branchBusy}
                   onClick={() => {
                     setEditContent(message.content);
                     setBranchError(false);
                     setEditing(true);
                   }}
-                  title={translate(
-                    temporaryChat ? "message.saveToEdit" : "message.editPrompt",
-                  )}
+                  title={translate("message.editPrompt")}
                   aria-label={translate("message.editPrompt")}
                   className="rounded-md p-1 hover:bg-surface-hover disabled:opacity-40"
                 >
@@ -2480,7 +2473,6 @@ export function MessageBubble({
               )}
               {lastUserWithoutReply &&
                 !chatBusy &&
-                !temporaryChat &&
                 (message.promptVersions?.length ?? 0) > 1 && (
                   <button
                     disabled={branchBusy}

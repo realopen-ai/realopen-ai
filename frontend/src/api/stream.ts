@@ -111,6 +111,9 @@ export async function streamChat(
   options?: {
     conversationId?: string;
     temporary?: boolean;
+    userMessageId?: string;
+    attachmentSourceMessageId?: string;
+    activeMessageIds?: string[];
     modelOverride?: string;
     shrug?: boolean;
     reuseUserMessageId?: string;
@@ -151,6 +154,11 @@ export async function streamChat(
       stream: true,
       conversation_id: options?.temporary ? undefined : options?.conversationId,
       temporary_id: temporaryId,
+      user_message_id: temporaryId ? options?.userMessageId : undefined,
+      attachment_source_message_id: temporaryId
+        ? options?.attachmentSourceMessageId
+        : undefined,
+      active_message_ids: temporaryId ? options?.activeMessageIds : undefined,
       model_override: options?.modelOverride,
       shrug: options?.shrug,
       reuse_user_message_id: options?.reuseUserMessageId,
@@ -232,6 +240,9 @@ export async function streamChatWithFiles(
   options?: {
     conversationId?: string;
     temporary?: boolean;
+    userMessageId?: string;
+    attachmentSourceMessageId?: string;
+    activeMessageIds?: string[];
     modelOverride?: string;
     selectedSourceIds?: string[];
     pinnedArtifact?: PinnedArtifact;
@@ -262,8 +273,13 @@ export async function streamChatWithFiles(
     const formData = new FormData();
     formData.append("messages", JSON.stringify(messages));
     if (model) formData.append("model", model);
-    if (temporaryId) formData.append("temporary_id", temporaryId);
-    else if (options?.conversationId)
+    if (temporaryId) {
+      formData.append("temporary_id", temporaryId);
+      if (options?.userMessageId)
+        formData.append("user_message_id", options.userMessageId);
+      for (const id of options?.activeMessageIds ?? [])
+        formData.append("active_message_ids", id);
+    } else if (options?.conversationId)
       formData.append("conversation_id", options.conversationId);
     if (options?.modelOverride)
       formData.append("model_override", options.modelOverride);

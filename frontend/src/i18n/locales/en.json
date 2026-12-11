@@ -2,7 +2,6 @@
   "message.editPrompt": "Edit message",
   "message.cancelEdit": "Cancel",
   "message.saveAndSend": "Save and send",
-  "message.saveToEdit": "Save this temporary chat to edit messages",
   "message.promptVersions": "Prompt versions",
   "message.previousPrompt": "Previous prompt",
   "message.nextPrompt": "Next prompt",
