@@ -480,6 +480,8 @@ export async function fetchChatCommandSources(
 }
 
 export interface MessageDTO {
+  responseVersions?: MessageDTO[];
+  responseVersionIndex?: number;
   id: string;
   conversationId: string;
   role: "user" | "assistant" | "system";

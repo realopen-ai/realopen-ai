@@ -132,6 +132,8 @@ export interface MessageBlock extends ThinkingContext {
 }
 
 export interface Message {
+  responseVersions?: Message[];
+  responseVersionIndex?: number;
   id: string;
   role: "user" | "assistant" | "system";
   content: string;
@@ -509,6 +511,11 @@ export function dtoToMessage(dto: MessageDTO): Message {
     selectedSourceIds: dto.selectedSourceIds,
     pinnedArtifact: dto.pinnedArtifact,
     selectedSourceTitles: dto.selectedSourceTitles,
+    responseVersions: (dto.completionStatus === "streaming"
+      ? dto.responseVersions?.slice(0, -1)
+      : dto.responseVersions
+    )?.map(dtoToMessage),
+    responseVersionIndex: dto.responseVersionIndex,
     generationDuration: dto.generationDuration,
     completionStatus: dto.completionStatus ?? "completed",
     deliverables: (dto.deliverables ?? undefined)?.map((d) => ({
@@ -638,29 +645,44 @@ export const useChatStore = create<ChatState>((set, get) => ({
         model: conversation.model,
         messages: conversation.messages.flatMap((message) => {
           if (message.role === "system") return [];
+          const versions = message.responseVersions;
+          const latest = versions?.[versions.length - 1] ?? message;
           return [
             {
+              response_versions: versions?.slice(0, -1).map((version) => ({
+                ...version,
+                model: version.model ?? null,
+                tokens: null,
+                conversationId: id,
+                blocks: version.blocks?.map((block) => ({
+                  ...block,
+                  tool_call: block.toolCall,
+                })),
+                responseVersions: undefined,
+                responseVersionIndex: undefined,
+              })),
+              response_version_index: message.responseVersionIndex,
               role: message.role,
-              content: message.content,
-              model: message.model,
-              modality: message.modality,
+              content: latest.content,
+              model: latest.model,
+              modality: latest.modality,
               has_image: message.hasImage,
               has_document: message.hasDocument,
               image_count: message.imageCount,
               document_count: message.documentCount,
               selected_source_ids: message.selectedSourceIds,
-              blocks: message.blocks?.map((block) => ({
+              blocks: latest.blocks?.map((block) => ({
                 type: block.type,
                 content: block.content,
                 duration: block.duration,
                 tool_call: block.toolCall ? { ...block.toolCall } : undefined,
               })),
-              deliverables: message.deliverables,
-              generation_duration: message.generationDuration,
+              deliverables: latest.deliverables,
+              generation_duration: latest.generationDuration,
               completion_status:
-                message.completionStatus === "streaming"
+                latest.completionStatus === "streaming"
                   ? "interrupted"
-                  : message.completionStatus,
+                  : latest.completionStatus,
             },
           ];
         }),

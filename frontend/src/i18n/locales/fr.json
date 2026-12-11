@@ -1,4 +1,8 @@
 {
+  "message.versions": "Versions de la réponse",
+  "message.previousVersion": "Réponse précédente",
+  "message.nextVersion": "Réponse suivante",
+  "message.versionError": "Impossible de changer de réponse. Réessayez.",
   "quiz.mixed": "Mixte",
   "quiz.easy": "Facile",
   "quiz.medium": "Moyen",

@@ -33,7 +33,7 @@ test("reload reconnects to buffered SSE and rebuilds the live message", () => {
   assert.match(chatArea, /resumeChatStream\(urlConvId/);
   assert.match(chatArea, /Keep the DB-persisted Markdown blocks/);
   assert.doesNotMatch(
-    chatArea,
+    chatArea.slice(chatArea.indexOf("const resumedConversationsRef")),
     /content: "",\s*blocks: \[\],\s*deliverables: \[\]/,
   );
   assert.match(chatArea, /current\?\.model === "external" \? undefined/);

@@ -6,6 +6,7 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import {
   Brain,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Eye,
   Copy,
@@ -2105,40 +2106,81 @@ export function MessageBubble({
     );
   }, [message.content, isReading]);
 
-  const handleRegenerate = useCallback(() => {
-    // Find the user message that precedes this assistant message
-    const conv = useChatStore
-      .getState()
-      .conversations.find((c) => c.id === conversationId);
-    if (!conv) return;
-    const msgIndex = conv.messages.findIndex((m) => m.id === message.id);
-    if (msgIndex < 1) return;
+  const [changingVersion, setChangingVersion] = useState(false);
+  const [versionError, setVersionError] = useState(false);
+  const chatBusy = useChatStore((state) => state.isStreaming);
+  const handleRegenerate = useCallback(async () => {
+    if (useChatStore.getState().isStreaming || changingVersion) return;
+    speechRef.current?.stop();
+    setIsReading(false);
+    setChangingVersion(true);
+    try {
+      const store = useChatStore.getState();
+      let conv = store.conversations.find((c) => c.id === conversationId);
+      const index = conv?.messages.findIndex((m) => m.id === message.id) ?? -1;
+      if (!conv || index < 1) return;
+      // Resolve optimistic message IDs before requesting a durable regeneration.
+      if (!conv.temporary) {
+        await store.loadMessages(conversationId);
+        conv = useChatStore
+          .getState()
+          .conversations.find((c) => c.id === conversationId);
+      }
+      const target = conv?.messages[index];
+      const userMsg = conv?.messages[index - 1];
+      if (!target || target.role !== "assistant" || userMsg?.role !== "user")
+        return;
+      window.dispatchEvent(
+        new CustomEvent("regenerate-message", {
+          detail: {
+            content: userMsg.content,
+            conversationId,
+            regenerateMessageId: target.id,
+            selectedSourceIds: userMsg.selectedSourceIds,
+            pinnedArtifact: userMsg.pinnedArtifact,
+            selectedSourceTitles: userMsg.selectedSourceTitles,
+          },
+        }),
+      );
+    } finally {
+      setChangingVersion(false);
+    }
+  }, [conversationId, message.id, changingVersion]);
 
-    const userMsg = conv.messages[msgIndex - 1];
-    if (userMsg.role !== "user") return;
-
-    // Remove this assistant message and re-trigger
-    useChatStore.setState((s) => ({
-      conversations: s.conversations.map((c) =>
-        c.id === conversationId
-          ? { ...c, messages: c.messages.filter((m) => m.id !== message.id) }
-          : c,
-      ),
-    }));
-
-    // Find and trigger the InputArea's send — we'll dispatch a custom event
-    window.dispatchEvent(
-      new CustomEvent("regenerate-message", {
-        detail: {
-          content: userMsg.content,
-          conversationId,
-          selectedSourceIds: userMsg.selectedSourceIds,
-          pinnedArtifact: userMsg.pinnedArtifact,
-          selectedSourceTitles: userMsg.selectedSourceTitles,
-        },
-      }),
-    );
-  }, [conversationId, message.id]);
+  const selectVersion = async (index: number) => {
+    if (chatBusy || changingVersion || !message.responseVersions?.[index])
+      return;
+    setChangingVersion(true);
+    setVersionError(false);
+    try {
+      const conv = useChatStore
+        .getState()
+        .conversations.find((c) => c.id === conversationId);
+      if (!conv?.temporary) {
+        const response = await fetch(
+          `/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(message.id)}/version`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ index }),
+          },
+        );
+        if (!response.ok) throw new Error("Could not select response version");
+      }
+      speechRef.current?.stop();
+      setIsReading(false);
+      useChatStore.getState().updateMessage(conversationId, message.id, {
+        ...message.responseVersions[index],
+        id: message.id,
+        responseVersions: message.responseVersions,
+        responseVersionIndex: index,
+      });
+    } catch {
+      setVersionError(true);
+    } finally {
+      setChangingVersion(false);
+    }
+  };
 
   // Calculate response time for assistant messages
   // Prefer DB-persisted generationDuration, fallback to frontend-computed time
@@ -2497,13 +2539,59 @@ export function MessageBubble({
             </div>
           )}
           <button
-            onClick={handleRegenerate}
+            disabled={chatBusy || changingVersion}
+            onClick={() => void handleRegenerate()}
             className="p-1.5 rounded-md text-muted-foreground/70 hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             title="Regenerate"
             aria-label="Regenerate"
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
+          {(message.responseVersions?.length ?? 0) > 1 && (
+            <div
+              className="inline-flex items-center gap-1 tabular-nums text-xs"
+              aria-label={translate("message.versions")}
+            >
+              <button
+                aria-label={translate("message.previousVersion")}
+                disabled={
+                  chatBusy ||
+                  changingVersion ||
+                  (message.responseVersionIndex ?? 0) === 0
+                }
+                className="p-1 rounded hover:bg-surface-hover disabled:opacity-35"
+                onClick={() =>
+                  void selectVersion((message.responseVersionIndex ?? 0) - 1)
+                }
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <span aria-live="polite">
+                {(message.responseVersionIndex ?? 0) + 1} /{" "}
+                {message.responseVersions!.length}
+              </span>
+              <button
+                aria-label={translate("message.nextVersion")}
+                disabled={
+                  chatBusy ||
+                  changingVersion ||
+                  (message.responseVersionIndex ?? 0) >=
+                    message.responseVersions!.length - 1
+                }
+                className="p-1 rounded hover:bg-surface-hover disabled:opacity-35"
+                onClick={() =>
+                  void selectVersion((message.responseVersionIndex ?? 0) + 1)
+                }
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+          {versionError && (
+            <span role="alert" className="text-xs text-destructive">
+              {translate("message.versionError")}
+            </span>
+          )}
           {message.modality === "voice" && (
             <span
               className="ml-1 inline-flex items-center select-none text-muted-foreground/70"

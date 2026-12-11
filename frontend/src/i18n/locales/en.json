@@ -1,4 +1,8 @@
 {
+  "message.versions": "Response versions",
+  "message.previousVersion": "Previous response",
+  "message.nextVersion": "Next response",
+  "message.versionError": "Could not switch response. Please retry.",
   "quiz.mixed": "Mixed",
   "quiz.easy": "Easy",
   "quiz.medium": "Medium",

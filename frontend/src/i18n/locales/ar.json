@@ -1,4 +1,8 @@
 {
+  "message.versions": "إصدارات الرد",
+  "message.previousVersion": "الرد السابق",
+  "message.nextVersion": "الرد التالي",
+  "message.versionError": "تعذر تبديل الرد. حاول مجددًا.",
   "quiz.mixed": "متنوع",
   "quiz.easy": "سهل",
   "quiz.medium": "متوسط",
