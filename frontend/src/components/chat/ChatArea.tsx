@@ -689,6 +689,7 @@ export function ChatArea({
       content: string,
       options?: {
         modelOverride?: string;
+        reuseUserMessageId?: string;
         regenerateMessageId?: string;
         resumeCoderTaskId?: string;
         shrug?: boolean;
@@ -703,7 +704,7 @@ export function ChatArea({
 
       // Determine which conversation to use
       let convId = effectiveConvId;
-      if (store.isStreaming || conv?.saving) return;
+      if (store.isStreaming || store.isChangingBranch || conv?.saving) return;
       const isFromHomePage = !urlConvId && !pendingConvId;
 
       if (convId && artifactDraft?.conversationId === convId) {
@@ -754,12 +755,18 @@ export function ChatArea({
           )
         : (convBeforeSend?.messages ?? []);
       if (!history) return;
+      if (
+        options?.reuseUserMessageId &&
+        (history[history.length - 1]?.id !== options.reuseUserMessageId ||
+          history[history.length - 1]?.role !== "user")
+      )
+        return;
       const allMessages = [
         ...history.map((m) => ({
           role: m.role,
           content: m.content,
         })),
-        ...(options?.regenerateMessageId
+        ...(options?.regenerateMessageId || options?.reuseUserMessageId
           ? []
           : [{ role: "user" as const, content }]),
       ];
@@ -767,21 +774,24 @@ export function ChatArea({
       // Now add the user and assistant messages to the store for UI display
       // Capture the user message ID so we can attach document digestion
       // progress events to it later (real-time inline progress indicator).
-      const userMsgId = options?.regenerateMessageId
-        ? history[history.length - 1].id
-        : store.addMessage(convId, {
-            role: "user",
-            content,
-            shrugOverlay: options?.shrug,
-            hasImage: !!(options?.images && options.images.length > 0),
-            hasDocument: !!(options?.documents && options.documents.length > 0),
-            imageCount: options?.images?.length ?? 0,
-            localImageFiles: options?.images,
-            documentCount: options?.documents?.length ?? 0,
-            selectedSourceIds: options?.selectedSourceIds,
-            pinnedArtifact: options?.pinnedArtifact,
-            selectedSourceTitles: options?.selectedSourceTitles,
-          });
+      const userMsgId =
+        options?.regenerateMessageId || options?.reuseUserMessageId
+          ? history[history.length - 1].id
+          : store.addMessage(convId, {
+              role: "user",
+              content,
+              shrugOverlay: options?.shrug,
+              hasImage: !!(options?.images && options.images.length > 0),
+              hasDocument: !!(
+                options?.documents && options.documents.length > 0
+              ),
+              imageCount: options?.images?.length ?? 0,
+              localImageFiles: options?.images,
+              documentCount: options?.documents?.length ?? 0,
+              selectedSourceIds: options?.selectedSourceIds,
+              pinnedArtifact: options?.pinnedArtifact,
+              selectedSourceTitles: options?.selectedSourceTitles,
+            });
       const previousResponse =
         regenerationIndex >= 0
           ? convBeforeSend!.messages[regenerationIndex]
@@ -856,6 +866,7 @@ export function ChatArea({
         temporary,
         modelOverride: options?.modelOverride,
         shrug: options?.shrug,
+        reuseUserMessageId: options?.reuseUserMessageId,
         regenerateMessageId: options?.regenerateMessageId,
         resumeCoderTaskId: options?.resumeCoderTaskId,
         selectedSourceIds: options?.selectedSourceIds,
@@ -1039,10 +1050,12 @@ export function ChatArea({
         pinnedArtifact,
         selectedSourceTitles,
         regenerateMessageId,
+        reuseUserMessageId,
       } = (e as CustomEvent).detail;
       if (conversationId !== effectiveConvId) return;
       const { command } = parseSlashCommand(content);
       handleSend(content, {
+        reuseUserMessageId,
         regenerateMessageId,
         modelOverride: command?.modelOverride,
         shrug: command?.shrug,

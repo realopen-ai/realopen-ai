@@ -1,4 +1,13 @@
 {
+  "message.editPrompt": "Modifier le message",
+  "message.cancelEdit": "Annuler",
+  "message.saveAndSend": "Enregistrer et envoyer",
+  "message.saveToEdit": "Enregistrez cette discussion temporaire pour modifier les messages",
+  "message.promptVersions": "Versions du message",
+  "message.previousPrompt": "Message précédent",
+  "message.nextPrompt": "Message suivant",
+  "message.generateReply": "Générer une réponse",
+  "message.branchError": "Impossible de modifier cette discussion. Réessayez.",
   "message.versions": "Versions de la réponse",
   "message.previousVersion": "Réponse précédente",
   "message.nextVersion": "Réponse suivante",

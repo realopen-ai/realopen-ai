@@ -1,4 +1,13 @@
 {
+  "message.editPrompt": "Edit message",
+  "message.cancelEdit": "Cancel",
+  "message.saveAndSend": "Save and send",
+  "message.saveToEdit": "Save this temporary chat to edit messages",
+  "message.promptVersions": "Prompt versions",
+  "message.previousPrompt": "Previous prompt",
+  "message.nextPrompt": "Next prompt",
+  "message.generateReply": "Generate reply",
+  "message.branchError": "Could not update this conversation. Please retry.",
   "message.versions": "Response versions",
   "message.previousVersion": "Previous response",
   "message.nextVersion": "Next response",

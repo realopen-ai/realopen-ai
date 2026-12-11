@@ -7,6 +7,8 @@ import {
   Brain,
   ChevronDown,
   ChevronLeft,
+  Pencil,
+  Send,
   ChevronRight,
   Eye,
   Copy,
@@ -2108,9 +2110,16 @@ export function MessageBubble({
 
   const [changingVersion, setChangingVersion] = useState(false);
   const [versionError, setVersionError] = useState(false);
-  const chatBusy = useChatStore((state) => state.isStreaming);
+  const chatBusy = useChatStore(
+    (state) => state.isStreaming || state.isChangingBranch,
+  );
   const handleRegenerate = useCallback(async () => {
-    if (useChatStore.getState().isStreaming || changingVersion) return;
+    if (
+      useChatStore.getState().isStreaming ||
+      useChatStore.getState().isChangingBranch ||
+      changingVersion
+    )
+      return;
     speechRef.current?.stop();
     setIsReading(false);
     setChangingVersion(true);
@@ -2182,6 +2191,83 @@ export function MessageBubble({
     }
   };
 
+  const [editing, setEditing] = useState(false);
+  const [editContent, setEditContent] = useState(message.content);
+  const [branchBusy, setBranchBusy] = useState(false);
+  const [branchError, setBranchError] = useState(false);
+  const temporaryChat = useChatStore(
+    (state) =>
+      state.conversations.find((c) => c.id === conversationId)?.temporary ??
+      false,
+  );
+  const lastUserWithoutReply = useChatStore(
+    (state) =>
+      state.conversations
+        .find((c) => c.id === conversationId)
+        ?.messages.slice(-1)[0]?.id === message.id,
+  );
+  const promptIndex =
+    message.promptVersions?.findIndex((v) => v.id === message.id) ?? 0;
+
+  const generateEditedReply = (userId: string) => {
+    const user = useChatStore
+      .getState()
+      .conversations.find((c) => c.id === conversationId)
+      ?.messages.find((m) => m.id === userId);
+    if (!user) return;
+    window.dispatchEvent(
+      new CustomEvent("regenerate-message", {
+        detail: {
+          content: user.content,
+          conversationId,
+          reuseUserMessageId: user.id,
+          selectedSourceIds: user.selectedSourceIds,
+          pinnedArtifact: user.pinnedArtifact,
+          selectedSourceTitles: user.selectedSourceTitles,
+        },
+      }),
+    );
+  };
+
+  const saveEdit = async () => {
+    if (
+      chatBusy ||
+      branchBusy ||
+      !editContent.trim() ||
+      editContent === message.content
+    )
+      return;
+    setBranchBusy(true);
+    setBranchError(false);
+    try {
+      const userId = await useChatStore
+        .getState()
+        .editUserMessage(conversationId, message.id, editContent);
+      setEditing(false);
+      generateEditedReply(userId);
+    } catch {
+      setBranchError(true);
+    } finally {
+      setBranchBusy(false);
+    }
+  };
+
+  const switchPrompt = async (index: number) => {
+    const target = message.promptVersions?.[index];
+    if (!target || chatBusy || branchBusy) return;
+    setBranchBusy(true);
+    setBranchError(false);
+    try {
+      await useChatStore
+        .getState()
+        .selectUserBranch(conversationId, message.id, target.id);
+    } catch {
+      setBranchError(true);
+    } finally {
+      setBranchBusy(false);
+    }
+  };
+
   // Calculate response time for assistant messages
   // Prefer DB-persisted generationDuration, fallback to frontend-computed time
   const responseTime = isAssistant
@@ -2240,7 +2326,49 @@ export function MessageBubble({
           {message.digestProgress && message.digestProgress.length > 0 && (
             <DigestProgressIndicator items={message.digestProgress} />
           )}
-          {remainingContent || command || message.selectedSourceIds?.length ? (
+          {editing && (
+            <div className="w-[min(36rem,75vw)] rounded-xl border border-border bg-secondary p-3 space-y-3">
+              <textarea
+                autoFocus
+                aria-label={translate("message.editPrompt")}
+                value={editContent}
+                onChange={(event) => setEditContent(event.target.value)}
+                disabled={branchBusy}
+                rows={4}
+                maxLength={100000}
+                className="w-full resize-y rounded-lg bg-background p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => {
+                    setEditing(false);
+                    setBranchError(false);
+                  }}
+                  disabled={branchBusy}
+                  className="rounded-lg px-3 py-1.5 text-sm hover:bg-surface-hover"
+                >
+                  {translate("message.cancelEdit")}
+                </button>
+                <button
+                  onClick={() => void saveEdit()}
+                  disabled={
+                    branchBusy ||
+                    chatBusy ||
+                    !editContent.trim() ||
+                    editContent === message.content
+                  }
+                  className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-40"
+                >
+                  {branchBusy && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  {translate("message.saveAndSend")}
+                </button>
+              </div>
+            </div>
+          )}
+          {!editing &&
+          (remainingContent || command || message.selectedSourceIds?.length) ? (
             <div
               className={cn(
                 "ms-auto w-fit max-w-full rounded-xl bg-secondary px-4 py-2.5",
@@ -2282,19 +2410,95 @@ export function MessageBubble({
               conversationId={conversationId}
             />
           )}
-          {/* Copy icon */}
-          <button
-            onClick={handleCopy}
-            className="absolute -bottom-6 right-0 opacity-0 group-hover:opacity-100 transition-opacity duration-150 p-1 rounded-md hover:bg-surface-hover cursor-pointer focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-            aria-label="Copy message"
-            title="Copy message"
-          >
-            {copied ? (
-              <Check className="w-3.5 h-3.5 text-success" />
-            ) : (
-              <Copy className="w-3.5 h-3.5 text-muted-foreground" />
-            )}
-          </button>
+          {!editing && (
+            <div
+              className={cn(
+                "absolute -bottom-7 end-0 flex items-center gap-1 text-muted-foreground transition-opacity group-hover:opacity-100 focus-within:opacity-100",
+                (message.promptVersions?.length ?? 0) > 1
+                  ? "opacity-100"
+                  : "opacity-0",
+              )}
+            >
+              <button
+                onClick={handleCopy}
+                className="rounded-md p-1 hover:bg-surface-hover"
+                aria-label="Copy message"
+                title="Copy message"
+              >
+                {copied ? (
+                  <Check className="h-3.5 w-3.5 text-success" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+              </button>
+              {message.role === "user" && (
+                <button
+                  disabled={chatBusy || branchBusy || temporaryChat}
+                  onClick={() => {
+                    setEditContent(message.content);
+                    setBranchError(false);
+                    setEditing(true);
+                  }}
+                  title={translate(
+                    temporaryChat ? "message.saveToEdit" : "message.editPrompt",
+                  )}
+                  aria-label={translate("message.editPrompt")}
+                  className="rounded-md p-1 hover:bg-surface-hover disabled:opacity-40"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {(message.promptVersions?.length ?? 0) > 1 && (
+                <div
+                  className="inline-flex items-center gap-1 text-xs tabular-nums"
+                  aria-label={translate("message.promptVersions")}
+                >
+                  <button
+                    disabled={chatBusy || branchBusy || promptIndex <= 0}
+                    onClick={() => void switchPrompt(promptIndex - 1)}
+                    aria-label={translate("message.previousPrompt")}
+                    className="rounded p-1 hover:bg-surface-hover disabled:opacity-35"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+                  <span aria-live="polite">
+                    {promptIndex + 1} / {message.promptVersions!.length}
+                  </span>
+                  <button
+                    disabled={
+                      chatBusy ||
+                      branchBusy ||
+                      promptIndex >= message.promptVersions!.length - 1
+                    }
+                    onClick={() => void switchPrompt(promptIndex + 1)}
+                    aria-label={translate("message.nextPrompt")}
+                    className="rounded p-1 hover:bg-surface-hover disabled:opacity-35"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+              {lastUserWithoutReply &&
+                !chatBusy &&
+                !temporaryChat &&
+                (message.promptVersions?.length ?? 0) > 1 && (
+                  <button
+                    disabled={branchBusy}
+                    onClick={() => generateEditedReply(message.id)}
+                    aria-label={translate("message.generateReply")}
+                    title={translate("message.generateReply")}
+                    className="rounded-md p-1 hover:bg-surface-hover disabled:opacity-40"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                  </button>
+                )}
+            </div>
+          )}
+          {branchError && (
+            <p role="alert" className="mt-2 text-xs text-destructive">
+              {translate("message.branchError")}
+            </p>
+          )}
         </div>
       </div>
     );

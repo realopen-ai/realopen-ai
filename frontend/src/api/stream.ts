@@ -113,6 +113,7 @@ export async function streamChat(
     temporary?: boolean;
     modelOverride?: string;
     shrug?: boolean;
+    reuseUserMessageId?: string;
     regenerateMessageId?: string;
     resumeCoderTaskId?: string;
     selectedSourceIds?: string[];
@@ -152,6 +153,7 @@ export async function streamChat(
       temporary_id: temporaryId,
       model_override: options?.modelOverride,
       shrug: options?.shrug,
+      reuse_user_message_id: options?.reuseUserMessageId,
       regenerate_message_id: options?.regenerateMessageId,
       resume_coder_task_id: options?.resumeCoderTaskId,
       selected_source_ids: options?.selectedSourceIds,
