@@ -2123,3 +2123,153 @@ async def test_regeneration_retains_original_image_input(client, env, monkeypatc
     assert response.status_code == 200
     assert env.agent_calls[0]["images"] == ["b3JpZ2luYWwtaW1hZ2U="]
     assert env.persists == []
+
+
+@pytest.mark.asyncio
+async def test_edited_prompt_reply_reuses_user_turn_and_server_context(client, env, monkeypatch):
+    user = make_msg(role="user", content="edited prompt", id=MSG_ID)
+    env.messages_result = [user]
+    db = AsyncMock()
+    db.get.return_value = None
+    monkeypatch.setattr(chat_module, "async_session_factory", lambda: SessionCtx(db))
+    monkeypatch.setattr(
+        chat_module.chat_branches,
+        "lock_conversation",
+        AsyncMock(return_value=SimpleNamespace(active_leaf_message_id=MSG_ID)),
+    )
+    db.execute.return_value = SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: []))
+    response = await client.post(
+        "/api/chat/stream",
+        json={
+            "conversation_id": str(CONV_ID),
+            "reuse_user_message_id": str(MSG_ID),
+            "messages": [{"role": "user", "content": "stale branch"}],
+        },
+    )
+    assert response.status_code == 200
+    assert not [call for call in env.persists if call["role"] == "user"]
+    assert len([call for call in env.persists if call["role"] == "assistant"]) == 1
+    assert env.agent_calls[0]["messages"] == [{"role": "user", "content": "edited prompt"}]
+    assert env.last_replace_existing is False
+
+
+@pytest.mark.asyncio
+async def test_reply_to_stale_branch_fails_without_persistence(client, env, monkeypatch):
+    db = AsyncMock()
+    monkeypatch.setattr(chat_module, "async_session_factory", lambda: SessionCtx(db))
+    monkeypatch.setattr(
+        chat_module.chat_branches,
+        "lock_conversation",
+        AsyncMock(return_value=SimpleNamespace(active_leaf_message_id=uuid.uuid4())),
+    )
+    response = await client.post(
+        "/api/chat/stream",
+        json={
+            "conversation_id": str(CONV_ID),
+            "reuse_user_message_id": str(MSG_ID),
+            "messages": [],
+        },
+    )
+    assert response.status_code == 409
+    assert not env.persists and not env.agent_calls
+
+
+@pytest.mark.parametrize("action,method,payload", [
+    ("edit", "post", {"content": "edited"}),
+    ("branch", "patch", {"message_id": str(MSG_ID)}),
+])
+@pytest.mark.asyncio
+async def test_branch_change_is_committed_before_response(client, env, monkeypatch, action, method, payload):
+    handler = "edit_user_message" if action == "edit" else "select_user_branch"
+    mutation = AsyncMock()
+    monkeypatch.setattr(chat_module.chat_branches, handler, mutation)
+    env.messages_result = [make_msg(role="user", content="edited")]
+    response = await getattr(client, method)(
+        f"/api/conversations/{CONV_ID}/messages/{MSG_ID}/{action}", json=payload
+    )
+    assert response.status_code == 200
+    assert response.json()[0]["content"] == "edited"
+    mutation.assert_awaited_once()
+    env.request_db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["reuse_user_message_id", "regenerate_message_id"])
+async def test_temporary_branch_reply_uses_client_ids_without_persistence(client, env, mode):
+    from app.services.chat.temporary import discard_session
+
+    ident = uuid.uuid4()
+    try:
+        response = await client.post(
+            "/api/chat/temporary/stream",
+            json={
+                "temporary_id": str(ident),
+                "messages": [{"role": "user", "content": "edited temporary prompt"}],
+                mode: "msg-client-only",
+                "user_message_id": "msg-user",
+                "active_message_ids": ["msg-user"],
+            },
+        )
+        assert response.status_code == 200
+        assert not env.persists and not env.summ_sessions
+        env.request_db.commit.assert_not_awaited()
+        assert env.agent_calls[0]["messages"] == [
+            {"role": "user", "content": "edited temporary prompt"}
+        ]
+    finally:
+        discard_session(ident)
+
+
+@pytest.mark.asyncio
+async def test_temporary_edit_inherits_correct_image_when_branches_share_an_index(client, env):
+    from app.services.chat.temporary import get_session, discard_session, Attachment
+
+    ident = uuid.uuid4()
+    session = get_session(ident)
+    session.attachments = [
+        Attachment(uuid.uuid4(), "a.png", b"image-a", True, 0, [], 0, message_id="user-a"),
+        Attachment(uuid.uuid4(), "b.png", b"image-b", True, 0, [], 0, message_id="user-b"),
+    ]
+    try:
+        response = await client.post(
+            "/api/chat/temporary/stream",
+            json={
+                "temporary_id": str(ident),
+                "messages": [{"role": "user", "content": "edited b"}],
+                "reuse_user_message_id": "edited-b",
+                "user_message_id": "edited-b",
+                "attachment_source_message_id": "user-b",
+                "active_message_ids": ["user-b", "edited-b"],
+            },
+        )
+        assert response.status_code == 200
+        assert env.agent_calls[0]["images"] == ["aW1hZ2UtYg=="]
+        assert [item.filename for item in session.visible_attachments] == ["b.png"]
+        assert len(session.attachments) == 2
+        assert not env.persists
+    finally:
+        discard_session(ident)
+
+
+@pytest.mark.asyncio
+async def test_invalid_temporary_tree_save_never_starts_a_database_write(client, env):
+    response = await client.post(
+        "/api/conversations/import-temporary",
+        json={
+            "id": str(uuid.uuid4()),
+            "title": "Temporary",
+            "active_leaf_client_id": "u",
+            "messages": [
+                {
+                    "client_id": "u",
+                    "parent_client_id": "missing",
+                    "role": "user",
+                    "content": "private",
+                }
+            ],
+        },
+    )
+    assert response.status_code == 422
+    env.request_db.scalar.assert_not_called()
+    env.request_db.add.assert_not_called()
+    env.request_db.commit.assert_not_awaited()

@@ -15,6 +15,7 @@ import json
 import logging
 import shutil
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated, Any, List, Literal, Optional
@@ -54,6 +55,8 @@ from app.services.lens.attachments import save_images
 from app.services.inference import providers
 from app.services.retrieval import rag as rag_service
 from app.services.chat.blocks import BlockBuilder as _BlockBuilder
+from app.services.chat import branches as chat_branches
+from app.services.chat.temporary_branches import GRAPH_FIELDS, validate_import_graph
 from app.services.chat.conversations import persist_message_standalone
 from app.services.chat.conversations import update_message_standalone
 from app.services.chat.conversations import DEFAULT_TITLE
@@ -117,7 +120,11 @@ class ChatRequest(BaseModel):
     # Slash command options from frontend
     model_override: Optional[str] = None
     shrug: Optional[bool] = None
-    regenerate_message_id: Optional[uuid.UUID] = None
+    reuse_user_message_id: uuid.UUID | str | None = None
+    regenerate_message_id: uuid.UUID | str | None = None
+    user_message_id: str | None = Field(default=None, max_length=128)
+    attachment_source_message_id: str | None = Field(default=None, max_length=128)
+    active_message_ids: list[str] | None = Field(default=None, max_length=2000)
     resume_coder_task_id: Optional[uuid.UUID] = None
     temporary_id: Optional[uuid.UUID] = None
     selected_source_ids: list[uuid.UUID] = Field(
@@ -370,10 +377,14 @@ async def temporary_chat_with_files(
     images: list[UploadFile] = File(default=[]),
     documents: list[UploadFile] = File(default=[]),
     selected_source_ids: list[uuid.UUID] = Form(default=[], max_length=MAX_SELECTION),
+    user_message_id: str | None = Form(None, max_length=128),
+    active_message_ids: list[str] | None = Form(None),
 ):
     try:
         request = ChatRequest(
             messages=json.loads(messages),
+            user_message_id=user_message_id,
+            active_message_ids=active_message_ids,
             model=model,
             model_override=model_override,
             selected_source_ids=selected_source_ids,
@@ -447,8 +458,24 @@ async def _chat_stream(
                 raise HTTPException(409, str(error)) from None
         resolved_model = await model_prefs.resolve_task_model("coder")
 
+    if not temporary:
+        try:
+            if request.regenerate_message_id is not None:
+                request.regenerate_message_id = _parse_uuid(str(request.regenerate_message_id))
+            if request.reuse_user_message_id is not None:
+                request.reuse_user_message_id = _parse_uuid(str(request.reuse_user_message_id))
+        except ValueError:
+            raise HTTPException(422, "Saved messages require UUIDs") from None
+    elif (request.reuse_user_message_id or request.regenerate_message_id) and (
+        not messages or messages[-1]["role"] != "user"
+    ):
+        raise HTTPException(422, "A reply requires a user message")
     regeneration_images = []
-    if request.regenerate_message_id:
+    if request.reuse_user_message_id and (
+        request.regenerate_message_id or request.resume_coder_task_id
+    ):
+        raise HTTPException(400, "This message cannot be resumed in the requested mode")
+    if request.regenerate_message_id or request.reuse_user_message_id:
         if request.resume_coder_task_id:
             raise HTTPException(400, "Regeneration cannot resume a coding task")
         if not conv_id and not temporary:
@@ -458,9 +485,28 @@ async def _chat_stream(
             if current_stream and not current_stream.done:
                 raise HTTPException(409, "Wait for the current response to finish")
             async with async_session_factory() as db:
-                messages, source_user_id = await conv_service.prepare_regeneration(
-                    db, conv_id, request.regenerate_message_id
-                )
+                if request.regenerate_message_id:
+                    messages, source_user_id = await conv_service.prepare_regeneration(
+                        db, conv_id, request.regenerate_message_id
+                    )
+                else:
+                    conversation = await chat_branches.lock_conversation(db, conv_id)
+                    if conversation.active_leaf_message_id != request.reuse_user_message_id:
+                        raise HTTPException(409, "The selected conversation branch has changed")
+                    history = await conv_service.get_messages(db, conv_id)
+                    if not history or history[-1].role != "user":
+                        raise HTTPException(409, "The selected branch already has a response")
+                    messages = [
+                        {
+                            "role": m.role,
+                            "content": (await conv_service.message_to_dict(m))["content"],
+                        }
+                        for m in history
+                    ]
+                    source_user_id = request.reuse_user_message_id
+                source_user = await db.get(Message, source_user_id)
+                if source_user is not None:
+                    source_user_id = source_user.attachment_source_message_id or source_user_id
                 image_documents = (
                     (
                         await db.execute(
@@ -492,7 +538,11 @@ async def _chat_stream(
     # Persist the user message EAGERLY using an independent session.
     # We must commit before returning the StreamingResponse because there
     # is no request-scoped DB session to rely on.
-    if conv_id and messages and not request.regenerate_message_id:
+    if (
+        conv_id
+        and messages
+        and not (request.regenerate_message_id or request.reuse_user_message_id)
+    ):
         await _persist_message(
             conv_id,
             "user",
@@ -574,7 +624,9 @@ async def _chat_stream(
                         }
                     ) + "\n\n"
                 try:
-                    attachments = await session.attach(files, len(messages) - 1)
+                    attachments = await session.attach(
+                        files, len(messages) - 1, message_id=request.user_message_id
+                    )
                 except Exception as exc:
                     for filename in filenames:
                         yield "data: " + json.dumps(
@@ -600,9 +652,19 @@ async def _chat_stream(
                                 "total_images": 0,
                             }
                         ) + "\n\n"
-            if temporary and request.regenerate_message_id and session:
+            if (
+                temporary
+                and (request.regenerate_message_id or request.reuse_user_message_id)
+                and session
+            ):
+                source_id = request.attachment_source_message_id or request.user_message_id
                 attachments = [
-                    item for item in session.attachments if item.message_index == len(messages) - 1
+                    item
+                    for item in session.visible_attachments
+                    if (
+                        (item.message_id is not None and item.message_id == source_id)
+                        or (item.message_id is None and item.message_index == len(messages) - 1)
+                    )
                 ]
             image_data = regeneration_images + [
                 base64.b64encode(item.data).decode("ascii")
@@ -623,6 +685,8 @@ async def _chat_stream(
                             "attachment_ids": (
                                 [item.id for item in attachments if not item.image]
                                 if any(not image for _, image in files)
+                                or request.reuse_user_message_id
+                                or request.regenerate_message_id
                                 else None
                             ),
                         }
@@ -847,6 +911,9 @@ async def _chat_stream(
             yield "data: [DONE]\n\n"
             return
         async with session.lock:
+            session.active_message_ids = (
+                set(request.active_message_ids) if request.active_message_ids is not None else None
+            )
             try:
                 async for chunk in generate():
                     yield chunk
@@ -867,7 +934,13 @@ async def _chat_stream(
     active_stream = await start_stream(
         str(_conv_id),
         generate(),
-        **({"replace_existing": False} if request.resume_coder_task_id or request.regenerate_message_id else {}),
+        **(
+            {"replace_existing": False}
+            if request.resume_coder_task_id
+            or request.regenerate_message_id
+            or request.reuse_user_message_id
+            else {}
+        ),
     )
     return StreamingResponse(
         active_stream.subscribe(),
@@ -1581,6 +1654,10 @@ class TemporaryChatBlock(BaseModel):
 
 
 class TemporaryChatMessage(BaseModel):
+    client_id: str | None = Field(default=None, min_length=1, max_length=128)
+    parent_client_id: str | None = Field(default=None, min_length=1, max_length=128)
+    branch_leaf_client_id: str | None = Field(default=None, min_length=1, max_length=128)
+    attachment_source_client_id: str | None = Field(default=None, min_length=1, max_length=128)
     role: Literal["user", "assistant"]
     content: str
     model: str | None = Field(default=None, max_length=100)
@@ -1601,6 +1678,7 @@ class TemporaryChatMessage(BaseModel):
 
 
 class SaveTemporaryChat(BaseModel):
+    active_leaf_client_id: str | None = Field(default=None, min_length=1, max_length=128)
     id: uuid.UUID
     title: str = Field(min_length=1, max_length=255)
     model: str | None = Field(default=None, max_length=100)
@@ -1612,6 +1690,10 @@ async def save_temporary_chat(
     body: SaveTemporaryChat, db: AsyncSession = Depends(get_db)
 ):
     """Save the entire transcript in one transaction. Retrying the same ID is safe."""
+    try:
+        active_leaf = validate_import_graph(body.messages, body.active_leaf_client_id)
+    except ValueError:
+        raise HTTPException(422, "Invalid temporary conversation branch tree") from None
     session = temporary_chats.get_session(body.id, create=False)
     if session and session.lock.locked():
         raise HTTPException(409, "Finish the current turn before saving this chat")
@@ -1638,15 +1720,41 @@ async def save_temporary_chat(
                     if any(message.selected_source_ids for message in body.messages)
                     else []
                 )
+                graph_ids = (
+                    {message.client_id: uuid.uuid4() for message in body.messages}
+                    if active_leaf is not None
+                    else {}
+                )
+                imported_at = datetime.utcnow()
                 for index, message in enumerate(body.messages):
-                    values = message.model_dump(exclude={"selected_source_ids"})
+                    values = message.model_dump(exclude={"selected_source_ids", *GRAPH_FIELDS})
                     if message.role == "user" and message.selected_source_ids:
                         values["blocks"] = selection_blocks(
                             message.selected_source_ids, sources
                         )
-                    row = await conv_service.add_message(db, body.id, **values)
+                    if active_leaf is not None:
+                        row = Message(
+                            id=graph_ids[message.client_id],
+                            conversation_id=body.id,
+                            parent_message_id=graph_ids.get(message.parent_client_id),
+                            branch_leaf_message_id=graph_ids.get(message.branch_leaf_client_id),
+                            attachment_source_message_id=graph_ids.get(
+                                message.attachment_source_client_id
+                            ),
+                            created_at=imported_at + timedelta(microseconds=index),
+                            **values,
+                        )
+                        db.add(row)
+                        message_ids[message.client_id] = row.id
+                    else:
+                        row = await conv_service.add_message(db, body.id, **values)
                     message_ids[index] = row.id
                     rows.append(row)
+                if active_leaf is not None:
+                    await db.flush()
+                    conversation = await db.get(Conversation, body.id)
+                    conversation.active_leaf_message_id = graph_ids[active_leaf]
+                    await db.flush()
                 if session:
                     await session.save_attachments(db, message_ids, written)
                     await session.save_memories(db)
@@ -1726,8 +1834,9 @@ async def save_temporary_chat(
 
 
 async def _messages_with_images(db, conversation_id, messages):
+    versions = await chat_branches.prompt_versions(db, conversation_id, messages)
     image_message_ids = [
-        message.id
+        getattr(message, "attachment_source_message_id", None) or message.id
         for message in messages
         if message.role == "user" and message.has_image
     ]
@@ -1749,8 +1858,11 @@ async def _messages_with_images(db, conversation_id, messages):
     result = []
     for message in messages:
         item = await conv_service.message_to_dict(message)
-        if message.id in attachments:
-            item["imageAttachments"] = attachments[message.id]
+        source_id = getattr(message, "attachment_source_message_id", None) or message.id
+        if source_id in attachments:
+            item["imageAttachments"] = attachments[source_id]
+        if str(message.id) in versions:
+            item["promptVersions"] = versions[str(message.id)]
         result.append(item)
     return result
 
@@ -1774,6 +1886,44 @@ async def get_conversation(
         "conversation": await conv_service.conversation_to_dict(conv),
         "messages": await _messages_with_images(db, conv_id, msgs),
     }
+
+
+class EditUserMessage(BaseModel):
+    content: str = Field(min_length=1, max_length=100_000)
+
+
+class UserBranchSelection(BaseModel):
+    message_id: uuid.UUID
+
+
+@router.post("/conversations/{conversation_id}/messages/{message_id}/edit")
+async def edit_user_message(
+    conversation_id: uuid.UUID,
+    message_id: uuid.UUID,
+    body: EditUserMessage,
+    db: AsyncSession = Depends(get_db),
+):
+    await chat_branches.edit_user_message(db, conversation_id, message_id, body.content)
+    messages = await conv_service.get_messages(db, conversation_id)
+    result = await _messages_with_images(db, conversation_id, messages)
+    # The next request may immediately start a reply on this selected path.
+    await db.commit()
+    return result
+
+
+@router.patch("/conversations/{conversation_id}/messages/{message_id}/branch")
+async def select_user_branch(
+    conversation_id: uuid.UUID,
+    message_id: uuid.UUID,
+    body: UserBranchSelection,
+    db: AsyncSession = Depends(get_db),
+):
+    await chat_branches.select_user_branch(db, conversation_id, message_id, body.message_id)
+    messages = await conv_service.get_messages(db, conversation_id)
+    result = await _messages_with_images(db, conversation_id, messages)
+    # The next request may immediately start a reply on this selected path.
+    await db.commit()
+    return result
 
 
 class ResponseVersionSelection(BaseModel):

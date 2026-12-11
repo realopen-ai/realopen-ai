@@ -15,6 +15,7 @@ from typing import Any, List, Optional
 from sqlalchemy import select, text, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.chat.branches import active_message_ids
 from app.db.models import Conversation, Message
 from app.services.retrieval.embeddings import get_embedding
 from app.services.agent_runtime.context_compactor import summarize_conversation
@@ -97,7 +98,10 @@ async def maybe_summarize_conversation(
         # Count messages
         stmt = (
             select(Message)
-            .where(Message.conversation_id == conversation_id)
+            .where(
+                Message.conversation_id == conversation_id,
+                Message.id.in_(active_message_ids(conversation_id)),
+            )
             .limit(min_messages + 1)
         )
         result = await db.execute(stmt)

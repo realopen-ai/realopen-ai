@@ -370,6 +370,7 @@ export function InputArea({
     location.state as { artifactChatDraft?: ArtifactChatDraft } | null
   )?.artifactChatDraft;
   const [input, setInput] = useState("");
+  const isChangingBranch = useChatStore((state) => state.isChangingBranch);
   const [sourceSelection, setSourceSelection] = useState<{
     conversationId: string | null;
     pinnedArtifact?: PinnedArtifact;
@@ -666,6 +667,7 @@ export function InputArea({
     if (
       (!trimmed && (!canAttach || attachments.length === 0)) ||
       isStreaming ||
+      isChangingBranch ||
       commandNeedsText ||
       commandUnavailable
     )
@@ -1094,6 +1096,7 @@ export function InputArea({
               onClick={isStreaming ? onStopResponse : handleSend}
               disabled={
                 saving ||
+                isChangingBranch ||
                 (!isStreaming &&
                   (dictation !== "idle" ||
                     commandNeedsText ||

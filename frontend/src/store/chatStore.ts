@@ -1,6 +1,14 @@
 import type { PinnedArtifact } from "@/api/artifactsClient";
 import { create } from "zustand";
 import {
+  editTemporaryPrompt,
+  selectTemporaryBranch,
+  temporaryMessagesForSave,
+  type TemporaryMessageTree,
+} from "@/lib/temporaryChatBranches";
+import {
+  editUserMessage as apiEditUserMessage,
+  selectUserBranch as apiSelectUserBranch,
   fetchConversations,
   createConversation as apiCreateConversation,
   deleteConversation as apiDeleteConversation,
@@ -132,6 +140,10 @@ export interface MessageBlock extends ThinkingContext {
 }
 
 export interface Message {
+  parentMessageId?: string | null;
+  branchLeafMessageId?: string;
+  attachmentSourceMessageId?: string;
+  promptVersions?: MessageDTO["promptVersions"];
   responseVersions?: Message[];
   responseVersionIndex?: number;
   id: string;
@@ -218,6 +230,7 @@ export interface Deliverable {
 }
 
 export interface Conversation {
+  temporaryMessageTree?: TemporaryMessageTree;
   id: string;
   isNotebook?: boolean;
   temporary?: boolean;
@@ -252,6 +265,7 @@ interface ChatState {
   profileName: string;
   profileLabel: string;
   isStreaming: boolean;
+  isChangingBranch: boolean;
   isLoadingConversations: boolean;
 
   // Module state
@@ -264,6 +278,16 @@ interface ChatState {
   saveTemporaryConversation: (id: string) => Promise<void>;
   deleteConversation: (id: string) => Promise<void>;
   setActiveConversation: (id: string | null) => void;
+  editUserMessage: (
+    conversationId: string,
+    messageId: string,
+    content: string,
+  ) => Promise<string>;
+  selectUserBranch: (
+    conversationId: string,
+    messageId: string,
+    targetId: string,
+  ) => Promise<void>;
   loadMessages: (conversationId: string) => Promise<void>;
   loadConversationById: (id: string) => Promise<boolean>;
   addMessage: (
@@ -511,6 +535,7 @@ export function dtoToMessage(dto: MessageDTO): Message {
     selectedSourceIds: dto.selectedSourceIds,
     pinnedArtifact: dto.pinnedArtifact,
     selectedSourceTitles: dto.selectedSourceTitles,
+    promptVersions: dto.promptVersions,
     responseVersions: (dto.completionStatus === "streaming"
       ? dto.responseVersions?.slice(0, -1)
       : dto.responseVersions
@@ -537,6 +562,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   profileName: "",
   profileLabel: "",
   isStreaming: false,
+  isChangingBranch: false,
   isLoadingConversations: false,
   modules: [],
   isLoadingModules: false,
@@ -629,6 +655,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (
       !conversation?.temporary ||
       conversation.saving ||
+      get().isChangingBranch ||
       !conversation.messages.length ||
       conversation.messages.some((m) => m.isStreaming)
     )
@@ -643,12 +670,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
         id,
         title: conversation.title,
         model: conversation.model,
-        messages: conversation.messages.flatMap((message) => {
+        active_leaf_client_id:
+          conversation.messages[conversation.messages.length - 1]?.id,
+        messages: temporaryMessagesForSave(conversation).flatMap((message) => {
           if (message.role === "system") return [];
           const versions = message.responseVersions;
           const latest = versions?.[versions.length - 1] ?? message;
           return [
             {
+              client_id: message.id,
+              parent_client_id: message.parentMessageId,
+              branch_leaf_client_id: message.branchLeafMessageId,
+              attachment_source_client_id: message.attachmentSourceMessageId,
               response_versions: versions?.slice(0, -1).map((version) => ({
                 ...version,
                 model: version.model ?? null,
@@ -735,6 +768,110 @@ export const useChatStore = create<ChatState>((set, get) => ({
       if (conv && !conv.temporary && conv.messages.length === 0) {
         get().loadMessages(id);
       }
+    }
+  },
+
+  editUserMessage: async (conversationId, messageId, content) => {
+    const state = get();
+    const conversation = state.conversations.find(
+      (c) => c.id === conversationId,
+    );
+    if (
+      !conversation ||
+      state.isStreaming ||
+      state.isChangingBranch ||
+      conversation.saving
+    )
+      throw new Error("Chat is unavailable");
+    if (conversation.temporary) {
+      const id = genId();
+      const next = editTemporaryPrompt(
+        conversation,
+        messageId,
+        content,
+        id,
+        Date.now(),
+      );
+      set((s) => ({
+        conversations: s.conversations.map((c) =>
+          c.id === conversationId ? { ...c, ...next } : c,
+        ),
+      }));
+      return id;
+    }
+    set({ isChangingBranch: true });
+    try {
+      const index = conversation.messages.findIndex(
+        (m) => m.id === messageId && m.role === "user",
+      );
+      if (index < 0) throw new Error("Message not found");
+      const persisted = await fetchConversationMessages(conversationId);
+      const original =
+        persisted.find((m) => m.id === messageId) ?? persisted[index];
+      if (
+        !original ||
+        original.role !== "user" ||
+        original.content !== conversation.messages[index].content
+      )
+        throw new Error("Conversation changed");
+      const dtos = await apiEditUserMessage(
+        conversationId,
+        original.id,
+        content,
+      );
+      const last = dtos[dtos.length - 1];
+      if (!last || last.role !== "user")
+        throw new Error("Edited message missing");
+      set((s) => ({
+        conversations: s.conversations.map((c) =>
+          c.id === conversationId
+            ? { ...c, messages: dtos.map(dtoToMessage) }
+            : c,
+        ),
+      }));
+      return last.id;
+    } finally {
+      set({ isChangingBranch: false });
+    }
+  },
+
+  selectUserBranch: async (conversationId, messageId, targetId) => {
+    const state = get();
+    const conversation = state.conversations.find(
+      (c) => c.id === conversationId,
+    );
+    if (
+      !conversation ||
+      state.isStreaming ||
+      state.isChangingBranch ||
+      conversation.saving
+    )
+      throw new Error("Chat is unavailable");
+    if (conversation.temporary) {
+      const next = selectTemporaryBranch(conversation, messageId, targetId);
+      set((s) => ({
+        conversations: s.conversations.map((c) =>
+          c.id === conversationId ? { ...c, ...next } : c,
+        ),
+      }));
+      return;
+    }
+    set({ isChangingBranch: true });
+    try {
+      const dtos = await apiSelectUserBranch(
+        conversationId,
+        messageId,
+        targetId,
+      );
+      set((s) => ({
+        conversations: s.conversations.map((c) =>
+          c.id === conversationId
+            ? { ...c, messages: dtos.map(dtoToMessage) }
+            : c,
+        ),
+      }));
+    } finally {
+      set({ isChangingBranch: false });
     }
   },
 

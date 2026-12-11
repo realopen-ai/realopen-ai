@@ -98,11 +98,13 @@ class Attachment:
     created_at: datetime = field(
         default_factory=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
+    message_id: str | None = None
 
 
 @dataclass
 class TemporaryChat:
     id: uuid.UUID
+    active_message_ids: set[str] | None = None
     touched: float = field(default_factory=time.monotonic)
     discarded: bool = False
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -164,7 +166,17 @@ class TemporaryChat:
             for ident, item in self.outputs.items()
         }
 
-    async def attach(self, files, message_index):
+    @property
+    def visible_attachments(self):
+        if self.active_message_ids is None:
+            return self.attachments
+        return [
+            item
+            for item in self.attachments
+            if item.message_id is None or item.message_id in self.active_message_ids
+        ]
+
+    async def attach(self, files, message_index, *, message_id=None):
         count = len(self.attachments)
         size = sum(len(item.data) for item in self.attachments)
         if count + len(files) > MAX_ATTACHMENTS:
@@ -189,6 +201,7 @@ class TemporaryChat:
                     message_index,
                     [(uuid.uuid4(), c) for c in chunks],
                     len(pages),
+                    message_id=message_id,
                 )
             )
         self.attachments.extend(additions)
@@ -197,7 +210,7 @@ class TemporaryChat:
     def search(self, query, limit, *, document_ids, exact_text=None):
         terms = set(query.casefold().split())
         matches = []
-        for item in self.attachments:
+        for item in self.visible_attachments:
             if item.id not in document_ids:
                 continue
             for chunk_id, chunk in item.chunks:
@@ -265,7 +278,9 @@ class TemporaryChat:
                     content_hash=hashlib.sha256(item.data).hexdigest(),
                     scope="private",
                     conversation_id=self.id,
-                    message_id=message_ids.get(item.message_index),
+                    message_id=message_ids.get(item.message_id)
+                    if item.message_id is not None
+                    else message_ids.get(item.message_index),
                     total_pages=item.pages or None,
                     total_chunks=len(chunks),
                     total_images=len(extracted),
@@ -294,7 +309,7 @@ class TemporaryChat:
     def artifact_catalog(self, offset):
         items = [
             {"id": str(item.id), "title": item.filename, "kind": "upload", "version": 1}
-            for item in self.attachments
+            for item in self.visible_attachments
             if not item.image
         ] + [
             {
@@ -340,7 +355,7 @@ class TemporaryChat:
             report = self.reports[str(ident)]
             return report["type"], report["filename"], versions[number - 1]
         item = next(
-            (item for item in self.attachments if item.id == ident and not item.image),
+            (item for item in self.visible_attachments if item.id == ident and not item.image),
             None,
         )
         if item is None or number not in (None, 1):

@@ -52,6 +52,7 @@ import httpx
 from sqlalchemy import select
 
 from app.config import settings
+from app.services.chat.branches import active_message_ids
 from app.db.models import Conversation, Message
 from app.db.session import async_session_factory
 from app.services.memory.store import (
@@ -733,7 +734,9 @@ async def get_messages_since_watermark(
     if not conv:
         return [], None
 
-    stmt = select(Message).where(Message.conversation_id == conv_uuid)
+    stmt = select(Message).where(
+        Message.conversation_id == conv_uuid, Message.id.in_(active_message_ids(conv_uuid))
+    )
     if conv.memory_watermark_message_id is not None:
         # Messages strictly after the watermark message, by created_at.
         # Using created_at avoids depending on auto-increment IDs.

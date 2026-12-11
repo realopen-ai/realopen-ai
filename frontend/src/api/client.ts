@@ -480,6 +480,7 @@ export async function fetchChatCommandSources(
 }
 
 export interface MessageDTO {
+  promptVersions?: { id: string; content: string }[];
   responseVersions?: MessageDTO[];
   responseVersionIndex?: number;
   id: string;
@@ -581,10 +582,15 @@ export async function createConversation(
 }
 
 export async function importTemporaryConversation(body: {
+  active_leaf_client_id?: string;
   id: string;
   title: string;
   model: string;
   messages: {
+    client_id?: string;
+    parent_client_id?: string | null;
+    branch_leaf_client_id?: string;
+    attachment_source_client_id?: string;
     role: "user" | "assistant";
     content: string;
     model?: string;
@@ -756,4 +762,38 @@ export async function searchPastConversations(
     dbgError(`   ❌ searchPastConversations error: ${err}`);
   }
   return [];
+}
+
+export async function editUserMessage(
+  conversationId: string,
+  messageId: string,
+  content: string,
+): Promise<MessageDTO[]> {
+  const response = await fetch(
+    `/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/edit`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content }),
+    },
+  );
+  if (!response.ok) throw new Error("Could not edit message");
+  return response.json();
+}
+
+export async function selectUserBranch(
+  conversationId: string,
+  messageId: string,
+  targetId: string,
+): Promise<MessageDTO[]> {
+  const response = await fetch(
+    `/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/branch`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message_id: targetId }),
+    },
+  );
+  if (!response.ok) throw new Error("Could not switch prompt version");
+  return response.json();
 }

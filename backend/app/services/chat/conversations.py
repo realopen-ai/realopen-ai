@@ -182,8 +182,14 @@ async def add_message(
     (default, NULL) or "voice". It is metadata only: voice messages are
     normal messages everywhere else. See migration c4e8f2a1b6d3.
     """
+    parent_id = await db.scalar(
+        select(Conversation.active_leaf_message_id)
+        .where(Conversation.id == conversation_id)
+        .with_for_update()
+    )
     msg = Message(
         id=uuid.uuid4(),
+        parent_message_id=parent_id,
         conversation_id=conversation_id,
         role=role,
         content=content,
@@ -203,13 +209,24 @@ async def add_message(
         created_at=datetime.utcnow(),
     )
     db.add(msg)
-    # Update conversation's updated_at
+    await db.flush()
+    # Every persistence path (text, voice, temporary-chat saving) appends to
+    # the selected branch through this shared service.
     await db.execute(
         update(Conversation)
         .where(Conversation.id == conversation_id)
-        .values(updated_at=datetime.utcnow())
+        .values(updated_at=datetime.utcnow(), active_leaf_message_id=msg.id)
     )
-    await db.flush()
+    from app.services.chat.branches import ancestor_ids
+
+    await db.execute(
+        update(Message)
+        .where(
+            Message.id.in_(ancestor_ids(conversation_id, msg.id)),
+            Message.role == "user",
+        )
+        .values(branch_leaf_message_id=msg.id)
+    )
     return msg
 
 
@@ -217,9 +234,14 @@ async def get_messages(
     db: AsyncSession, conversation_id: uuid.UUID, limit: int = 100
 ) -> List[Message]:
     """Get messages for a conversation, ordered by creation time."""
+    from app.services.chat.branches import active_message_ids
+
     result = await db.execute(
         select(Message)
-        .where(Message.conversation_id == conversation_id)
+        .where(
+            Message.conversation_id == conversation_id,
+            Message.id.in_(active_message_ids(conversation_id)),
+        )
         .order_by(Message.created_at.asc())
         .limit(limit)
     )

@@ -1,4 +1,12 @@
 {
+  "message.editPrompt": "تعديل الرسالة",
+  "message.cancelEdit": "إلغاء",
+  "message.saveAndSend": "حفظ وإرسال",
+  "message.promptVersions": "إصدارات الرسالة",
+  "message.previousPrompt": "الرسالة السابقة",
+  "message.nextPrompt": "الرسالة التالية",
+  "message.generateReply": "إنشاء رد",
+  "message.branchError": "تعذر تحديث المحادثة. حاول مجددًا.",
   "message.versions": "إصدارات الرد",
   "message.previousVersion": "الرد السابق",
   "message.nextVersion": "الرد التالي",

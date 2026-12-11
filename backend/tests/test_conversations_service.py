@@ -84,6 +84,9 @@ class FakeSession:
             return self._results.pop(0)
         return FakeResult(None)
 
+    async def scalar(self, stmt):
+        return None
+
     async def get(self, model, identifier):
         return None
 
