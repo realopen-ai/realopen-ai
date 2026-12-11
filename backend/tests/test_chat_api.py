@@ -2123,3 +2123,71 @@ async def test_regeneration_retains_original_image_input(client, env, monkeypatc
     assert response.status_code == 200
     assert env.agent_calls[0]["images"] == ["b3JpZ2luYWwtaW1hZ2U="]
     assert env.persists == []
+
+
+@pytest.mark.asyncio
+async def test_edited_prompt_reply_reuses_user_turn_and_server_context(client, env, monkeypatch):
+    user = make_msg(role="user", content="edited prompt", id=MSG_ID)
+    env.messages_result = [user]
+    db = AsyncMock()
+    db.get.return_value = None
+    monkeypatch.setattr(chat_module, "async_session_factory", lambda: SessionCtx(db))
+    monkeypatch.setattr(
+        chat_module.chat_branches,
+        "lock_conversation",
+        AsyncMock(return_value=SimpleNamespace(active_leaf_message_id=MSG_ID)),
+    )
+    db.execute.return_value = SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: []))
+    response = await client.post(
+        "/api/chat/stream",
+        json={
+            "conversation_id": str(CONV_ID),
+            "reuse_user_message_id": str(MSG_ID),
+            "messages": [{"role": "user", "content": "stale branch"}],
+        },
+    )
+    assert response.status_code == 200
+    assert not [call for call in env.persists if call["role"] == "user"]
+    assert len([call for call in env.persists if call["role"] == "assistant"]) == 1
+    assert env.agent_calls[0]["messages"] == [{"role": "user", "content": "edited prompt"}]
+    assert env.last_replace_existing is False
+
+
+@pytest.mark.asyncio
+async def test_reply_to_stale_branch_fails_without_persistence(client, env, monkeypatch):
+    db = AsyncMock()
+    monkeypatch.setattr(chat_module, "async_session_factory", lambda: SessionCtx(db))
+    monkeypatch.setattr(
+        chat_module.chat_branches,
+        "lock_conversation",
+        AsyncMock(return_value=SimpleNamespace(active_leaf_message_id=uuid.uuid4())),
+    )
+    response = await client.post(
+        "/api/chat/stream",
+        json={
+            "conversation_id": str(CONV_ID),
+            "reuse_user_message_id": str(MSG_ID),
+            "messages": [],
+        },
+    )
+    assert response.status_code == 409
+    assert not env.persists and not env.agent_calls
+
+
+@pytest.mark.parametrize("action,method,payload", [
+    ("edit", "post", {"content": "edited"}),
+    ("branch", "patch", {"message_id": str(MSG_ID)}),
+])
+@pytest.mark.asyncio
+async def test_branch_change_is_committed_before_response(client, env, monkeypatch, action, method, payload):
+    handler = "edit_user_message" if action == "edit" else "select_user_branch"
+    mutation = AsyncMock()
+    monkeypatch.setattr(chat_module.chat_branches, handler, mutation)
+    env.messages_result = [make_msg(role="user", content="edited")]
+    response = await getattr(client, method)(
+        f"/api/conversations/{CONV_ID}/messages/{MSG_ID}/{action}", json=payload
+    )
+    assert response.status_code == 200
+    assert response.json()[0]["content"] == "edited"
+    mutation.assert_awaited_once()
+    env.request_db.commit.assert_awaited_once()
