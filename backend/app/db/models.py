@@ -484,6 +484,8 @@ class Message(Base):
     # "completed"; live turns progress through "streaming" and may finish
     # as "interrupted" or "error".
     completion_status = Column(String(20), nullable=False, default="completed")
+    response_versions = Column(JSONB, nullable=True)
+    response_version_index = Column(Integer, nullable=True)
 
     created_at = Column(DateTime, default=datetime.utcnow)
 

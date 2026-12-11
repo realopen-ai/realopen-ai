@@ -384,7 +384,8 @@ def env(monkeypatch, db_override):
     async def fake_idle(cid):
         e.marks.append(("idle", cid))
 
-    async def fake_start(conv_id, source):
+    async def fake_start(conv_id, source, *, replace_existing=True):
+        e.last_replace_existing = replace_existing
         e.start_stream_calls.append(conv_id)
         events = [chunk async for chunk in source]
         return FakeActiveStream(events)
@@ -2045,3 +2046,80 @@ async def test_temporary_document_thumbnail_stays_with_its_session(client, monke
     finally:
         discard_session(session.id)
         discard_session(other.id)
+
+
+@pytest.mark.asyncio
+async def test_regeneration_updates_existing_response_without_persisting_user(client, env, monkeypatch):
+    context = [{"role": "user", "content": "original question"}]
+    prepare = AsyncMock(return_value=(context, DOC_ID))
+    monkeypatch.setattr(chat_module.conv_service, "prepare_regeneration", prepare, raising=False)
+    session = AsyncMock()
+    session.execute.return_value = SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: []))
+    monkeypatch.setattr(chat_module, "async_session_factory", lambda: SessionCtx(session))
+    response = await client.post("/api/chat/stream", json={
+        "conversation_id": str(CONV_ID), "regenerate_message_id": str(MSG_ID),
+        "messages": [{"role": "user", "content": "untrusted context"}],
+    })
+    assert response.status_code == 200
+    assert env.persists == []
+    assert env.last_replace_existing is False
+    assert env.agent_calls[0]["messages"] == context
+    assert env.updates and all(item["message_id"] == MSG_ID for item in env.updates)
+    assert env.updates[-1]["completion_status"] == "completed"
+    prepare.assert_awaited_once_with(session, CONV_ID, MSG_ID)
+
+
+@pytest.mark.asyncio
+async def test_regeneration_requires_conversation(client, env):
+    response = await client.post("/api/chat/stream", json={
+        "messages": [], "regenerate_message_id": str(MSG_ID),
+    })
+    assert response.status_code == 400
+    assert not env.persists
+    assert not env.agent_calls
+
+
+@pytest.mark.asyncio
+async def test_response_version_selection_persists_and_validates_bounds(client, env, monkeypatch):
+    from app.services.chat.conversations import message_to_dict
+    monkeypatch.setattr(chat_module.conv_service, "message_to_dict", message_to_dict)
+    original = await chat_module.conv_service.message_to_dict(make_msg(role="assistant", content="first"))
+    message = make_msg(role="assistant", content="second", response_versions=[original], response_version_index=None)
+    env.request_db.scalar = AsyncMock(return_value=message)
+    env.request_db.flush = AsyncMock()
+    url = f"/api/conversations/{CONV_ID}/messages/{message.id}/version"
+    response = await client.patch(url, json={"index": 0})
+    assert response.status_code == 200
+    assert response.json()["content"] == "first"
+    assert message.response_version_index == 0
+    response = await client.patch(url, json={"index": 2})
+    assert response.status_code == 400
+    assert message.response_version_index == 0
+
+
+@pytest.mark.asyncio
+async def test_version_selection_rejects_a_response_being_regenerated(client, env):
+    message = make_msg(role="assistant", completion_status="streaming", response_versions=[], response_version_index=None)
+    env.request_db.scalar = AsyncMock(return_value=message)
+    response = await client.patch(f"/api/conversations/{CONV_ID}/messages/{message.id}/version", json={"index": 0})
+    assert response.status_code == 409
+    assert message.response_version_index is None
+
+
+@pytest.mark.asyncio
+async def test_regeneration_retains_original_image_input(client, env, monkeypatch, tmp_path):
+    context = [{"role": "user", "content": "describe"}]
+    monkeypatch.setattr(chat_module.conv_service, "prepare_regeneration", AsyncMock(return_value=(context, DOC_ID)), raising=False)
+    image = tmp_path / "source.png"
+    image.write_bytes(b"original-image")
+    document = SimpleNamespace(id=DOC_ID, file_path="documents/source.png")
+    session = AsyncMock()
+    session.execute.return_value = SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [document]))
+    monkeypatch.setattr(chat_module, "async_session_factory", lambda: SessionCtx(session))
+    monkeypatch.setattr(chat_module.rag_service, "get_document_dir", lambda ident: tmp_path)
+    response = await client.post("/api/chat/stream", json={
+        "conversation_id": str(CONV_ID), "regenerate_message_id": str(MSG_ID), "messages": context,
+    })
+    assert response.status_code == 200
+    assert env.agent_calls[0]["images"] == ["b3JpZ2luYWwtaW1hZ2U="]
+    assert env.persists == []

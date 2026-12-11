@@ -29,7 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
-from app.db.models import Conversation, Document
+from app.db.models import Conversation, Document, Message
 
 from app.agent.service import run_agent_stream
 from app.agent.routing import is_find_command, is_sources_command
@@ -117,6 +117,7 @@ class ChatRequest(BaseModel):
     # Slash command options from frontend
     model_override: Optional[str] = None
     shrug: Optional[bool] = None
+    regenerate_message_id: Optional[uuid.UUID] = None
     resume_coder_task_id: Optional[uuid.UUID] = None
     temporary_id: Optional[uuid.UUID] = None
     selected_source_ids: list[uuid.UUID] = Field(
@@ -312,7 +313,7 @@ async def _persist_assistant_snapshot(
             model=model,
             **values,
         )
-    await update_message_standalone(message_id, **values)
+    await update_message_standalone(message_id, model=model, **values)
     return message_id
 
 
@@ -446,10 +447,52 @@ async def _chat_stream(
                 raise HTTPException(409, str(error)) from None
         resolved_model = await model_prefs.resolve_task_model("coder")
 
+    regeneration_images = []
+    if request.regenerate_message_id:
+        if request.resume_coder_task_id:
+            raise HTTPException(400, "Regeneration cannot resume a coding task")
+        if not conv_id and not temporary:
+            raise HTTPException(400, "A conversation is required to regenerate")
+        if conv_id:
+            current_stream = get_stream(str(conv_id))
+            if current_stream and not current_stream.done:
+                raise HTTPException(409, "Wait for the current response to finish")
+            async with async_session_factory() as db:
+                messages, source_user_id = await conv_service.prepare_regeneration(
+                    db, conv_id, request.regenerate_message_id
+                )
+                image_documents = (
+                    (
+                        await db.execute(
+                            select(Document)
+                            .where(
+                                Document.conversation_id == conv_id,
+                                Document.message_id == source_user_id,
+                                Document.mime_type.startswith("image/"),
+                            )
+                            .order_by(Document.created_at, Document.id)
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                for document in image_documents:
+                    path = confined_path(
+                        rag_service.get_document_dir(document.id), Path(document.file_path).name
+                    )
+                    if not path.is_file():
+                        raise HTTPException(
+                            409, "The original image attachment is no longer available"
+                        )
+                    regeneration_images.append(
+                        base64.b64encode(await asyncio.to_thread(path.read_bytes)).decode("ascii")
+                    )
+                await db.commit()
+
     # Persist the user message EAGERLY using an independent session.
     # We must commit before returning the StreamingResponse because there
     # is no request-scoped DB session to rely on.
-    if conv_id and messages:
+    if conv_id and messages and not request.regenerate_message_id:
         await _persist_message(
             conv_id,
             "user",
@@ -491,7 +534,7 @@ async def _chat_stream(
         chunk_count = 0
         request_start = time.monotonic()
         builder = _BlockBuilder()
-        assistant_message_id: uuid.UUID | None = None
+        assistant_message_id: uuid.UUID | None = request.regenerate_message_id if _conv_id else None
         completion_status = "completed"
 
         # Title the conversation before the agent loop. This generator is
@@ -557,7 +600,11 @@ async def _chat_stream(
                                 "total_images": 0,
                             }
                         ) + "\n\n"
-            image_data = [
+            if temporary and request.regenerate_message_id and session:
+                attachments = [
+                    item for item in session.attachments if item.message_index == len(messages) - 1
+                ]
+            image_data = regeneration_images + [
                 base64.b64encode(item.data).decode("ascii")
                 for item in attachments
                 if item.image
@@ -697,7 +744,7 @@ async def _chat_stream(
         )
 
         # Finalize the same assistant row that was created after round one.
-        if _conv_id and builder.blocks:
+        if _conv_id and (builder.blocks or request.regenerate_message_id):
             assistant_message_id = await _persist_assistant_snapshot(
                 _conv_id,
                 _resolved_model,
@@ -820,7 +867,7 @@ async def _chat_stream(
     active_stream = await start_stream(
         str(_conv_id),
         generate(),
-        **({"replace_existing": False} if request.resume_coder_task_id else {}),
+        **({"replace_existing": False} if request.resume_coder_task_id or request.regenerate_message_id else {}),
     )
     return StreamingResponse(
         active_stream.subscribe(),
@@ -1549,6 +1596,8 @@ class TemporaryChatMessage(BaseModel):
     deliverables: list[dict[str, Any]] | None = None
     generation_duration: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     completion_status: Literal["completed", "interrupted", "error"] = "completed"
+    response_versions: list[dict[str, Any]] | None = None
+    response_version_index: int | None = Field(default=None, ge=0)
 
 
 class SaveTemporaryChat(BaseModel):
@@ -1613,7 +1662,20 @@ async def save_temporary_chat(
                                 )
                         return content
 
+                    def saved_version(value):
+                        if isinstance(value, list):
+                            return [saved_version(item) for item in value]
+                        if isinstance(value, dict):
+                            if value.get("temporary_output_id") in outputs:
+                                return outputs[value["temporary_output_id"]]
+                            if value.get("report_id") in reports:
+                                return reports[value["report_id"]]
+                            return {key: saved_version(item) for key, item in value.items()}
+                        return saved_text(value)
+
                     for row in rows:
+                        if getattr(row, "response_versions", None):
+                            row.response_versions = saved_version(row.response_versions)
                         row.content = saved_text(row.content)
                         for block in row.blocks or []:
                             if block.get("content"):
@@ -1712,6 +1774,40 @@ async def get_conversation(
         "conversation": await conv_service.conversation_to_dict(conv),
         "messages": await _messages_with_images(db, conv_id, msgs),
     }
+
+
+class ResponseVersionSelection(BaseModel):
+    index: int = Field(ge=0)
+
+
+@router.patch("/conversations/{conversation_id}/messages/{message_id}/version")
+async def select_response_version(
+    conversation_id: uuid.UUID,
+    message_id: uuid.UUID,
+    body: ResponseVersionSelection,
+    db: AsyncSession = Depends(get_db),
+):
+    stream = get_stream(str(conversation_id))
+    if stream and not stream.done:
+        raise HTTPException(409, "Wait for the current response to finish")
+    message = await db.scalar(
+        select(Message)
+        .where(
+            Message.id == message_id,
+            Message.conversation_id == conversation_id,
+            Message.role == "assistant",
+        )
+        .with_for_update()
+    )
+    if message is None:
+        raise HTTPException(404, "Assistant message not found")
+    if message.completion_status == "streaming":
+        raise HTTPException(409, "Wait for the current response to finish")
+    if body.index > len(message.response_versions or []):
+        raise HTTPException(400, "Response version not found")
+    message.response_version_index = body.index
+    await db.flush()
+    return await conv_service.message_to_dict(message)
 
 
 @router.delete("/conversations/{conversation_id}")
