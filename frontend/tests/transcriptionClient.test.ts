@@ -56,3 +56,55 @@ test("transcription client forwards saved clip ids, edited text, and cancellatio
     globalThis.fetch = original;
   }
 });
+
+test("subtitle response parsing rejects malformed cues and external previews", () => {
+  const cues = [{ id: "one", start: 0, end: 1, text: "مرحبا" }];
+  assert.equal(
+    parseTranscript({
+      ...job,
+      subtitles: true,
+      cues,
+      preview_url: `/api/studio/transcripts/${id}/preview`,
+    }).cues?.length,
+    1,
+  );
+  for (const patch of [
+    { cues: [{ ...cues[0], end: Infinity }] },
+    { cues: [{ ...cues[0], text: 2 }] },
+    { cues: [cues[0], cues[0]] },
+    { preview_url: "https://evil.test/preview" },
+  ])
+    assert.throws(() => parseTranscript({ ...job, ...patch }));
+  assert.equal(
+    client.exportUrl(id, "srt"),
+    `/api/studio/transcripts/${id}/export?format=srt`,
+  );
+  assert.equal(
+    client.exportUrl(id, "vtt"),
+    `/api/studio/transcripts/${id}/export?format=vtt`,
+  );
+});
+
+test("subtitle generation reuses clips and saves cue edits through validated URLs", async () => {
+  const original = globalThis.fetch;
+  const calls: { url: string; init?: RequestInit }[] = [];
+  globalThis.fetch = async (input, init) => {
+    calls.push({ url: String(input), init });
+    return new Response(JSON.stringify(job));
+  };
+  try {
+    await client.create({ video_id: id, subtitles: true });
+    const cues = [{ id: "one", start: 0.5, end: 2, text: "edited" }];
+    await client.saveCues(id, cues);
+    await client.upload(new File(["audio"], "speech.wav"), true);
+    assert.deepEqual(JSON.parse(String(calls[0].init?.body)), {
+      video_id: id,
+      subtitles: true,
+    });
+    assert.deepEqual(JSON.parse(String(calls[1].init?.body)), { cues });
+    assert.equal(calls[2].url, "/api/studio/transcripts/upload?subtitles=true");
+    await assert.rejects(() => client.saveCues("../secret", cues));
+  } finally {
+    globalThis.fetch = original;
+  }
+});
