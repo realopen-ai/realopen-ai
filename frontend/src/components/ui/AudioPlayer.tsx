@@ -201,12 +201,14 @@ export function AudioPlayer({
   previewEnd = null,
   previewPosition,
   analyzeWaveform = true,
+  onTimeChange,
 }: {
   shortcutsEnabled?: boolean;
   previewStart?: number;
   previewEnd?: number | null;
   previewPosition?: { time: number };
   analyzeWaveform?: boolean;
+  onTimeChange?: (seconds: number) => void;
   src: string;
   duration?: number;
   label: string;
@@ -245,6 +247,11 @@ export function AudioPlayer({
     >
       <audio
         ref={media}
+        onSeeked={(event) => onTimeChange?.(event.currentTarget.currentTime)}
+        onPause={(event) => onTimeChange?.(event.currentTarget.currentTime)}
+        onTimeUpdate={(event) =>
+          onTimeChange?.(event.currentTarget.currentTime)
+        }
         onPlay={(event) =>
           window.dispatchEvent(
             new CustomEvent("realopen-audio-start", {

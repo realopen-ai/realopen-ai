@@ -1,4 +1,10 @@
+import { subtitleError, type SubtitleCue } from "../lib/subtitleCues.ts";
 export interface Transcript {
+  subtitles?: boolean;
+  cues?: SubtitleCue[];
+  subtitle_timing?: "estimated" | "edited" | null;
+  preview?: { kind: "audio" | "video"; media_type: string } | null;
+  preview_url?: string;
   id: string;
   name: string;
   created_at: string;
@@ -35,6 +41,25 @@ export function parseTranscript(value: unknown): Transcript {
     (item.text !== undefined && typeof item.text !== "string")
   )
     throw new Error("Invalid transcript response.");
+  if (
+    item.cues !== undefined &&
+    (!Array.isArray(item.cues) ||
+      item.cues.some(
+        (cue) =>
+          !cue ||
+          typeof cue.id !== "string" ||
+          typeof cue.text !== "string" ||
+          !Number.isFinite(cue.start) ||
+          !Number.isFinite(cue.end),
+      ) ||
+      subtitleError(item.cues, item.duration))
+  )
+    throw new Error("Invalid subtitle response.");
+  if (
+    item.preview_url !== undefined &&
+    item.preview_url !== `/api/studio/transcripts/${item.id}/preview`
+  )
+    throw new Error("Invalid preview URL.");
   return item;
 }
 const base = "/api/studio/transcripts";
@@ -71,15 +96,24 @@ export const transcriptionClient = {
       await (await request(idPath(id), { signal })).json(),
     );
   },
-  async upload(file: File) {
+  async upload(file: File, subtitles = false) {
     const form = new FormData();
     form.append("file", file);
     return parseTranscript(
-      await (await request("/upload", { method: "POST", body: form })).json(),
+      await (
+        await request(`/upload?subtitles=${subtitles ? "true" : "false"}`, {
+          method: "POST",
+          body: form,
+        })
+      ).json(),
     );
   },
-  async create(source: { audio_id?: string; video_id?: string }) {
-    for (const id of Object.values(source)) idPath(id);
+  async create(source: {
+    audio_id?: string;
+    video_id?: string;
+    subtitles?: boolean;
+  }) {
+    for (const id of [source.audio_id, source.video_id]) if (id) idPath(id);
     return parseTranscript(
       await (
         await request("", {
@@ -106,12 +140,23 @@ export const transcriptionClient = {
       ).json(),
     );
   },
+  async saveCues(id: string, cues: SubtitleCue[]) {
+    return parseTranscript(
+      await (
+        await request(idPath(id), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cues }),
+        })
+      ).json(),
+    );
+  },
   async delete(id: string) {
     await request(idPath(id), { method: "DELETE" });
   },
-  exportUrl(id: string, format: "txt" | "json") {
-    return (
-      base + idPath(id) + `/export?format=${format === "json" ? "json" : "txt"}`
-    );
+  exportUrl(id: string, format: "txt" | "json" | "srt" | "vtt") {
+    if (!["txt", "json", "srt", "vtt"].includes(format))
+      throw new Error("Invalid export format.");
+    return base + idPath(id) + `/export?format=${format}`;
   },
 };
