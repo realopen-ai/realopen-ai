@@ -19,6 +19,10 @@ export function mediaPreviewUrl(
   );
   if (video && uuid.test(video[1]))
     return `/api/studio/video/assets/${encodeURIComponent(video[1])}/media`;
+  const transcript =
+    /^\/api\/studio\/transcripts\/([0-9a-f-]{36})\/preview$/.exec(value);
+  if (transcript && uuid.test(transcript[1]))
+    return `/api/studio/transcripts/${encodeURIComponent(transcript[1])}/preview`;
   try {
     const base = new URL(origin);
     if (!["http:", "https:"].includes(base.protocol) || base.origin !== origin)

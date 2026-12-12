@@ -1,3 +1,4 @@
+import { SubtitleEditor } from "./SubtitleEditor";
 import { useSearchParams } from "react-router-dom";
 import { transcriptionQueue } from "@/lib/transcriptionQueue";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -29,6 +30,8 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
   const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState<Transcript | null>(null);
   const [text, setText] = useState("");
+  const [withSubtitles, setWithSubtitles] = useState(true);
+  const [subtitleDirty, setSubtitleDirty] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -40,7 +43,9 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
   const selection = useRef<string | null>(null);
   const completed = useRef<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const dirty = selected?.state === "completed" && text !== selected.text;
+  const dirty =
+    subtitleDirty ||
+    (selected?.state === "completed" && text !== selected.text);
   const pending = jobs.filter(transcriptionPending);
   async function sources(reset = false) {
     const [a, v] = await Promise.all([
@@ -274,6 +279,20 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                   </Button>
                 </div>
               )}
+              <label className="flex items-start gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={withSubtitles}
+                  disabled={busy}
+                  onChange={(event) => setWithSubtitles(event.target.checked)}
+                />
+                <span>
+                  {t("subtitles.generate")}
+                  <span className="mt-1 block text-[11px] text-muted-foreground">
+                    {t("subtitles.generationHelp")}
+                  </span>
+                </span>
+              </label>
               <Button
                 className="w-full"
                 disabled={
@@ -290,11 +309,17 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                     )
                       return;
                     const job = file
-                      ? await client.upload(file)
+                      ? await client.upload(file, withSubtitles)
                       : await client.create(
                           chosenAudio
-                            ? { audio_id: chosenAudio.id }
-                            : { video_id: chosenVideo!.id },
+                            ? {
+                                audio_id: chosenAudio.id,
+                                subtitles: withSubtitles,
+                              }
+                            : {
+                                video_id: chosenVideo!.id,
+                                subtitles: withSubtitles,
+                              },
                         );
                     selection.current = job.id;
                     completed.current = null;
@@ -315,23 +340,28 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                 )}
               </Button>
             </section>
-            {media && (
-              <section className="rounded-xl border border-border bg-card p-3">
-                {chosenVideo || file?.type.startsWith("video/") ? (
-                  <VideoPlayer
-                    src={media}
-                    label={file?.name || chosenVideo?.name || ""}
-                    shortcutsEnabled={active}
-                  />
-                ) : (
-                  <AudioPlayer
-                    src={media}
-                    label={file?.name || chosenAudio?.text || ""}
-                    shortcutsEnabled={active}
-                  />
-                )}
-              </section>
-            )}
+            {media &&
+              !(
+                selected?.subtitles &&
+                selected.state === "completed" &&
+                selected.preview_url
+              ) && (
+                <section className="rounded-xl border border-border bg-card p-3">
+                  {chosenVideo || file?.type.startsWith("video/") ? (
+                    <VideoPlayer
+                      src={media}
+                      label={file?.name || chosenVideo?.name || ""}
+                      shortcutsEnabled={active}
+                    />
+                  ) : (
+                    <AudioPlayer
+                      src={media}
+                      label={file?.name || chosenAudio?.text || ""}
+                      shortcutsEnabled={active}
+                    />
+                  )}
+                </section>
+              )}
           </div>
           <section className="space-y-3 rounded-xl border border-border bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -373,7 +403,21 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                 </Button>
               </>
             )}
+            {selected?.state === "completed" && selected.subtitles && (
+              <SubtitleEditor
+                key={selected.id}
+                transcript={selected}
+                active={active}
+                onDirty={setSubtitleDirty}
+                onSaved={(value) => {
+                  setSelected(value);
+                  setText(value.text ?? "");
+                  setSubtitleDirty(false);
+                }}
+              />
+            )}
             <textarea
+              readOnly={!!selected?.subtitles}
               aria-label={t("transcribe.transcript")}
               className="min-h-80 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm leading-relaxed"
               value={text}
@@ -384,7 +428,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
-                disabled={!dirty || busy}
+                disabled={!dirty || busy || !!selected?.subtitles}
                 onClick={() =>
                   void action(async () => {
                     if (selected)
@@ -426,7 +470,11 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
               </p>
             )}
             <p className="text-[11px] text-muted-foreground">
-              {t("transcribe.timingNote")}
+              {t(
+                selected?.subtitles
+                  ? "subtitles.transcriptHelp"
+                  : "transcribe.timingNote",
+              )}
             </p>
           </section>
           <section className="space-y-2 rounded-xl border border-border bg-card p-3 xl:max-h-[70vh] xl:overflow-y-auto">

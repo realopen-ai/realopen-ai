@@ -11,7 +11,12 @@ from uuid import UUID, uuid4
 
 from filelock import FileLock, Timeout
 from app.config import settings
-from app.services.media import converter as media_converter, ffmpeg as media_ffmpeg, studio_audio
+from app.services.media import (
+    converter as media_converter,
+    ffmpeg as media_ffmpeg,
+    studio_audio,
+    subtitles as subtitle_service,
+)
 from app.services.video import studio as studio_video
 from app.services.images import diffusion
 from app.voice.asr import create_asr_engine
@@ -59,9 +64,10 @@ def write(record):
     part.replace(folder(record["id"]) / "record.json")
 
 
-def clean(directory):
-    for name in ("source", "audio.pcm"):
-        (directory / name).unlink(missing_ok=True)
+def clean(directory, *, keep=None):
+    for name in ("source", "audio.pcm", "preview.wav"):
+        if name != keep:
+            (directory / name).unlink(missing_ok=True)
 
 
 def history():
@@ -90,7 +96,7 @@ def history():
                     {
                         key: value
                         for key, value in record.items()
-                        if key not in {"text", "chunks", "spec"}
+                        if key not in {"text", "chunks", "spec", "cues", "source_media_type"}
                     }
                 )
             except (OSError, ValueError, TypeError, KeyError):
@@ -107,7 +113,7 @@ async def completed_io(function, *args):
         raise
 
 
-async def create(*, upload=None, audio_id=None, video_id=None):
+async def create(*, upload=None, audio_id=None, video_id=None, subtitles=False):
     if sum(value is not None for value in (upload, audio_id, video_id)) != 1:
         raise ValueError("Choose exactly one source")
     if not settings.VOICE_ENABLED:
@@ -136,7 +142,7 @@ async def create(*, upload=None, audio_id=None, video_id=None):
             clip = await asyncio.to_thread(studio_video.detail, video_id)
             source = studio_video.file(video_id)
             name = clip["name"]
-        info = await media_converter.probe(source)
+        info = await media_converter.probe(source, **({"oriented": True} if subtitles else {}))
         if not info["audio"] or not 0 < info["duration"] <= 1800:
             raise ValueError("Choose audio or video with an audio track, up to 30 minutes.")
         ident = str(uuid4())
@@ -156,6 +162,11 @@ async def create(*, upload=None, audio_id=None, video_id=None):
             "edited": False,
             "model": values["model"],
             "spec": values,
+            "subtitles": subtitles,
+            "cues": [],
+            "subtitle_timing": "estimated" if subtitles else None,
+            "preview": None,
+            "source_media_type": info.get("media_type"),
         }
         if sum(row["state"] in PENDING for row in history()) >= 8:
             raise ValueError("The transcription queue is full.")
@@ -182,7 +193,12 @@ async def create(*, upload=None, audio_id=None, video_id=None):
 
 
 def public(record):
-    return {key: value for key, value in record.items() if key != "spec"}
+    value = {
+        key: value for key, value in record.items() if key not in {"spec", "source_media_type"}
+    }
+    if record.get("preview") and record["state"] == "completed":
+        value["preview_url"] = f"/api/studio/transcripts/{record['id']}/preview"
+    return value
 
 
 async def run(record, lock):
@@ -206,6 +222,11 @@ async def run(record, lock):
                         "-map",
                         "0:a:0",
                         "-vn",
+                        *(
+                            ["-af", "aresample=async=1:first_pts=0"]
+                            if record.get("subtitles")
+                            else []
+                        ),
                         "-t",
                         "1800",
                         "-ac",
@@ -230,46 +251,71 @@ async def run(record, lock):
                             message="Transcribing audio", percent=5 + int(offset / size * 90)
                         )
                         write(record)
-                        hardware = None
-                        if not settings.VOICE_RUNTIME_URL:
-                            hardware = await diffusion._lock()
-                        try:
-
-                            async def recognize():
-                                await engine.start_stream()
-                                await engine.feed_audio(data)
-                                return await engine.finish_stream()
-
-                            inference = asyncio.create_task(recognize())
-                            try:
-                                text = await asyncio.shield(inference)
-                            except asyncio.CancelledError:
-                                await inference
-                                raise
-                        finally:
-                            try:
-                                await engine.cancel()
-                            finally:
-                                if hardware:
-                                    hardware.release()
-                        if not isinstance(text, str):
-                            raise ValueError("Invalid ASR response")
-                        chunk = {
-                            "start": offset / 32000,
-                            "end": (offset + len(data)) / 32000,
-                            "text": text.strip(),
-                        }
-                        combined = "\n".join(
-                            value for value in (record["text"], chunk["text"]) if value
+                        regions = (
+                            await asyncio.to_thread(subtitle_service.speech_regions, data)
+                            if record.get("subtitles")
+                            else [(0, len(data))]
                         )
-                        if len(combined) > MAX_TEXT:
-                            raise ValueError("Transcript exceeds its size limit")
-                        record["chunks"].append(chunk)
-                        record["text"] = combined
+                        for begin, finish in regions:
+                            hardware = None
+                            if not settings.VOICE_RUNTIME_URL:
+                                hardware = await diffusion._lock()
+                            try:
+
+                                async def recognize():
+                                    await engine.start_stream()
+                                    await engine.feed_audio(data[begin:finish])
+                                    return await engine.finish_stream()
+
+                                inference = asyncio.create_task(recognize())
+                                try:
+                                    text = await asyncio.shield(inference)
+                                except asyncio.CancelledError:
+                                    await inference
+                                    raise
+                            finally:
+                                try:
+                                    await engine.cancel()
+                                finally:
+                                    if hardware:
+                                        hardware.release()
+                            if not isinstance(text, str):
+                                raise ValueError("Invalid ASR response")
+                            chunk = {
+                                "start": round((offset + begin) / 32000, 3),
+                                "end": round(min(record["duration"], (offset + finish) / 32000), 3),
+                                "text": text.strip(),
+                            }
+                            combined = "\n".join(
+                                value for value in (record["text"], chunk["text"]) if value
+                            )
+                            if len(combined) > MAX_TEXT:
+                                raise ValueError("Transcript exceeds its size limit")
+                            record["chunks"].append(chunk)
+                            record["text"] = combined
+                            if record.get("subtitles"):
+                                record["cues"].extend(
+                                    subtitle_service.estimate_cues(
+                                        chunk["text"], chunk["start"], chunk["end"]
+                                    )
+                                )
+                                if len(record["cues"]) > subtitle_service.MAX_CUES:
+                                    raise ValueError("Too many subtitle cues")
+                            write(record)
                         offset += len(data)
                         write(record)
             finally:
                 await engine.cancel()
+            if record.get("subtitles"):
+                record["cues"] = subtitle_service.validate_cues(record["cues"], record["duration"])
+                media_type = record.get("source_media_type")
+                if media_type in {"video/mp4", "video/webm", "video/quicktime"}:
+                    record["preview"] = {"kind": "video", "media_type": media_type}
+                else:
+                    await completed_io(
+                        subtitle_service.audio_preview, pcm, directory / "preview.wav"
+                    )
+                    record["preview"] = {"kind": "audio", "media_type": "audio/wav"}
             record.update(state="completed", message="Transcript ready", percent=100)
             write(record)
 
@@ -300,7 +346,10 @@ async def run(record, lock):
             watcher.cancel()
             with suppress(asyncio.CancelledError):
                 await watcher
-        clean(directory)
+        keep = None
+        if record["state"] == "completed" and record.get("preview"):
+            keep = "source" if record["preview"]["kind"] == "video" else "preview.wav"
+        clean(directory, keep=keep)
         write(record)
         lock.release()
 
@@ -312,12 +361,20 @@ def cancel(ident):
     return public(read(ident))
 
 
-def update(ident, text):
+def update(ident, text=None, cues=None):
     lock = FileLock(folder(ident) / ".active", timeout=0)
     with lock:
         record = read(ident)
         if record["state"] != "completed":
             raise ValueError("Wait for transcription to finish")
+        if cues is not None:
+            record["cues"] = subtitle_service.validate_cues(cues, record["duration"])
+            record["subtitle_timing"] = "edited"
+            text = "\n".join(cue["text"].replace("\n", " ") for cue in record["cues"])
+        elif record.get("cues") and text != record["text"]:
+            raise ValueError("Edit subtitle cues to preserve their timing")
+        if not isinstance(text, str) or len(text) > MAX_TEXT:
+            raise ValueError("Invalid transcript text")
         record.update(text=text, edited=True)
         write(record)
         return public(record)
