@@ -1,7 +1,7 @@
 {
   "subtitles.transcriptHelp": "يعكس النص تعديلات الترجمة المحفوظة. عدّل النص الموقّت في محرر المقاطع أعلاه.",
   "subtitles.generate": "إنشاء ترجمات نصية",
-  "subtitles.generationHelp": "توقيت تقديري حسب مناطق الكلام دون تنزيل نموذج إضافي.",
+  "subtitles.generationHelp": "أنشئ مقاطع قابلة للتعديل بمحاذاة الكلمات أو بتوقيت تقديري للكلام.",
   "subtitles.editor": "الترجمات النصية",
   "subtitles.estimated": "توقيت تقديري",
   "subtitles.manual": "توقيت معدل يدويًا",
@@ -1679,5 +1679,19 @@
   "transcribe.state.failed": "فشل",
   "transcribe.state.cancelled": "ملغى",
   "transcribe.open": "فتح النص المنسوخ",
-  "transcribe.progress": "تقدم النسخ"
+  "transcribe.progress": "تقدم النسخ",
+  "subtitles.timingMethod": "توقيت الترجمة",
+  "subtitles.wordAligned": "محاذاة الكلمات Qwen3",
+  "subtitles.mixed": "توقيت محاذى وتقديري",
+  "subtitles.language": "لغة الكلام",
+  "subtitles.chooseLanguage": "اختر اللغة المستخدمة في المقطع",
+  "subtitles.languageHelp": "اختر اللغة المنطوقة فعليًا. لا يدعم نموذج المحاذاة العربية؛ يمكنك استخدام التوقيت التقديري.",
+  "subtitles.install": "تثبيت نموذج المحاذاة",
+  "subtitles.installing": "جارٍ إعداد محاذاة الترجمة…",
+  "subtitles.ready": "نموذج المحاذاة جاهز.",
+  "subtitles.installHelp": "ثبّت النموذج مرة واحدة. يُعاد استخدام أوزان التجربة عند توفرها.",
+  "subtitles.unsupportedHardware": "تتطلب المحاذاة مضيف Apple Silicon أصليًا متوافقًا بذاكرة 16 غيغابايت على الأقل. يبقى التوقيت التقديري متاحًا على الأجهزة الأخرى.",
+  "subtitles.alignedHelp": "تتبع حدود المقاطع الكلمات المحاذاة. راجع التوقيت أثناء التشغيل قبل التصدير. تغيير وقت البداية أو النهاية يعرض ذلك الموضع.",
+  "subtitles.alignmentWarning": "استُخدم توقيت تقديري لبعض المقاطع في البداية بسبب تعذر محاذاة الكلمات. راجع الترجمة قبل التصدير.",
+  "subtitles.reviewHelp": "راجع أوقات المقاطع أثناء التشغيل قبل التصدير. تغيير وقت البداية أو النهاية يعرض ذلك الموضع."
 }

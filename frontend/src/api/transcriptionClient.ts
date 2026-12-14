@@ -1,8 +1,33 @@
 import { subtitleError, type SubtitleCue } from "../lib/subtitleCues.ts";
+export interface AlignmentConfig {
+  eligible: boolean;
+  installed: boolean;
+  model: string;
+  languages: string[];
+  reason: string;
+}
+export interface TranscriptionConfig {
+  ready: boolean;
+  enabled: boolean;
+  ffmpeg: boolean;
+  asr?: { language?: string };
+  alignment?: AlignmentConfig;
+}
+export interface SubtitleOptions {
+  timing_method?: "estimated" | "aligned";
+  alignment_language?: string;
+}
 export interface Transcript {
   subtitles?: boolean;
   cues?: SubtitleCue[];
-  subtitle_timing?: "estimated" | "edited" | null;
+  subtitle_timing?: "estimated" | "aligned" | "mixed" | "edited" | null;
+  alignment_warning?: boolean;
+  alignment?: {
+    model: string;
+    language: string;
+    aligned_chunks: number;
+    estimated_chunks: number;
+  } | null;
   preview?: { kind: "audio" | "video"; media_type: string } | null;
   preview_url?: string;
   id: string;
@@ -42,6 +67,11 @@ export function parseTranscript(value: unknown): Transcript {
   )
     throw new Error("Invalid transcript response.");
   if (
+    item.subtitle_timing != null &&
+    !["estimated", "aligned", "mixed", "edited"].includes(item.subtitle_timing)
+  )
+    throw new Error("Invalid subtitle timing method.");
+  if (
     item.cues !== undefined &&
     (!Array.isArray(item.cues) ||
       item.cues.some(
@@ -80,10 +110,50 @@ function idPath(id: string) {
   return `/${id}`;
 }
 export const transcriptionClient = {
-  async config(
-    signal?: AbortSignal,
-  ): Promise<{ ready: boolean; enabled: boolean; ffmpeg: boolean }> {
+  async config(signal?: AbortSignal): Promise<TranscriptionConfig> {
     return (await request("/config", { signal })).json();
+  },
+  async installAlignment(
+    onStatus: (message: string) => void,
+    signal?: AbortSignal,
+  ) {
+    const response = await request("/alignment/install", {
+      method: "POST",
+      signal,
+    });
+    if (!response.body)
+      throw new Error("Subtitle alignment setup returned no stream.");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let done = false;
+    try {
+      while (true) {
+        const chunk = await reader.read();
+        buffer += decoder.decode(chunk.value, { stream: !chunk.done });
+        if (buffer.length > 2000000)
+          throw new Error("Alignment setup response is too large.");
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const event = JSON.parse(line);
+          if (event.event === "error")
+            throw new Error(
+              "Subtitle alignment setup failed. Check the native runtime log and retry.",
+            );
+          if (event.event === "status" && typeof event.message === "string")
+            onStatus(event.message);
+          if (event.event === "done") done = true;
+        }
+        if (chunk.done) break;
+      }
+      if (!done || buffer.trim())
+        throw new Error("Subtitle alignment setup did not complete.");
+    } finally {
+      await reader.cancel();
+      reader.releaseLock();
+    }
   },
   async history(signal?: AbortSignal) {
     const data = await (await request("", { signal })).json();
@@ -96,23 +166,32 @@ export const transcriptionClient = {
       await (await request(idPath(id), { signal })).json(),
     );
   },
-  async upload(file: File, subtitles = false) {
+  async upload(file: File, subtitles = false, options: SubtitleOptions = {}) {
     const form = new FormData();
     form.append("file", file);
+    const query = new URLSearchParams({
+      subtitles: subtitles ? "true" : "false",
+    });
+    if (options.timing_method)
+      query.set("timing_method", options.timing_method);
+    if (options.alignment_language)
+      query.set("alignment_language", options.alignment_language);
     return parseTranscript(
       await (
-        await request(`/upload?subtitles=${subtitles ? "true" : "false"}`, {
+        await request(`/upload?${query.toString()}`, {
           method: "POST",
           body: form,
         })
       ).json(),
     );
   },
-  async create(source: {
-    audio_id?: string;
-    video_id?: string;
-    subtitles?: boolean;
-  }) {
+  async create(
+    source: {
+      audio_id?: string;
+      video_id?: string;
+      subtitles?: boolean;
+    } & SubtitleOptions,
+  ) {
     for (const id of [source.audio_id, source.video_id]) if (id) idPath(id);
     return parseTranscript(
       await (

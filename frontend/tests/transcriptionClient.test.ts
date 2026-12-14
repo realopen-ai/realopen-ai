@@ -108,3 +108,84 @@ test("subtitle generation reuses clips and saves cue edits through validated URL
     globalThis.fetch = original;
   }
 });
+
+test("word alignment options reach saved clips and uploads", async () => {
+  const original = globalThis.fetch;
+  const calls: { url: string; init?: RequestInit }[] = [];
+  globalThis.fetch = async (input, init) => {
+    calls.push({ url: String(input), init });
+    return new Response(JSON.stringify(job));
+  };
+  try {
+    await client.create({
+      video_id: id,
+      subtitles: true,
+      timing_method: "aligned",
+      alignment_language: "French",
+    });
+    await client.upload(new File(["audio"], "speech.wav"), true, {
+      timing_method: "aligned",
+      alignment_language: "English",
+    });
+    assert.equal(
+      JSON.parse(String(calls[0].init?.body)).alignment_language,
+      "French",
+    );
+    assert.equal(
+      calls[1].url,
+      "/api/studio/transcripts/upload?subtitles=true&timing_method=aligned&alignment_language=English",
+    );
+    assert.equal(
+      parseTranscript({
+        ...job,
+        subtitle_timing: "mixed",
+        alignment_warning: true,
+      }).subtitle_timing,
+      "mixed",
+    );
+    assert.throws(() =>
+      parseTranscript({ ...job, subtitle_timing: "made-up" }),
+    );
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("alignment installation requires an explicit complete event and handles split stream chunks", async () => {
+  const original = globalThis.fetch;
+  const messages: string[] = [];
+  const encoder = new TextEncoder();
+  globalThis.fetch = async () =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          for (const chunk of [
+            '{"event":"sta',
+            'tus","message":"Preparing"}\n',
+            '{"event":"done"}\n',
+          ])
+            controller.enqueue(encoder.encode(chunk));
+          controller.close();
+        },
+      }),
+    );
+  try {
+    await client.installAlignment((message) => messages.push(message));
+    assert.deepEqual(messages, ["Preparing"]);
+    globalThis.fetch = async () =>
+      new Response('{"event":"status","message":"Installing"}\n');
+    await assert.rejects(
+      () => client.installAlignment(() => {}),
+      /did not complete/,
+    );
+    globalThis.fetch = async () =>
+      new Response('{"event":"error","message":"private traceback"}\n');
+    await assert.rejects(
+      () => client.installAlignment(() => {}),
+      (error) =>
+        error instanceof Error && !error.message.includes("private traceback"),
+    );
+  } finally {
+    globalThis.fetch = original;
+  }
+});

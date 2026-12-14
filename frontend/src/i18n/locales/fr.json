@@ -1,7 +1,7 @@
 {
   "subtitles.transcriptHelp": "La transcription reflète les sous-titres enregistrés. Modifiez le texte dans les segments ci-dessus.",
   "subtitles.generate": "Générer des sous-titres",
-  "subtitles.generationHelp": "Minutage estimé à partir de la parole, sans modèle supplémentaire.",
+  "subtitles.generationHelp": "Générez des segments modifiables avec alignement des mots ou minutage estimé.",
   "subtitles.editor": "Sous-titres",
   "subtitles.estimated": "Minutage estimé",
   "subtitles.manual": "Minutage modifié",
@@ -1679,5 +1679,19 @@
   "transcribe.state.failed": "Échec",
   "transcribe.state.cancelled": "Annulée",
   "transcribe.open": "Ouvrir la transcription",
-  "transcribe.progress": "Progression de la transcription"
+  "transcribe.progress": "Progression de la transcription",
+  "subtitles.timingMethod": "Minutage des sous-titres",
+  "subtitles.wordAligned": "Alignement des mots Qwen3",
+  "subtitles.mixed": "Minutage aligné et estimé",
+  "subtitles.language": "Langue parlée",
+  "subtitles.chooseLanguage": "Choisir la langue parlée",
+  "subtitles.languageHelp": "Choisissez la langue réellement parlée. Cet aligneur ne prend pas en charge l’arabe ; le minutage estimé reste disponible.",
+  "subtitles.install": "Installer le modèle d’alignement",
+  "subtitles.installing": "Préparation de l’alignement…",
+  "subtitles.ready": "Le modèle d’alignement est prêt.",
+  "subtitles.installHelp": "Installez le modèle une fois. Les poids du benchmark sont réutilisés si disponibles.",
+  "subtitles.unsupportedHardware": "L’alignement nécessite un hôte natif Apple Silicon compatible avec au moins 16 Go de mémoire. Le minutage estimé reste disponible sur les autres appareils.",
+  "subtitles.alignedHelp": "Les limites des segments suivent les mots alignés. Vérifiez le minutage pendant la lecture avant export. Modifier un temps affiche cette position.",
+  "subtitles.alignmentWarning": "Certains segments ont initialement reçu un minutage estimé, car l’alignement a échoué. Vérifiez les sous-titres avant export.",
+  "subtitles.reviewHelp": "Vérifiez les temps pendant la lecture avant export. Modifier un temps affiche cette position."
 }
