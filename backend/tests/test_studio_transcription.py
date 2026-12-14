@@ -585,3 +585,136 @@ async def test_subtitle_offsets_include_delayed_video_audio(environment, monkeyp
     assert record["state"] == "completed"
     assert 0.25 <= record["cues"][0]["start"] <= 0.6
     assert record["cues"][-1]["end"] <= record["duration"]
+
+
+@pytest.mark.asyncio
+async def test_word_aligned_subtitles_run_after_recognition_and_keep_punctuation(
+    environment, wav, monkeypatch
+):
+    class English(Engine):
+        async def finish_stream(self):
+            return "Hello, world!"
+
+    engine = English()
+
+    def create_engine(spec):
+        assert spec.language == "English"
+        return engine
+
+    monkeypatch.setattr(service, "create_asr_engine", create_engine)
+    monkeypatch.setattr(
+        service.alignment, "status", AsyncMock(return_value={"eligible": True, "installed": True})
+    )
+    batches = []
+
+    async def align(segments, language):
+        import base64
+
+        assert language == "English"
+        assert all(lock.released for lock in environment[1])
+        assert engine.cancelled == len(engine.chunks) + 1
+        assert (
+            sum(len(base64.b64decode(segment["audio"])) for segment in segments)
+            <= service.CHUNK_BYTES
+        )
+        batches.append(segments)
+        return [
+            [
+                {"text": "Hello", "start": 0.1, "end": 0.4},
+                {"text": "world", "start": 0.4, "end": 0.8},
+            ]
+            for _ in segments
+        ]
+
+    monkeypatch.setattr(service.alignment, "align", align)
+    job = await service.create(
+        upload=UploadFile(io.BytesIO(wav), filename="speech.wav"),
+        subtitles=True,
+        timing_method="aligned",
+        alignment_language="English",
+    )
+    await service._tasks[job["id"]]
+    record = service.read(job["id"])
+    assert record["state"] == "completed" and record["subtitle_timing"] == "aligned"
+    assert record["alignment"]["aligned_chunks"] == len(record["chunks"])
+    assert record["alignment"]["estimated_chunks"] == 0 and not record["alignment_warning"]
+    assert len(batches) >= 3
+    assert record["cues"][0]["start"] == 0.1
+    assert all(cue["text"] == "Hello, world!" for cue in record["cues"])
+    assert (await api.export(job["id"], "json")).body.find(b'"aligned"') != -1
+    service.update(job["id"], cues=record["cues"])
+    assert service.read(job["id"])["subtitle_timing"] == "edited"
+
+
+@pytest.mark.asyncio
+async def test_alignment_failure_retains_transcript_and_labels_estimated_cues(
+    environment, wav, monkeypatch
+):
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: Engine())
+    monkeypatch.setattr(
+        service.alignment, "status", AsyncMock(return_value={"eligible": True, "installed": True})
+    )
+    monkeypatch.setattr(
+        service.alignment, "align", AsyncMock(side_effect=RuntimeError("private traceback"))
+    )
+    job = await service.create(
+        upload=UploadFile(io.BytesIO(wav), filename="speech.wav"),
+        subtitles=True,
+        timing_method="aligned",
+        alignment_language="English",
+    )
+    await service._tasks[job["id"]]
+    record = service.read(job["id"])
+    assert record["state"] == "completed" and record["text"] and record["cues"]
+    assert record["subtitle_timing"] == "estimated" and record["alignment_warning"]
+    assert record["alignment"]["estimated_chunks"] == len(record["chunks"])
+    assert "private traceback" not in str(service.public(record))
+
+
+@pytest.mark.asyncio
+async def test_alignment_cancellation_removes_private_audio(environment, wav, monkeypatch):
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: Engine())
+    monkeypatch.setattr(
+        service.alignment, "status", AsyncMock(return_value={"eligible": True, "installed": True})
+    )
+    entered = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def align(*args):
+        entered.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    monkeypatch.setattr(service.alignment, "align", align)
+    job = await service.create(
+        upload=UploadFile(io.BytesIO(wav), filename="speech.wav"),
+        subtitles=True,
+        timing_method="aligned",
+        alignment_language="English",
+    )
+    await entered.wait()
+    service.cancel(job["id"])
+    await service._tasks[job["id"]]
+    assert cancelled.is_set() and service.read(job["id"])["state"] == "cancelled"
+    assert not any(
+        (service.folder(job["id"]) / name).exists()
+        for name in ("source", "audio.pcm", "preview.wav")
+    )
+
+
+@pytest.mark.asyncio
+async def test_unsupported_alignment_language_rejected_before_copying_media(
+    environment, wav, monkeypatch
+):
+    upload = AsyncMock()
+    monkeypatch.setattr(media_converter, "upload", upload)
+    with pytest.raises(ValueError, match="spoken language"):
+        await service.create(
+            upload=UploadFile(io.BytesIO(wav), filename="speech.wav"),
+            subtitles=True,
+            timing_method="aligned",
+            alignment_language="Arabic",
+        )
+    upload.assert_not_called()

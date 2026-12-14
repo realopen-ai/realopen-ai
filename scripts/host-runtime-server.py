@@ -51,6 +51,7 @@ from app.services.model_manager.jobs import ModelJobs  # noqa: E402
 from app.services.model_manager.host_api import model_host_router  # noqa: E402
 from app.services.images.diffusion_host import router as diffusion_router  # noqa: E402
 from app.services.video.host import router as video_router  # noqa: E402
+from app.services.media.alignment_host import router as alignment_router  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +85,7 @@ app = FastAPI(title="RealOpen Host Runtime", lifespan=lifespan)
 app.include_router(model_host_router(model_jobs))
 app.include_router(diffusion_router)
 app.include_router(video_router)
+app.include_router(alignment_router)
 sandbox_runtime = None
 search_runtime = (
     NativeSearchRuntime() if settings.REALOPEN_RUNTIME == "native" else SearchRuntime()
