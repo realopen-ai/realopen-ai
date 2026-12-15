@@ -18,26 +18,54 @@ ASR language.
 ## Subtitle timing
 
 With **Generate subtitles** enabled, choose **Qwen3 word alignment** or
-**Estimated timing**. Word alignment requires a compatible Apple Silicon native
-host with at least 16 GB memory. Use **Install alignment model** in this panel
-once, then select the language actually spoken in the clip. The aligner supports
+**Estimated timing**. Word alignment requires a supported native host with at
+least 16 GB memory. Use **Install alignment model** in this panel once, then
+select the language actually spoken in the clip. The aligner supports
 Chinese, Cantonese, English, French, German, Italian, Japanese, Korean, Portuguese,
 Russian, and Spanish. Arabic is unsupported; use estimated timing for it. An empty
 recognition language means automatic ASR detection, so it does not implicitly
 select an alignment language.
 
-Installation creates a separate runtime with pinned MLX dependencies and the
-revision-pinned Qwen3-ForcedAligner-0.6B 8-bit checkpoint. Existing benchmark
-weights are verified against repository metadata and reused by hard link or copy;
-the experiment environment is not modified or required afterward. Missing files
-are downloaded only during installation. Weights and packages live under
-`data/subtitle-alignment/<runtime-tag>/`. Containers call the native host bridge;
-restart the host after updating to expose the subtitle alignment endpoints.
+The runtime is selected from the native host and configured hardware profile:
+
+| Host / profile | Runtime | Checkpoint and precision |
+| --- | --- | --- |
+| Apple Silicon macOS | MLX | MLX-community Qwen3-ForcedAligner-0.6B, 8-bit |
+| Linux or Windows x64, NVIDIA profile | PyTorch CUDA | Official Qwen3-ForcedAligner-0.6B, BF16 when supported, otherwise FP16 |
+| Linux x64/ARM64 or Windows x64, CPU profile | PyTorch CPU | Official Qwen3-ForcedAligner-0.6B, FP32 |
+
+NVIDIA profiles require a working NVIDIA driver compatible with the pinned
+PyTorch CUDA 13.2 wheels. A missing CUDA device fails setup rather than silently
+switching a GPU profile to CPU. CPU profiles use the explicit CPU wheel index,
+avoiding a CUDA installation. Intel macOS and Windows ARM64 are not supported by
+these pinned runtimes; estimated timing remains available.
+
+Installation creates an isolated virtual environment with pinned dependencies
+and a revision-pinned checkpoint. MLX keeps its existing runtime location;
+PyTorch CPU and CUDA runtimes use separate subdirectories so switching profiles
+does not reuse an incompatible environment. Windows uses the native
+`Scripts/python.exe` virtualenv layout and cancels the worker process tree with
+`taskkill /T /F`; POSIX hosts use process groups.
+
+Existing MLX benchmark weights are verified and reused by hard link or copy.
+CPU and CUDA can reuse each other's verified official checkpoint files. MLX
+quantized weights cannot be loaded by PyTorch, so switching from MLX to PyTorch
+requires the official checkpoint. Missing files are downloaded only during
+installation. The official `qwen-asr` package is installed without its demo/web
+applications; only the aligner inference dependencies are added. Setup checks the
+PyTorch import and CUDA availability before marking that runtime ready.
+
+Weights and packages live under `data/subtitle-alignment/<runtime-tag>/`.
+Containers call the native host bridge; restart the host after updating to expose
+the alignment endpoints and current runtime metadata. Studio displays the active
+runtime and precision instead of labeling every backend as 8-bit.
 
 Alignment runs offline after recognition, in batches containing at most thirty
 seconds of audio. Each worker shares the hardware lock with native ASR, TTS,
 images, and video; it loads the aligner only for that batch and releases its
-memory on exit. Existing shared ASR model caches are retained. Workers stop when
+memory on exit. Existing shared ASR model caches are retained. The recognition
+and alignment languages agree, and saved alignment metadata records the actual
+checkpoint and backend. Workers stop when
 available system memory drops below 1 GiB, process RSS exceeds 8 GiB, swap-out grows
 by more than 1 GiB, or the time budget is exceeded. RSS does not measure all Metal
 allocations. Native diagnostics stay in `data/logs/subtitle-alignment.log`.
@@ -49,8 +77,7 @@ alignment does not correct the transcript. Invalid or unavailable alignment fall
 back to estimated cues for those segments. The editor labels fully aligned,
 mixed, estimated, and manually edited timing; a warning appears whenever fallback
 was used. Existing saved subtitles keep their original timing until edited or a
-new job is generated. Other hardware can continue using estimated timing without
-installing another model.
+new job is generated. Estimated timing remains available without installing an alignment model.
 
 ## Jobs, editing, and exports
 
@@ -72,6 +99,15 @@ Deleting a transcript removes its record and preview without deleting original
 Studio media. Keep a downloaded copy for an external archive.
 
 The isolated benchmark documents measured synthetic-speech performance in
-`experiments/forced-alignment/RESULTS.md`. Real recordings, ASR mistakes, noise,
-and other languages still require listening checks; no universal timing-accuracy
-or processing-speed guarantee is made.
+`experiments/forced-alignment/RESULTS.md` for MLX on Apple Silicon. The PyTorch
+CPU adapter has a real forward-pass/protocol smoke check using a tiny random
+test checkpoint; this checks execution, not alignment quality. Native Windows
+and NVIDIA execution have not been benchmarked locally. Their selection,
+installation commands, precision, model manifests, and cancellation paths have
+adapter tests, and Windows inference dependencies have a binary-wheel resolution
+check. CPU alignment may be slower and can hit the same bounded time/memory
+budget. Real recordings, ASR mistakes, noise, and other languages still require
+listening checks; no universal timing-accuracy or processing-speed guarantee is
+made.
+
+The PyTorch adapter uses the [official Qwen3ForcedAligner API](https://github.com/QwenLM/Qwen3-ASR#forcedaligner-usage).
