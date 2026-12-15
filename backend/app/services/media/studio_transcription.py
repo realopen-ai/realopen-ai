@@ -1,6 +1,7 @@
 """Durable, bounded file transcription through the configured voice ASR."""
 
 import asyncio
+import base64
 from contextlib import suppress
 from datetime import datetime, timezone
 import json
@@ -10,8 +11,10 @@ from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 from filelock import FileLock, Timeout
+import httpx
 from app.config import settings
 from app.services.media import (
+    alignment,
     converter as media_converter,
     ffmpeg as media_ffmpeg,
     studio_audio,
@@ -54,7 +57,7 @@ def read(ident):
     ):
         raise ValueError("Invalid transcript")
     if value["state"] in PENDING and (folder(ident) / "cancel").exists():
-        value.update(state="cancelling", message="Cancelling after active recognition finishes")
+        value.update(state="cancelling", message="Cancelling active transcription work")
     return value
 
 
@@ -113,13 +116,29 @@ async def completed_io(function, *args):
         raise
 
 
-async def create(*, upload=None, audio_id=None, video_id=None, subtitles=False):
+async def create(
+    *,
+    upload=None,
+    audio_id=None,
+    video_id=None,
+    subtitles=False,
+    timing_method="estimated",
+    alignment_language=None,
+):
     if sum(value is not None for value in (upload, audio_id, video_id)) != 1:
         raise ValueError("Choose exactly one source")
     if not settings.VOICE_ENABLED:
         raise ValueError("Enable Voice and install its speech recognition model in Settings.")
     if sum(row["state"] in PENDING for row in history()) >= 8:
         raise ValueError("The transcription queue is full.")
+    if timing_method not in {"estimated", "aligned"}:
+        raise ValueError("Choose a subtitle timing method")
+    if timing_method == "aligned":
+        if not subtitles or alignment_language not in alignment.LANGUAGES:
+            raise ValueError("Choose a supported spoken language for word alignment")
+        readiness = await alignment.status()
+        if not readiness["eligible"] or not readiness["installed"]:
+            raise ValueError("Install the subtitle alignment model first")
     spec = settings.get_voice_config().asr
     if not spec or not spec.model:
         raise ValueError("Configure a speech recognition model first.")
@@ -127,6 +146,8 @@ async def create(*, upload=None, audio_id=None, video_id=None, subtitles=False):
         key: getattr(spec, key, None)
         for key in ("provider", "model", "revision", "runtime", "language")
     }
+    if timing_method == "aligned":
+        values["language"] = alignment_language
     upload_info = None
     directory = None
     try:
@@ -165,6 +186,16 @@ async def create(*, upload=None, audio_id=None, video_id=None, subtitles=False):
             "subtitles": subtitles,
             "cues": [],
             "subtitle_timing": "estimated" if subtitles else None,
+            "timing_method": timing_method,
+            "alignment": {
+                "model": readiness.get("model", alignment.MODEL),
+                "backend": readiness.get("backend", "mlx"),
+                "language": alignment_language,
+                "aligned_chunks": 0,
+                "estimated_chunks": 0,
+            }
+            if timing_method == "aligned"
+            else None,
             "preview": None,
             "source_media_type": info.get("media_type"),
         }
@@ -248,7 +279,9 @@ async def run(record, lock):
                     offset = 0
                     while data := stream.read(CHUNK_BYTES):
                         record.update(
-                            message="Transcribing audio", percent=5 + int(offset / size * 90)
+                            message="Transcribing audio",
+                            percent=5
+                            + int(offset / size * (65 if record.get("alignment") else 90)),
                         )
                         write(record)
                         regions = (
@@ -306,6 +339,8 @@ async def run(record, lock):
                         write(record)
             finally:
                 await engine.cancel()
+            if record.get("alignment"):
+                await align_subtitles(record, pcm)
             if record.get("subtitles"):
                 record["cues"] = subtitle_service.validate_cues(record["cues"], record["duration"])
                 media_type = record.get("source_media_type")
@@ -352,6 +387,65 @@ async def run(record, lock):
         clean(directory, keep=keep)
         write(record)
         lock.release()
+
+
+async def align_subtitles(record, pcm):
+    """Recognize first, then align bounded batches without holding the ASR lock."""
+    chunks = [chunk for chunk in record["chunks"] if chunk["text"]]
+    record["cues"] = []
+    metadata = record["alignment"]
+    processed = 0
+
+    async def apply(batch):
+        nonlocal processed
+        record.update(
+            message="Aligning subtitle words",
+            percent=70 + int(processed / max(1, len(chunks)) * 25),
+        )
+        write(record)
+        try:
+            words = await alignment.align([payload for _, payload in batch], metadata["language"])
+        except (OSError, RuntimeError, ValueError, httpx.HTTPError):
+            logger.exception("Subtitle alignment batch failed; retaining estimated timings")
+            words = [None] * len(batch)
+        for (chunk, _), spans in zip(batch, words):
+            try:
+                cues = subtitle_service.aligned_cues(
+                    spans, chunk["text"], chunk["start"], chunk["end"]
+                )
+            except (ValueError, TypeError, AttributeError, KeyError):
+                cues = subtitle_service.estimate_cues(chunk["text"], chunk["start"], chunk["end"])
+                metadata["estimated_chunks"] += 1
+            else:
+                metadata["aligned_chunks"] += 1
+            record["cues"].extend(cues)
+            if len(record["cues"]) > subtitle_service.MAX_CUES:
+                raise ValueError("Too many subtitle cues")
+        processed += len(batch)
+        write(record)
+
+    with pcm.open("rb") as stream:
+        batch, size = [], 0
+        for chunk in chunks:
+            begin = round(chunk["start"] * 16000) * 2
+            finish = min(pcm.stat().st_size, round(chunk["end"] * 16000) * 2)
+            stream.seek(begin)
+            data = stream.read(finish - begin)
+            if batch and (size + len(data) > CHUNK_BYTES or len(batch) >= 100):
+                await apply(batch)
+                batch, size = [], 0
+            batch.append((chunk, {"audio": base64.b64encode(data).decode(), "text": chunk["text"]}))
+            size += len(data)
+        if batch:
+            await apply(batch)
+    record["subtitle_timing"] = (
+        "mixed"
+        if metadata["aligned_chunks"] and metadata["estimated_chunks"]
+        else "aligned"
+        if metadata["aligned_chunks"]
+        else "estimated"
+    )
+    record["alignment_warning"] = bool(metadata["estimated_chunks"])
 
 
 def cancel(ident):

@@ -1,15 +1,19 @@
 """Studio file transcription, editable text and safe transcript downloads."""
 
 import asyncio
+from contextlib import aclosing
+import logging
+
+import httpx
 import json
 from typing import Literal
 from uuid import UUID
 from fastapi import APIRouter, File, HTTPException, UploadFile
-from fastapi.responses import Response, FileResponse
+from fastapi.responses import Response, FileResponse, StreamingResponse
 from filelock import Timeout
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.api.voice import get_voice_status
-from app.services.media import studio_transcription as service, ffmpeg as media_ffmpeg
+from app.services.media import studio_transcription as service, ffmpeg as media_ffmpeg, alignment
 
 router = APIRouter(prefix="/studio/transcripts", tags=["studio-transcription"])
 
@@ -17,6 +21,8 @@ router = APIRouter(prefix="/studio/transcripts", tags=["studio-transcription"])
 class Source(BaseModel):
     model_config = ConfigDict(extra="forbid")
     subtitles: bool = False
+    timing_method: Literal["estimated", "aligned"] = "estimated"
+    alignment_language: str | None = Field(default=None, max_length=20)
     audio_id: UUID | None = None
     video_id: UUID | None = None
 
@@ -58,8 +64,31 @@ async def config():
         "ready": bool(status.get("enabled") and asr_ready and "pcm_s16le" in encoders),
         "enabled": bool(status.get("enabled")),
         "asr": asr,
+        "alignment": await alignment.status(),
         "ffmpeg": "pcm_s16le" in encoders,
     }
+
+
+@router.post("/alignment/install")
+async def install_alignment():
+    async def stream():
+        try:
+            async with aclosing(alignment.events("install")) as events:
+                async for event in events:
+                    yield json.dumps(event) + "\n"
+        except (OSError, RuntimeError, ValueError, httpx.HTTPError):
+            logging.getLogger(__name__).exception("Subtitle alignment setup failed")
+            yield (
+                json.dumps(
+                    {
+                        "event": "error",
+                        "message": "Subtitle alignment setup failed. Check the native runtime log and retry.",
+                    }
+                )
+                + "\n"
+            )
+
+    return StreamingResponse(stream(), media_type="application/x-ndjson")
 
 
 @router.get("")
@@ -74,18 +103,28 @@ async def create(source: Source):
     except (OSError, ValueError, RuntimeError):
         raise HTTPException(
             422,
-            "Choose an available clip with audio, up to 30 minutes, and enable speech recognition.",
+            "Choose an available clip with audio, enable speech recognition, and install the selected subtitle timing model with a supported language.",
         ) from None
 
 
 @router.post("/upload", status_code=202)
-async def upload(file: UploadFile = File(...), subtitles: bool = False):
+async def upload(
+    file: UploadFile = File(...),
+    subtitles: bool = False,
+    timing_method: Literal["estimated", "aligned"] = "estimated",
+    alignment_language: str | None = None,
+):
     try:
-        return await service.create(upload=file, subtitles=subtitles)
+        return await service.create(
+            upload=file,
+            subtitles=subtitles,
+            timing_method=timing_method,
+            alignment_language=alignment_language,
+        )
     except (OSError, ValueError, RuntimeError):
         raise HTTPException(
             422,
-            "Choose an audio or video file with sound under 100 MiB and 30 minutes, and enable speech recognition.",
+            "Choose audio or video with sound under 100 MiB and 30 minutes. Enable speech recognition and prepare the selected subtitle timing method.",
         ) from None
     finally:
         await file.close()
@@ -149,7 +188,12 @@ async def export(ident: UUID, format: Literal["txt", "json", "srt", "vtt"] = "tx
             raise HTTPException(409, "Generate and save subtitle cues before exporting.") from None
     else:
         if record.get("subtitles"):
-            value.update(cues=record.get("cues", []), subtitle_timing=record.get("subtitle_timing"))
+            value.update(
+                cues=record.get("cues", []),
+                subtitle_timing=record.get("subtitle_timing"),
+                alignment=record.get("alignment"),
+                alignment_warning=record.get("alignment_warning", False),
+            )
         content = (
             record["text"] if format == "txt" else json.dumps(value, ensure_ascii=False, indent=2)
         )

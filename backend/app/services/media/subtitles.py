@@ -141,3 +141,81 @@ def audio_preview(source, destination):
         output.setframerate(RATE)
         while data := pcm.read(32000 * 10):
             output.writeframesraw(data)
+
+
+def aligned_cues(words, text, start, end):
+    """Group verified word spans while retaining the supplied transcript's punctuation."""
+    import unicodedata
+
+    def normalize(value):
+        return "".join(c for c in unicodedata.normalize("NFKD", value).casefold() if c.isalnum())
+
+    if not isinstance(words, list) or not 0 < len(words) <= 10000:
+        raise ValueError("Invalid word alignment")
+    text = " ".join(text.split())
+    positions = [index for index, char in enumerate(text) for _ in normalize(char)]
+    expected = normalize(text)
+    previous = matched = raw_start = 0
+    spans = []
+    for word in words:
+        begin, finish, value = word.get("start"), word.get("end"), word.get("text")
+        if (
+            type(begin) not in {int, float}
+            or type(finish) not in {int, float}
+            or not math.isfinite(begin)
+            or not math.isfinite(finish)
+            or begin < previous
+            or finish <= begin
+            or finish > end - start + 0.15
+            or not isinstance(value, str)
+        ):
+            raise ValueError("Invalid word alignment")
+        token = normalize(value)
+        if not token or expected[matched : matched + len(token)] != token:
+            raise ValueError("Alignment does not match transcript")
+        matched += len(token)
+        raw_end = positions[matched] if matched < len(positions) else len(text)
+        content = text[raw_start:raw_end].strip()
+        if not content:
+            raise ValueError("Empty aligned text")
+        spans.append(
+            {
+                "start": start + begin,
+                "end": min(end, start + finish),
+                "text": content,
+                "raw_start": raw_start,
+                "raw_end": raw_end,
+            }
+        )
+        previous, raw_start = finish, raw_end
+    if matched != len(expected):
+        raise ValueError("Incomplete word alignment")
+    cues = []
+    group = []
+
+    def flush():
+        if group:
+            content = text[group[0]["raw_start"] : group[-1]["raw_end"]].strip()
+            lines = textwrap.wrap(content, width=42, break_long_words=True, break_on_hyphens=False)
+            cues.append(
+                {
+                    "id": str(uuid4()),
+                    "start": round(group[0]["start"], 3),
+                    "end": round(group[-1]["end"], 3),
+                    "text": "\n".join(lines),
+                }
+            )
+            group.clear()
+
+    for span in spans:
+        if group and (
+            span["start"] - group[-1]["end"] >= 0.5
+            or span["end"] - group[0]["start"] > 5
+            or len(" ".join(w["text"] for w in [*group, span])) > 80
+        ):
+            flush()
+        group.append(span)
+        if span["text"].endswith((".", "!", "?", "。", "！", "？")):
+            flush()
+    flush()
+    return validate_cues(cues, end)

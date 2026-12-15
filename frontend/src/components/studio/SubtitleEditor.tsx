@@ -79,13 +79,28 @@ export function SubtitleEditor({
           {t(
             transcript.subtitle_timing === "edited"
               ? "subtitles.manual"
-              : "subtitles.estimated",
+              : transcript.subtitle_timing === "aligned"
+                ? "subtitles.wordAligned"
+                : transcript.subtitle_timing === "mixed"
+                  ? "subtitles.mixed"
+                  : "subtitles.estimated",
           )}
         </span>
       </div>
       <p className="text-xs text-muted-foreground">
-        {t("subtitles.timingHelp")}
+        {t(
+          transcript.subtitle_timing === "aligned"
+            ? "subtitles.alignedHelp"
+            : transcript.subtitle_timing === "estimated"
+              ? "subtitles.timingHelp"
+              : "subtitles.reviewHelp",
+        )}
       </p>
+      {transcript.alignment_warning && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t("subtitles.alignmentWarning")}
+        </p>
+      )}
       {transcript.preview_url && (
         <div className="space-y-2 rounded-lg border border-border bg-background p-3">
           {transcript.preview?.kind === "video" ? (
