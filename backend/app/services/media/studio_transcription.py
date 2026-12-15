@@ -188,7 +188,8 @@ async def create(
             "subtitle_timing": "estimated" if subtitles else None,
             "timing_method": timing_method,
             "alignment": {
-                "model": alignment.MODEL,
+                "model": readiness.get("model", alignment.MODEL),
+                "backend": readiness.get("backend", "mlx"),
                 "language": alignment_language,
                 "aligned_chunks": 0,
                 "estimated_chunks": 0,

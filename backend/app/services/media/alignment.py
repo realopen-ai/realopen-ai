@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import platform
 import signal
+import subprocess
 import sys
 
 import httpx
@@ -17,18 +18,95 @@ from app.config import settings
 from app.services.dependencies.pip_persistence import runtime_tag
 from app.services.images import diffusion
 from app.services.media.alignment_catalog import (
-    FILES,
+    QWEN_PACKAGE,
+    specification,
     LANGUAGES,
     MAX_BODY,
     MAX_PCM,
     MAX_TEXT,
     MODEL,
-    REVISION,
 )
 
 logger = logging.getLogger(__name__)
 HERE = Path(__file__).parent
 REQUIREMENTS = HERE / "alignment-requirements.txt"
+TORCH_REQUIREMENTS = HERE / "alignment-torch-requirements.txt"
+
+
+def windows():
+    return sys.platform == "win32"
+
+
+def selected_backend():
+    system, machine = platform.system(), platform.machine().lower()
+    if system == "Darwin" and machine in {"arm64", "aarch64"}:
+        return "mlx"
+    if (
+        system == "Linux"
+        and machine in {"x86_64", "amd64", "aarch64", "arm64"}
+        or system == "Windows"
+        and machine in {"amd64", "x86_64"}
+    ):
+        return "torch-cuda" if settings.HARDWARE_PROFILE.startswith("nvidia_") else "torch-cpu"
+    return None
+
+
+def memory_bytes():
+    try:
+        if platform.system() != "Windows":
+            return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+        import ctypes
+
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32)] + [
+                (name, ctypes.c_uint64)
+                for name in (
+                    "physical",
+                    "available",
+                    "pagefile",
+                    "available_pagefile",
+                    "virtual",
+                    "available_virtual",
+                    "extended",
+                )
+            ]
+
+        status = MemoryStatus()
+        status.length = ctypes.sizeof(status)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return status.physical
+    except (OSError, ValueError, AttributeError):
+        pass
+    return 0
+
+
+def python_path(directory=None):
+    return (directory or root()) / "runtime" / ("Scripts/python.exe" if windows() else "bin/python")
+
+
+def requirements(backend):
+    return REQUIREMENTS if backend == "mlx" else TORCH_REQUIREMENTS
+
+
+def runtime_signature(backend):
+    text = requirements(backend).read_text()
+    if backend != "mlx":
+        spec = specification(backend)
+        text += "\n" + QWEN_PACKAGE + "\n" + spec["torch"] + "\n" + spec["index"]
+    return text
+
+
+def install_commands(python, backend):
+    commands = [[python, "-m", "pip", "install", "--upgrade", "pip"]]
+    if backend != "mlx":
+        spec = specification(backend)
+        commands.append(
+            [python, "-m", "pip", "install", spec["torch"], "--index-url", spec["index"]]
+        )
+    commands.append([python, "-m", "pip", "install", "-r", requirements(backend)])
+    if backend != "mlx":
+        commands.append([python, "-m", "pip", "install", QWEN_PACKAGE, "--no-deps"])
+    return commands
 
 
 class Segment(BaseModel):
@@ -66,19 +144,26 @@ class AlignmentRequest(BaseModel):
 
 
 def root():
-    return settings.get_data_dir() / "subtitle-alignment" / runtime_tag()
+    base = settings.get_data_dir() / "subtitle-alignment" / runtime_tag()
+    backend = selected_backend()
+    return base if backend in {None, "mlx"} else base / backend
 
 
 def installed():
+    backend = selected_backend()
+    if backend is None:
+        return False
+    spec = specification(backend)
     try:
         manifest = json.loads((root() / "installed.json").read_text())
         files = manifest["files"]
         return (
-            (root() / "runtime/bin/python").is_file()
-            and (root() / ".runtime-ready").read_text() == REQUIREMENTS.read_text()
-            and manifest["revision"] == REVISION
-            and manifest["model"] == MODEL
-            and set(files) == FILES
+            python_path().is_file()
+            and (root() / ".runtime-ready").read_text() == runtime_signature(backend)
+            and manifest["revision"] == spec["revision"]
+            and manifest["model"] == spec["model"]
+            and manifest.get("backend", "mlx") == backend
+            and set(files) == spec["files"]
             and all(
                 not (root() / "models" / name).is_symlink()
                 and (root() / "models" / name).stat().st_size == size
@@ -90,17 +175,19 @@ def installed():
 
 
 def local_status():
-    eligible = platform.system() == "Darwin" and platform.machine() == "arm64"
-    if eligible:
-        eligible = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") >= 15 * 1024**3
+    backend = selected_backend()
+    eligible = backend is not None and memory_bytes() >= 15 * 1024**3
+    spec = specification(backend or "mlx")
     return {
         "eligible": eligible,
         "installed": installed(),
-        "model": MODEL,
+        "model": spec["model"],
+        "backend": backend,
+        "label": spec["label"],
         "languages": list(LANGUAGES),
         "reason": ""
         if eligible
-        else "Word alignment requires Apple Silicon with at least 16 GB memory.",
+        else "Word alignment requires a supported Apple Silicon, Linux, or Windows host with at least 16 GB memory.",
     }
 
 
@@ -114,14 +201,22 @@ async def status():
             value = response.json()
             if not isinstance(value, dict):
                 raise ValueError("Invalid alignment status")
+            backend = value.get("backend", "mlx")
+            if backend is None and not value.get("eligible"):
+                backend = "mlx"
+            spec = specification(backend)
+            if value.get("model") != spec["model"]:
+                raise ValueError("Unsupported subtitle alignment checkpoint")
             return {
                 "eligible": value.get("eligible") is True,
                 "installed": value.get("installed") is True,
-                "model": MODEL,
+                "model": spec["model"],
+                "backend": backend,
+                "label": spec["label"],
                 "languages": list(LANGUAGES),
                 "reason": ""
                 if value.get("eligible") is True
-                else "Word alignment requires a compatible Apple Silicon host runtime.",
+                else "Word alignment requires a compatible native host with at least 16 GB memory.",
             }
     except (httpx.HTTPError, ValueError, TypeError):
         return {
@@ -149,7 +244,10 @@ async def process(command, payload=None, *, timeout=300):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=log,
                 env=env,
-                start_new_session=True,
+                start_new_session=not windows(),
+                creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)
+                if windows()
+                else 0,
                 limit=MAX_BODY,
             )
             async with asyncio.timeout(timeout):
@@ -173,15 +271,42 @@ async def process(command, payload=None, *, timeout=300):
             raise RuntimeError("Subtitle alignment worker timed out.") from None
         finally:
             if child is not None:
-                with suppress(ProcessLookupError):
-                    os.killpg(child.pid, signal.SIGKILL)
+                if windows():
+                    if child.returncode is None:
+                        killer = None
+                        try:
+                            async with asyncio.timeout(10):
+                                killer = await asyncio.create_subprocess_exec(
+                                    "taskkill",
+                                    "/PID",
+                                    str(child.pid),
+                                    "/T",
+                                    "/F",
+                                    stdout=asyncio.subprocess.DEVNULL,
+                                    stderr=asyncio.subprocess.DEVNULL,
+                                )
+                                await killer.wait()
+                        except (OSError, TimeoutError):
+                            logger.exception("Could not stop the Windows alignment process tree")
+                        finally:
+                            if killer is not None and killer.returncode is None:
+                                killer.kill()
+                                await killer.wait()
+                            if child.returncode is None:
+                                with suppress(ProcessLookupError):
+                                    child.kill()
+                else:
+                    with suppress(ProcessLookupError):
+                        os.killpg(child.pid, signal.SIGKILL)
                 if child.returncode is None:
                     await child.wait()
 
 
 async def local_events(operation, **payload):
     if not local_status()["eligible"]:
-        raise ValueError("Word alignment requires a compatible Apple Silicon host.")
+        raise ValueError("Word alignment requires a supported host with at least 16 GB memory.")
+    backend = selected_backend()
+    directory = root()
     if operation not in {"install", "align"}:
         raise ValueError("Invalid alignment operation")
     if operation == "align":
@@ -191,30 +316,30 @@ async def local_events(operation, **payload):
     yield {"event": "status", "message": "Waiting for subtitle alignment runtime"}
     lock = await diffusion._lock()
     try:
-        python = root() / "runtime/bin/python"
+        python = python_path(directory)
         if operation == "install":
-            root().mkdir(parents=True, exist_ok=True)
-            (root() / ".runtime-ready").unlink(missing_ok=True)
+            directory.mkdir(parents=True, exist_ok=True)
+            (directory / ".runtime-ready").unlink(missing_ok=True)
             yield {"event": "status", "message": "Installing subtitle alignment runtime"}
             commands = []
             if not python.is_file():
-                commands.append([sys.executable, "-m", "venv", root() / "runtime"])
-            commands.extend(
-                [
-                    [python, "-m", "pip", "install", "--upgrade", "pip"],
-                    [python, "-m", "pip", "install", "-r", REQUIREMENTS],
-                ]
-            )
+                commands.append([sys.executable, "-m", "venv", directory / "runtime"])
+            commands.extend(install_commands(python, backend))
             for command in commands:
                 async with aclosing(process(command, timeout=1800)) as stream:
                     async for event in stream:
                         yield event
-        request = {**payload, "operation": operation, "root": str(root())}
+        request = {**payload, "operation": operation, "root": str(directory), "backend": backend}
         if operation == "install":
-            request["reuse"] = str(
-                settings.get_data_dir()
-                / "experiments/qwen3-forced-aligner/models/qwen3-aligner-8bit"
-            )
+            if backend == "mlx":
+                reuse = (
+                    settings.get_data_dir()
+                    / "experiments/qwen3-forced-aligner/models/qwen3-aligner-8bit"
+                )
+            else:
+                other = "torch-cpu" if backend == "torch-cuda" else "torch-cuda"
+                reuse = directory.parent / other / "models"
+            request["reuse"] = str(reuse)
         done = False
         async with aclosing(
             process(
@@ -233,7 +358,7 @@ async def local_events(operation, **payload):
         if not done:
             raise RuntimeError("Subtitle alignment returned no result.")
         if operation == "install":
-            (root() / ".runtime-ready").write_text(REQUIREMENTS.read_text())
+            (directory / ".runtime-ready").write_text(runtime_signature(backend))
         yield {"event": "done"}
     finally:
         lock.release()

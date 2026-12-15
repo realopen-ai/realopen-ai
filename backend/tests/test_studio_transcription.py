@@ -588,8 +588,9 @@ async def test_subtitle_offsets_include_delayed_video_audio(environment, monkeyp
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("backend", ["mlx", "torch-cpu", "torch-cuda"])
 async def test_word_aligned_subtitles_run_after_recognition_and_keep_punctuation(
-    environment, wav, monkeypatch
+    environment, wav, monkeypatch, backend
 ):
     class English(Engine):
         async def finish_stream(self):
@@ -603,7 +604,16 @@ async def test_word_aligned_subtitles_run_after_recognition_and_keep_punctuation
 
     monkeypatch.setattr(service, "create_asr_engine", create_engine)
     monkeypatch.setattr(
-        service.alignment, "status", AsyncMock(return_value={"eligible": True, "installed": True})
+        service.alignment,
+        "status",
+        AsyncMock(
+            return_value={
+                "eligible": True,
+                "installed": True,
+                "backend": backend,
+                "model": service.alignment.specification(backend)["model"],
+            }
+        ),
     )
     batches = []
 
@@ -636,6 +646,8 @@ async def test_word_aligned_subtitles_run_after_recognition_and_keep_punctuation
     await service._tasks[job["id"]]
     record = service.read(job["id"])
     assert record["state"] == "completed" and record["subtitle_timing"] == "aligned"
+    assert record["alignment"]["model"] == service.alignment.specification(backend)["model"]
+    assert record["alignment"]["backend"] == backend
     assert record["alignment"]["aligned_chunks"] == len(record["chunks"])
     assert record["alignment"]["estimated_chunks"] == 0 and not record["alignment_warning"]
     assert len(batches) >= 3

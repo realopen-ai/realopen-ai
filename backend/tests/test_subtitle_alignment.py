@@ -12,7 +12,7 @@ from fastapi import FastAPI
 import httpx
 import pytest
 
-from app.services.media import alignment, alignment_host, subtitles
+from app.services.media import alignment, alignment_host, subtitles, alignment_catalog as catalog
 
 
 def word(text, start, end):
@@ -87,18 +87,19 @@ def test_alignment_request_bounds_and_language_support():
 
 
 def test_installed_requires_matching_runtime_revision_and_all_weight_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(alignment, "selected_backend", lambda: "mlx")
     monkeypatch.setattr(alignment, "root", lambda: tmp_path)
     (tmp_path / "runtime/bin").mkdir(parents=True)
     (tmp_path / "runtime/bin/python").touch()
     (tmp_path / "models").mkdir()
     files = {}
-    for name in alignment.FILES:
+    for name in catalog.FILES:
         (tmp_path / "models" / name).write_bytes(b"test")
         files[name] = 4
     (tmp_path / ".runtime-ready").write_text(alignment.REQUIREMENTS.read_text())
     marker = tmp_path / "installed.json"
     marker.write_text(
-        json.dumps({"model": alignment.MODEL, "revision": alignment.REVISION, "files": files})
+        json.dumps({"model": alignment.MODEL, "revision": catalog.REVISION, "files": files})
     )
     assert alignment.installed()
     (tmp_path / "models/model.safetensors").write_bytes(b"truncated")
@@ -195,16 +196,19 @@ async def test_native_bridge_bounds_body_and_hides_internal_errors(monkeypatch):
         assert '"error"' in error.text and "private/path" not in error.text
 
 
-def test_model_setup_reuses_verified_experiment_weights(tmp_path, monkeypatch):
+@pytest.mark.parametrize("backend", ["mlx", "torch-cpu"])
+def test_model_setup_reuses_verified_experiment_weights(tmp_path, monkeypatch, backend):
     path = Path(alignment.__file__).with_name("alignment_worker.py")
     spec = importlib.util.spec_from_file_location("subtitle_worker_test", path)
     worker = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(worker)
+    model_spec = catalog.specification(backend)
+    monkeypatch.setattr(worker, "check_torch", lambda backend: None)
     reuse = tmp_path / "experiment"
     reuse.mkdir()
     data = b"existing model checkpoint"
     siblings = []
-    for name in alignment.FILES:
+    for name in model_spec["files"]:
         (reuse / name).write_bytes(data)
         siblings.append(
             SimpleNamespace(
@@ -228,15 +232,15 @@ def test_model_setup_reuses_verified_experiment_weights(tmp_path, monkeypatch):
         SimpleNamespace(
             HfApi=lambda **kwargs: SimpleNamespace(
                 model_info=lambda *a, **kw: SimpleNamespace(
-                    sha=alignment.REVISION, siblings=siblings
+                    sha=model_spec["revision"], siblings=siblings
                 )
             ),
             hf_hub_download=cached_download,
         ),
     )
-    worker.prepare(tmp_path / "production", reuse)
+    worker.prepare(tmp_path / "production", reuse, backend)
     manifest = json.loads((tmp_path / "production/installed.json").read_text())
-    assert set(manifest["files"]) == alignment.FILES
+    assert set(manifest["files"]) == model_spec["files"]
     assert (tmp_path / "production/models/model.safetensors").stat().st_ino == (
         reuse / "model.safetensors"
     ).stat().st_ino
@@ -373,3 +377,247 @@ async def test_local_alignment_holds_hardware_lock_until_worker_is_dead(tmp_path
     await anext(stream)
     await stream.aclose()
     assert released == [True]
+
+
+@pytest.mark.parametrize(
+    "system,machine,profile,expected",
+    [
+        ("Darwin", "arm64", "apple_medium", "mlx"),
+        ("Darwin", "x86_64", "cpu_medium", None),
+        ("Linux", "x86_64", "nvidia_medium", "torch-cuda"),
+        ("Linux", "aarch64", "cpu_medium", "torch-cpu"),
+        ("Windows", "AMD64", "nvidia_small", "torch-cuda"),
+        ("Windows", "AMD64", "cpu_medium", "torch-cpu"),
+        ("Windows", "ARM64", "cpu_medium", None),
+    ],
+)
+def test_runtime_selection_matches_host_and_profile(
+    monkeypatch, system, machine, profile, expected
+):
+    monkeypatch.setattr(alignment.platform, "system", lambda: system)
+    monkeypatch.setattr(alignment.platform, "machine", lambda: machine)
+    monkeypatch.setattr(alignment.settings, "HARDWARE_PROFILE", profile)
+    monkeypatch.setattr(alignment, "memory_bytes", lambda: 16 * 1024**3)
+    monkeypatch.setattr(alignment, "installed", lambda: False)
+    assert alignment.selected_backend() == expected
+    status = alignment.local_status()
+    assert status["eligible"] == (expected is not None)
+    assert status["backend"] == expected
+    if expected:
+        assert status["model"] == catalog.specification(expected)["model"]
+    monkeypatch.setattr(alignment, "memory_bytes", lambda: 8 * 1024**3)
+    assert not alignment.local_status()["eligible"]
+
+
+def test_windows_virtualenv_uses_scripts_executable(tmp_path, monkeypatch):
+    monkeypatch.setattr(alignment, "windows", lambda: True)
+    monkeypatch.setattr(alignment, "root", lambda: tmp_path)
+    assert alignment.python_path() == tmp_path / "runtime/Scripts/python.exe"
+
+
+def test_windows_physical_memory_detection(monkeypatch):
+    import ctypes
+
+    def detect(pointer):
+        assert pointer._obj.length == 64
+        pointer._obj.physical = 16 * 1024**3
+        return 1
+
+    monkeypatch.setattr(alignment.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(
+        ctypes,
+        "windll",
+        SimpleNamespace(kernel32=SimpleNamespace(GlobalMemoryStatusEx=detect)),
+        raising=False,
+    )
+    assert alignment.memory_bytes() == 16 * 1024**3
+
+
+@pytest.mark.parametrize("backend", ["torch-cpu", "torch-cuda"])
+def test_torch_installation_uses_explicit_wheel_index_and_skips_demo_dependencies(backend):
+    commands = alignment.install_commands("python", backend)
+    assert commands[1][-3:] == [
+        catalog.specification(backend)["torch"],
+        "--index-url",
+        catalog.specification(backend)["index"],
+    ]
+    assert commands[2][-1] == alignment.TORCH_REQUIREMENTS
+    assert commands[-1][-2:] == [catalog.QWEN_PACKAGE, "--no-deps"]
+    assert alignment.runtime_signature(backend) != alignment.runtime_signature("mlx")
+    assert alignment.runtime_signature("torch-cpu") != alignment.runtime_signature("torch-cuda")
+
+
+@pytest.mark.parametrize(
+    "backend,bf16,dtype,device",
+    [
+        ("torch-cpu", False, "fp32", "cpu"),
+        ("torch-cuda", False, "fp16", "cuda:0"),
+        ("torch-cuda", True, "bf16", "cuda:0"),
+    ],
+)
+def test_official_torch_aligner_uses_correct_device_dtype_and_16khz_audio(
+    tmp_path, monkeypatch, backend, bf16, dtype, device
+):
+    spec = importlib.util.spec_from_file_location(
+        "torch_aligner_worker_test", Path(alignment.__file__).with_name("alignment_worker.py")
+    )
+    worker = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(worker)
+    calls = []
+    sync = []
+
+    def align(**kwargs):
+        calls.append(kwargs)
+        return [[SimpleNamespace(text="Hello", start_time=0.1, end_time=0.3)]]
+
+    model = SimpleNamespace(model=SimpleNamespace(eval=lambda: None), align=align)
+    loads = []
+
+    def load(path, **kwargs):
+        loads.append((path, kwargs))
+        return model
+
+    torch = SimpleNamespace(
+        float32="fp32",
+        float16="fp16",
+        bfloat16="bf16",
+        cuda=SimpleNamespace(
+            is_available=lambda: True,
+            init=lambda: None,
+            is_bf16_supported=lambda: bf16,
+            synchronize=lambda: sync.append(True),
+        ),
+    )
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(
+        sys.modules,
+        "qwen_asr",
+        SimpleNamespace(Qwen3ForcedAligner=SimpleNamespace(from_pretrained=load)),
+    )
+    infer = worker.load_engine(tmp_path, backend)
+    samples = [0.0, 0.2]
+    words = infer(samples, "Hello", "English")
+    assert words[0].text == "Hello"
+    assert loads[0][1]["dtype"] == dtype and loads[0][1]["device_map"] == device
+    assert loads[0][1]["local_files_only"] and loads[0][1]["attn_implementation"] == "sdpa"
+    assert calls[0] == {"audio": (samples, 16000), "text": "Hello", "language": "English"}
+    assert bool(sync) == (backend == "torch-cuda")
+
+
+@pytest.mark.asyncio
+async def test_native_status_preserves_official_torch_model_metadata(monkeypatch):
+    original = httpx.AsyncClient
+
+    def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "eligible": True,
+                "installed": True,
+                "backend": "torch-cpu",
+                "model": catalog.TORCH_MODEL,
+            },
+        )
+
+    monkeypatch.setattr(alignment.diffusion, "host_url", lambda: "http://native")
+    monkeypatch.setattr(
+        alignment.httpx,
+        "AsyncClient",
+        lambda **kwargs: original(transport=httpx.MockTransport(handler), **kwargs),
+    )
+    status = await alignment.status()
+    assert status["model"] == catalog.TORCH_MODEL and status["backend"] == "torch-cpu"
+    assert status["installed"] and "FP32" in status["label"]
+
+
+@pytest.mark.asyncio
+async def test_windows_worker_uses_process_group_and_taskkill_tree(tmp_path, monkeypatch):
+    import asyncio
+
+    calls = []
+
+    class Child:
+        pid = 12345
+        returncode = None
+        stdin = SimpleNamespace(close=lambda: None)
+        stdout = SimpleNamespace()
+
+        def kill(self):
+            self.returncode = -9
+
+        async def wait(self):
+            return self.returncode
+
+    child = Child()
+
+    async def line():
+        return b'{"event":"status"}\n'
+
+    child.stdout.readline = line
+
+    class Killer:
+        returncode = 0
+
+        async def wait(self):
+            child.returncode = -9
+            return 0
+
+    async def spawn(*command, **kwargs):
+        calls.append((command, kwargs))
+        return Killer() if command[0] == "taskkill" else child
+
+    monkeypatch.setattr(alignment, "windows", lambda: True)
+    monkeypatch.setattr(type(alignment.settings), "get_data_dir", lambda self: tmp_path)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+    stream = alignment.process(["python.exe", "worker.py"])
+    await anext(stream)
+    await stream.aclose()
+    assert not calls[0][1]["start_new_session"]
+    assert calls[0][1]["creationflags"] == 0x200
+    assert calls[1][0] == ("taskkill", "/PID", "12345", "/T", "/F")
+    assert child.returncode == -9
+
+
+@pytest.mark.parametrize("backend", ["torch-cpu", "torch-cuda"])
+def test_torch_install_manifest_cannot_accept_mlx_or_other_device_runtime(
+    tmp_path, monkeypatch, backend
+):
+    monkeypatch.setattr(alignment, "root", lambda: tmp_path)
+    monkeypatch.setattr(alignment, "selected_backend", lambda: backend)
+    model_spec = catalog.specification(backend)
+    python = alignment.python_path()
+    python.parent.mkdir(parents=True)
+    python.touch()
+    models = tmp_path / "models"
+    models.mkdir()
+    for name in model_spec["files"]:
+        (models / name).write_bytes(b"test")
+    manifest = {
+        "model": model_spec["model"],
+        "revision": model_spec["revision"],
+        "backend": backend,
+        "files": {name: 4 for name in model_spec["files"]},
+    }
+    (tmp_path / "installed.json").write_text(json.dumps(manifest))
+    (tmp_path / ".runtime-ready").write_text(alignment.runtime_signature(backend))
+    assert alignment.installed()
+    (tmp_path / ".runtime-ready").write_text(alignment.runtime_signature("mlx"))
+    assert not alignment.installed()
+    (tmp_path / ".runtime-ready").write_text(alignment.runtime_signature(backend))
+    manifest["revision"] = catalog.REVISION
+    (tmp_path / "installed.json").write_text(json.dumps(manifest))
+    assert not alignment.installed()
+
+
+def test_cuda_profile_refuses_to_silently_use_cpu_when_driver_unavailable(monkeypatch):
+    spec = importlib.util.spec_from_file_location(
+        "cuda_missing_worker_test", Path(alignment.__file__).with_name("alignment_worker.py")
+    )
+    worker = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(worker)
+    monkeypatch.setitem(
+        sys.modules, "torch", SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: False))
+    )
+    monkeypatch.setitem(sys.modules, "qwen_asr", SimpleNamespace(Qwen3ForcedAligner=object()))
+    with pytest.raises(RuntimeError, match="working CUDA drivers"):
+        worker.check_torch("torch-cuda")
