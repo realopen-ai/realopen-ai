@@ -1689,8 +1689,8 @@
   "subtitles.install": "Install alignment model",
   "subtitles.installing": "Preparing subtitle alignment…",
   "subtitles.ready": "Alignment model is ready.",
-  "subtitles.installHelp": "Install once to enable word alignment. Existing benchmark weights are reused when available.",
-  "subtitles.unsupportedHardware": "Word alignment requires a compatible Apple Silicon native host with at least 16 GB memory. You can use estimated timing on other hardware.",
+  "subtitles.installHelp": "Install the alignment runtime for your hardware. Existing matching weights are reused when available. CPU alignment can be slower.",
+  "subtitles.unsupportedHardware": "Word alignment requires a supported Apple Silicon, Linux, or Windows native host with at least 16 GB memory. Start or update the native host if unavailable, or use estimated timing.",
   "subtitles.alignedHelp": "Cue boundaries follow aligned words. Review timing against playback before exporting. Changing either time previews that frame.",
   "subtitles.alignmentWarning": "Some segments originally used estimated timing because word alignment failed. Review subtitles before exporting.",
   "subtitles.reviewHelp": "Review cue times against playback before exporting. Changing either time previews that frame."

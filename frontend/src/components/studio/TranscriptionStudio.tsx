@@ -361,7 +361,12 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                         {t("subtitles.languageHelp")}
                       </p>
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span>Qwen3-ForcedAligner · 8-bit</span>
+                        <span>
+                          Qwen3-ForcedAligner
+                          {config?.alignment?.label
+                            ? ` · ${config.alignment.label}`
+                            : ""}
+                        </span>
                         {config?.alignment?.eligible &&
                           !config.alignment.installed && (
                             <Button

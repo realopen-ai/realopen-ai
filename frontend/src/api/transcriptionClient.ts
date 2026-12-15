@@ -3,6 +3,8 @@ export interface AlignmentConfig {
   eligible: boolean;
   installed: boolean;
   model: string;
+  backend?: "mlx" | "torch-cpu" | "torch-cuda" | null;
+  label?: string;
   languages: string[];
   reason: string;
 }
@@ -24,6 +26,7 @@ export interface Transcript {
   alignment_warning?: boolean;
   alignment?: {
     model: string;
+    backend?: "mlx" | "torch-cpu" | "torch-cuda";
     language: string;
     aligned_chunks: number;
     estimated_chunks: number;
