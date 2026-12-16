@@ -45,8 +45,8 @@ def inventory():
         return set(), set()
 
 
-async def run(arguments, progress=None, timeout=300):
-    executable = shutil.which("ffmpeg")
+async def run(arguments, progress=None, timeout=300, *, executable=None, cwd=None):
+    executable = executable or shutil.which("ffmpeg")
     if not executable:
         raise RuntimeError("FFmpeg is unavailable.")
     return await run_process(
@@ -62,15 +62,17 @@ async def run(arguments, progress=None, timeout=300):
         ],
         progress=progress,
         timeout=timeout,
+        **({"cwd": cwd} if cwd is not None else {}),
     )
 
 
-async def run_process(executable, arguments, progress=None, timeout=300):
+async def run_process(executable, arguments, progress=None, timeout=300, cwd=None):
     process = await asyncio.create_subprocess_exec(
         executable,
         *arguments,
         stdout=asyncio.subprocess.PIPE if progress else asyncio.subprocess.DEVNULL,
         stderr=asyncio.subprocess.DEVNULL,
+        **({"cwd": cwd} if cwd is not None else {}),
     )
     try:
 

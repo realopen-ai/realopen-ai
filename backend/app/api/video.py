@@ -22,7 +22,41 @@ from app.services.video import (
 
 
 class VideoRoute(ImageBodyRoute, UploadLimitRoute):
-    pass
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def bounded(request):
+            limit = (
+                8 * 1024**2
+                if request.url.path.endswith("/edit")
+                else 2 * 1024**2
+                if request.url.path.endswith("/subtitles/import")
+                else None
+            )
+            if request.method == "POST" and limit:
+                length = request.headers.get("content-length")
+                if length is not None:
+                    try:
+                        size = int(length)
+                    except ValueError:
+                        raise HTTPException(400, "Invalid caption request size.") from None
+                    if not 0 <= size <= limit:
+                        raise HTTPException(413, "Caption request is too large.")
+                receive = request._receive
+                total = 0
+
+                async def counted():
+                    nonlocal total
+                    message = await receive()
+                    total += len(message.get("body", b""))
+                    if total > limit:
+                        raise HTTPException(413, "Caption request is too large.")
+                    return message
+
+                request._receive = counted
+            return await handler(request)
+
+        return bounded
 
 
 router = APIRouter(prefix="/studio/video", tags=["studio"], route_class=VideoRoute)
@@ -50,6 +84,7 @@ async def config():
         **await video_runtime.status(),
         "enabled": settings.is_module_enabled("video_generation"),
         "editing_ready": "libx264" in encoders and "mp4" in muxers,
+        "captions": await asyncio.to_thread(studio_video.captions.capabilities),
     }
 
 
@@ -69,6 +104,22 @@ async def upload(file: UploadFile = File(...)):
             422,
             "Choose a supported video under 100 MiB, up to 30 minutes and 8192 pixels per side.",
         ) from exc
+    finally:
+        await file.close()
+
+
+@router.post("/subtitles/import")
+async def import_subtitles(file: UploadFile = File(...)):
+    try:
+        if not (file.filename or "").lower().endswith((".srt", ".vtt")):
+            raise ValueError("Unsupported subtitle file")
+        data = await file.read(studio_video.captions.MAX_IMPORT + 1)
+        return {"cues": studio_video.captions.import_cues(data)}
+    except (ValueError, OSError):
+        raise HTTPException(
+            422,
+            "Choose valid UTF-8 or UTF-16 SRT/VTT subtitles under 1 MiB, with ordered cues within 30 minutes.",
+        ) from None
     finally:
         await file.close()
 
@@ -104,7 +155,20 @@ async def continue_video(request: Continue):
 @router.post("/edit", status_code=202)
 async def edit(request: Edit):
     try:
-        await asyncio.to_thread(studio_video.detail, request.source_id)
+        info = await asyncio.to_thread(studio_video.detail, request.source_id)
+        if request.options.captions:
+            await asyncio.to_thread(
+                studio_video.captions.transform,
+                request.options.captions,
+                info["duration"],
+                request.options.start,
+                request.options.end,
+                request.options.speed,
+            )
+            if not await asyncio.to_thread(
+                studio_video.captions.executable, request.options.captions.mode
+            ):
+                raise ValueError("Caption export is unavailable")
         return video_jobs.create("edit", request.model_dump(mode="json"))
     except (OSError, ValueError, KeyError) as exc:
         raise HTTPException(422, "Choose an available video and leave room in the queue.") from exc
