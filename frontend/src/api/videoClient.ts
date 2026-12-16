@@ -1,3 +1,4 @@
+import { parseCaptionCues, type VideoCaptions } from "../lib/videoCaptions.ts";
 export interface VideoAsset {
   id: string;
   name: string;
@@ -30,6 +31,7 @@ export interface VideoConfig {
   installed: boolean;
   enabled: boolean;
   editing_ready: boolean;
+  captions?: { soft: boolean; burn: boolean };
   model: string;
   models: VideoModel[];
 }
@@ -56,6 +58,7 @@ export interface VideoCrop {
   height: number;
 }
 export interface VideoEdit {
+  captions?: VideoCaptions | null;
   start: number;
   end: number | null;
   crop: VideoCrop | null;
@@ -184,6 +187,16 @@ export const videoClient = {
     const body = new FormData();
     body.append("file", file);
     return parseVideo(await request("/upload", { method: "POST", body }));
+  },
+  async importCaptions(file: File, signal?: AbortSignal) {
+    const body = new FormData();
+    body.append("file", file);
+    const value = await request("/subtitles/import", {
+      method: "POST",
+      body,
+      signal,
+    });
+    return parseCaptionCues(value?.cues, 1800);
   },
   async generate(value: {
     prompt: string;

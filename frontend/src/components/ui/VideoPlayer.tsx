@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Maximize, Minimize } from "lucide-react";
 import { mediaPreviewUrl } from "@/lib/mediaPreviewUrl";
 import { AudioPlayback } from "@/lib/audioPlayback";
@@ -21,6 +28,7 @@ export function VideoPlayer({
   previewEnd = null,
   previewPosition,
   onTimeChange,
+  overlay,
 }: {
   src: string;
   label: string;
@@ -29,6 +37,7 @@ export function VideoPlayer({
   previewEnd?: number | null;
   previewPosition?: { time: number };
   onTimeChange?: (seconds: number) => void;
+  overlay?: (container: RefObject<HTMLDivElement | null>) => ReactNode;
 }) {
   const t = useT();
   const mediaSrc = mediaPreviewUrl(src, window.location.origin);
@@ -95,6 +104,7 @@ export function VideoPlayer({
   return (
     <div
       ref={root}
+      data-controls-visible={!state.playing || state.waiting}
       className="studio-video-player group/video relative overflow-visible rounded-xl border border-border/70 bg-black"
       role="region"
       aria-label={label}
@@ -148,6 +158,7 @@ export function VideoPlayer({
           )
         }
       />
+      {overlay?.(root)}
       <div
         className={`studio-video-controls absolute inset-x-0 bottom-0 z-10 rounded-b-xl bg-gradient-to-t from-black/95 via-black/70 to-transparent px-2 pb-2 pt-10 transition-opacity duration-200 ${state.playing && !state.waiting ? "opacity-0 group-hover/video:opacity-100 group-focus-within/video:opacity-100" : "opacity-100"}`}
       >
