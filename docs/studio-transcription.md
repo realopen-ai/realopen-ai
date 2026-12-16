@@ -111,3 +111,6 @@ listening checks; no universal timing-accuracy or processing-speed guarantee is
 made.
 
 The PyTorch adapter uses the [official Qwen3ForcedAligner API](https://github.com/QwenLM/Qwen3-ASR#forcedaligner-usage).
+
+Saved subtitle cues can also be selected in **Studio → Video → Edit** to export
+a selectable track or burned captions. See [Video captions](video-captions.md).
