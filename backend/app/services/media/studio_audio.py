@@ -1,4 +1,4 @@
-"""Durable Studio speech clips, published atomically with their metadata."""
+"""Durable Studio audio clips, published atomically with their metadata."""
 
 import io
 import json
@@ -24,10 +24,28 @@ def folder(ident):
 
 
 def save(text, voice, audio):
-    with wave.open(io.BytesIO(audio), "rb") as wav:
+    duration = wav_duration(io.BytesIO(audio))
+    with tempfile.TemporaryDirectory(prefix=".audio-", dir=ensure_root()) as staging:
+        staged = Path(staging) / "clip"
+        staged.mkdir()
+        (staged / "audio.wav").write_bytes(audio)
+        return publish(staged, text, voice, duration)
+
+
+def ensure_root():
+    root().mkdir(parents=True, exist_ok=True)
+    return root()
+
+
+def wav_duration(source):
+    with wave.open(source, "rb") as wav:
         duration = wav.getnframes() / wav.getframerate()
     if not math.isfinite(duration) or duration <= 0:
         raise ValueError("Empty audio clip")
+    return duration
+
+
+def publish(staged, text, voice, duration, *, normalized=None):
     ident = uuid4()
     record = {
         "id": str(ident),
@@ -37,13 +55,13 @@ def save(text, voice, audio):
         "created_at": datetime.now(timezone.utc).isoformat(),
         "audio_url": f"/api/studio/audio/{ident}/audio",
     }
-    root().mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".audio-", dir=root()) as staging:
-        staged = Path(staging) / "clip"
-        staged.mkdir()
-        (staged / "audio.wav").write_bytes(audio)
-        (staged / "clip.json").write_text(json.dumps(record), encoding="utf-8")
-        staged.replace(folder(ident))
+    if normalized is not None:
+        record.update(
+            original_url=f"/api/studio/audio-enhance/{ident}/original",
+            normalized=normalized,
+        )
+    (staged / "clip.json").write_text(json.dumps(record), encoding="utf-8")
+    staged.replace(folder(ident))
     return record
 
 
@@ -89,4 +107,5 @@ def delete(ident):
     target = folder(ident)
     (target / "clip.json").unlink()
     (target / "audio.wav").unlink(missing_ok=True)
+    (target / "original.wav").unlink(missing_ok=True)
     target.rmdir()

@@ -28,6 +28,7 @@ from app.api.chat import router as chat_router  # noqa: E402
 from app.api.images import router as images_router  # noqa: E402
 from app.api.video import router as video_router  # noqa: E402
 from app.api.transcription import router as transcription_router  # noqa: E402
+from app.api.audio_enhancement import router as audio_enhancement_router  # noqa: E402
 from app.api.converter import router as converter_router  # noqa: E402
 from app.api.lens import router as lens_router  # noqa: E402
 from app.services.lens import index as lens_index  # noqa: E402
@@ -458,6 +459,7 @@ app.include_router(models_router, prefix="/api", tags=["models"])
 app.include_router(model_manager_router, prefix="/api", tags=["model-manager"])
 app.include_router(lens_router, prefix="/api")
 app.include_router(images_router, prefix="/api")
+app.include_router(audio_enhancement_router, prefix="/api")
 app.include_router(converter_router, prefix="/api")
 app.include_router(video_router, prefix="/api")
 app.include_router(transcription_router, prefix="/api")
