@@ -1,20 +1,28 @@
 """Project membership, shared instructions, and scoped document access."""
 
 import uuid
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.agent import service
 from app.agent.base import ToolRegistry
 from app.api import chat, projects
 from app.db.models import Conversation, Document
 from app.db.session import get_db
+from app.services.chat import projects as project_service
+from test_agent_protocol import agent as agent_fixture
+from test_agent_protocol import call, run, script
 from test_flashcards import AsyncAdapter
 from test_notebooks import database as database_fixture
 
 database = database_fixture
+agent = agent_fixture
 
 
 @pytest.fixture
@@ -89,3 +97,73 @@ def test_link_move_and_delete_project_preserve_chats_and_documents(client, datab
             second_project_id
         )
         assert session.get(Document, doc_id) is not None
+
+
+@pytest.mark.asyncio
+async def test_streaming_uses_only_the_active_projects_shared_context(agent, monkeypatch):
+    from app.agent.tools.rag_search import RagSearchTool
+    from app.agent.base import ToolResult
+
+    first_chat, second_chat = uuid.uuid4(), uuid.uuid4()
+    project_id, doc_id = uuid.uuid4(), uuid.uuid4()
+    project = SimpleNamespace(id=project_id, instructions="Always express distances in kilometers.")
+    document = SimpleNamespace(
+        id=doc_id, original_filename="project-specs.txt", digestion_status="ready"
+    )
+    monkeypatch.setattr(
+        project_service,
+        "project_for_conversation",
+        AsyncMock(
+            side_effect=lambda db, ident: project if ident == str(first_chat) else None,
+        ),
+    )
+    monkeypatch.setattr(project_service, "project_documents", AsyncMock(return_value=[document]))
+
+    @asynccontextmanager
+    async def session():
+        yield SimpleNamespace(commit=AsyncMock(), scalars=AsyncMock(return_value=[]))
+
+    monkeypatch.setattr(service, "async_session_factory", session)
+    registry = ToolRegistry()
+    rag = RagSearchTool()
+    invoked = AsyncMock(return_value=ToolResult(True, "Distance: 2 km"))
+    monkeypatch.setattr(rag, "execute", invoked)
+    registry.register(rag)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(service, "_select_tools", lambda _: set())
+    monkeypatch.setattr(service.config_store, "get_all_tool_configs", lambda: {})
+    seen = script(
+        monkeypatch,
+        [
+            [
+                {
+                    "tool_calls": [call({"query": "distance"}, "rag_search")],
+                    "done": True,
+                }
+            ],
+            [{"message": {"content": "2 km"}, "done": True}],
+            [{"message": {"content": "The distance is unknown."}, "done": True}],
+        ],
+    )
+
+    await run(
+        [{"role": "user", "content": "What is the distance?"}], conversation_id=str(first_chat)
+    )
+    assert "Always express distances in kilometers." in seen[0]["messages"][0]["content"]
+    assert any(
+        "project-specs.txt" in message["content"]
+        for message in seen[0]["messages"]
+        if message.get("content")
+    )
+    assert invoked.await_args.kwargs["_attachment_ids"] == [doc_id]
+    await run(
+        [{"role": "user", "content": "What is the distance?"}], conversation_id=str(second_chat)
+    )
+    assert all(
+        "Always express distances in kilometers." not in message.get("content", "")
+        for message in seen[-1]["messages"]
+    )
+    assert all(
+        "project-specs.txt" not in message.get("content", "") for message in seen[-1]["messages"]
+    )
+    assert invoked.await_count == 1

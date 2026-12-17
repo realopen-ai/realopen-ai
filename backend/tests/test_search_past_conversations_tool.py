@@ -152,6 +152,8 @@ class TestSearchExecute:
             "query": "anything",
             "limit": DEFAULT_MAX_RESULTS,
             "exclude_conversation_id": None,
+            "scoped": True,
+            "project_id": None,
         }
 
     @pytest.mark.asyncio

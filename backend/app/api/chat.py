@@ -32,6 +32,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 from app.db.models import Conversation, Document, Message, Project
 
+from app.core.prompt_security import untrusted_context_message
+from app.services.chat import projects as project_service
 from app.agent.service import run_agent_stream
 from app.agent.routing import is_find_command, is_sources_command
 from app.agent.coder.resume import resume_coder_stream
@@ -214,9 +216,31 @@ async def chat(
             )
             # Provider-routed call;
             # always returns an Ollama-shaped response dict.
+            messages = [{"role": m.role, "content": m.content} for m in request.messages]
+            project = await project_service.project_for_conversation(db, conv_id)
+            if project is not None:
+                instructions = project_service.shared_instructions(project)
+                if instructions:
+                    messages.insert(0, {"role": "system", "content": instructions.strip()})
+                documents = await project_service.project_documents(db, project.id)
+                if user_content.strip() and documents:
+                    sources = await rag_service.search_documents(
+                        db,
+                        query=user_content,
+                        conversation_id=conv_id,
+                        document_ids=[doc.id for doc in documents],
+                    )
+                    if sources:
+                        messages.insert(
+                            -1,
+                            untrusted_context_message(
+                                "project document excerpts",
+                                rag_service.format_sources_for_llm(sources),
+                            ),
+                        )
             data = await providers.chat_once(
                 resolved_model,
-                [{"role": m.role, "content": m.content} for m in request.messages],
+                messages,
                 timeout=1200.0,
             )
             dbg(
