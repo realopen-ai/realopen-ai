@@ -34,8 +34,14 @@ class AsyncAdapter:
     async def execute(self, query):
         return self.session.execute(query)
 
-    async def get(self, model, key):
-        return self.session.get(model, key)
+    async def get(self, model, key, **kwargs):
+        return self.session.get(model, key, **kwargs)
+
+    async def scalar(self, query):
+        return self.session.scalar(query)
+
+    async def scalars(self, query):
+        return self.session.scalars(query)
 
     async def delete(self, value):
         self.session.delete(value)

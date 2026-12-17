@@ -14,6 +14,8 @@ from app.api.notebooks import router
 from app.db.session import get_db
 from app.db.models import (
     Conversation,
+    Project,
+    ProjectDocument,
     Document,
     Artifact,
     ArtifactVersion,
@@ -48,8 +50,10 @@ def database():
         for table in ("messages", "sandboxes", "document_chunks"):
             connection.execute(text(f"CREATE TABLE {table} (id UUID PRIMARY KEY)"))
     for model in (
+        Project,
         Conversation,
         Document,
+        ProjectDocument,
         StudyNote,
         FlashcardDeck,
         Artifact,

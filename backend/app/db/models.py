@@ -261,9 +261,32 @@ class FlashcardReview(Base):
     interval_days = Column(Integer, nullable=False)
 
 
+class Project(Base):
+    __tablename__ = "projects"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(120), nullable=False)
+    instructions = Column(Text, nullable=False, default="", server_default="")
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class ProjectDocument(Base):
+    __tablename__ = "project_documents"
+
+    project_id = Column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    document_id = Column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+
 class Conversation(Base):
     __tablename__ = "conversations"
     is_notebook = Column(Boolean, nullable=False, default=False, server_default="false")
+    project_id = Column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     title = Column(String(255), nullable=True)

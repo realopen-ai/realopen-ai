@@ -30,7 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
-from app.db.models import Conversation, Document, Message
+from app.db.models import Conversation, Document, Message, Project
 
 from app.agent.service import run_agent_stream
 from app.agent.routing import is_find_command, is_sources_command
@@ -1560,14 +1560,41 @@ async def list_conversations(
 async def create_conversation(
     title: str = DEFAULT_TITLE,
     model: Optional[str] = None,
+    project_id: uuid.UUID | None = None,
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new conversation."""
     dbg("🔵 POST /conversations  title=%s  model=%s", title, model)
-    conv = await conv_service.create_conversation(db, title=title, model=model)
+    if project_id is not None and await db.get(Project, project_id, with_for_update=True) is None:
+        raise HTTPException(404, "Project not found.")
+    options = {"project_id": project_id} if project_id is not None else {}
+    conv = await conv_service.create_conversation(db, title=title, model=model, **options)
     result = await conv_service.conversation_to_dict(conv)
     dbg("   created conversation id=%s", result.get("id"))
     return result
+
+
+class ChatProjectMembership(BaseModel):
+    project_id: uuid.UUID | None
+
+
+@router.put("/conversations/{conversation_id}/project")
+async def set_conversation_project(
+    conversation_id: uuid.UUID,
+    body: ChatProjectMembership,
+    db: AsyncSession = Depends(get_db),
+):
+    if (
+        body.project_id is not None
+        and await db.get(Project, body.project_id, with_for_update=True) is None
+    ):
+        raise HTTPException(404, "Project not found.")
+    conversation = await db.get(Conversation, conversation_id, with_for_update=True)
+    if conversation is None or conversation.is_notebook:
+        raise HTTPException(404, "Chat not found.")
+    conversation.project_id = body.project_id
+    await db.flush()
+    return await conv_service.conversation_to_dict(conversation)
 
 
 @router.post("/chat/temporary/{temporary_id}/discard", status_code=204)
