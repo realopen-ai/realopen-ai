@@ -1,3 +1,4 @@
+import { ProjectChatControls } from "@/components/projects/ProjectChatControls";
 import { regenerationHistory } from "@/lib/chatRegeneration";
 import type { ArtifactChatDraft, PinnedArtifact } from "@/api/artifactsClient";
 import { useRef, useEffect, useCallback, useState } from "react";
@@ -1118,6 +1119,17 @@ export function ChatArea({
           <h2 className="text-[13.5px] font-medium text-foreground truncate">
             {conv?.title ?? "New Chat"}
           </h2>
+          {conv &&
+            !conv.temporary &&
+            !conv.isNotebook &&
+            !conv.id.startsWith("local-") &&
+            !home && (
+              <ProjectChatControls
+                key={conv.id}
+                chat={conv}
+                disabled={isStreaming || voiceState !== "inactive"}
+              />
+            )}
           {home && (
             <Button
               type="button"

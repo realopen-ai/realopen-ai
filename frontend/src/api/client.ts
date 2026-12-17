@@ -443,6 +443,7 @@ export interface BackendBlock extends ThinkingContext {
 export interface ConversationDTO {
   id: string;
   isNotebook?: boolean;
+  projectId?: string | null;
   title: string;
   model: string | null;
   sandboxId?: string | null;
@@ -565,11 +566,13 @@ export async function fetchConversations(
 export async function createConversation(
   title = "New Chat",
   model?: string,
+  projectId?: string,
 ): Promise<ConversationDTO | null> {
   log(`➡️  createConversation  title=${title}  model=${model}`);
   try {
     const params = new URLSearchParams({ title });
     if (model) params.set("model", model);
+    if (projectId) params.set("project_id", projectId);
     const res = await fetch(`/api/conversations?${params.toString()}`, {
       method: "POST",
     });

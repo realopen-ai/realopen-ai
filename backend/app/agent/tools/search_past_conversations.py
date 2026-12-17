@@ -106,6 +106,8 @@ class SearchPastConversationsTool(BaseTool):
                     query=query,
                     limit=_configured_max_results(),
                     exclude_conversation_id=conversation_id,
+                    scoped=True,
+                    project_id=kwargs.get("_project_id"),
                 )
         except Exception as e:
             _log("search FAILED: %s", e)

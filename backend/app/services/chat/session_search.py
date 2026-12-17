@@ -53,6 +53,9 @@ async def search_past_messages(
     query: str,
     limit: int = 10,
     exclude_conversation_id: Optional[str] = None,
+    *,
+    scoped: bool = False,
+    project_id: uuid.UUID | None = None,
 ) -> List[dict]:
     """Search past messages by keyword using tsvector + ts_rank_cd.
 
@@ -86,6 +89,11 @@ async def search_past_messages(
             except (ValueError, TypeError):
                 pass
 
+        project_clause = ""
+        if scoped:
+            project_clause = "AND c.project_id IS NOT DISTINCT FROM CAST(:project_id AS uuid)"
+            params["project_id"] = str(project_id) if project_id is not None else None
+
         sql = f"""
             SELECT
                 m.id::text AS message_id,
@@ -100,6 +108,7 @@ async def search_past_messages(
             JOIN conversations c ON c.id = m.conversation_id
             WHERE m.search_vector @@ to_tsquery('simple', :q)
               {exclude_clause}
+              {project_clause}
             ORDER BY rank DESC
             LIMIT :lim
         """
@@ -128,7 +137,7 @@ async def search_past_messages(
     except Exception as e:
         _log("search failed: %s", e)
         # Fallback: ILIKE keyword search (no tsvector needed)
-        return await _ilike_fallback(db, query, limit, exclude_conversation_id)
+        return await _ilike_fallback(db, query, limit, exclude_conversation_id, scoped, project_id)
 
 
 async def _ilike_fallback(
@@ -136,6 +145,8 @@ async def _ilike_fallback(
     query: str,
     limit: int,
     exclude_conversation_id: Optional[str],
+    scoped: bool = False,
+    project_id: uuid.UUID | None = None,
 ) -> List[dict]:
     """Fallback ILIKE search when tsvector unavailable.
 
@@ -165,6 +176,11 @@ async def _ilike_fallback(
             except (ValueError, TypeError):
                 pass
 
+        project_clause = ""
+        if scoped:
+            project_clause = "AND c.project_id IS NOT DISTINCT FROM CAST(:project_id AS uuid)"
+            params["project_id"] = str(project_id) if project_id is not None else None
+
         sql = f"""
             SELECT
                 m.id::text AS message_id,
@@ -179,6 +195,7 @@ async def _ilike_fallback(
             JOIN conversations c ON c.id = m.conversation_id
             WHERE ({conditions})
               {exclude_clause}
+              {project_clause}
             ORDER BY m.created_at DESC
             LIMIT :lim
         """

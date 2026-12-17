@@ -209,6 +209,7 @@ def client():
 def db_override():
     session = MagicMock(name="request-scoped-db")
     session.commit = AsyncMock()
+    session.scalar = AsyncMock(return_value=None)
     app.dependency_overrides[get_db] = lambda: session
     yield session
     app.dependency_overrides.clear()

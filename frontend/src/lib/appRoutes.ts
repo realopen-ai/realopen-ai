@@ -38,6 +38,10 @@ export function isWorkspaceRoute(pathname: string): boolean {
   return pathname === "/workspace" || pathname.startsWith("/workspace/");
 }
 
+export function isProjectsRoute(pathname: string): boolean {
+  return pathname === "/projects" || pathname.startsWith("/projects/");
+}
+
 export function isStudioRoute(pathname: string): boolean {
   return pathname === "/studio" || pathname.startsWith("/studio/");
 }

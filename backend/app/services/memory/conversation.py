@@ -206,7 +206,8 @@ async def get_relevant_summaries(
                    model,
                    1 - (summary_embedding <=> CAST(:q AS vector)) AS sim
             FROM conversations
-            WHERE summary_embedding IS NOT NULL
+            WHERE project_id IS NULL
+              AND summary_embedding IS NOT NULL
               AND summary IS NOT NULL
               AND summary != ''
               AND 1 - (summary_embedding <=> CAST(:q AS vector)) >= :thr
@@ -269,6 +270,7 @@ async def _keyword_summary_search(
         stmt = (
             select(Conversation)
             .where(
+                Conversation.project_id.is_(None),
                 Conversation.summary.isnot(None),
                 Conversation.summary != "",
                 or_(*conditions) if conditions else True,

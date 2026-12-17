@@ -29,12 +29,14 @@ async def create_conversation(
     db: AsyncSession,
     title: str = DEFAULT_TITLE,
     model: Optional[str] = None,
+    project_id: uuid.UUID | None = None,
 ) -> Conversation:
     """Create a new conversation."""
     conv = Conversation(
         id=uuid.uuid4(),
         title=title,
         model=model,
+        project_id=project_id,
         created_at=datetime.utcnow(),
         updated_at=datetime.utcnow(),
     )
@@ -366,6 +368,7 @@ async def conversation_to_dict(conv: Conversation) -> dict:
     return {
         "id": str(conv.id),
         "isNotebook": bool(getattr(conv, "is_notebook", False)),
+        "projectId": str(conv.project_id) if getattr(conv, "project_id", None) else None,
         "title": conv.title,
         "model": conv.model,
         "sandboxId": str(conv.sandbox_id) if conv.sandbox_id else None,

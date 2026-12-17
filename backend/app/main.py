@@ -38,6 +38,7 @@ from app.api.modules import router as modules_router  # noqa: E402
 from app.api.setup import router as setup_router  # noqa: E402
 from app.api.memory import router as memory_router  # noqa: E402
 from app.api.documents import router as documents_router  # noqa: E402
+from app.api.projects import router as projects_router  # noqa: E402
 from app.api.reports import router as reports_router  # noqa: E402
 from app.api.workspace import router as workspace_router  # noqa: E402
 from app.api.flashcards import router as flashcards_router  # noqa: E402
@@ -454,6 +455,7 @@ app.mount("/metrics", metrics_app)
 # Routes
 app.include_router(health_router, prefix="/api", tags=["health"])
 app.include_router(chat_router, prefix="/api", tags=["chat"])
+app.include_router(projects_router, prefix="/api")
 app.include_router(coder_tasks_router, prefix="/api")
 app.include_router(models_router, prefix="/api", tags=["models"])
 app.include_router(model_manager_router, prefix="/api", tags=["model-manager"])

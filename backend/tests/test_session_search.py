@@ -177,7 +177,7 @@ async def test_search_falls_back_to_ilike_on_tsvector_failure():
     ) as fb:
         out = await search_past_messages(db, "kyoto")
     assert out == fallback_result
-    fb.assert_awaited_once_with(db, "kyoto", 10, None)
+    fb.assert_awaited_once_with(db, "kyoto", 10, None, False, None)
 
 
 # ══════════════════════════════════════════════════════════════════════

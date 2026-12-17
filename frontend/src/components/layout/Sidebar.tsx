@@ -12,6 +12,7 @@ import {
   Settings,
   Brain,
   FolderOpen,
+  FolderKanban,
   GraduationCap,
   Sparkles,
   SquarePen,
@@ -35,6 +36,7 @@ import { cn } from "@/lib/utils";
 import {
   isBrainRoute,
   isWorkspaceRoute,
+  isProjectsRoute,
   isLearnRoute,
   isStudioRoute,
 } from "@/lib/appRoutes";
@@ -153,6 +155,7 @@ export function Sidebar() {
   const showBrainPage = isBrainRoute(pathname);
   const showWorkspacePage = isWorkspaceRoute(pathname);
   const showStudioPage = isStudioRoute(pathname);
+  const showProjectsPage = isProjectsRoute(pathname);
   const showLearnPage = isLearnRoute(pathname);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -234,6 +237,11 @@ export function Sidebar() {
     setSidebarMobileOpen(false);
   };
 
+  const handleProjectsClick = () => {
+    navigate("/projects");
+    setSidebarMobileOpen(false);
+  };
+
   const handleStudioClick = () => {
     navigate("/studio");
     setSidebarMobileOpen(false);
@@ -288,6 +296,13 @@ export function Sidebar() {
             label={t("brain.title")}
             onClick={handleBrainClick}
             active={showBrainPage}
+            activeVariant="primary"
+          />
+          <RailButton
+            icon={FolderKanban}
+            label={t("projects.title")}
+            onClick={handleProjectsClick}
+            active={showProjectsPage}
             activeVariant="primary"
           />
           <RailButton
@@ -406,6 +421,12 @@ export function Sidebar() {
             label={t("brain.title")}
             onClick={handleBrainClick}
             active={showBrainPage}
+          />
+          <NavRow
+            icon={FolderKanban}
+            label={t("projects.title")}
+            onClick={handleProjectsClick}
+            active={showProjectsPage}
           />
           <NavRow
             icon={FolderOpen}
