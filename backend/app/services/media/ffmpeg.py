@@ -66,12 +66,20 @@ async def run(arguments, progress=None, timeout=300, *, executable=None, cwd=Non
     )
 
 
-async def run_process(executable, arguments, progress=None, timeout=300, cwd=None):
+async def run_process(
+    executable,
+    arguments,
+    progress=None,
+    timeout=300,
+    cwd=None,
+    *,
+    stderr=asyncio.subprocess.DEVNULL,
+):
     process = await asyncio.create_subprocess_exec(
         executable,
         *arguments,
         stdout=asyncio.subprocess.PIPE if progress else asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.DEVNULL,
+        stderr=stderr,
         **({"cwd": cwd} if cwd is not None else {}),
     )
     try:

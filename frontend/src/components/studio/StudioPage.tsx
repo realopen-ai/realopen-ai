@@ -294,7 +294,8 @@ export function StudioPage() {
           const next = new URLSearchParams(params);
           next.set("mode", "audio");
           next.set("clip", value.id);
-          next.delete("audioMode");
+          if (value.original_url) next.set("audioMode", "enhance");
+          else next.delete("audioMode");
           setParams(next);
         }}
       />

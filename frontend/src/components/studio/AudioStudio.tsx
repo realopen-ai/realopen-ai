@@ -1,3 +1,4 @@
+import { AudioEnhanceStudio } from "./AudioEnhanceStudio";
 import { TranscriptionStudio } from "./TranscriptionStudio";
 import { AudioExportMenu } from "./AudioExportMenu";
 import { VoicePreview } from "@/components/settings/VoiceTools";
@@ -494,45 +495,57 @@ function AudioRecent({
 export function AudioStudio({ active = true }: { active?: boolean }) {
   const t = useT();
   const [params, setParams] = useSearchParams();
-  const transcribing = params.get("audioMode") === "transcribe";
+  const mode = params.get("audioMode");
+  const transcribing = mode === "transcribe";
+  const enhancing = mode === "enhance";
   const [visited, setVisited] = useState(transcribing);
   useEffect(() => {
     if (transcribing) setVisited(true);
   }, [transcribing]);
+
+  function selectMode(nextMode: "speech" | "transcribe" | "enhance") {
+    const next = new URLSearchParams(params);
+    if (nextMode === "speech") next.delete("audioMode");
+    else next.set("audioMode", nextMode);
+    if (enhancing || nextMode === "enhance") next.delete("clip");
+    setParams(next, { replace: true });
+  }
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="mx-auto flex w-full max-w-360 gap-1 px-4 pt-4 sm:px-6">
         <Button
           size="xs"
-          variant={!transcribing ? "secondary" : "ghost"}
-          onClick={() => {
-            const next = new URLSearchParams(params);
-            next.delete("audioMode");
-            setParams(next, { replace: true });
-          }}
+          variant={!transcribing && !enhancing ? "secondary" : "ghost"}
+          onClick={() => selectMode("speech")}
         >
           {t("studio.textToSpeech")}
         </Button>
         <Button
           size="xs"
           variant={transcribing ? "secondary" : "ghost"}
-          onClick={() => {
-            const next = new URLSearchParams(params);
-            next.set("audioMode", "transcribe");
-            setParams(next, { replace: true });
-          }}
+          onClick={() => selectMode("transcribe")}
         >
           {t("transcribe.title")}
         </Button>
+        <Button
+          size="xs"
+          variant={enhancing ? "secondary" : "ghost"}
+          onClick={() => {
+            if (!enhancing) selectMode("enhance");
+          }}
+        >
+          {t("enhance.title")}
+        </Button>
       </div>
-      <div hidden={transcribing} className="min-h-0 flex-1">
-        <SpeechStudio active={active && !transcribing} />
+      <div hidden={transcribing || enhancing} className="min-h-0 flex-1">
+        <SpeechStudio active={active && !transcribing && !enhancing} />
       </div>
       {visited && (
         <div hidden={!transcribing} className="min-h-0 flex-1">
           <TranscriptionStudio active={active && transcribing} />
         </div>
       )}
+      {enhancing && active && <AudioEnhanceStudio />}
     </div>
   );
 }

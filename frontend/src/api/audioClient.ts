@@ -5,11 +5,14 @@ export interface AudioClip {
   duration: number;
   created_at: string;
   audio_url: string;
+  original_url?: string;
+  normalized?: boolean;
 }
 export interface SpeechInput {
   text: string;
   voice: string;
 }
+export type NoiseReduction = "off" | "light" | "medium" | "strong";
 export type AudioExportFormat = "wav" | "mp3" | "flac";
 export interface AudioExportCapabilities {
   ffmpeg_available: boolean;
@@ -60,12 +63,33 @@ export function parseAudioClip(value: unknown): AudioClip {
     clip.duration <= 0 ||
     typeof clip.created_at !== "string" ||
     !Number.isFinite(Date.parse(clip.created_at)) ||
-    clip.audio_url !== `/api/studio/audio/${clip.id}/audio`
+    clip.audio_url !== `/api/studio/audio/${clip.id}/audio` ||
+    (clip.original_url !== undefined &&
+      (clip.original_url !== `/api/studio/audio-enhance/${clip.id}/original` ||
+        typeof clip.normalized !== "boolean"))
   )
     throw new Error("Invalid saved audio response.");
   return clip;
 }
 export const audioClient = {
+  async enhance(
+    source: File | string,
+    noise: NoiseReduction,
+    normalize: boolean,
+    signal: AbortSignal,
+  ) {
+    const body = new FormData();
+    if (typeof source === "string") body.set("clip_id", source);
+    else body.set("file", source);
+    body.set("noise", noise);
+    body.set("normalize", String(normalize));
+    const response = await request("/api/studio/audio-enhance/upload", {
+      method: "POST",
+      body,
+      signal,
+    });
+    return parseAudioClip(await response.json());
+  },
   async generate(input: SpeechInput, signal: AbortSignal) {
     return parseAudioClip(
       await (

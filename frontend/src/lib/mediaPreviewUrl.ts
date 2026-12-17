@@ -14,6 +14,10 @@ export function mediaPreviewUrl(
   const audio = /^\/api\/studio\/audio\/([0-9a-f-]{36})\/audio$/.exec(value);
   if (audio && uuid.test(audio[1]))
     return `/api/studio/audio/${encodeURIComponent(audio[1])}/audio`;
+  const original =
+    /^\/api\/studio\/audio-enhance\/([0-9a-f-]{36})\/original$/.exec(value);
+  if (original && uuid.test(original[1]))
+    return `/api/studio/audio-enhance/${encodeURIComponent(original[1])}/original`;
   const video = /^\/api\/studio\/video\/assets\/([0-9a-f-]{36})\/media$/.exec(
     value,
   );
