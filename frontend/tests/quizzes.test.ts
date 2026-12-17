@@ -90,7 +90,7 @@ test("routed utility pages hide chat without unmounting its runtime", () => {
   );
   assert.match(
     layout,
-    /showBrainPage \|\|\s*showWorkspacePage \|\|\s*showStudioPage \|\|\s*\(showLearnPage && !showNotebook\)/,
+    /showBrainPage \|\|\s*showWorkspacePage \|\|\s*showStudioPage \|\|\s*showProjectsPage \|\|\s*\(showLearnPage && !showNotebook\)/,
   );
   assert.match(layout, /hideChatPage \? "invisible"/);
   assert.match(layout, /mobileTab === "chat" && !hideChatPage/);
@@ -100,7 +100,7 @@ test("routed utility pages hide chat without unmounting its runtime", () => {
         /absolute inset-0 z-30(?: overflow-y-auto)? bg-background/g,
       ) ?? []
     ).length,
-    6, // Brain and Studio each share one overlay across desktop and mobile.
+    7, // Brain, Studio and Projects each share an overlay across desktop and mobile.
   );
   assert.equal((layout.match(/<ChatArea/g) ?? []).length, 2);
 });

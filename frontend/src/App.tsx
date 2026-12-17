@@ -71,6 +71,7 @@ export default function App() {
         <Route path="/brain/models" element={<AppLayout />} />
         <Route path="/brain/tools/:toolId" element={<AppLayout />} />
         <Route path="/studio" element={<AppLayout />} />
+        <Route path="/projects/:projectId?" element={<AppLayout />} />
         <Route path="/workspace" element={<AppLayout />} />
         <Route path="/workspace/documents" element={<AppLayout />} />
         <Route path="/workspace/images" element={<AppLayout />} />

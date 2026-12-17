@@ -1,3 +1,4 @@
+import { ProjectsPage } from "@/components/projects/ProjectsPage";
 import { sideTabRouteKey } from "@/lib/rightPanelTabs";
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import {
@@ -27,6 +28,7 @@ import { useNotebookStore } from "@/store/notebookStore";
 import {
   isBrainRoute,
   isWorkspaceRoute,
+  isProjectsRoute,
   isLearnRoute,
   isStudioRoute,
 } from "@/lib/appRoutes";
@@ -95,8 +97,9 @@ export function AppLayout() {
   const showBrainPage = isBrainRoute(pathname);
   const showWorkspacePage = isWorkspaceRoute(pathname);
   const showStudioPage = isStudioRoute(pathname);
+  const showProjectsPage = isProjectsRoute(pathname);
   const showLearnPage = isLearnRoute(pathname);
-  const fullWidthPage = showNotebook || showStudioPage;
+  const fullWidthPage = showNotebook || showStudioPage || showProjectsPage;
   const previousRightPanel = useRef<boolean | null>(null);
   useEffect(() => {
     if (fullWidthPage) {
@@ -112,6 +115,7 @@ export function AppLayout() {
     showBrainPage ||
     showWorkspacePage ||
     showStudioPage ||
+    showProjectsPage ||
     (showLearnPage && !showNotebook);
   const [desktop, setDesktop] = useState(
     () => window.matchMedia("(min-width: 768px)").matches,
@@ -177,7 +181,7 @@ export function AppLayout() {
     // Notebooks have their own Studio column, and the image Studio needs the
     // full width for its compact two-column view. Saved pane sizes and
     // mount-time onExpand callbacks must not reopen the ordinary workspace.
-    if (showNotebook || showStudioPage) {
+    if (fullWidthPage) {
       if (!panel.isCollapsed()) panel.collapse();
       return;
     }
@@ -190,7 +194,7 @@ export function AppLayout() {
         setRightPanelWidth(panel.getSize().asPercentage);
       panel.collapse();
     }
-  }, [panelOpen, showNotebook, showStudioPage]);
+  }, [panelOpen, fullWidthPage]);
 
   return (
     <div className="flex h-full w-full overflow-hidden bg-background">
@@ -207,6 +211,11 @@ export function AppLayout() {
         {showStudioPage && (
           <div className="absolute inset-0 z-30 bg-background">
             <StudioPage />
+          </div>
+        )}
+        {showProjectsPage && (
+          <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
+            <ProjectsPage />
           </div>
         )}
         {/* Desktop: resizable panes */}
@@ -272,7 +281,7 @@ export function AppLayout() {
 
             <Separator
               className={
-                showNotebook || showStudioPage
+                fullWidthPage
                   ? "hidden"
                   : "w-px bg-border/50 transition-colors hover:bg-primary/50 active:bg-primary/70"
               }
@@ -291,7 +300,7 @@ export function AppLayout() {
                 const open = rightPanelVisibilityAfterResize(
                   size.asPercentage,
                   previousSize?.asPercentage,
-                  showNotebook || showStudioPage,
+                  fullWidthPage,
                 );
                 if (open !== null) setRightPanelOpen(open);
               }}
@@ -302,18 +311,13 @@ export function AppLayout() {
               >
                 <RightPanel
                   routeKey={routeKey}
-                  visible={
-                    desktop &&
-                    rightPanelOpen &&
-                    !showNotebook &&
-                    !showStudioPage
-                  }
+                  visible={desktop && rightPanelOpen && !fullWidthPage}
                 />
               </div>
             </Panel>
           </Group>
 
-          {!panelOpen && !showNotebook && !showStudioPage && (
+          {!panelOpen && !fullWidthPage && (
             <div className="flex shrink-0 items-start justify-center pt-2 pr-1 pl-0.5">
               <RightPanelToggle />
             </div>
@@ -351,6 +355,7 @@ export function AppLayout() {
           {!showLearnPage &&
             !showWorkspacePage &&
             !showStudioPage &&
+            !showProjectsPage &&
             !showBrainPage &&
             mobileTab === "files" && (
               <div className="flex-1 flex flex-col bg-card">
@@ -368,6 +373,7 @@ export function AppLayout() {
           {!showLearnPage &&
             !showWorkspacePage &&
             !showStudioPage &&
+            !showProjectsPage &&
             !showBrainPage &&
             mobileTab === "terminal" && (
               <div className="flex-1 flex flex-col bg-card">
@@ -399,6 +405,7 @@ export function AppLayout() {
           {!showLearnPage &&
             !showWorkspacePage &&
             !showStudioPage &&
+            !showProjectsPage &&
             !showBrainPage && <MobileTabBar />}
         </div>
         <ImageViewer />
