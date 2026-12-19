@@ -115,6 +115,26 @@ function ProjectWorkspace({
 
   useEffect(() => {
     const controller = new AbortController();
+    const refreshChats = () => {
+      void projectsClient
+        .chats(id, 0, controller.signal)
+        .then((page) => {
+          if (controller.signal.aborted) return;
+          setChats(page.conversations);
+          setChatOffset(page.conversations.length);
+          setMore(page.more);
+        })
+        .catch(() => {});
+    };
+    window.addEventListener("realopen-automation-chats", refreshChats);
+    return () => {
+      controller.abort();
+      window.removeEventListener("realopen-automation-chats", refreshChats);
+    };
+  }, [id]);
+
+  useEffect(() => {
+    const controller = new AbortController();
     void Promise.all([
       projectsClient.detail(id, controller.signal),
       projectsClient.chats(id, 0, controller.signal),

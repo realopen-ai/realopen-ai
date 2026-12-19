@@ -71,7 +71,7 @@ test("full-width pages collapse ordinary workspace panes and notebooks use tabs 
   assert.match(appLayout, /\[panelOpen, fullWidthPage\]/);
   assert.match(
     appLayout,
-    /fullWidthPage = showNotebook \|\| showStudioPage \|\| showProjectsPage/,
+    /fullWidthPage =\s*showNotebook \|\| showStudioPage \|\| showProjectsPage \|\| showAutomationsPage/,
   );
   assert.match(appLayout, /min-width: 1280px/);
   assert.match(appLayout, /xl:ms-64 xl:me-72/);

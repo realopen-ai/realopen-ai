@@ -9,6 +9,7 @@ import type { BackendDeliverable, ThinkingContext } from "@/api/client";
 const log = createDebugLogger("stream");
 
 export interface StreamCallbacks {
+  onAutomationMonitoring?: () => void;
   onToken: (token: string) => void;
   onThinkingStart: (context?: ThinkingContext) => void;
   onThinkingToken: (token: string) => void;
@@ -528,7 +529,7 @@ const resumeRequests = new Map<string, Promise<boolean>>();
 
 export function resumeChatStream(
   conversationId: string,
-  onConnected: () => StreamCallbacks | Promise<StreamCallbacks>,
+  onConnected: () => StreamCallbacks | null | Promise<StreamCallbacks | null>,
 ): Promise<boolean> {
   const existing = resumeRequests.get(conversationId);
   if (existing) return existing;
@@ -543,7 +544,7 @@ export function resumeChatStream(
 
 async function reconnectChatStream(
   conversationId: string,
-  onConnected: () => StreamCallbacks | Promise<StreamCallbacks>,
+  onConnected: () => StreamCallbacks | null | Promise<StreamCallbacks | null>,
 ): Promise<boolean> {
   const controller = new AbortController();
   activeControllers.add(controller);
@@ -566,6 +567,10 @@ async function reconnectChatStream(
     if (response.status === 404) return false;
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const callbacks = await onConnected();
+    if (callbacks === null) {
+      await response.body?.cancel();
+      return true;
+    }
     resetIdleTimeout();
     await consumeChatStream(
       response,
@@ -607,6 +612,9 @@ export function dispatchAgentEvent(
 ): boolean {
   const p = parsed as Record<string, any>;
   const eventType = p.event;
+  if (eventType === "automation_monitoring") {
+    callbacks.onAutomationMonitoring?.();
+  }
 
   // ── Message token ──
   if (eventType === "message" && p.message?.content) {

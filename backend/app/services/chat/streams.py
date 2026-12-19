@@ -10,6 +10,7 @@ from typing import AsyncIterator
 from uuid import uuid4
 
 HEARTBEAT_SECONDS = 15.0
+FINISHED_RETENTION_SECONDS = 600.0
 
 
 @dataclass
@@ -23,6 +24,7 @@ class ActiveChatStream:
     persisted_through: int = 0
     done: bool = False
     cancel_requested: bool = False
+    replaceable: bool = True
     task: asyncio.Task | None = None
     finished_at: float | None = None
     condition: asyncio.Condition = field(default_factory=asyncio.Condition)
@@ -77,17 +79,31 @@ _active: dict[str, ActiveChatStream] = {}
 
 
 async def start_stream(
-    conversation_id: str, source: AsyncIterator[str], *, replace_existing: bool = True
+    conversation_id: str,
+    source: AsyncIterator[str],
+    *,
+    replace_existing: bool = True,
+    replaceable: bool = True,
 ) -> ActiveChatStream:
+    now = time.monotonic()
+    # Scheduled chats may never be opened, so expire their replay buffers
+    # even if nobody requests those conversation IDs again.
+    expired = [
+        ident
+        for ident, stream in _active.items()
+        if stream.finished_at is not None and now - stream.finished_at > FINISHED_RETENTION_SECONDS
+    ]
+    for ident in expired:
+        _active.pop(ident)
     previous = _active.get(conversation_id)
     if previous and not previous.done and previous.task:
-        if not replace_existing:
+        if not replace_existing or not previous.replaceable:
             await source.aclose()
             raise ValueError("A response is already running in this conversation.")
         previous.cancel_requested = True
         previous.task.cancel()
 
-    stream = ActiveChatStream(conversation_id=conversation_id)
+    stream = ActiveChatStream(conversation_id=conversation_id, replaceable=replaceable)
     _active[conversation_id] = stream
 
     async def pump() -> None:
@@ -95,7 +111,10 @@ async def start_stream(
             async for chunk in source:
                 await stream.publish(chunk)
         finally:
-            await stream.finish()
+            try:
+                await source.aclose()
+            finally:
+                await stream.finish()
 
     stream.task = asyncio.create_task(pump())
     return stream
@@ -103,11 +122,7 @@ async def start_stream(
 
 def get_stream(conversation_id: str) -> ActiveChatStream | None:
     stream = _active.get(conversation_id)
-    if (
-        stream
-        and stream.finished_at is not None
-        and time.monotonic() - stream.finished_at > 600
-    ):
+    if stream and stream.finished_at is not None and time.monotonic() - stream.finished_at > FINISHED_RETENTION_SECONDS:
         _active.pop(conversation_id, None)
         return None
     return stream
