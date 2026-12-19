@@ -639,6 +639,14 @@ async def _find_attachment_text(
     yield _sse_event("done", {})
 
 
+# Tools suitable for a scheduled research or document-creation run.
+AUTOMATION_TOOLS = frozenset({
+    "use_websearch", "use_webfetch", "rag_search", "list_artifacts", "read_artifact",
+    "summarize_artifact", "use_report_gen", "use_pptx_gen", "use_excel_gen",
+    "discover_tools", "read_tool_result",
+})
+
+
 # ── Main agent loop ──
 @traced_execution
 @agent_settings.with_snapshot
@@ -659,6 +667,7 @@ async def run_agent_stream(
     attachment_ids: list[uuid.UUID] | None = None,
     selected_source_ids: list[uuid.UUID] | None = None,
     pinned_artifact: PinnedArtifact | None = None,
+    automation_project_id: uuid.UUID | None = None,
 ) -> AsyncGenerator[str, None]:
     """Streaming agent loop with native tool calling and multi-format fallback."""
 
@@ -683,6 +692,11 @@ async def run_agent_stream(
     registry = get_tool_registry()
     configs_snapshot = deepcopy(config_store.get_all_tool_configs())
     available_tools = routing.enabled_tools(registry, configs_snapshot)
+    automated = interaction_mode == "automation"
+    if automated:
+        available_tools = {
+            name: tool for name, tool in available_tools.items() if name in AUTOMATION_TOOLS
+        }
     if temporary:
         available_tools = {
             name: tool
@@ -737,7 +751,7 @@ async def run_agent_stream(
         and isinstance(message.get("content"), str)
         and not (message.get("metadata") or {}).get("agent_context")
     ][-8:]
-    selected_tools = _select_tools(last_user)
+    selected_tools = set(available_tools) if automated else _select_tools(last_user)
     if original_user_message.strip().split(maxsplit=1)[:1] == ["/imagine"]:
         selected_tools.add("use_image_gen")
         messages.append(
@@ -752,7 +766,7 @@ async def run_agent_stream(
         )
     selected_tools.intersection_update(available_tools)
     skill_role = "voice" if interaction_mode == "voice" else "general"
-    skill_catalog = "" if temporary else skill_store.routing_catalog(skill_role)
+    skill_catalog = "" if temporary or automated else skill_store.routing_catalog(skill_role)
     if skill_catalog and "load_skill" in available_tools:
         selected_tools.add("load_skill")
     _dbg("Selected tools: %s", sorted(selected_tools))
@@ -840,6 +854,9 @@ async def run_agent_stream(
             notebook = await for_conversation(db, conversation_id)
             if notebook is None:
                 project = await project_service.project_for_conversation(db, conversation_id)
+                if automated and automation_project_id != (project.id if project else None):
+                    yield _sse_event("error", {"error": "The automation project is unavailable."})
+                    return
                 if project is not None:
                     documents = await project_service.project_documents(db, project.id)
                     ready = [doc for doc in documents if doc.digestion_status == "ready"]
@@ -876,6 +893,9 @@ async def run_agent_stream(
                     project_attachment_scope = list(
                         dict.fromkeys([*chat_documents, *project_document_ids])
                     )
+    if automated and notebook is not None:
+        yield _sse_event("error", {"error": "The automation chat is no longer available."})
+        return
     if notebook is not None:
         skill_catalog = ""
         available_tools = routing.enabled_tools(registry, configs_snapshot, notebook=True)
@@ -1197,7 +1217,7 @@ async def run_agent_stream(
     # auto-extracted from past conversations and could contain injected
     # content from a malicious document).
     try:
-        if notebook is None and project is None and not explicit_sources and last_user.strip():
+        if notebook is None and project is None and not automated and not explicit_sources and last_user.strip():
             async with async_session_factory() as db:
                 relevant = await get_relevant_memories(
                     db, last_user, top_k=settings.MEMORY_INJECTION_TOP_K
@@ -1241,6 +1261,7 @@ async def run_agent_stream(
         if (
             notebook is None
             and project is None
+            and not automated
             and not explicit_sources
             and last_user.strip()
             and conversation_id
@@ -1416,6 +1437,8 @@ async def run_agent_stream(
         tool_schemas=ollama_tools,
     )
     system_prompt += notebook_instructions + project_service.shared_instructions(project)
+    if automated:
+        system_prompt += "\n\n" + format_prompt("automation_mode")
     if library_query:
         system_prompt += (
             "\nFor the /library command, answer using the Document Search result. "
@@ -2186,6 +2209,8 @@ async def run_agent_stream(
                 continue
 
             tool = registry.get(tool_name)
+            if automated and tool_name not in available_tools:
+                tool = None
             if (config_store.get_tool_config(tool_name) or {}).get("enabled") is False:
                 tool = None
             if (

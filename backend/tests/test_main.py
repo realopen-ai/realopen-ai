@@ -416,6 +416,7 @@ async def test_seed_default_templates_thumbnail_failure_still_seeds(
 @pytest.fixture
 def mocked_lifespan_deps(main, monkeypatch):
     """Mock every lifespan dependency that touches DB, apt, or the tool store."""
+    monkeypatch.setattr(main.automation_worker, "monitor", mock.AsyncMock())
     upgrade = mock.Mock()
     monkeypatch.setattr("alembic.command.upgrade", upgrade)
     seed_templates = mock.AsyncMock()

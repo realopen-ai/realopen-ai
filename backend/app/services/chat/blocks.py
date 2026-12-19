@@ -43,6 +43,39 @@ class BlockBuilder:
         self.generation_duration: float = 0.0
         self.deliverables: list[dict] = []  # report/file deliverables for DB
 
+    def apply_agent_event(self, parsed: dict) -> None:
+        """Apply an agent stream event to the persisted message blocks."""
+        event_type = parsed.get("event")
+
+        if event_type == "thinking_start":
+            self.on_thinking_start(parsed)
+
+        if event_type == "thinking" and parsed.get("thinking"):
+            self.on_thinking_token(parsed["thinking"])
+
+        if event_type == "thinking_done" and parsed.get("thinkingDuration") is not None:
+            self.on_thinking_done(parsed["thinkingDuration"])
+
+        if event_type == "generation_done" and parsed.get("generationDuration") is not None:
+            self.on_generation_done(parsed["generationDuration"])
+
+        if event_type == "message" and (parsed.get("message") or {}).get("content"):
+            self.on_message_token(parsed["message"]["content"])
+
+        if event_type == "tool_call" and parsed.get("tool_call"):
+            tc = parsed["tool_call"]
+            if tc.get("status") == "running":
+                self.on_tool_call_start(tc)
+            else:
+                updates = {k: v for k, v in tc.items() if k != "id"}
+                self.on_tool_call_update(tc.get("id", ""), updates)
+
+        if event_type == "rag_sources" and parsed.get("sources"):
+            self.on_rag_sources(parsed.get("tool_call_id", ""), parsed["sources"])
+
+        if event_type == "error" and parsed.get("error"):
+            self.on_error(str(parsed["error"]))
+
     def _close_text(self):
         self._current_text = None
 

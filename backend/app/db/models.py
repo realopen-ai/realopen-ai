@@ -281,6 +281,50 @@ class ProjectDocument(Base):
     )
 
 
+class Automation(Base):
+    __tablename__ = "automations"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(120), nullable=False)
+    prompt = Column(Text, nullable=False)
+    frequency = Column(String(8), nullable=False)
+    starts_at = Column(DateTime, nullable=False)
+    timezone = Column(String(128), nullable=False)
+    next_run_at = Column(DateTime(timezone=True), index=True)
+    enabled = Column(Boolean, nullable=False, default=True)
+    # Keep the configured ID after project deletion so a run fails visibly
+    # instead of silently losing its intended document scope.
+    project_id = Column(UUID(as_uuid=True))
+    created_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class AutomationRun(Base):
+    __tablename__ = "automation_runs"
+    __table_args__ = (
+        UniqueConstraint("automation_id", "scheduled_for", name="uq_automation_runs_occurrence"),
+        Index("ix_automation_runs_status_queue", "status", "queued_at"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    automation_id = Column(
+        UUID(as_uuid=True), ForeignKey("automations.id", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+    name = Column(String(120), nullable=False)
+    prompt = Column(Text, nullable=False)
+    project_id = Column(UUID(as_uuid=True))
+    status = Column(String(12), nullable=False)
+    scheduled_for = Column(DateTime(timezone=True))
+    queued_at = Column(DateTime(timezone=True), nullable=False)
+    started_at = Column(DateTime(timezone=True))
+    finished_at = Column(DateTime(timezone=True))
+    conversation_id = Column(UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL"))
+    assistant_message_id = Column(
+        UUID(as_uuid=True), ForeignKey("messages.id", ondelete="SET NULL")
+    )
+    error = Column(String(80))
+
+
 class Conversation(Base):
     __tablename__ = "conversations"
     is_notebook = Column(Boolean, nullable=False, default=False, server_default="false")
