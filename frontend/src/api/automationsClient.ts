@@ -4,6 +4,7 @@ export interface AutomationSettings {
   name: string;
   prompt: string;
   project_id: string | null;
+  notify_new_findings: boolean;
   frequency: Frequency;
   starts_at: string;
   timezone: string;
@@ -26,6 +27,14 @@ export interface AutomationRun {
   finished_at: string | null;
   conversation_id: string | null;
   error: string | null;
+  new_findings_count: number | null;
+}
+
+interface AutomationNotification {
+  response_id: string;
+  conversation_id: string;
+  name: string;
+  count: number;
 }
 
 const path = "/api/automations";
@@ -52,6 +61,14 @@ export const automationsClient = {
   async list(signal: AbortSignal) {
     return (await request<{ automations: Automation[] }>(path, { signal }))
       .automations;
+  },
+  async notifications(signal: AbortSignal) {
+    return (
+      await request<{ notifications: AutomationNotification[] }>(
+        `${path}/notifications`,
+        { signal },
+      )
+    ).notifications;
   },
   history(offset: number, automationId: string, signal: AbortSignal) {
     const params = new URLSearchParams({ offset: String(offset) });

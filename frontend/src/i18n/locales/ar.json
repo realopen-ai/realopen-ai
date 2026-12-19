@@ -1,4 +1,10 @@
 {
+  "automations.notifyNewFindings": "الإشعار بالنتائج الجديدة فقط",
+  "automations.notifyNewFindingsHint": "لمراقبة الويب. تُحفظ كل نتيجة تم التحقق منها بين عمليات التشغيل.",
+  "automations.noNewFindings": "لا توجد نتائج جديدة",
+  "automations.oneNewFinding": "نتيجة جديدة واحدة",
+  "automations.newFindings": "نتائج جديدة: {count}",
+  "automations.errors.verification_failed": "تعذّر التحقق من نتائج هذه العملية.",
   "automations.title": "الأتمتة",
   "automations.create": "أتمتة جديدة",
   "automations.edit": "تعديل",

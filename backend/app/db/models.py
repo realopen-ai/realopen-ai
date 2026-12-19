@@ -292,6 +292,7 @@ class Automation(Base):
     timezone = Column(String(128), nullable=False)
     next_run_at = Column(DateTime(timezone=True), index=True)
     enabled = Column(Boolean, nullable=False, default=True)
+    notify_new_findings = Column(Boolean, nullable=False, default=False, server_default="false")
     # Keep the configured ID after project deletion so a run fails visibly
     # instead of silently losing its intended document scope.
     project_id = Column(UUID(as_uuid=True))
@@ -314,6 +315,8 @@ class AutomationRun(Base):
     prompt = Column(Text, nullable=False)
     project_id = Column(UUID(as_uuid=True))
     status = Column(String(12), nullable=False)
+    notify_new_findings = Column(Boolean, nullable=False, default=False, server_default="false")
+    new_findings_count = Column(Integer)
     scheduled_for = Column(DateTime(timezone=True))
     queued_at = Column(DateTime(timezone=True), nullable=False)
     started_at = Column(DateTime(timezone=True))
@@ -323,6 +326,18 @@ class AutomationRun(Base):
         UUID(as_uuid=True), ForeignKey("messages.id", ondelete="SET NULL")
     )
     error = Column(String(80))
+
+
+class AutomationFinding(Base):
+    __tablename__ = "automation_findings"
+
+    automation_id = Column(
+        UUID(as_uuid=True), ForeignKey("automations.id", ondelete="CASCADE"), primary_key=True
+    )
+    url_key = Column(String(64), primary_key=True)
+    url = Column(Text, nullable=False)
+    title = Column(String(200), nullable=False)
+    first_seen_at = Column(DateTime(timezone=True), nullable=False)
 
 
 class Conversation(Base):

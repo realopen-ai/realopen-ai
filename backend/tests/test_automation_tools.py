@@ -81,6 +81,7 @@ async def test_automation_can_search_then_generate_a_presentation(agent, monkeyp
         id=uuid4(),
         prompt="Research new findings and compile them into slides.",
         project_id=None,
+        notify_new_findings=False,
     )
     builder = BlockBuilder()
     chunks = [chunk async for chunk in worker.generate(run, "qwen3:4b", uuid4(), builder)]
@@ -109,7 +110,7 @@ async def test_automation_chat_is_announced_and_replays_live_events(monkeypatch)
     from app.services.chat.streams import get_stream, start_stream
 
     run = SimpleNamespace(
-        id=uuid4(), prompt="Write a brief", project_id=None
+        id=uuid4(), prompt="Write a brief", project_id=None, notify_new_findings=False
     )
     conversation_id = uuid4()
     release = asyncio.Event()
@@ -125,7 +126,7 @@ async def test_automation_chat_is_announced_and_replays_live_events(monkeypatch)
         worker.model_prefs, "resolve_chat_request_model", AsyncMock(return_value="test")
     )
     monkeypatch.setattr(worker, "start_result_chat", AsyncMock(return_value=conversation_id))
-    finish = AsyncMock()
+    finish = AsyncMock(return_value=None)
     monkeypatch.setattr(worker, "finish", finish)
 
     async with aclosing(subscribe()) as events:
@@ -156,3 +157,36 @@ async def test_automation_chat_is_announced_and_replays_live_events(monkeypatch)
         finally:
             release.set()
             await task
+
+
+def test_monitoring_requires_a_successful_fetch_for_each_reported_listing():
+    from app.services.automations.findings import verify_findings
+
+    builder = BlockBuilder()
+    builder.on_tool_call_start({"id": "fetch", "type": "webfetch", "status": "running"})
+    builder.on_tool_call_update(
+        "fetch",
+        {"status": "completed", "query": "https://jobs.example.com/opening?id=7&utm_source=feed"},
+    )
+    builder.on_message_token(
+        'Here is the report.\n```json\n{"findings":[{"title":"Junior engineer",'
+        '"url":"https://jobs.example.com/opening?id=7#apply","summary":"Paris"}]}\n```'
+    )
+    assert [finding.url for finding in verify_findings(builder)] == [
+        "https://jobs.example.com/opening?id=7"
+    ]
+    builder.replace_text(builder.get_text_content().replace("id=7", "id=8"))
+    with pytest.raises(ValueError, match="not fetched"):
+        verify_findings(builder)
+
+
+def test_empty_monitoring_report_requires_completed_research():
+    from app.services.automations.findings import verify_findings
+
+    builder = BlockBuilder()
+    builder.on_tool_call_start({"id": "search", "type": "websearch", "status": "running"})
+    builder.on_message_token('{"findings":[]}')
+    with pytest.raises(ValueError, match="No successful web research"):
+        verify_findings(builder)
+    builder.on_tool_call_update("search", {"status": "completed"})
+    assert verify_findings(builder) == []

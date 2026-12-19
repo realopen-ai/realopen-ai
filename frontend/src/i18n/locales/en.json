@@ -1,4 +1,10 @@
 {
+  "automations.notifyNewFindings": "Notify only for new findings",
+  "automations.notifyNewFindingsHint": "For web monitoring. Each verified result is remembered across runs.",
+  "automations.noNewFindings": "No new findings",
+  "automations.oneNewFinding": "1 new finding",
+  "automations.newFindings": "{count} new findings",
+  "automations.errors.verification_failed": "This check could not verify its findings.",
   "automations.title": "Automations",
   "automations.create": "New automation",
   "automations.edit": "Edit",

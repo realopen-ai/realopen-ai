@@ -9,6 +9,7 @@ import type { BackendDeliverable, ThinkingContext } from "@/api/client";
 const log = createDebugLogger("stream");
 
 export interface StreamCallbacks {
+  onAutomationMonitoring?: () => void;
   onToken: (token: string) => void;
   onThinkingStart: (context?: ThinkingContext) => void;
   onThinkingToken: (token: string) => void;
@@ -611,6 +612,9 @@ export function dispatchAgentEvent(
 ): boolean {
   const p = parsed as Record<string, any>;
   const eventType = p.event;
+  if (eventType === "automation_monitoring") {
+    callbacks.onAutomationMonitoring?.();
+  }
 
   // ── Message token ──
   if (eventType === "message" && p.message?.content) {

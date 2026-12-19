@@ -24,6 +24,7 @@ function initialSettings(): AutomationSettings {
   return {
     name: "",
     prompt: "",
+    notify_new_findings: false,
     project_id: null,
     frequency: "once",
     starts_at: local.toISOString().slice(0, 16),
@@ -52,6 +53,7 @@ export function AutomationEditor({
       ? {
           name: automation.name,
           prompt: automation.prompt,
+          notify_new_findings: automation.notify_new_findings ?? false,
           project_id: automation.project_id,
           frequency: automation.frequency,
           starts_at: automation.starts_at,
@@ -102,6 +104,25 @@ export function AutomationEditor({
                 setDraft({ ...draft, prompt: event.target.value })
               }
             />
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4"
+              checked={draft.notify_new_findings}
+              onChange={(event) =>
+                setDraft({
+                  ...draft,
+                  notify_new_findings: event.target.checked,
+                })
+              }
+            />
+            <span>
+              {t("automations.notifyNewFindings")}
+              <span className="mt-1 block text-xs text-muted-foreground">
+                {t("automations.notifyNewFindingsHint")}
+              </span>
+            </span>
           </label>
           <label className="block space-y-1.5 text-sm">
             <span>{t("projects.openProject")}</span>

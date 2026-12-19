@@ -267,6 +267,7 @@ export function ChatArea({
       // Capture values for the closure — these won't change after this point
       const capturedConvId = convId;
       const capturedIsFromHomePage = isFromHomePage;
+      let automationMonitoring = false;
       const capturedGeneration = ++streamGenerationRef.current;
       const terminalToolIds = new Set<string>();
       const streamedToolTypes = new Map<string, ToolCallResult["type"]>();
@@ -289,6 +290,9 @@ export function ChatArea({
       };
 
       return {
+        onAutomationMonitoring: () => {
+          automationMonitoring = true;
+        },
         onToken: (token: string) =>
           useChatStore
             .getState()
@@ -601,7 +605,8 @@ export function ChatArea({
             .setStreaming(capturedConvId, assistantMsgId, false);
           if (
             current?.completionStatus !== "interrupted" &&
-            current?.completionStatus !== "error"
+            current?.completionStatus !== "error" &&
+            !automationMonitoring
           ) {
             const completedConversation = useChatStore
               .getState()

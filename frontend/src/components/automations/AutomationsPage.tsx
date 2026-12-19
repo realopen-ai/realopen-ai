@@ -47,6 +47,7 @@ function RunRow({ run }: { run: AutomationRun }) {
       "project_unavailable",
       "timed_out",
       "generation_failed",
+      "verification_failed",
     ].includes(run.error)
       ? t(`automations.errors.${run.error}`)
       : "";
@@ -76,6 +77,18 @@ function RunRow({ run }: { run: AutomationRun }) {
           </div>
         )}
       </dl>
+      {run.new_findings_count != null && (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            run.new_findings_count === 0
+              ? "automations.noNewFindings"
+              : run.new_findings_count === 1
+                ? "automations.oneNewFinding"
+                : "automations.newFindings",
+            { count: run.new_findings_count },
+          )}
+        </p>
+      )}
       {error && <p className="text-xs text-destructive">{error}</p>}
       {run.conversation_id && (
         <Button asChild size="xs" variant="outline">

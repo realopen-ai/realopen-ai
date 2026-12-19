@@ -28,6 +28,7 @@ class AutomationSettings(BaseModel):
     starts_at: NaiveDatetime
     timezone: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
     project_id: UUID | None = None
+    notify_new_findings: bool = False
 
     @field_validator("timezone")
     @classmethod
@@ -61,6 +62,7 @@ def automation_response(row):
         "timezone": row.timezone,
         "next_run_at": row.next_run_at,
         "enabled": row.enabled,
+        "notify_new_findings": row.notify_new_findings,
     }
 
 
@@ -76,6 +78,7 @@ def run_response(run):
         "finished_at": run.finished_at,
         "conversation_id": run.conversation_id,
         "error": run.error,
+        "new_findings_count": run.new_findings_count,
     }
 
 
@@ -122,6 +125,27 @@ async def automation_events():
     )
 
 
+@router.get("/notifications")
+async def list_notifications(db: Database):
+    rows = await db.execute(
+        select(
+            AutomationRun.assistant_message_id.label("response_id"),
+            AutomationRun.conversation_id,
+            AutomationRun.name,
+            AutomationRun.new_findings_count.label("count"),
+        )
+        .where(
+            AutomationRun.status == "succeeded",
+            AutomationRun.new_findings_count > 0,
+            AutomationRun.conversation_id.is_not(None),
+            AutomationRun.assistant_message_id.is_not(None),
+        )
+        .order_by(AutomationRun.finished_at.desc(), AutomationRun.id)
+        .limit(HISTORY_PAGE_SIZE)
+    )
+    return {"notifications": [dict(row) for row in rows.mappings()]}
+
+
 @router.get("/runs")
 async def list_runs(
     db: Database,
@@ -165,7 +189,10 @@ async def update_automation(automation_id: UUID, body: AutomationSettings, db: D
         body.frequency,
     ):
         row.next_run_at = first_occurrence(body.starts_at, body.timezone)
-    for key, value in body.model_dump().items():
+    settings = body.model_dump()
+    if "notify_new_findings" not in body.model_fields_set:
+        settings.pop("notify_new_findings")
+    for key, value in settings.items():
         setattr(row, key, value)
     return automation_response(row)
 

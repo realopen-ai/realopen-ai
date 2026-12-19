@@ -15,6 +15,7 @@ def run_values(automation, now):
         "name": automation.name,
         "prompt": automation.prompt,
         "project_id": automation.project_id,
+        "notify_new_findings": automation.notify_new_findings,
         "status": "queued",
         "queued_at": now,
     }

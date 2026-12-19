@@ -1,4 +1,10 @@
 {
+  "automations.notifyNewFindings": "Notifier uniquement les nouveaux résultats",
+  "automations.notifyNewFindingsHint": "Pour la veille sur le Web. Chaque résultat vérifié est mémorisé d’une exécution à l’autre.",
+  "automations.noNewFindings": "Aucun nouveau résultat",
+  "automations.oneNewFinding": "1 nouveau résultat",
+  "automations.newFindings": "{count} nouveaux résultats",
+  "automations.errors.verification_failed": "Les résultats de cette vérification n’ont pas pu être confirmés.",
   "automations.title": "Automatisations",
   "automations.create": "Nouvelle automatisation",
   "automations.edit": "Modifier",

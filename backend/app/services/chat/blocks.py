@@ -204,6 +204,12 @@ class BlockBuilder:
         self.finish_open_thinking()
         self.blocks.append({"type": "error", "content": error})
 
+    def replace_text(self, content: str):
+        self._close_text()
+        self.blocks[:] = [block for block in self.blocks if block.get("type") != "text"]
+        if content:
+            self.on_message_token(content)
+
     def get_text_content(self) -> str:
         """Concatenation of all text block contents (for the `content`
         column + tsvector search)."""

@@ -9,9 +9,16 @@ from contextlib import aclosing
 from sqlalchemy import text
 
 from app.agent.service import run_agent_stream
+from app.core.prompt_security import untrusted_context_message
 from app.db.models import AutomationRun, Message, Project
 from app.db.session import async_session_factory, engine
 from app.services.automations.events import notify_chats_changed
+from app.services.automations.findings import (
+    recent_findings,
+    remember_findings,
+    render_new_findings,
+    verify_findings,
+)
 from app.services.automations.queue import claim_next, enqueue_due, utc_now
 from app.services.chat.conversations import add_message, create_conversation
 from app.services.chat.blocks import BlockBuilder
@@ -51,12 +58,22 @@ async def start_result_chat(run, model):
 
 
 async def generate(run, model, conversation_id, builder):
+    messages = [{"role": "user", "content": run.prompt}]
+    monitoring = run.notify_new_findings
+    if monitoring:
+        async with async_session_factory() as db:
+            previous = await recent_findings(db, run.automation_id)
+        messages.append(
+            untrusted_context_message("previous automation findings", json.dumps(previous))
+        )
     source = run_agent_stream(
-        [{"role": "user", "content": run.prompt}],
+        messages,
         model=model,
         conversation_id=str(conversation_id),
         interaction_mode="automation",
         automation_project_id=run.project_id,
+        automation_new_findings=monitoring,
+        trace_user_message=run.prompt,
     )
     async with aclosing(source):
         async for chunk in source:
@@ -70,14 +87,18 @@ async def generate(run, model, conversation_id, builder):
             builder.apply_agent_event(event)
             # This run commits one final snapshot. Round boundaries must not
             # advance the reconnect cursor before the blocks are in the DB.
-            if kind not in {"done", "generation_done", "persistence_checkpoint"}:
+            if kind in {"done", "generation_done", "persistence_checkpoint"}:
+                continue
+            if not monitoring or kind != "message":
                 yield chunk
     if not builder.get_text_content().strip() and not builder.deliverables:
         raise RuntimeError("The automation agent returned an empty response.")
 
 
-async def finish(run_id, builder, error):
+async def finish(run_id, builder, error, *, findings=None):
     builder.finish_open_thinking()
+    rendered = None
+    has_new_findings = False
     async with async_session_factory.begin() as db:
         stored = await db.get(AutomationRun, run_id, with_for_update=True)
         if stored is None or stored.status != "running":
@@ -85,6 +106,13 @@ async def finish(run_id, builder, error):
         if stored.assistant_message_id is not None:
             assistant = await db.get(Message, stored.assistant_message_id, with_for_update=True)
             if assistant is not None:
+                if stored.notify_new_findings:
+                    if error is None and findings is not None:
+                        new = await remember_findings(db, stored.automation_id, findings, utc_now())
+                        stored.new_findings_count = len(new)
+                        has_new_findings = bool(new)
+                        rendered = render_new_findings(new)
+                    builder.replace_text(rendered or "")
                 assistant.content = builder.get_text_content()
                 assistant.blocks = builder.to_db_blocks()
                 assistant.deliverables = builder.deliverables or None
@@ -100,6 +128,9 @@ async def finish(run_id, builder, error):
         stored.status = "succeeded" if error is None else "failed"
         stored.error = error
         stored.finished_at = utc_now()
+    if has_new_findings:
+        notify_chats_changed()
+    return rendered
 
 
 def stream_event(event, **payload):
@@ -109,6 +140,9 @@ def stream_event(event, **payload):
 async def result_events(run, model, conversation_id, builder):
     started = time.monotonic()
     error = None
+    findings = None
+    if run.notify_new_findings:
+        yield stream_event("automation_monitoring")
     try:
         deadline = asyncio.get_running_loop().time() + RUN_TIMEOUT
         async with aclosing(generate(run, model, conversation_id, builder)) as chunks:
@@ -118,6 +152,8 @@ async def result_events(run, model, conversation_id, builder):
                 if chunk is None:
                     break
                 yield chunk
+        if run.notify_new_findings:
+            findings = verify_findings(builder)
     except asyncio.CancelledError:
         stream = get_stream(str(conversation_id))
         if not stream or not stream.cancel_requested:
@@ -125,6 +161,10 @@ async def result_events(run, model, conversation_id, builder):
         error = "stopped"
     except TimeoutError:
         error = "timed_out"
+    except ValueError:
+        if not run.notify_new_findings:
+            logger.exception("Automation run returned invalid data (%s)", run.id)
+        error = "verification_failed" if run.notify_new_findings else "generation_failed"
     except Exception:
         logger.exception("Automation run failed (%s)", run.id)
         error = "generation_failed"
@@ -134,10 +174,14 @@ async def result_events(run, model, conversation_id, builder):
         error_text = "This automation timed out."
     elif error == "generation_failed":
         error_text = "This automation could not complete."
+    elif error == "verification_failed":
+        error_text = "This check could not verify its findings. See the tool activity for details."
     if error_text:
         builder.on_error(error_text)
     builder.generation_duration = round(time.monotonic() - started, 3)
-    await finish(run.id, builder, error)
+    rendered = await finish(run.id, builder, error, findings=findings)
+    if rendered:
+        yield stream_event("message", message={"role": "assistant", "content": rendered})
     if error == "stopped":
         yield stream_event("interrupted")
     elif error_text:

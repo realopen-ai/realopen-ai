@@ -1,5 +1,6 @@
 import { AutomationsPage } from "@/components/automations/AutomationsPage";
 import { ProjectsPage } from "@/components/projects/ProjectsPage";
+import { loadAutomationNotifications } from "@/lib/automationNotifications";
 import { sideTabRouteKey } from "@/lib/rightPanelTabs";
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import {
@@ -66,12 +67,17 @@ function TerminalLoader() {
 export function AppLayout() {
   useEffect(connectModelManagerEvents, []);
   useEffect(() => {
+    const controller = new AbortController();
     const events = new EventSource("/api/automations/events");
     events.onmessage = () => {
       void useChatStore.getState().loadConversations();
+      void loadAutomationNotifications(controller.signal);
       window.dispatchEvent(new Event("realopen-automation-chats"));
     };
-    return () => events.close();
+    return () => {
+      controller.abort();
+      events.close();
+    };
   }, []);
   const rightPanelOpen = useUIStore((s) => s.rightPanelOpen);
   const setRightPanelOpen = useUIStore((s) => s.setRightPanelOpen);

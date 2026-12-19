@@ -668,6 +668,7 @@ async def run_agent_stream(
     selected_source_ids: list[uuid.UUID] | None = None,
     pinned_artifact: PinnedArtifact | None = None,
     automation_project_id: uuid.UUID | None = None,
+    automation_new_findings: bool = False,
 ) -> AsyncGenerator[str, None]:
     """Streaming agent loop with native tool calling and multi-format fallback."""
 
@@ -1439,6 +1440,8 @@ async def run_agent_stream(
     system_prompt += notebook_instructions + project_service.shared_instructions(project)
     if automated:
         system_prompt += "\n\n" + format_prompt("automation_mode")
+        if automation_new_findings:
+            system_prompt += "\n\n" + format_prompt("automation_findings_mode")
     if library_query:
         system_prompt += (
             "\nFor the /library command, answer using the Document Search result. "
