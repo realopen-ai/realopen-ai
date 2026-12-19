@@ -528,7 +528,7 @@ const resumeRequests = new Map<string, Promise<boolean>>();
 
 export function resumeChatStream(
   conversationId: string,
-  onConnected: () => StreamCallbacks | Promise<StreamCallbacks>,
+  onConnected: () => StreamCallbacks | null | Promise<StreamCallbacks | null>,
 ): Promise<boolean> {
   const existing = resumeRequests.get(conversationId);
   if (existing) return existing;
@@ -543,7 +543,7 @@ export function resumeChatStream(
 
 async function reconnectChatStream(
   conversationId: string,
-  onConnected: () => StreamCallbacks | Promise<StreamCallbacks>,
+  onConnected: () => StreamCallbacks | null | Promise<StreamCallbacks | null>,
 ): Promise<boolean> {
   const controller = new AbortController();
   activeControllers.add(controller);
@@ -566,6 +566,10 @@ async function reconnectChatStream(
     if (response.status === 404) return false;
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const callbacks = await onConnected();
+    if (callbacks === null) {
+      await response.body?.cancel();
+      return true;
+    }
     resetIdleTimeout();
     await consumeChatStream(
       response,

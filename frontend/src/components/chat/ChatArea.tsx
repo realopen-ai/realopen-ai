@@ -1020,6 +1020,11 @@ export function ChatArea({
             message.role === "assistant" &&
             message.completionStatus === "streaming",
         );
+      // The run can finish between opening the SSE connection and refreshing
+      // its durable snapshot. In that case the final reply is already loaded.
+      const latest = current?.messages[current.messages.length - 1];
+      if (!persisted && latest?.role === "assistant") return null;
+
       const assistantMsgId =
         persisted?.id ??
         refreshedStore.addMessage(urlConvId, {
@@ -1045,9 +1050,15 @@ export function ChatArea({
             ? "voice"
             : "text",
       });
-    }).catch((error) => {
-      log("Failed to resume stream for %s: %s", urlConvId, String(error));
-    });
+    })
+      .then((connected) => {
+        if (!connected && hasStreamingAssistant) {
+          void useChatStore.getState().loadMessages(urlConvId);
+        }
+      })
+      .catch((error) => {
+        log("Failed to resume stream for %s: %s", urlConvId, String(error));
+      });
   }, [urlConvId, hydratedConvId, buildStreamCallbacks]);
 
   const handleStopResponse = useCallback(() => {

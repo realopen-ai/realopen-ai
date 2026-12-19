@@ -13,6 +13,7 @@ import {
   Brain,
   FolderOpen,
   FolderKanban,
+  CalendarClock,
   GraduationCap,
   Sparkles,
   SquarePen,
@@ -37,6 +38,7 @@ import {
   isBrainRoute,
   isWorkspaceRoute,
   isProjectsRoute,
+  isAutomationsRoute,
   isLearnRoute,
   isStudioRoute,
 } from "@/lib/appRoutes";
@@ -156,6 +158,7 @@ export function Sidebar() {
   const showWorkspacePage = isWorkspaceRoute(pathname);
   const showStudioPage = isStudioRoute(pathname);
   const showProjectsPage = isProjectsRoute(pathname);
+  const showAutomationsPage = isAutomationsRoute(pathname);
   const showLearnPage = isLearnRoute(pathname);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -247,6 +250,11 @@ export function Sidebar() {
     setSidebarMobileOpen(false);
   };
 
+  const handleAutomationsClick = () => {
+    navigate("/automations");
+    setSidebarMobileOpen(false);
+  };
+
   const handleStudioClick = () => {
     navigate("/studio");
     setSidebarMobileOpen(false);
@@ -308,6 +316,13 @@ export function Sidebar() {
             label={t("projects.title")}
             onClick={handleProjectsClick}
             active={showProjectsPage}
+            activeVariant="primary"
+          />
+          <RailButton
+            icon={CalendarClock}
+            label={t("automations.title")}
+            onClick={handleAutomationsClick}
+            active={showAutomationsPage}
             activeVariant="primary"
           />
           <RailButton
@@ -432,6 +447,12 @@ export function Sidebar() {
             label={t("projects.title")}
             onClick={handleProjectsClick}
             active={showProjectsPage}
+          />
+          <NavRow
+            icon={CalendarClock}
+            label={t("automations.title")}
+            onClick={handleAutomationsClick}
+            active={showAutomationsPage}
           />
           <NavRow
             icon={FolderOpen}

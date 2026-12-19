@@ -1,0 +1,204 @@
+import { useState } from "react";
+import type { Automation, AutomationSettings } from "@/api/automationsClient";
+import type { Project } from "@/api/projectsClient";
+import { Button } from "@/components/ui/button";
+import {
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useT } from "@/store/settingsStore";
+
+const input =
+  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm";
+const frequencies = ["once", "daily", "weekly"] as const;
+
+function initialSettings(): AutomationSettings {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(9, 0, 0, 0);
+  const local = new Date(
+    tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000,
+  );
+  return {
+    name: "",
+    prompt: "",
+    project_id: null,
+    frequency: "once",
+    starts_at: local.toISOString().slice(0, 16),
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  };
+}
+
+export function AutomationEditor({
+  automation,
+  projects,
+  busy,
+  error,
+  onClose,
+  onSave,
+}: {
+  automation?: Automation;
+  projects: Project[];
+  busy: boolean;
+  error: string;
+  onClose: () => void;
+  onSave: (settings: AutomationSettings) => void;
+}) {
+  const t = useT();
+  const [draft, setDraft] = useState<AutomationSettings>(() =>
+    automation
+      ? {
+          name: automation.name,
+          prompt: automation.prompt,
+          project_id: automation.project_id,
+          frequency: automation.frequency,
+          starts_at: automation.starts_at,
+          timezone: automation.timezone,
+        }
+      : initialSettings(),
+  );
+  const missingProject =
+    draft.project_id &&
+    !projects.some((project) => project.id === draft.project_id);
+
+  return (
+    <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
+      <DialogTitle className="pe-8 text-base font-semibold">
+        {t(automation ? "automations.edit" : "automations.create")}
+      </DialogTitle>
+      <DialogDescription className="mt-1 text-xs text-muted-foreground">
+        {t("automations.modelHelp")} {t("automations.toolsHelp")}
+      </DialogDescription>
+      <form
+        className="mt-4 space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy) onSave(draft);
+        }}
+      >
+        <fieldset disabled={busy} className="space-y-3">
+          <label className="block space-y-1.5 text-sm">
+            <span>{t("automations.name")}</span>
+            <input
+              className={input}
+              required
+              maxLength={120}
+              value={draft.name}
+              onChange={(event) =>
+                setDraft({ ...draft, name: event.target.value })
+              }
+            />
+          </label>
+          <label className="block space-y-1.5 text-sm">
+            <span>{t("automations.prompt")}</span>
+            <textarea
+              className={`${input} min-h-24 resize-y`}
+              required
+              maxLength={8000}
+              value={draft.prompt}
+              onChange={(event) =>
+                setDraft({ ...draft, prompt: event.target.value })
+              }
+            />
+          </label>
+          <label className="block space-y-1.5 text-sm">
+            <span>{t("projects.openProject")}</span>
+            <select
+              className={input}
+              value={draft.project_id ?? ""}
+              onChange={(event) =>
+                setDraft({ ...draft, project_id: event.target.value || null })
+              }
+            >
+              <option value="">{t("projects.noProject")}</option>
+              {missingProject && (
+                <option value={draft.project_id!} disabled>
+                  {t("automations.errors.project_unavailable")}
+                </option>
+              )}
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1.5 text-sm">
+              <span>{t("automations.repeat")}</span>
+              <select
+                className={input}
+                value={draft.frequency}
+                onChange={(event) => {
+                  const frequency = frequencies.find(
+                    (value) => value === event.target.value,
+                  );
+                  if (frequency) setDraft({ ...draft, frequency });
+                }}
+              >
+                {frequencies.map((frequency) => (
+                  <option key={frequency} value={frequency}>
+                    {t(`automations.${frequency}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1.5 text-sm">
+              <span>{t("automations.firstRun")}</span>
+              <input
+                className={input}
+                type="datetime-local"
+                step="1"
+                required
+                value={draft.starts_at}
+                onChange={(event) =>
+                  setDraft({ ...draft, starts_at: event.target.value })
+                }
+              />
+            </label>
+          </div>
+          <label className="block space-y-1.5 text-sm">
+            <span>{t("automations.timezone")}</span>
+            <input
+              className={input}
+              required
+              maxLength={128}
+              value={draft.timezone}
+              onChange={(event) =>
+                setDraft({ ...draft, timezone: event.target.value })
+              }
+            />
+          </label>
+        </fieldset>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={onClose}
+          >
+            {t("common.cancel")}
+          </Button>
+          <Button
+            type="submit"
+            disabled={
+              busy ||
+              !draft.name.trim() ||
+              !draft.prompt.trim() ||
+              !!missingProject
+            }
+          >
+            {t("projects.save")}
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  );
+}
