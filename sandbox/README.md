@@ -1,6 +1,6 @@
 # Coding sandbox
 
-This directory builds the environment used by the dedicated coder agent. The host runtime creates individual Docker containers from this image and mounts each workspace's persistent named volume at `/workspace`.
+This directory builds the environment used by the dedicated coder agent. The host runtime creates individual Docker containers from this image and mounts each workspace's persistent storage at `/workspace`.
 
 ## Contents
 
@@ -30,13 +30,13 @@ The right panel exposes files, agent command output, an independent **User shell
 
 ## Persistence and previews
 
-- Workspace content is in a Docker-managed named volume, not a host `sandbox/workspace/` folder.
-- Stopping/recreating a compute container preserves workspace content; deleting a workspace removes its volume.
+- Workspace content lives on the host under `data/sandboxes/`. Workspaces that have not been migrated keep using their Docker volume.
+- Stopping/recreating a compute container preserves workspace content; deleting a workspace removes its storage.
 - Command history is persisted by the backend in PostgreSQL.
 - Project conventions use backend port **6969** and frontend port **6767**. Servers must listen on `0.0.0.0` to be reachable outside the container.
 - Check the preview address for the actual host port, particularly with multiple workspaces. Frontend previews take priority when available.
 
-Use uv for Python dependencies and Bun for JavaScript dependencies. Installed dependencies and project files stay in the workspace volume.
+Use uv for Python dependencies and Bun for JavaScript dependencies. Installed dependencies and project files stay in the workspace storage.
 
 ## Verification
 
