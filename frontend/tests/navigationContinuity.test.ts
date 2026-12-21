@@ -63,12 +63,16 @@ test("new text and voice conversations become addressable before streaming", () 
   );
 });
 
-test("notebooks and Studio collapse ordinary workspace panes and use tabs below wide desktop widths", () => {
+test("full-width pages collapse ordinary workspace panes and notebooks use tabs below wide desktop widths", () => {
   assert.match(
     appLayout,
-    /if \(showNotebook \|\| showStudioPage\) \{\s*if \(!panel.isCollapsed\(\)\) panel.collapse\(\);\s*return;/,
+    /if \(fullWidthPage\) \{\s*if \(!panel.isCollapsed\(\)\) panel.collapse\(\);\s*return;/,
   );
-  assert.match(appLayout, /\[panelOpen, showNotebook, showStudioPage\]/);
+  assert.match(appLayout, /\[panelOpen, fullWidthPage\]/);
+  assert.match(
+    appLayout,
+    /fullWidthPage =\s*showNotebook \|\| showStudioPage \|\| showProjectsPage \|\| showAutomationsPage/,
+  );
   assert.match(appLayout, /min-width: 1280px/);
   assert.match(appLayout, /xl:ms-64 xl:me-72/);
 });

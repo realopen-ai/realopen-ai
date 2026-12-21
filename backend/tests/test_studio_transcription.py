@@ -414,3 +414,319 @@ async def test_native_readiness_accepts_lazy_models_but_not_unhealthy_hosts(
     )
     monkeypatch.setattr(api.media_ffmpeg, "inventory", lambda: ({"pcm_s16le"}, set()))
     assert (await api.config())["ready"] is expected
+
+
+@pytest.mark.asyncio
+async def test_subtitle_job_replays_edits_and_exports_after_reload(environment, wav, monkeypatch):
+    engine = Engine()
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: engine)
+    job = await service.create(
+        upload=UploadFile(io.BytesIO(wav), filename="speech.wav"), subtitles=True
+    )
+    await service._tasks[job["id"]]
+    record = service.read(job["id"])
+    assert record["state"] == "completed" and record["subtitle_timing"] == "estimated"
+    assert record["cues"] and all(len(chunk) <= 12.2 * 32000 for chunk in engine.chunks)
+    assert record["preview"]["kind"] == "audio"
+    assert not (service.folder(job["id"]) / "source").exists()
+    assert not (service.folder(job["id"]) / "audio.pcm").exists()
+    assert (service.folder(job["id"]) / "preview.wav").is_file()
+    assert "cues" not in service.history()[0]
+    app = FastAPI()
+    app.include_router(api.router, prefix="/api")
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        url = f"/api/studio/transcripts/{job['id']}"
+        response = await client.get(url)
+        assert response.json()["preview_url"] == url + "/preview"
+        preview = await client.get(url + "/preview", headers={"Range": "bytes=0-43"})
+        assert preview.status_code == 206 and preview.content.startswith(b"RIFF")
+        assert preview.headers["x-content-type-options"] == "nosniff"
+        cues = [dict(id="edited", start=0.5, end=2.25, text="Edited العربية <script>")]
+        updated = await client.put(url, json={"cues": cues})
+        assert updated.status_code == 200 and updated.json()["text"] == "Edited العربية <script>"
+        assert (await client.get(url)).json()["cues"] == cues
+        srt = await client.get(url + "/export?format=srt")
+        vtt = await client.get(url + "/export?format=vtt")
+        assert "00:00:00,500 --> 00:00:02,250" in srt.text
+        assert vtt.text.startswith("WEBVTT\n\n") and "&lt;script&gt;" in vtt.text
+        assert "cues" in (await client.get(url + "/export?format=json")).json()
+        assert (await client.put(url, json={"text": "desynchronized"})).status_code == 409
+        assert (
+            await client.put(url, json={"cues": [dict(id="bad", start=5, end=1, text="wrong")]})
+        ).status_code == 409
+        assert (await client.get(url)).json()["cues"] == cues
+        assert (await client.put(url, json={"cues": [], "text": "ambiguous"})).status_code == 422
+        await client.delete(url)
+        assert (await client.get(url + "/preview")).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_subtitle_cancellation_cleans_preview_and_keeps_original_source(
+    environment, wav, monkeypatch
+):
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    class Slow(Engine):
+        async def finish_stream(self):
+            entered.set()
+            await release.wait()
+            return "partial subtitle"
+
+    engine = Slow()
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: engine)
+    job = await service.create(
+        upload=UploadFile(io.BytesIO(wav), filename="speech.wav"), subtitles=True
+    )
+    await entered.wait()
+    service.cancel(job["id"])
+    await asyncio.sleep(0.25)
+    assert not environment[1][0].released
+    release.set()
+    await service._tasks[job["id"]]
+    record = service.read(job["id"])
+    assert record["state"] == "cancelled"
+    assert not any(
+        (service.folder(job["id"]) / name).exists()
+        for name in ("source", "audio.pcm", "preview.wav")
+    )
+
+
+@pytest.mark.asyncio
+async def test_saved_video_subtitles_preserve_original_and_video_preview(environment, monkeypatch):
+    path = environment[0] / "subtitle-video.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:size=64x64:rate=24",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440",
+            "-t",
+            "2.2",
+            "-c:v",
+            "libx264",
+            "-threads",
+            "1",
+            "-c:a",
+            "aac",
+            str(path),
+        ],
+        check=True,
+    )
+    asset = await studio_video.publish(path)
+    before = studio_video.file(asset["id"]).read_bytes()
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: Engine())
+    job = await service.create(video_id=asset["id"], subtitles=True)
+    await service._tasks[job["id"]]
+    record = service.read(job["id"])
+    assert record["state"] == "completed" and record["preview"]["kind"] == "video"
+    assert record["cues"] and record["cues"][-1]["end"] <= record["duration"]
+    assert studio_video.file(asset["id"]).read_bytes() == before
+    app = FastAPI()
+    app.include_router(api.router, prefix="/api")
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get(f"/api/studio/transcripts/{job['id']}/preview")
+        assert response.status_code == 200 and response.headers["content-type"].startswith(
+            "video/mp4"
+        )
+        assert response.content == before
+        await client.delete(f"/api/studio/transcripts/{job['id']}")
+    assert studio_video.file(asset["id"]).read_bytes() == before
+
+
+@pytest.mark.asyncio
+async def test_subtitle_offsets_include_delayed_video_audio(environment, monkeypatch):
+    path = environment[0] / "delayed-audio.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:size=64x64:rate=24",
+            "-itsoffset",
+            "0.5",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440",
+            "-t",
+            "2",
+            "-c:v",
+            "libx264",
+            "-threads",
+            "1",
+            "-c:a",
+            "aac",
+            str(path),
+        ],
+        check=True,
+    )
+    asset = await studio_video.publish(path)
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: Engine())
+    job = await service.create(video_id=asset["id"], subtitles=True)
+    await service._tasks[job["id"]]
+    record = service.read(job["id"])
+    assert record["state"] == "completed"
+    assert 0.25 <= record["cues"][0]["start"] <= 0.6
+    assert record["cues"][-1]["end"] <= record["duration"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("backend", ["mlx", "torch-cpu", "torch-cuda"])
+async def test_word_aligned_subtitles_run_after_recognition_and_keep_punctuation(
+    environment, wav, monkeypatch, backend
+):
+    class English(Engine):
+        async def finish_stream(self):
+            return "Hello, world!"
+
+    engine = English()
+
+    def create_engine(spec):
+        assert spec.language == "English"
+        return engine
+
+    monkeypatch.setattr(service, "create_asr_engine", create_engine)
+    monkeypatch.setattr(
+        service.alignment,
+        "status",
+        AsyncMock(
+            return_value={
+                "eligible": True,
+                "installed": True,
+                "backend": backend,
+                "model": service.alignment.specification(backend)["model"],
+            }
+        ),
+    )
+    batches = []
+
+    async def align(segments, language):
+        import base64
+
+        assert language == "English"
+        assert all(lock.released for lock in environment[1])
+        assert engine.cancelled == len(engine.chunks) + 1
+        assert (
+            sum(len(base64.b64decode(segment["audio"])) for segment in segments)
+            <= service.CHUNK_BYTES
+        )
+        batches.append(segments)
+        return [
+            [
+                {"text": "Hello", "start": 0.1, "end": 0.4},
+                {"text": "world", "start": 0.4, "end": 0.8},
+            ]
+            for _ in segments
+        ]
+
+    monkeypatch.setattr(service.alignment, "align", align)
+    job = await service.create(
+        upload=UploadFile(io.BytesIO(wav), filename="speech.wav"),
+        subtitles=True,
+        timing_method="aligned",
+        alignment_language="English",
+    )
+    await service._tasks[job["id"]]
+    record = service.read(job["id"])
+    assert record["state"] == "completed" and record["subtitle_timing"] == "aligned"
+    assert record["alignment"]["model"] == service.alignment.specification(backend)["model"]
+    assert record["alignment"]["backend"] == backend
+    assert record["alignment"]["aligned_chunks"] == len(record["chunks"])
+    assert record["alignment"]["estimated_chunks"] == 0 and not record["alignment_warning"]
+    assert len(batches) >= 3
+    assert record["cues"][0]["start"] == 0.1
+    assert all(cue["text"] == "Hello, world!" for cue in record["cues"])
+    assert (await api.export(job["id"], "json")).body.find(b'"aligned"') != -1
+    service.update(job["id"], cues=record["cues"])
+    assert service.read(job["id"])["subtitle_timing"] == "edited"
+
+
+@pytest.mark.asyncio
+async def test_alignment_failure_retains_transcript_and_labels_estimated_cues(
+    environment, wav, monkeypatch
+):
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: Engine())
+    monkeypatch.setattr(
+        service.alignment, "status", AsyncMock(return_value={"eligible": True, "installed": True})
+    )
+    monkeypatch.setattr(
+        service.alignment, "align", AsyncMock(side_effect=RuntimeError("private traceback"))
+    )
+    job = await service.create(
+        upload=UploadFile(io.BytesIO(wav), filename="speech.wav"),
+        subtitles=True,
+        timing_method="aligned",
+        alignment_language="English",
+    )
+    await service._tasks[job["id"]]
+    record = service.read(job["id"])
+    assert record["state"] == "completed" and record["text"] and record["cues"]
+    assert record["subtitle_timing"] == "estimated" and record["alignment_warning"]
+    assert record["alignment"]["estimated_chunks"] == len(record["chunks"])
+    assert "private traceback" not in str(service.public(record))
+
+
+@pytest.mark.asyncio
+async def test_alignment_cancellation_removes_private_audio(environment, wav, monkeypatch):
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: Engine())
+    monkeypatch.setattr(
+        service.alignment, "status", AsyncMock(return_value={"eligible": True, "installed": True})
+    )
+    entered = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def align(*args):
+        entered.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    monkeypatch.setattr(service.alignment, "align", align)
+    job = await service.create(
+        upload=UploadFile(io.BytesIO(wav), filename="speech.wav"),
+        subtitles=True,
+        timing_method="aligned",
+        alignment_language="English",
+    )
+    await entered.wait()
+    service.cancel(job["id"])
+    await service._tasks[job["id"]]
+    assert cancelled.is_set() and service.read(job["id"])["state"] == "cancelled"
+    assert not any(
+        (service.folder(job["id"]) / name).exists()
+        for name in ("source", "audio.pcm", "preview.wav")
+    )
+
+
+@pytest.mark.asyncio
+async def test_unsupported_alignment_language_rejected_before_copying_media(
+    environment, wav, monkeypatch
+):
+    upload = AsyncMock()
+    monkeypatch.setattr(media_converter, "upload", upload)
+    with pytest.raises(ValueError, match="spoken language"):
+        await service.create(
+            upload=UploadFile(io.BytesIO(wav), filename="speech.wav"),
+            subtitles=True,
+            timing_method="aligned",
+            alignment_language="Arabic",
+        )
+    upload.assert_not_called()

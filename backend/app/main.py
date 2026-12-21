@@ -28,6 +28,7 @@ from app.api.chat import router as chat_router  # noqa: E402
 from app.api.images import router as images_router  # noqa: E402
 from app.api.video import router as video_router  # noqa: E402
 from app.api.transcription import router as transcription_router  # noqa: E402
+from app.api.audio_enhancement import router as audio_enhancement_router  # noqa: E402
 from app.api.converter import router as converter_router  # noqa: E402
 from app.api.lens import router as lens_router  # noqa: E402
 from app.services.lens import index as lens_index  # noqa: E402
@@ -37,6 +38,10 @@ from app.api.modules import router as modules_router  # noqa: E402
 from app.api.setup import router as setup_router  # noqa: E402
 from app.api.memory import router as memory_router  # noqa: E402
 from app.api.documents import router as documents_router  # noqa: E402
+from app.api.projects import router as projects_router  # noqa: E402
+from app.api.automations import router as automations_router  # noqa: E402
+from app.services.automations import worker as automation_worker  # noqa: E402
+from app.api.global_search import router as global_search_router  # noqa: E402
 from app.api.reports import router as reports_router  # noqa: E402
 from app.api.workspace import router as workspace_router  # noqa: E402
 from app.api.flashcards import router as flashcards_router  # noqa: E402
@@ -393,6 +398,7 @@ async def lifespan(app: FastAPI):
     sandbox_monitor = asyncio.create_task(idle_sandbox_monitor())
     search_monitor = asyncio.create_task(search_services.monitor())
     lens_monitor = asyncio.create_task(lens_index.monitor())
+    automation_monitor = asyncio.create_task(automation_worker.monitor())
     try:
         yield
     finally:
@@ -400,6 +406,9 @@ async def lifespan(app: FastAPI):
         sandbox_monitor.cancel()
         search_monitor.cancel()
         lens_monitor.cancel()
+        automation_monitor.cancel()
+        with suppress(asyncio.CancelledError):
+            await automation_monitor
         with suppress(asyncio.CancelledError):
             await lens_monitor
         with suppress(asyncio.CancelledError):
@@ -453,11 +462,15 @@ app.mount("/metrics", metrics_app)
 # Routes
 app.include_router(health_router, prefix="/api", tags=["health"])
 app.include_router(chat_router, prefix="/api", tags=["chat"])
+app.include_router(projects_router, prefix="/api")
+app.include_router(automations_router, prefix="/api")
+app.include_router(global_search_router, prefix="/api")
 app.include_router(coder_tasks_router, prefix="/api")
 app.include_router(models_router, prefix="/api", tags=["models"])
 app.include_router(model_manager_router, prefix="/api", tags=["model-manager"])
 app.include_router(lens_router, prefix="/api")
 app.include_router(images_router, prefix="/api")
+app.include_router(audio_enhancement_router, prefix="/api")
 app.include_router(converter_router, prefix="/api")
 app.include_router(video_router, prefix="/api")
 app.include_router(transcription_router, prefix="/api")

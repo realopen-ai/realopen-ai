@@ -76,7 +76,7 @@ def agent(monkeypatch):
 
     @asynccontextmanager
     async def session():
-        yield SimpleNamespace(commit=AsyncMock())
+        yield SimpleNamespace(commit=AsyncMock(), scalar=AsyncMock(return_value=None))
 
     monkeypatch.setattr(service, "async_session_factory", session)
     return echo

@@ -1,3 +1,4 @@
+import { SubtitleEditor } from "./SubtitleEditor";
 import { useSearchParams } from "react-router-dom";
 import { transcriptionQueue } from "@/lib/transcriptionQueue";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -6,6 +7,7 @@ import {
   transcriptionClient as client,
   transcriptionPending,
   type Transcript,
+  type TranscriptionConfig,
 } from "@/api/transcriptionClient";
 import { audioClient, type AudioClip } from "@/api/audioClient";
 import { videoClient, type VideoAsset } from "@/api/videoClient";
@@ -17,11 +19,7 @@ import { useT } from "@/store/settingsStore";
 
 export function TranscriptionStudio({ active }: { active: boolean }) {
   const t = useT();
-  const [config, setConfig] = useState<{
-    ready: boolean;
-    enabled: boolean;
-    ffmpeg: boolean;
-  } | null>(null);
+  const [config, setConfig] = useState<TranscriptionConfig | null>(null);
   const jobs = useSyncExternalStore(
     transcriptionQueue.subscribe,
     transcriptionQueue.snapshot,
@@ -29,6 +27,20 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
   const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState<Transcript | null>(null);
   const [text, setText] = useState("");
+  const [withSubtitles, setWithSubtitles] = useState(true);
+  const [timingMethod, setTimingMethod] = useState<"aligned" | "estimated">(
+    "aligned",
+  );
+  const [alignmentLanguage, setAlignmentLanguage] = useState("");
+  const [installStatus, setInstallStatus] = useState("");
+  const installation = useRef<AbortController | null>(null);
+  useEffect(() => () => installation.current?.abort(), []);
+  useEffect(() => {
+    const language = config?.asr?.language;
+    if (language && config?.alignment?.languages.includes(language))
+      setAlignmentLanguage((current) => current || language);
+  }, [config]);
+  const [subtitleDirty, setSubtitleDirty] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -40,7 +52,9 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
   const selection = useRef<string | null>(null);
   const completed = useRef<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const dirty = selected?.state === "completed" && text !== selected.text;
+  const dirty =
+    subtitleDirty ||
+    (selected?.state === "completed" && text !== selected.text);
   const pending = jobs.filter(transcriptionPending);
   async function sources(reset = false) {
     const [a, v] = await Promise.all([
@@ -149,6 +163,13 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
   const chosenVideo = source.startsWith("video:")
     ? video.find((x) => x.id === source.slice(6))
     : null;
+  const alignmentRequired = withSubtitles && timingMethod === "aligned";
+  const subtitleOptions = alignmentRequired
+    ? {
+        timing_method: "aligned" as const,
+        alignment_language: alignmentLanguage,
+      }
+    : {};
   const media = preview || chosenAudio?.audio_url || chosenVideo?.media_url;
   return (
     <div className="h-full overflow-y-auto">
@@ -274,11 +295,130 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                   </Button>
                 </div>
               )}
+              <label className="flex items-start gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={withSubtitles}
+                  disabled={busy}
+                  onChange={(event) => setWithSubtitles(event.target.checked)}
+                />
+                <span>
+                  {t("subtitles.generate")}
+                  <span className="mt-1 block text-[11px] text-muted-foreground">
+                    {t("subtitles.generationHelp")}
+                  </span>
+                </span>
+              </label>
+              {withSubtitles && (
+                <div className="space-y-3 rounded-lg border border-border p-3 text-xs">
+                  <label className="block space-y-1">
+                    <span>{t("subtitles.timingMethod")}</span>
+                    <select
+                      value={timingMethod}
+                      disabled={busy}
+                      className="w-full rounded-lg border border-border bg-background p-2"
+                      onChange={(event) =>
+                        setTimingMethod(
+                          event.target.value === "aligned"
+                            ? "aligned"
+                            : "estimated",
+                        )
+                      }
+                    >
+                      <option value="aligned">
+                        {t("subtitles.wordAligned")}
+                      </option>
+                      <option value="estimated">
+                        {t("subtitles.estimated")}
+                      </option>
+                    </select>
+                  </label>
+                  {alignmentRequired && (
+                    <>
+                      <label className="block space-y-1">
+                        <span>{t("subtitles.language")}</span>
+                        <select
+                          value={alignmentLanguage}
+                          disabled={busy}
+                          className="w-full rounded-lg border border-border bg-background p-2"
+                          onChange={(event) =>
+                            setAlignmentLanguage(event.target.value)
+                          }
+                        >
+                          <option value="">
+                            {t("subtitles.chooseLanguage")}
+                          </option>
+                          {(config?.alignment?.languages ?? []).map(
+                            (language) => (
+                              <option key={language} value={language}>
+                                {language}
+                              </option>
+                            ),
+                          )}
+                        </select>
+                      </label>
+                      <p className="text-[11px] text-muted-foreground">
+                        {t("subtitles.languageHelp")}
+                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          Qwen3-ForcedAligner
+                          {config?.alignment?.label
+                            ? ` · ${config.alignment.label}`
+                            : ""}
+                        </span>
+                        {config?.alignment?.eligible &&
+                          !config.alignment.installed && (
+                            <Button
+                              size="xs"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() =>
+                                void action(async () => {
+                                  const controller = new AbortController();
+                                  installation.current = controller;
+                                  setInstallStatus(t("subtitles.installing"));
+                                  try {
+                                    await client.installAlignment(
+                                      setInstallStatus,
+                                      controller.signal,
+                                    );
+                                    setConfig(await client.config());
+                                  } finally {
+                                    installation.current = null;
+                                    setInstallStatus("");
+                                  }
+                                })
+                              }
+                            >
+                              {t("subtitles.install")}
+                            </Button>
+                          )}
+                      </div>
+                      <p
+                        role="status"
+                        className="text-[11px] text-muted-foreground"
+                      >
+                        {installStatus ||
+                          (!config?.alignment?.eligible
+                            ? t("subtitles.unsupportedHardware")
+                            : config.alignment.installed
+                              ? t("subtitles.ready")
+                              : t("subtitles.installHelp"))}
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
               <Button
                 className="w-full"
                 disabled={
                   busy ||
                   !config?.ready ||
+                  (alignmentRequired &&
+                    (!config?.alignment?.eligible ||
+                      !config.alignment.installed ||
+                      !alignmentLanguage)) ||
                   (!file && !source) ||
                   pending.length >= 8
                 }
@@ -290,11 +430,23 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                     )
                       return;
                     const job = file
-                      ? await client.upload(file)
+                      ? await client.upload(
+                          file,
+                          withSubtitles,
+                          subtitleOptions,
+                        )
                       : await client.create(
                           chosenAudio
-                            ? { audio_id: chosenAudio.id }
-                            : { video_id: chosenVideo!.id },
+                            ? {
+                                audio_id: chosenAudio.id,
+                                subtitles: withSubtitles,
+                                ...subtitleOptions,
+                              }
+                            : {
+                                video_id: chosenVideo!.id,
+                                subtitles: withSubtitles,
+                                ...subtitleOptions,
+                              },
                         );
                     selection.current = job.id;
                     completed.current = null;
@@ -315,23 +467,28 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                 )}
               </Button>
             </section>
-            {media && (
-              <section className="rounded-xl border border-border bg-card p-3">
-                {chosenVideo || file?.type.startsWith("video/") ? (
-                  <VideoPlayer
-                    src={media}
-                    label={file?.name || chosenVideo?.name || ""}
-                    shortcutsEnabled={active}
-                  />
-                ) : (
-                  <AudioPlayer
-                    src={media}
-                    label={file?.name || chosenAudio?.text || ""}
-                    shortcutsEnabled={active}
-                  />
-                )}
-              </section>
-            )}
+            {media &&
+              !(
+                selected?.subtitles &&
+                selected.state === "completed" &&
+                selected.preview_url
+              ) && (
+                <section className="rounded-xl border border-border bg-card p-3">
+                  {chosenVideo || file?.type.startsWith("video/") ? (
+                    <VideoPlayer
+                      src={media}
+                      label={file?.name || chosenVideo?.name || ""}
+                      shortcutsEnabled={active}
+                    />
+                  ) : (
+                    <AudioPlayer
+                      src={media}
+                      label={file?.name || chosenAudio?.text || ""}
+                      shortcutsEnabled={active}
+                    />
+                  )}
+                </section>
+              )}
           </div>
           <section className="space-y-3 rounded-xl border border-border bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -373,7 +530,21 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                 </Button>
               </>
             )}
+            {selected?.state === "completed" && selected.subtitles && (
+              <SubtitleEditor
+                key={selected.id}
+                transcript={selected}
+                active={active}
+                onDirty={setSubtitleDirty}
+                onSaved={(value) => {
+                  setSelected(value);
+                  setText(value.text ?? "");
+                  setSubtitleDirty(false);
+                }}
+              />
+            )}
             <textarea
+              readOnly={!!selected?.subtitles}
               aria-label={t("transcribe.transcript")}
               className="min-h-80 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm leading-relaxed"
               value={text}
@@ -384,7 +555,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
-                disabled={!dirty || busy}
+                disabled={!dirty || busy || !!selected?.subtitles}
                 onClick={() =>
                   void action(async () => {
                     if (selected)
@@ -426,7 +597,11 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
               </p>
             )}
             <p className="text-[11px] text-muted-foreground">
-              {t("transcribe.timingNote")}
+              {t(
+                selected?.subtitles
+                  ? "subtitles.transcriptHelp"
+                  : "transcribe.timingNote",
+              )}
             </p>
           </section>
           <section className="space-y-2 rounded-xl border border-border bg-card p-3 xl:max-h-[70vh] xl:overflow-y-auto">

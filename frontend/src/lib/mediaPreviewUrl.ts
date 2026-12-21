@@ -14,11 +14,19 @@ export function mediaPreviewUrl(
   const audio = /^\/api\/studio\/audio\/([0-9a-f-]{36})\/audio$/.exec(value);
   if (audio && uuid.test(audio[1]))
     return `/api/studio/audio/${encodeURIComponent(audio[1])}/audio`;
+  const original =
+    /^\/api\/studio\/audio-enhance\/([0-9a-f-]{36})\/original$/.exec(value);
+  if (original && uuid.test(original[1]))
+    return `/api/studio/audio-enhance/${encodeURIComponent(original[1])}/original`;
   const video = /^\/api\/studio\/video\/assets\/([0-9a-f-]{36})\/media$/.exec(
     value,
   );
   if (video && uuid.test(video[1]))
     return `/api/studio/video/assets/${encodeURIComponent(video[1])}/media`;
+  const transcript =
+    /^\/api\/studio\/transcripts\/([0-9a-f-]{36})\/preview$/.exec(value);
+  if (transcript && uuid.test(transcript[1]))
+    return `/api/studio/transcripts/${encodeURIComponent(transcript[1])}/preview`;
   try {
     const base = new URL(origin);
     if (!["http:", "https:"].includes(base.protocol) || base.origin !== origin)

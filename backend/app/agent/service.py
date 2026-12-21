@@ -55,6 +55,7 @@ from app.services.agent_runtime.activity import activity_events
 from app.config import settings
 from app.core.logger import is_debug
 from app.core.prompt_security import untrusted_context_message
+from app.services.chat import projects as project_service
 from app.prompts import format_prompt
 from app.services.memory.store import get_relevant_memories
 from app.services.memory.relevance import relevant_context
@@ -455,7 +456,9 @@ def _tool_call_to_update_dict(tc: ToolCall) -> dict:
     return d
 
 
-async def _list_search_sources(conversation_id, notebook, document_scope, temporary_chat):
+async def _list_search_sources(
+    conversation_id, notebook, document_scope, temporary_chat, *, project=False
+):
     documents = []
     sources = []
     if notebook is not None:
@@ -491,9 +494,10 @@ async def _list_search_sources(conversation_id, notebook, document_scope, tempor
         ]
         has_more = False
     else:
-        heading = "Chat attachments" if document_scope is not None else "Document library"
+        heading = "Document library"
         query = select(Document).where(Document.digestion_status == "ready")
         if document_scope is not None:
+            heading = "Project documents and chat attachments" if project else "Chat attachments"
             query = query.where(Document.id.in_(document_scope))
         else:
             query = query.where(Document.scope == "public")
@@ -635,6 +639,14 @@ async def _find_attachment_text(
     yield _sse_event("done", {})
 
 
+# Tools suitable for a scheduled research or document-creation run.
+AUTOMATION_TOOLS = frozenset({
+    "use_websearch", "use_webfetch", "rag_search", "list_artifacts", "read_artifact",
+    "summarize_artifact", "use_report_gen", "use_pptx_gen", "use_excel_gen",
+    "discover_tools", "read_tool_result",
+})
+
+
 # ── Main agent loop ──
 @traced_execution
 @agent_settings.with_snapshot
@@ -655,6 +667,8 @@ async def run_agent_stream(
     attachment_ids: list[uuid.UUID] | None = None,
     selected_source_ids: list[uuid.UUID] | None = None,
     pinned_artifact: PinnedArtifact | None = None,
+    automation_project_id: uuid.UUID | None = None,
+    automation_new_findings: bool = False,
 ) -> AsyncGenerator[str, None]:
     """Streaming agent loop with native tool calling and multi-format fallback."""
 
@@ -679,6 +693,11 @@ async def run_agent_stream(
     registry = get_tool_registry()
     configs_snapshot = deepcopy(config_store.get_all_tool_configs())
     available_tools = routing.enabled_tools(registry, configs_snapshot)
+    automated = interaction_mode == "automation"
+    if automated:
+        available_tools = {
+            name: tool for name, tool in available_tools.items() if name in AUTOMATION_TOOLS
+        }
     if temporary:
         available_tools = {
             name: tool
@@ -733,7 +752,7 @@ async def run_agent_stream(
         and isinstance(message.get("content"), str)
         and not (message.get("metadata") or {}).get("agent_context")
     ][-8:]
-    selected_tools = _select_tools(last_user)
+    selected_tools = set(available_tools) if automated else _select_tools(last_user)
     if original_user_message.strip().split(maxsplit=1)[:1] == ["/imagine"]:
         selected_tools.add("use_image_gen")
         messages.append(
@@ -748,7 +767,7 @@ async def run_agent_stream(
         )
     selected_tools.intersection_update(available_tools)
     skill_role = "voice" if interaction_mode == "voice" else "general"
-    skill_catalog = "" if temporary else skill_store.routing_catalog(skill_role)
+    skill_catalog = "" if temporary or automated else skill_store.routing_catalog(skill_role)
     if skill_catalog and "load_skill" in available_tools:
         selected_tools.add("load_skill")
     _dbg("Selected tools: %s", sorted(selected_tools))
@@ -828,9 +847,56 @@ async def run_agent_stream(
             logger.exception("Could not load artifact metadata")
 
     notebook = None
+    project = None
+    project_document_ids = []
+    project_attachment_scope = None
     if conversation_id:
         async with async_session_factory() as db:
             notebook = await for_conversation(db, conversation_id)
+            if notebook is None:
+                project = await project_service.project_for_conversation(db, conversation_id)
+                if automated and automation_project_id != (project.id if project else None):
+                    yield _sse_event("error", {"error": "The automation project is unavailable."})
+                    return
+                if project is not None:
+                    documents = await project_service.project_documents(db, project.id)
+                    ready = [doc for doc in documents if doc.digestion_status == "ready"]
+                    project_document_ids = [doc.id for doc in ready]
+                    if ready and not explicit_sources:
+                        context_messages.append(
+                            untrusted_context_message(
+                                "project document metadata",
+                                json.dumps(
+                                    {
+                                        "total": len(ready),
+                                        "documents": [
+                                            {
+                                                "id": str(doc.id),
+                                                "filename": doc.original_filename[:160],
+                                            }
+                                            for doc in ready[:20]
+                                        ],
+                                    },
+                                    ensure_ascii=False,
+                                ),
+                            )
+                        )
+                    chat_documents = attachment_ids
+                    if chat_documents is None:
+                        chat_documents = list(
+                            await db.scalars(
+                                select(Document.id).where(
+                                    Document.conversation_id == uuid.UUID(str(conversation_id)),
+                                    Document.digestion_status == "ready",
+                                )
+                            )
+                        )
+                    project_attachment_scope = list(
+                        dict.fromkeys([*chat_documents, *project_document_ids])
+                    )
+    if automated and notebook is not None:
+        yield _sse_event("error", {"error": "The automation chat is no longer available."})
+        return
     if notebook is not None:
         skill_catalog = ""
         available_tools = routing.enabled_tools(registry, configs_snapshot, notebook=True)
@@ -1055,6 +1121,7 @@ async def run_agent_stream(
         return
 
     if command == "/find":
+        find_scope = project_attachment_scope if project is not None else attachment_ids
         async for event in _find_attachment_text(
             available_tools["rag_search"],
             command_text,
@@ -1066,7 +1133,7 @@ async def run_agent_stream(
                 if explicit_sources
                 else None
                 if notebook is not None
-                else attachment_ids
+                else find_scope
             ),
             (
                 [
@@ -1086,7 +1153,9 @@ async def run_agent_stream(
     if explicit_sources:
         document_scope = sorted(map(uuid.UUID, source_documents))
     elif notebook is None:
-        if attachment_ids is not None:
+        if project is not None:
+            document_scope = project_attachment_scope
+        elif attachment_ids is not None:
             document_scope = attachment_ids
         elif temporary_chat:
             document_scope = [
@@ -1101,13 +1170,13 @@ async def run_agent_stream(
             ] or None
         library_requested = library_query is not None or routing.requests_library_search(last_user)
         if library_requested:
-            document_scope = None
+            document_scope = project_document_ids if project is not None else None
         if document_scope is not None or library_requested:
             selected_tools.update({"rag_search"} & available_tools.keys())
 
     if routing.is_sources_command(original_user_message):
         heading, sources, has_more = await _list_search_sources(
-            conversation_id, notebook, document_scope, temporary_chat
+            conversation_id, notebook, document_scope, temporary_chat, project=project is not None
         )
         content = f"**{heading}**"
         if not sources:
@@ -1149,7 +1218,7 @@ async def run_agent_stream(
     # auto-extracted from past conversations and could contain injected
     # content from a malicious document).
     try:
-        if notebook is None and not explicit_sources and last_user.strip():
+        if notebook is None and project is None and not automated and not explicit_sources and last_user.strip():
             async with async_session_factory() as db:
                 relevant = await get_relevant_memories(
                     db, last_user, top_k=settings.MEMORY_INJECTION_TOP_K
@@ -1190,7 +1259,14 @@ async def run_agent_stream(
 
     # Cross-session context from past conversations.
     try:
-        if notebook is None and not explicit_sources and last_user.strip() and conversation_id:
+        if (
+            notebook is None
+            and project is None
+            and not automated
+            and not explicit_sources
+            and last_user.strip()
+            and conversation_id
+        ):
             async with async_session_factory() as db:
                 cross_ctx = await build_cross_session_context(
                     db,
@@ -1361,7 +1437,11 @@ async def run_agent_stream(
         native_tools=use_native_tools,
         tool_schemas=ollama_tools,
     )
-    system_prompt += notebook_instructions
+    system_prompt += notebook_instructions + project_service.shared_instructions(project)
+    if automated:
+        system_prompt += "\n\n" + format_prompt("automation_mode")
+        if automation_new_findings:
+            system_prompt += "\n\n" + format_prompt("automation_findings_mode")
     if library_query:
         system_prompt += (
             "\nFor the /library command, answer using the Document Search result. "
@@ -1380,8 +1460,14 @@ async def run_agent_stream(
     if explicit_sources:
         system_prompt += "\n" + format_prompt("agent_selected_sources")
     elif document_scope is not None:
+        sources_label = (
+            "this project's documents and this chat's attachments"
+            if project is not None
+            else "this chat's attachments for this turn"
+        )
         system_prompt += (
-            "\nDocument Search is scoped to this chat's attachments for this turn. "
+            f"\nDocument Search is scoped to {sources_label}. "
+            "Use Document Search before answering questions about these files. "
             "Ground answers about the uploaded files in that scope. If there is no "
             "supporting result, report that instead of substituting other sources. For a specific name or "
             "phrase, pass only that name or phrase as exact_text and quote a matching "
@@ -2126,6 +2212,8 @@ async def run_agent_stream(
                 continue
 
             tool = registry.get(tool_name)
+            if automated and tool_name not in available_tools:
+                tool = None
             if (config_store.get_tool_config(tool_name) or {}).get("enabled") is False:
                 tool = None
             if (
@@ -2410,8 +2498,8 @@ async def run_agent_stream(
                 tool_args["conversation_id"] = conversation_id
             # search_past_conversations: inject conversation_id so the
             # tool excludes the current conversation from its results.
-            if tool_name == "search_past_conversations" and conversation_id:
-                tool_args.setdefault("conversation_id", conversation_id)
+            if tool_name == "search_past_conversations":
+                tool_args["conversation_id"] = conversation_id
                 _dbg(
                     "   🔎 search_past_conversations: injected conversation_id=%s",
                     conversation_id,
@@ -2506,6 +2594,8 @@ async def run_agent_stream(
             if tool_name == "rag_search":
                 exec_args["conversation_id"] = conversation_id
                 exec_args["_attachment_ids"] = document_scope
+            elif tool_name == "search_past_conversations":
+                exec_args["_project_id"] = project.id if project is not None else None
             elif tool_name == "search_images":
                 if image_library_intent is not None:
                     exec_args["_library_query"] = image_library_intent.english_query

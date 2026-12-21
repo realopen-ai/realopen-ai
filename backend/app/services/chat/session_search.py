@@ -48,11 +48,33 @@ def _sanitize_tsquery(q: str) -> str:
     return " | ".join(f"'{t}'" for t in tokens)
 
 
+async def _search_rows(db, sql, params, *, one_per_conversation):
+    if not one_per_conversation:
+        return (await db.execute(text(sql).bindparams(**params))).all()
+
+    # Keep the best matching message for each chat before applying the limit.
+    query = f"""
+        SELECT * FROM (
+            SELECT DISTINCT ON (conversation_id) *
+            FROM ({sql}) AS matches
+            ORDER BY conversation_id, rank DESC, created_at_epoch DESC, message_id
+        ) AS chats
+        ORDER BY rank DESC, created_at_epoch DESC, message_id
+        LIMIT :lim
+    """
+    async with db.begin_nested():
+        return (await db.execute(text(query).bindparams(**params))).all()
+
+
 async def search_past_messages(
     db: AsyncSession,
     query: str,
     limit: int = 10,
     exclude_conversation_id: Optional[str] = None,
+    *,
+    scoped: bool = False,
+    project_id: uuid.UUID | None = None,
+    one_per_conversation: bool = False,
 ) -> List[dict]:
     """Search past messages by keyword using tsvector + ts_rank_cd.
 
@@ -86,6 +108,12 @@ async def search_past_messages(
             except (ValueError, TypeError):
                 pass
 
+        project_clause = ""
+        if scoped:
+            project_clause = "AND c.project_id IS NOT DISTINCT FROM CAST(:project_id AS uuid)"
+            params["project_id"] = str(project_id) if project_id is not None else None
+
+        full_content = "NULL" if one_per_conversation else "m.content"
         sql = f"""
             SELECT
                 m.id::text AS message_id,
@@ -93,19 +121,18 @@ async def search_past_messages(
                 COALESCE(c.title, 'Untitled') AS conversation_title,
                 m.role,
                 LEFT(m.content, 500) AS content_snippet,
-                m.content AS content_full,
+                {full_content} AS content_full,
                 ts_rank_cd(m.search_vector, to_tsquery('simple', :q)) AS rank,
                 EXTRACT(EPOCH FROM m.created_at)::bigint AS created_at_epoch
             FROM messages m
             JOIN conversations c ON c.id = m.conversation_id
             WHERE m.search_vector @@ to_tsquery('simple', :q)
               {exclude_clause}
-            ORDER BY rank DESC
-            LIMIT :lim
+              {project_clause}
         """
-
-        result = await db.execute(text(sql).bindparams(**params))
-        rows = result.all()
+        if not one_per_conversation:
+            sql += " ORDER BY rank DESC LIMIT :lim"
+        rows = await _search_rows(db, sql, params, one_per_conversation=one_per_conversation)
 
         out = []
         for row in rows:
@@ -128,7 +155,10 @@ async def search_past_messages(
     except Exception as e:
         _log("search failed: %s", e)
         # Fallback: ILIKE keyword search (no tsvector needed)
-        return await _ilike_fallback(db, query, limit, exclude_conversation_id)
+        options = {"one_per_conversation": True} if one_per_conversation else {}
+        return await _ilike_fallback(
+            db, query, limit, exclude_conversation_id, scoped, project_id, **options
+        )
 
 
 async def _ilike_fallback(
@@ -136,6 +166,9 @@ async def _ilike_fallback(
     query: str,
     limit: int,
     exclude_conversation_id: Optional[str],
+    scoped: bool = False,
+    project_id: uuid.UUID | None = None,
+    one_per_conversation: bool = False,
 ) -> List[dict]:
     """Fallback ILIKE search when tsvector unavailable.
 
@@ -165,6 +198,12 @@ async def _ilike_fallback(
             except (ValueError, TypeError):
                 pass
 
+        project_clause = ""
+        if scoped:
+            project_clause = "AND c.project_id IS NOT DISTINCT FROM CAST(:project_id AS uuid)"
+            params["project_id"] = str(project_id) if project_id is not None else None
+
+        full_content = "NULL" if one_per_conversation else "m.content"
         sql = f"""
             SELECT
                 m.id::text AS message_id,
@@ -172,19 +211,18 @@ async def _ilike_fallback(
                 COALESCE(c.title, 'Untitled') AS conversation_title,
                 m.role,
                 LEFT(m.content, 500) AS content_snippet,
-                m.content AS content_full,
+                {full_content} AS content_full,
                 0.0 AS rank,
                 EXTRACT(EPOCH FROM m.created_at)::bigint AS created_at_epoch
             FROM messages m
             JOIN conversations c ON c.id = m.conversation_id
             WHERE ({conditions})
               {exclude_clause}
-            ORDER BY m.created_at DESC
-            LIMIT :lim
+              {project_clause}
         """
-
-        result = await db.execute(text(sql).bindparams(**params))
-        rows = result.all()
+        if not one_per_conversation:
+            sql += " ORDER BY m.created_at DESC LIMIT :lim"
+        rows = await _search_rows(db, sql, params, one_per_conversation=one_per_conversation)
 
         out = []
         for row in rows:

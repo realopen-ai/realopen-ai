@@ -12,6 +12,8 @@ import {
   Settings,
   Brain,
   FolderOpen,
+  FolderKanban,
+  CalendarClock,
   GraduationCap,
   Sparkles,
   SquarePen,
@@ -27,7 +29,7 @@ import {
 } from "@/components/ui/tooltip";
 import { SettingsModal } from "@/components/settings/SettingsModal";
 import { ConversationItem } from "@/components/layout/ConversationItem";
-import { SearchConversationsModal } from "@/components/layout/SearchConversationsModal";
+import { GlobalSearchDialog } from "@/components/layout/GlobalSearchDialog";
 import { useChatStore } from "@/store/chatStore";
 import { useT } from "@/store/settingsStore";
 import { useUIStore } from "@/store/uiStore";
@@ -35,6 +37,8 @@ import { cn } from "@/lib/utils";
 import {
   isBrainRoute,
   isWorkspaceRoute,
+  isProjectsRoute,
+  isAutomationsRoute,
   isLearnRoute,
   isStudioRoute,
 } from "@/lib/appRoutes";
@@ -153,6 +157,8 @@ export function Sidebar() {
   const showBrainPage = isBrainRoute(pathname);
   const showWorkspacePage = isWorkspaceRoute(pathname);
   const showStudioPage = isStudioRoute(pathname);
+  const showProjectsPage = isProjectsRoute(pathname);
+  const showAutomationsPage = isAutomationsRoute(pathname);
   const showLearnPage = isLearnRoute(pathname);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -174,17 +180,22 @@ export function Sidebar() {
   const [archivedOpen, setArchivedOpen] = useState(false);
   const t = useT();
 
-  // Command+K / Ctrl+K toggles the conversation search modal
+  // Command+K / Ctrl+K toggles Global Search.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (
+        !e.repeat &&
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === "k"
+      ) {
         e.preventDefault();
         setSearchOpen((o) => !o);
+        setSidebarMobileOpen(false);
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, []);
+  }, [setSidebarMobileOpen]);
 
   // Split + sort the conversation list for display:
   //   active: pinned first (most recently pinned at top), then by recency
@@ -234,6 +245,16 @@ export function Sidebar() {
     setSidebarMobileOpen(false);
   };
 
+  const handleProjectsClick = () => {
+    navigate("/projects");
+    setSidebarMobileOpen(false);
+  };
+
+  const handleAutomationsClick = () => {
+    navigate("/automations");
+    setSidebarMobileOpen(false);
+  };
+
   const handleStudioClick = () => {
     navigate("/studio");
     setSidebarMobileOpen(false);
@@ -251,8 +272,8 @@ export function Sidebar() {
     setSidebarMobileOpen(false);
   };
 
-  const handleOpenFromSearch = (conversationId: string) => {
-    navigate(`/${conversationId}`);
+  const handleOpenFromSearch = (path: string) => {
+    navigate(path);
     setSidebarMobileOpen(false);
     setSearchOpen(false);
   };
@@ -288,6 +309,20 @@ export function Sidebar() {
             label={t("brain.title")}
             onClick={handleBrainClick}
             active={showBrainPage}
+            activeVariant="primary"
+          />
+          <RailButton
+            icon={FolderKanban}
+            label={t("projects.title")}
+            onClick={handleProjectsClick}
+            active={showProjectsPage}
+            activeVariant="primary"
+          />
+          <RailButton
+            icon={CalendarClock}
+            label={t("automations.title")}
+            onClick={handleAutomationsClick}
+            active={showAutomationsPage}
             activeVariant="primary"
           />
           <RailButton
@@ -406,6 +441,18 @@ export function Sidebar() {
             label={t("brain.title")}
             onClick={handleBrainClick}
             active={showBrainPage}
+          />
+          <NavRow
+            icon={FolderKanban}
+            label={t("projects.title")}
+            onClick={handleProjectsClick}
+            active={showProjectsPage}
+          />
+          <NavRow
+            icon={CalendarClock}
+            label={t("automations.title")}
+            onClick={handleAutomationsClick}
+            active={showAutomationsPage}
           />
           <NavRow
             icon={FolderOpen}
@@ -564,11 +611,10 @@ export function Sidebar() {
         onClose={() => setSettingsOpen(false)}
       />
 
-      {/* Search Conversations Modal */}
-      <SearchConversationsModal
+      <GlobalSearchDialog
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
-        onOpenConversation={handleOpenFromSearch}
+        onOpenResult={handleOpenFromSearch}
       />
     </>
   );

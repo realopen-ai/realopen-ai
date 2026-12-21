@@ -1,3 +1,4 @@
+import { ProjectChatControls } from "@/components/projects/ProjectChatControls";
 import { regenerationHistory } from "@/lib/chatRegeneration";
 import type { ArtifactChatDraft, PinnedArtifact } from "@/api/artifactsClient";
 import { useRef, useEffect, useCallback, useState } from "react";
@@ -266,6 +267,7 @@ export function ChatArea({
       // Capture values for the closure — these won't change after this point
       const capturedConvId = convId;
       const capturedIsFromHomePage = isFromHomePage;
+      let automationMonitoring = false;
       const capturedGeneration = ++streamGenerationRef.current;
       const terminalToolIds = new Set<string>();
       const streamedToolTypes = new Map<string, ToolCallResult["type"]>();
@@ -288,6 +290,9 @@ export function ChatArea({
       };
 
       return {
+        onAutomationMonitoring: () => {
+          automationMonitoring = true;
+        },
         onToken: (token: string) =>
           useChatStore
             .getState()
@@ -600,7 +605,8 @@ export function ChatArea({
             .setStreaming(capturedConvId, assistantMsgId, false);
           if (
             current?.completionStatus !== "interrupted" &&
-            current?.completionStatus !== "error"
+            current?.completionStatus !== "error" &&
+            !automationMonitoring
           ) {
             const completedConversation = useChatStore
               .getState()
@@ -1019,6 +1025,11 @@ export function ChatArea({
             message.role === "assistant" &&
             message.completionStatus === "streaming",
         );
+      // The run can finish between opening the SSE connection and refreshing
+      // its durable snapshot. In that case the final reply is already loaded.
+      const latest = current?.messages[current.messages.length - 1];
+      if (!persisted && latest?.role === "assistant") return null;
+
       const assistantMsgId =
         persisted?.id ??
         refreshedStore.addMessage(urlConvId, {
@@ -1044,9 +1055,15 @@ export function ChatArea({
             ? "voice"
             : "text",
       });
-    }).catch((error) => {
-      log("Failed to resume stream for %s: %s", urlConvId, String(error));
-    });
+    })
+      .then((connected) => {
+        if (!connected && hasStreamingAssistant) {
+          void useChatStore.getState().loadMessages(urlConvId);
+        }
+      })
+      .catch((error) => {
+        log("Failed to resume stream for %s: %s", urlConvId, String(error));
+      });
   }, [urlConvId, hydratedConvId, buildStreamCallbacks]);
 
   const handleStopResponse = useCallback(() => {
@@ -1118,6 +1135,17 @@ export function ChatArea({
           <h2 className="text-[13.5px] font-medium text-foreground truncate">
             {conv?.title ?? "New Chat"}
           </h2>
+          {conv &&
+            !conv.temporary &&
+            !conv.isNotebook &&
+            !conv.id.startsWith("local-") &&
+            !home && (
+              <ProjectChatControls
+                key={conv.id}
+                chat={conv}
+                disabled={isStreaming || voiceState !== "inactive"}
+              />
+            )}
           {home && (
             <Button
               type="button"

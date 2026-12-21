@@ -1,3 +1,6 @@
+import { VideoCaptionControls } from "./VideoCaptionControls";
+import { VideoCaptionPreview } from "./VideoCaptionPreview";
+import { attachedCaptions, captionRangeError } from "@/lib/videoCaptions";
 import { VideoDuration } from "./VideoDuration";
 import { validVideoDuration, extensionMaximum } from "@/lib/videoDuration";
 import { canExtendVideo } from "@/lib/videoContinuation";
@@ -102,6 +105,7 @@ export function VideoStudio({ active }: { active: boolean }) {
   const [options, setOptions] = useState<VideoEdit>(initial),
     [trim, setTrim] = useState(false),
     [crop, setCrop] = useState(false);
+  const [captionLoading, setCaptionLoading] = useState(false);
   const [position, setPosition] = useState(0),
     [seek, setSeek] = useState<{ time: number }>();
   const [error, setError] = useState(""),
@@ -206,7 +210,10 @@ export function VideoStudio({ active }: { active: boolean }) {
   function choose(asset: VideoAsset, mode: "edit" | "extend" = "edit") {
     selectionRevision.current++;
     setSelected(asset);
-    setOptions(initial);
+    setOptions({
+      ...initial,
+      captions: attachedCaptions(asset.recipe, asset.duration),
+    });
     setTrim(false);
     setCrop(false);
     setPosition(0);
@@ -939,6 +946,27 @@ export function VideoStudio({ active }: { active: boolean }) {
                         </>
                       )}
                     </section>
+                    <VideoCaptionControls
+                      key={selected.id}
+                      value={options.captions ?? null}
+                      duration={selected.duration}
+                      capabilities={config?.captions}
+                      disabled={busy}
+                      onChange={(captions) =>
+                        setOptions((current) => ({ ...current, captions }))
+                      }
+                      onBusyChange={setCaptionLoading}
+                    />
+                    {captionRangeError(
+                      options.captions,
+                      selected.duration,
+                      trim ? options.start : 0,
+                      trim ? options.end : null,
+                    ) && (
+                      <p role="alert" className="text-xs text-danger">
+                        {t("videoCaptions.rangeError")}
+                      </p>
+                    )}
                     <section className={panel}>
                       <div className="flex gap-2">
                         <label className="min-w-0 flex-1 text-xs">
@@ -969,6 +997,15 @@ export function VideoStudio({ active }: { active: boolean }) {
                         disabled={
                           busy ||
                           !!rangeError ||
+                          captionLoading ||
+                          (!!options.captions &&
+                            !config?.captions?.[options.captions.mode]) ||
+                          captionRangeError(
+                            options.captions,
+                            selected.duration,
+                            trim ? options.start : 0,
+                            trim ? options.end : null,
+                          ) ||
                           !config?.editing_ready ||
                           (options.audio === "replace" &&
                             !options.audio_clip_id &&
@@ -1032,6 +1069,23 @@ export function VideoStudio({ active }: { active: boolean }) {
                       previewEnd={trim ? options.end : null}
                       previewPosition={seek}
                       onTimeChange={setPosition}
+                      overlay={(container) => (
+                        <VideoCaptionPreview
+                          key={selected.id}
+                          container={container}
+                          value={
+                            workspace === "edit"
+                              ? (options.captions ?? null)
+                              : attachedCaptions(
+                                  selected.recipe,
+                                  selected.duration,
+                                )
+                          }
+                          time={position}
+                          width={selected.width}
+                          height={selected.height}
+                        />
+                      )}
                     />
                   )}
                   <p

@@ -14,6 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.config import settings
 from app.services.media import converter as media_converter, ffmpeg as media_ffmpeg, studio_audio
+from app.services.video import captions
+from app.services.video.captions import Options as CaptionOptions
 
 MAX_SIZE = 512 * 1024**2
 
@@ -43,6 +45,7 @@ class EditOptions(BaseModel):
     audio_upload_id: UUID | None = None
     quality: Literal["balanced", "high"] = "high"
     scale: Literal["original", "720p"] = "original"
+    captions: CaptionOptions | None = None
 
     @model_validator(mode="after")
     def valid(self):
@@ -208,7 +211,7 @@ def delete(ident):
     shutil.rmtree(folder(ident))
 
 
-def edit_arguments(source, info, options, destination, replacement=None):
+def edit_arguments(source, info, options, destination, replacement=None, subtitle_file=None):
     end = min(options.end or info["duration"], info["duration"])
     if options.start >= end:
         raise ValueError("Trim range is outside the video")
@@ -225,6 +228,8 @@ def edit_arguments(source, info, options, destination, replacement=None):
     if options.scale == "720p":
         filters.append("scale=-2:720:flags=lanczos")
     filters.append("pad=ceil(iw/2)*2:ceil(ih/2)*2")
+    if options.captions and options.captions.mode == "burn":
+        filters.append("ass=filename=captions.ass")
     arguments = [
         "-protocol_whitelist",
         "file,pipe",
@@ -245,6 +250,15 @@ def edit_arguments(source, info, options, destination, replacement=None):
             media_converter.DEMUXERS,
             "-i",
             str(replacement),
+        ]
+    if subtitle_file is not None:
+        arguments += [
+            "-protocol_whitelist",
+            "file,pipe",
+            "-format_whitelist",
+            "srt",
+            "-i",
+            str(subtitle_file),
         ]
     arguments += [
         "-map",
@@ -292,6 +306,19 @@ def edit_arguments(source, info, options, destination, replacement=None):
         ]
     else:
         arguments += ["-an"]
+    if subtitle_file is not None:
+        arguments += [
+            "-map",
+            "2:s:0" if replacement else "1:s:0",
+            "-c:s",
+            "mov_text",
+            "-metadata:s:s:0",
+            "language=und",
+            "-metadata:s:s:0",
+            "title=Subtitles",
+            "-disposition:s:0",
+            "default",
+        ]
     arguments += [
         "-t",
         str(duration),
@@ -325,14 +352,47 @@ async def edit(ident, options, progress=None):
                     media_converter.folder(options.audio_upload_id) / "source",
                     replacement,
                 )
+            subtitle_file = None
+            caption_cues = None
+            extra = {}
+            if options.captions:
+                caption_cues = captions.transform(
+                    options.captions, info["duration"], options.start, options.end, options.speed
+                )
+                encoder = captions.executable(options.captions.mode)
+                if encoder is None:
+                    raise ValueError(
+                        "This FFmpeg installation does not support the selected caption export"
+                    )
+                extra = {"executable": encoder, "cwd": staging}
+                if options.captions.mode == "soft":
+                    subtitle_file = staging / "captions.srt"
+                    captions.write_srt(
+                        subtitle_file,
+                        caption_cues,
+                        (min(options.end or info["duration"], info["duration"]) - options.start)
+                        / options.speed,
+                    )
+                else:
+                    width, height = info["width"], info["height"]
+                    if options.crop:
+                        width = max(2, int(width * options.crop.width) // 2 * 2)
+                        height = max(2, int(height * options.crop.height) // 2 * 2)
+                    captions.write_ass(
+                        staging / "captions.ass",
+                        caption_cues,
+                        options.captions.style,
+                        width / height,
+                    )
             destination = staging / "output.mp4"
             arguments, duration = edit_arguments(
-                file(ident), info, options, destination, replacement
+                file(ident), info, options, destination, replacement, subtitle_file
             )
             await media_ffmpeg.run(
                 arguments,
                 lambda seconds: progress(min(99, seconds / duration * 100)) if progress else None,
                 timeout=900,
+                **extra,
             )
             exported = await media_converter.probe(destination)
             if destination.stat().st_size >= MAX_SIZE or abs(exported["duration"] - duration) > max(
@@ -345,7 +405,20 @@ async def edit(ident, options, progress=None):
                 destination,
                 name=info["name"],
                 origin="edit",
-                recipe={"source_id": str(ident), **options.model_dump(mode="json")},
+                recipe={
+                    "source_id": str(ident),
+                    **options.model_dump(mode="json"),
+                    **(
+                        {
+                            "captions": {
+                                **options.captions.model_dump(mode="json"),
+                                "cues": caption_cues,
+                            }
+                        }
+                        if options.captions
+                        else {}
+                    ),
+                },
             )
 
 

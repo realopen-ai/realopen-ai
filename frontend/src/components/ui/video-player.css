@@ -118,3 +118,12 @@
     display: none;
   }
 }
+
+/* Keep preview captions readable above visible playback controls. */
+.studio-video-player[data-controls-visible="true"]
+  .studio-video-caption[data-position="bottom"],
+.studio-video-player:hover .studio-video-caption[data-position="bottom"],
+.studio-video-player:focus-within
+  .studio-video-caption[data-position="bottom"] {
+  --studio-caption-offset: var(--studio-caption-clearance, 0px);
+}

@@ -261,9 +261,91 @@ class FlashcardReview(Base):
     interval_days = Column(Integer, nullable=False)
 
 
+class Project(Base):
+    __tablename__ = "projects"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(120), nullable=False)
+    instructions = Column(Text, nullable=False, default="", server_default="")
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class ProjectDocument(Base):
+    __tablename__ = "project_documents"
+
+    project_id = Column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    document_id = Column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+
+class Automation(Base):
+    __tablename__ = "automations"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(120), nullable=False)
+    prompt = Column(Text, nullable=False)
+    frequency = Column(String(8), nullable=False)
+    starts_at = Column(DateTime, nullable=False)
+    timezone = Column(String(128), nullable=False)
+    next_run_at = Column(DateTime(timezone=True), index=True)
+    enabled = Column(Boolean, nullable=False, default=True)
+    notify_new_findings = Column(Boolean, nullable=False, default=False, server_default="false")
+    # Keep the configured ID after project deletion so a run fails visibly
+    # instead of silently losing its intended document scope.
+    project_id = Column(UUID(as_uuid=True))
+    created_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class AutomationRun(Base):
+    __tablename__ = "automation_runs"
+    __table_args__ = (
+        UniqueConstraint("automation_id", "scheduled_for", name="uq_automation_runs_occurrence"),
+        Index("ix_automation_runs_status_queue", "status", "queued_at"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    automation_id = Column(
+        UUID(as_uuid=True), ForeignKey("automations.id", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+    name = Column(String(120), nullable=False)
+    prompt = Column(Text, nullable=False)
+    project_id = Column(UUID(as_uuid=True))
+    status = Column(String(12), nullable=False)
+    notify_new_findings = Column(Boolean, nullable=False, default=False, server_default="false")
+    new_findings_count = Column(Integer)
+    scheduled_for = Column(DateTime(timezone=True))
+    queued_at = Column(DateTime(timezone=True), nullable=False)
+    started_at = Column(DateTime(timezone=True))
+    finished_at = Column(DateTime(timezone=True))
+    conversation_id = Column(UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL"))
+    assistant_message_id = Column(
+        UUID(as_uuid=True), ForeignKey("messages.id", ondelete="SET NULL")
+    )
+    error = Column(String(80))
+
+
+class AutomationFinding(Base):
+    __tablename__ = "automation_findings"
+
+    automation_id = Column(
+        UUID(as_uuid=True), ForeignKey("automations.id", ondelete="CASCADE"), primary_key=True
+    )
+    url_key = Column(String(64), primary_key=True)
+    url = Column(Text, nullable=False)
+    title = Column(String(200), nullable=False)
+    first_seen_at = Column(DateTime(timezone=True), nullable=False)
+
+
 class Conversation(Base):
     __tablename__ = "conversations"
     is_notebook = Column(Boolean, nullable=False, default=False, server_default="false")
+    project_id = Column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     title = Column(String(255), nullable=True)
