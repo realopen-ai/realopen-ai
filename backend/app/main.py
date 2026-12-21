@@ -298,7 +298,9 @@ async def lifespan(app: FastAPI):
         if is_debug():
             logger.debug("🔧 Alembic migrations applied successfully")
     except Exception as e:
-        logger.warning("Database migration on startup failed: %s", e)
+        # An outdated schema causes confusing failures later, so refuse to start.
+        logger.error("Database migration on startup failed: %s", e)
+        raise RuntimeError("Database migration failed; refusing to start") from e
 
     try:
         async with async_session_factory() as db:
