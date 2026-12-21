@@ -1,4 +1,6 @@
+import { AutomationsPage } from "@/components/automations/AutomationsPage";
 import { ProjectsPage } from "@/components/projects/ProjectsPage";
+import { loadAutomationNotifications } from "@/lib/automationNotifications";
 import { sideTabRouteKey } from "@/lib/rightPanelTabs";
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import {
@@ -29,6 +31,7 @@ import {
   isBrainRoute,
   isWorkspaceRoute,
   isProjectsRoute,
+  isAutomationsRoute,
   isLearnRoute,
   isStudioRoute,
 } from "@/lib/appRoutes";
@@ -63,6 +66,19 @@ function TerminalLoader() {
 
 export function AppLayout() {
   useEffect(connectModelManagerEvents, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    const events = new EventSource("/api/automations/events");
+    events.onmessage = () => {
+      void useChatStore.getState().loadConversations();
+      void loadAutomationNotifications(controller.signal);
+      window.dispatchEvent(new Event("realopen-automation-chats"));
+    };
+    return () => {
+      controller.abort();
+      events.close();
+    };
+  }, []);
   const rightPanelOpen = useUIStore((s) => s.rightPanelOpen);
   const setRightPanelOpen = useUIStore((s) => s.setRightPanelOpen);
   const mobileTab = useUIStore((s) => s.mobileTab);
@@ -98,8 +114,10 @@ export function AppLayout() {
   const showWorkspacePage = isWorkspaceRoute(pathname);
   const showStudioPage = isStudioRoute(pathname);
   const showProjectsPage = isProjectsRoute(pathname);
+  const showAutomationsPage = isAutomationsRoute(pathname);
   const showLearnPage = isLearnRoute(pathname);
-  const fullWidthPage = showNotebook || showStudioPage || showProjectsPage;
+  const fullWidthPage =
+    showNotebook || showStudioPage || showProjectsPage || showAutomationsPage;
   const previousRightPanel = useRef<boolean | null>(null);
   useEffect(() => {
     if (fullWidthPage) {
@@ -116,6 +134,7 @@ export function AppLayout() {
     showWorkspacePage ||
     showStudioPage ||
     showProjectsPage ||
+    showAutomationsPage ||
     (showLearnPage && !showNotebook);
   const [desktop, setDesktop] = useState(
     () => window.matchMedia("(min-width: 768px)").matches,
@@ -216,6 +235,11 @@ export function AppLayout() {
         {showProjectsPage && (
           <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
             <ProjectsPage />
+          </div>
+        )}
+        {showAutomationsPage && (
+          <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
+            <AutomationsPage />
           </div>
         )}
         {/* Desktop: resizable panes */}
@@ -356,6 +380,7 @@ export function AppLayout() {
             !showWorkspacePage &&
             !showStudioPage &&
             !showProjectsPage &&
+            !showAutomationsPage &&
             !showBrainPage &&
             mobileTab === "files" && (
               <div className="flex-1 flex flex-col bg-card">
@@ -374,6 +399,7 @@ export function AppLayout() {
             !showWorkspacePage &&
             !showStudioPage &&
             !showProjectsPage &&
+            !showAutomationsPage &&
             !showBrainPage &&
             mobileTab === "terminal" && (
               <div className="flex-1 flex flex-col bg-card">
@@ -406,6 +432,7 @@ export function AppLayout() {
             !showWorkspacePage &&
             !showStudioPage &&
             !showProjectsPage &&
+            !showAutomationsPage &&
             !showBrainPage && <MobileTabBar />}
         </div>
         <ImageViewer />
