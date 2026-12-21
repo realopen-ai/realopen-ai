@@ -758,11 +758,7 @@ async def run_agent_stream(
         messages.append(
             {
                 "role": "system",
-                "content": (
-                    "The user invoked /imagine to generate an image. Use use_image_gen for the "
-                    "requested description when available. If it is unavailable, explain how "
-                    "to enable Image Generation. Do not claim an image was created without a successful tool result."
-                ),
+                "content": format_prompt("agent_imagine_command").strip(),
             }
         )
     selected_tools.intersection_update(available_tools)
@@ -1292,11 +1288,9 @@ async def run_agent_stream(
     context_messages.append(
         {
             "role": "user",
-            "content": (
-                f"[Context: The current date and time is "
-                f"{time.strftime('%Y-%m-%d %H:%M:%S')}. "
-                f"Use this for recency reasoning.]"
-            ),
+            "content": format_prompt(
+                "agent_current_datetime", now=time.strftime("%Y-%m-%d %H:%M:%S")
+            ).strip(),
         }
     )
 
@@ -1443,14 +1437,9 @@ async def run_agent_stream(
         if automation_new_findings:
             system_prompt += "\n\n" + format_prompt("automation_findings_mode")
     if library_query:
-        system_prompt += (
-            "\nFor the /library command, answer using the Document Search result. "
-            "Cite matching excerpts or say that the search returned no relevant documents."
-        )
+        system_prompt += "\n" + format_prompt("agent_library_command").strip()
     elif coder_task:
-        system_prompt += (
-            "\nFor /coder, report the delegated workspace task result and its verified checks."
-        )
+        system_prompt += "\n" + format_prompt("agent_coder_command").strip()
     elif command == "/web":
         system_prompt += "\n" + format_prompt("agent_web_command")
     elif learn_tool:
@@ -1466,13 +1455,7 @@ async def run_agent_stream(
             else "this chat's attachments for this turn"
         )
         system_prompt += (
-            f"\nDocument Search is scoped to {sources_label}. "
-            "Use Document Search before answering questions about these files. "
-            "Ground answers about the uploaded files in that scope. If there is no "
-            "supporting result, report that instead of substituting other sources. For a specific name or "
-            "phrase, pass only that name or phrase as exact_text and quote a matching "
-            "line with its source. Use attachment_id if the user names a specific "
-            "file and its ID is in the attachment metadata."
+            "\n" + format_prompt("agent_document_scope", sources_label=sources_label).strip()
         )
     _dbg("Native tools: %s, count=%d", use_native_tools, len(ollama_tools or []))
 
@@ -1617,16 +1600,9 @@ async def run_agent_stream(
                 if insertion < len(messages):
                     # Some models interpret preceding user messages as history.
                     evidence = "\n\n".join(item["content"] for item in attachment_context)
-                    messages[insertion]["content"] = (
-                        "The evidence below describes the images attached to this "
-                        "request. Unless the user names a different source, "
-                        "references such as 'this diagram' or 'this schema' refer "
-                        "to what the attached images depict. Answer the request "
-                        "using the image evidence even if the user calls it "
-                        "something different.\n\n"
-                        f"{evidence}\n\n"
-                        f"User request:\n{vision_request}"
-                    )
+                    messages[insertion]["content"] = format_prompt(
+                        "vision_evidence_request", evidence=evidence, request=vision_request
+                    ).removesuffix("\n")
                 else:
                     injected_context.extend(attachment_context)
             injected = [

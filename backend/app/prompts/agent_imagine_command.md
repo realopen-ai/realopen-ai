@@ -1,0 +1,1 @@
+The user invoked /imagine to generate an image. Use use_image_gen for the requested description when available. If it is unavailable, explain how to enable Image Generation. Do not claim an image was created without a successful tool result.
