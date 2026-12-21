@@ -559,6 +559,8 @@ export function dtoToMessage(dto: MessageDTO): Message {
   };
 }
 
+let conversationLoadVersion = 0;
+
 export const useChatStore = create<ChatState>((set, get) => ({
   conversations: [],
   activeConversationId: null,
@@ -573,6 +575,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   isLoadingModules: false,
 
   loadConversations: async () => {
+    const version = ++conversationLoadVersion;
     const temporaryIds = new Set(
       get()
         .conversations.filter((c) => c.temporary)
@@ -587,13 +590,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
         fetchConversations(50, 0, false),
         fetchConversations(100, 0, true),
       ]);
+      if (version !== conversationLoadVersion) return;
       const dtos = [...activeDtos, ...archivedDtos];
       const newConvs = dtos.map(dtoToConversation);
       set((s) => ({
         conversations: [
           ...s.conversations.filter(
             (c) =>
-              (c.temporary || temporaryIds.has(c.id)) &&
+              (c.temporary ||
+                temporaryIds.has(c.id) ||
+                c.id === s.activeConversationId) &&
               !newConvs.some((remote) => remote.id === c.id),
           ),
           ...newConvs.map((newConv) => {
@@ -610,7 +616,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
         isLoadingConversations: false,
       }));
     } catch {
-      set({ isLoadingConversations: false });
+      if (version === conversationLoadVersion)
+        set({ isLoadingConversations: false });
     }
   },
 

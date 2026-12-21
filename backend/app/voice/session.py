@@ -148,41 +148,7 @@ async def _suppress(task: "asyncio.Task") -> None:
 
 
 def _apply_event_to_builder(parsed: dict, builder: BlockBuilder) -> None:
-    """Feed one agent SSE event into the BlockBuilder.
-
-    Identical to the consumption pattern in chat.py ``generate()`` — the
-    blocks persisted for voice turns match text-chat turns exactly.
-    """
-    event_type = parsed.get("event")
-
-    if event_type == "thinking_start":
-        builder.on_thinking_start(parsed)
-
-    if event_type == "thinking" and parsed.get("thinking"):
-        builder.on_thinking_token(parsed["thinking"])
-
-    if event_type == "thinking_done" and parsed.get("thinkingDuration") is not None:
-        builder.on_thinking_done(parsed["thinkingDuration"])
-
-    if event_type == "generation_done" and parsed.get("generationDuration") is not None:
-        builder.on_generation_done(parsed["generationDuration"])
-
-    if event_type == "message" and (parsed.get("message") or {}).get("content"):
-        builder.on_message_token(parsed["message"]["content"])
-
-    if event_type == "tool_call" and parsed.get("tool_call"):
-        tc = parsed["tool_call"]
-        if tc.get("status") == "running":
-            builder.on_tool_call_start(tc)
-        else:
-            updates = {k: v for k, v in tc.items() if k != "id"}
-            builder.on_tool_call_update(tc.get("id", ""), updates)
-
-    if event_type == "rag_sources" and parsed.get("sources"):
-        builder.on_rag_sources(parsed.get("tool_call_id", ""), parsed["sources"])
-
-    if event_type == "error" and parsed.get("error"):
-        builder.on_error(str(parsed["error"]))
+    builder.apply_agent_event(parsed)
 
 
 class VoiceSession:
