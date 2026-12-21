@@ -1,7 +1,14 @@
+import { VideoPlayer } from "@/components/ui/VideoPlayer";
+import { chatVideoResult } from "@/lib/chatVideoResult";
+import { useImageViewerStore } from "@/store/imageViewerStore";
+import type { PinnedArtifact } from "@/api/artifactsClient";
 import { useState, useRef, useCallback, useEffect } from "react";
 import {
   Brain,
   ChevronDown,
+  ChevronLeft,
+  Pencil,
+  Send,
   ChevronRight,
   Eye,
   Copy,
@@ -31,6 +38,10 @@ import { markdownCodeComponents } from "@/components/chat/MarkdownCodeBlock";
 import { elapsedMilliseconds } from "@/lib/timing";
 import { toolAccessDetails } from "@/lib/toolAccessDetails";
 import { toolOutputDetails } from "@/lib/toolOutputDetails";
+import { WebFetchDetail } from "@/components/chat/WebFetchDetail";
+import { SearchSourceCards } from "@/components/chat/SearchSourceCards";
+import { SelectedCommandSources } from "@/components/chat/SelectedCommandSources";
+import { parseSlashCommand } from "@/components/chat/InputArea";
 import { HighlightedCode } from "@/components/ui/HighlightedCode";
 import type { Message, ToolCallResult, MessageBlock } from "@/store/chatStore";
 import { formatWorkspaceTreeOutput } from "@/lib/workspaceTreeOutput";
@@ -55,8 +66,11 @@ import { DeckArtifact } from "@/components/learn/DeckArtifact";
 import { QuizArtifact } from "@/components/learn/QuizArtifact";
 import { NoteArtifact } from "@/components/learn/NoteArtifact";
 import { SourceAction } from "@/components/learn/SourceAction";
-import { artifactReadLocation } from "@/lib/sourceNavigation";
-import { Link } from "react-router-dom";
+import { artifactCitationLocations } from "@/lib/sourceNavigation";
+import { LensSearchDetail } from "@/components/chat/LensSearchDetail";
+import { MessageImages } from "@/components/chat/MessageImages";
+import { Link, useLocation } from "react-router-dom";
+import { sideTabRouteKey, type FilePreview } from "@/lib/rightPanelTabs";
 
 // ─── Source Cards (RAG citations — rendered inside a tool_call block) ──
 
@@ -87,8 +101,35 @@ function SourceImage({ chunkId }: { chunkId: string }) {
   );
 }
 
-function SourceCards({ sources }: { sources: RetrievedSourceDTO[] }) {
+function highlightExactText(text: string, query?: string) {
+  if (!query) return text;
+  const literal = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.split(new RegExp(`(${literal})`, "giu")).map((part, index) =>
+    index % 2 === 0 ? (
+      part
+    ) : (
+      <mark key={index} className="rounded-sm bg-amber-300/40 text-foreground">
+        {part}
+      </mark>
+    ),
+  );
+}
+
+function SourceCards({
+  sources,
+  conversationId,
+  exactText,
+}: {
+  sources: RetrievedSourceDTO[];
+  conversationId: string;
+  exactText?: string;
+}) {
   const translate = useT();
+  const temporary = useChatStore((store) =>
+    store.conversations.some(
+      (chat) => chat.id === conversationId && chat.temporary,
+    ),
+  );
   const [expanded, setExpanded] = useState(true);
   const [openIdx, setOpenIdx] = useState<number | null>(0);
 
@@ -125,6 +166,8 @@ function SourceCards({ sources }: { sources: RetrievedSourceDTO[] }) {
             const locationParts: string[] = [];
             if (s.page_number != null)
               locationParts.push(`p. ${s.page_number}`);
+            if (s.artifact && s.section_title)
+              locationParts.push(s.section_title);
             if (s.line_start != null && s.line_end != null) {
               if (s.line_start === s.line_end) {
                 locationParts.push(`L${s.line_start}`);
@@ -158,7 +201,10 @@ function SourceCards({ sources }: { sources: RetrievedSourceDTO[] }) {
                     <Image className="w-3 h-3 text-muted-foreground/80 shrink-0" />
                   )}
                   {location && (
-                    <span className="text-[11px] text-muted-foreground/70 shrink-0">
+                    <span
+                      className="max-w-[40%] shrink-0 truncate text-[11px] text-muted-foreground/70"
+                      title={location}
+                    >
                       {location}
                     </span>
                   )}
@@ -170,16 +216,19 @@ function SourceCards({ sources }: { sources: RetrievedSourceDTO[] }) {
                 {isOpen && (
                   <div className="px-2.5 pb-2 pt-0.5">
                     <p className="text-[11.5px] leading-relaxed text-muted-foreground whitespace-pre-wrap">
-                      {s.text}
+                      {highlightExactText(s.text, exactText)}
                     </p>
                     {isImage && <SourceImage chunkId={s.chunk_id} />}
-                    <SourceAction
-                      documentId={s.document_id}
-                      page={s.page_number}
-                      chunk={s.chunk_id}
-                      excerpt={s.text}
-                      title={s.document_filename}
-                    />
+                    {!temporary && (
+                      <SourceAction
+                        documentId={s.artifact ? undefined : s.document_id}
+                        artifact={s.artifact}
+                        page={s.page_number}
+                        chunk={s.chunk_id}
+                        excerpt={s.text}
+                        title={s.document_filename}
+                      />
+                    )}
                   </div>
                 )}
               </div>
@@ -378,10 +427,12 @@ function StatusDot({ status }: { status: string }) {
 
 function ToolCallBlockView({
   block,
+  conversationId,
   canViewPptx,
   onViewPptx,
 }: {
   block: MessageBlock;
+  conversationId: string;
   isStreaming: boolean;
   canViewPptx: boolean;
   onViewPptx: (
@@ -389,12 +440,30 @@ function ToolCallBlockView({
     filename: string,
     downloadUrl: string,
     format: ViewerFormat,
+    artifactVersion?: PinnedArtifact,
   ) => void;
 }) {
   const translate = useT();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState<boolean | null>(null);
   const tc = block.toolCall;
   if (!tc) return null;
+  const stagedOutputs = tc.genResults?.filter(
+    (result) => result.type === "temporary_output",
+  );
+  if (stagedOutputs?.length && tc.status === "completed") {
+    return (
+      <div className="rounded-xl border bg-card px-4 py-3">
+        {stagedOutputs.map((result, index) => (
+          <p key={index} className="text-sm font-medium">
+            {result.title}
+          </p>
+        ))}
+        <p className="mt-1 text-xs text-muted-foreground">
+          {translate("temporaryChat.stagedOutput")}
+        </p>
+      </div>
+    );
+  }
   const quizzes = tc.genResults?.filter((r) => r.type === "quiz" && r.quiz_id);
   if (quizzes?.length && tc.status === "completed")
     return (
@@ -493,6 +562,26 @@ function ToolCallBlockView({
       label: translate("tool.websearch.done"),
       runningLabel: translate("tool.websearch.running"),
     },
+    webfetch: {
+      label: translate("tool.webfetch.done"),
+      runningLabel: translate("tool.webfetch.running"),
+    },
+    image_search: {
+      label: translate(
+        tc.imageScope === "library"
+          ? "tool.lens.libraryDone"
+          : tc.imageScope === "chat"
+            ? "tool.lens.chatDone"
+            : "tool.lens.done",
+      ),
+      runningLabel: translate(
+        tc.imageScope === "library"
+          ? "tool.lens.libraryRunning"
+          : tc.imageScope === "chat"
+            ? "tool.lens.chatRunning"
+            : "tool.lens.running",
+      ),
+    },
     vision: {
       label: translate("tool.vision.done"),
       runningLabel: translate("tool.vision.running"),
@@ -524,6 +613,10 @@ function ToolCallBlockView({
     file_write: {
       label: translate("tool.fileWrite.done"),
       runningLabel: translate("tool.fileWrite.running"),
+    },
+    video_gen: {
+      label: translate("tool.video.done"),
+      runningLabel: translate("tool.video.running"),
     },
     image_gen: {
       label: translate("tool.image.done"),
@@ -605,11 +698,15 @@ function ToolCallBlockView({
         ? `${tc.skillName} · ${tc.skillResource || "SKILL.md"}`
         : tc.filePath && tc.filePath !== "/workspace"
           ? tc.filePath
-          : tc.type === "websearch" || tc.type === "deepsearch"
+          : tc.type === "websearch" ||
+              tc.type === "webfetch" ||
+              tc.type === "image_search" ||
+              tc.type === "deepsearch"
             ? tc.query
             : undefined;
 
-  const resultCount = tc.webResults?.length || tc.genResults?.length;
+  const resultCount =
+    tc.imageResults?.length || tc.webResults?.length || tc.genResults?.length;
   const elapsed =
     Number.isFinite(tc.durationMs) && (tc.durationMs ?? -1) >= 0
       ? tc.durationMs!
@@ -622,18 +719,22 @@ function ToolCallBlockView({
     tc.type !== "tool_access" &&
     tc.type !== "tool_output" &&
     (tc.status === "error" ||
+      (tc.type === "image_search" && tc.status === "completed") ||
       tc.status === "running" ||
       ((tc.type === "file_read" || tc.type === "file_write") &&
         tc.status === "completed") ||
-      ((isReportTool || isPresentationTool || isExcelTool) &&
+      ((isReportTool ||
+        isPresentationTool ||
+        isExcelTool ||
+        tc.type === "video_gen") &&
         tc.status === "completed"));
-  const isExpanded = expanded || autoExpand;
+  const isExpanded = expanded ?? autoExpand;
 
   return (
     <div className="my-1">
       {/* Activity row — click to toggle details */}
       <button
-        onClick={() => setExpanded((v) => !v)}
+        onClick={() => setExpanded(!isExpanded)}
         className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-secondary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
         aria-expanded={isExpanded}
       >
@@ -683,7 +784,12 @@ function ToolCallBlockView({
       {/* Expandable detail — subtle secondary surface, max height + scroll
           for big outputs. Details only when expanded. */}
       {isExpanded && (
-        <div className="ml-5 mt-0.5 mb-1 rounded-lg bg-secondary px-3 py-2.5 max-h-96 overflow-y-auto">
+        <div
+          className={cn(
+            "ml-5 mt-0.5 mb-1 rounded-lg bg-secondary px-3 py-2.5",
+            tc.type !== "video_gen" && "max-h-96 overflow-y-auto",
+          )}
+        >
           <ToolCallDetail
             tc={tc}
             canViewPptx={canViewPptx}
@@ -716,7 +822,16 @@ function ToolCallBlockView({
           )}
           {/* RAG sources inside the tool call block */}
           {tc.sources && tc.sources.length > 0 && (
-            <SourceCards sources={tc.sources} />
+            <SourceCards
+              sources={tc.sources}
+              conversationId={conversationId}
+              exactText={
+                tc.toolName === "find_attachment_text" ||
+                tc.title === "Finding exact text"
+                  ? tc.query
+                  : undefined
+              }
+            />
           )}
         </div>
       )}
@@ -736,8 +851,10 @@ function ToolCallDetail({
     filename: string,
     downloadUrl: string,
     format: ViewerFormat,
+    artifactVersion?: PinnedArtifact,
   ) => void;
 }) {
+  if (tc.type === "vision") return <VisionDetail tc={tc} />;
   const coderPresentation =
     tc.agent === "coder" || Boolean(tc.toolName) || tc.type === "sandbox"
       ? presentCoderToolOutput(tc.output, {
@@ -767,13 +884,15 @@ function ToolCallDetail({
   if (tc.type === "tool_output") return <ToolOutputDetail tc={tc} />;
   if (tc.type === "skill") return <SkillToolDetail tc={tc} />;
   if (tc.type === "websearch") return <WebSearchDetail tc={tc} />;
-  if (tc.type === "vision") return <VisionDetail tc={tc} />;
+  if (tc.type === "webfetch") return <WebFetchDetail tc={tc} />;
+  if (tc.type === "image_search") return <LensSearchDetail call={tc} />;
   if (tc.type === "code_exec") return <CodeExecDetail tc={tc} />;
   if (tc.type === "file_read" || tc.type === "file_write")
     return <FileToolDetail tc={tc} />;
   if (tc.type === "preview") return <PreviewToolDetail tc={tc} />;
   if (coderPresentation)
     return <CoderToolResultDetail result={coderPresentation} />;
+  if (tc.type === "video_gen") return <VideoGenDetail tc={tc} />;
   if (tc.type === "image_gen") {
     // Check genResults for report/presentation/excel deliverables
     const hasDeliverable = tc.genResults?.some(
@@ -1143,7 +1262,27 @@ function VisionDetail({ tc }: { tc: ToolCallResult }) {
           </p>
         </div>
       )}
-      {tc.error && <p className="text-[11.5px] text-danger">{tc.error}</p>}
+      {tc.ocrText && (
+        <div>
+          <p className="mb-1 text-[11px] uppercase tracking-wider text-muted-foreground/70">
+            {translate("artifacts.ocr")}
+          </p>
+          <p
+            dir="auto"
+            className="whitespace-pre-wrap break-words rounded-md bg-background/60 px-2.5 py-2 text-[12.5px] leading-relaxed text-foreground/85"
+          >
+            {tc.ocrText}
+          </p>
+        </div>
+      )}
+      {tc.status === "error" && (
+        <p
+          role="alert"
+          className="whitespace-pre-wrap text-[11.5px] text-danger"
+        >
+          {tc.error || tc.output || tc.title}
+        </p>
+      )}
     </div>
   );
 }
@@ -1428,13 +1567,80 @@ function CoderOutputSection({
   );
 }
 
+function VideoGenDetail({ tc }: { tc: ToolCallResult }) {
+  const translate = useT();
+  return (
+    <div className="space-y-3">
+      {tc.status === "running" && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {tc.progress?.stage || tc.output || translate("tool.video.running")}
+          {tc.progress &&
+            tc.progress.total > 0 &&
+            ` · ${tc.progress.completed}/${tc.progress.total}`}
+        </p>
+      )}
+      {tc.status === "error" && (
+        <p role="alert" className="text-xs text-danger">
+          {tc.error || tc.output}
+        </p>
+      )}
+      {tc.genResults?.map((result, index) => {
+        const video = chatVideoResult(result);
+        if (!video) return null;
+        return (
+          <div key={result.id || index} className="max-w-xl space-y-2">
+            <VideoPlayer
+              src={video.media}
+              label={result.title || translate("tool.video.done")}
+            />
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <a
+                className="inline-flex items-center gap-1.5 hover:underline"
+                href={video.download}
+                download
+              >
+                <Download className="h-3.5 w-3.5" />
+                {translate("studio.video.download")}
+              </a>
+              <a
+                className="text-muted-foreground hover:underline"
+                href={video.studio}
+              >
+                {translate("tool.video.openStudio")}
+              </a>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function ImageGenDetail({ tc }: { tc: ToolCallResult }) {
   const translate = useT();
+  const openViewer = useImageViewerStore((s) => s.open);
+  const images = (tc.genResults ?? [])
+    .filter((r) => r.type === "image" && r.data)
+    .map((r, i) => ({
+      src: `data:image/png;base64,${r.data}`,
+      originalSrc: r.original_data
+        ? `data:image/png;base64,${r.original_data}`
+        : undefined,
+      filename: r.filename || `generated-${i + 1}.png`,
+    }));
   return (
     <div className="space-y-2">
       {tc.status === "warning" && tc.output && (
         <p className="text-[11.5px] text-muted-foreground whitespace-pre-wrap">
           {tc.output}
+        </p>
+      )}
+      {tc.status === "running" && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {tc.progress?.stage || tc.output || translate("tool.image.running")}
+          {tc.progress &&
+            tc.progress.total > 0 &&
+            ` · ${tc.progress.completed}/${tc.progress.total}`}
         </p>
       )}
       {tc.imageDescription && (
@@ -1459,11 +1665,31 @@ function ImageGenDetail({ tc }: { tc: ToolCallResult }) {
                     </span>
                   </div>
                   <div className="p-3 text-center bg-sandbox-bg">
-                    <img
-                      src={`data:image/png;base64,${r.data}`}
-                      alt={tc.imageDescription || translate("tool.image.done")}
-                      className="mx-auto rounded-md max-h-64"
-                    />
+                    <button
+                      type="button"
+                      className="cursor-zoom-in rounded-md focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-label={translate("chat.image.open", {
+                        filename: r.filename || "generated.png",
+                      })}
+                      onClick={(event) =>
+                        openViewer(
+                          images,
+                          images.findIndex(
+                            (image) =>
+                              image.src === `data:image/png;base64,${r.data}`,
+                          ),
+                          event.currentTarget,
+                        )
+                      }
+                    >
+                      <img
+                        src={`data:image/png;base64,${r.data}`}
+                        alt={
+                          tc.imageDescription || translate("tool.image.done")
+                        }
+                        className="mx-auto rounded-md max-h-64"
+                      />
+                    </button>
                   </div>
                 </div>
               ),
@@ -1567,6 +1793,7 @@ function ReportGenDetail({
     filename: string,
     downloadUrl: string,
     format: ViewerFormat,
+    artifactVersion?: PinnedArtifact,
   ) => void;
 }) {
   const translate = useT();
@@ -1606,7 +1833,11 @@ function ReportGenDetail({
             // eye button is always offered; PPTX/DOCX/XLSX need LibreOffice
             // (XLSX workbooks are converted to paginated PDF by soffice —
             // the workbook's print setup controls the pagination).
-            const viewable = !!r.report_id && (fmt === "pdf" || canViewPptx);
+            const temporary = r.download_url?.startsWith(
+              "/api/chat/temporary/",
+            );
+            const viewable =
+              !temporary && !!r.report_id && (fmt === "pdf" || canViewPptx);
             return (
               <div key={i} className="space-y-2">
                 <ReportDeliverableBadge
@@ -1629,14 +1860,20 @@ function ReportGenDetail({
                             r.filename ?? `report.${fmt}`,
                             r.download_url ?? "#",
                             fmt,
+                            r.artifact_id && r.version
+                              ? {
+                                  artifact_id: r.artifact_id,
+                                  version: r.version,
+                                }
+                              : undefined,
                           )
                       : undefined
                   }
                 />
-                {r.artifact_id && (
+                {r.artifact_id && !temporary && (
                   <Link
                     className="inline-flex text-xs text-primary hover:underline"
-                    to={`/workspace/artifacts/${r.artifact_id}`}
+                    to={`/workspace/artifacts/${r.artifact_id}${r.version ? `?version=${r.version}` : ""}`}
                   >
                     {translate("artifacts.open")}
                   </Link>
@@ -1664,6 +1901,11 @@ function ReportGenDetail({
 
 function GenericToolDetail({ tc }: { tc: ToolCallResult }) {
   const translate = useT();
+  const temporary = useChatStore((state) =>
+    state.conversations.some(
+      (chat) => chat.id === state.activeConversationId && chat.temporary,
+    ),
+  );
   if (tc.type === "artifact" && tc.status === "running" && tc.progress) {
     const progress = tc.progress;
     return (
@@ -1684,7 +1926,7 @@ function GenericToolDetail({ tc }: { tc: ToolCallResult }) {
     );
   }
   if (tc.type === "artifact" && tc.output) {
-    const location = artifactReadLocation(tc.output);
+    const citations = temporary ? [] : artifactCitationLocations(tc.output);
     let output = tc.output;
     try {
       output = JSON.stringify(JSON.parse(output), null, 2);
@@ -1694,18 +1936,36 @@ function GenericToolDetail({ tc }: { tc: ToolCallResult }) {
         <div className="max-h-80 overflow-auto">
           <HighlightedCode code={output} language="json" />
         </div>
-        {location && <SourceAction {...location} />}
+        {citations.length > 0 && (
+          <ul className="flex max-h-48 flex-col items-start gap-1 overflow-y-auto">
+            {citations.map((source) => (
+              <li key={source.artifact?.section_id} className="max-w-full">
+                <SourceAction {...source} label={source.title} />
+              </li>
+            ))}
+          </ul>
+        )}
         {tc.genResults
           ?.filter((r) => r.artifact_id)
-          .map((r) => (
-            <Link
-              key={r.artifact_id}
-              className="inline-flex text-sm text-primary hover:underline"
-              to={`/workspace/artifacts/${r.artifact_id}${r.version ? `?version=${r.version}` : ""}`}
-            >
-              {r.title} · {translate("artifacts.open")}
-            </Link>
-          ))}
+          .map((r) =>
+            r.download_url?.startsWith("/api/chat/temporary/") ? (
+              <ReportDeliverableBadge
+                key={r.report_id}
+                filename={r.filename ?? "report"}
+                format={r.format ?? "pdf"}
+                downloadUrl={r.download_url}
+                label={r.title ?? translate("tool.detail.report")}
+              />
+            ) : (
+              <Link
+                key={r.artifact_id}
+                className="inline-flex text-sm text-primary hover:underline"
+                to={`/workspace/artifacts/${r.artifact_id}${r.version ? `?version=${r.version}` : ""}`}
+              >
+                {r.title} · {translate("artifacts.open")}
+              </Link>
+            ),
+          )}
       </div>
     );
   }
@@ -1721,11 +1981,13 @@ function GenericToolDetail({ tc }: { tc: ToolCallResult }) {
 
 function BlockView({
   block,
+  conversationId,
   isStreaming,
   canViewPptx,
   onViewPptx,
 }: {
   block: MessageBlock;
+  conversationId: string;
   isStreaming: boolean;
   canViewPptx: boolean;
   onViewPptx: (
@@ -1733,6 +1995,7 @@ function BlockView({
     filename: string,
     downloadUrl: string,
     format: ViewerFormat,
+    artifactVersion?: PinnedArtifact,
   ) => void;
 }) {
   switch (block.type) {
@@ -1744,6 +2007,7 @@ function BlockView({
       return (
         <ToolCallBlockView
           block={block}
+          conversationId={conversationId}
           isStreaming={isStreaming}
           canViewPptx={canViewPptx}
           onViewPptx={onViewPptx}
@@ -1790,14 +2054,20 @@ export function MessageBubble({
   useEffect(() => () => speechRef.current?.stop(), []);
   const isAssistant = message.role === "assistant";
 
-  // PPTX viewer modal state
+  const location = useLocation();
+  const { pathname } = location;
   const [libreOfficeAvailable, setLibreOfficeAvailable] = useState(false);
-  const [viewingPptx, setViewingPptx] = useState<{
-    reportId: string;
-    filename: string;
-    downloadUrl: string;
-    format: ViewerFormat;
-  } | null>(null);
+  const [viewingPptx, setViewingPptx] = useState<FilePreview | null>(null);
+  const openFilePreview = (file: FilePreview) => {
+    if (
+      window.matchMedia("(min-width: 768px)").matches &&
+      !pathname.startsWith("/learn/notebooks/")
+    ) {
+      useUIStore
+        .getState()
+        .openSideTab({ kind: "file", file }, sideTabRouteKey(location));
+    } else setViewingPptx(file);
+  };
 
   // Check if LibreOffice is installed (cached in depsClient)
   useEffect(() => {
@@ -1838,34 +2108,160 @@ export function MessageBubble({
     );
   }, [message.content, isReading]);
 
-  const handleRegenerate = useCallback(() => {
-    // Find the user message that precedes this assistant message
-    const conv = useChatStore
+  const [changingVersion, setChangingVersion] = useState(false);
+  const [versionError, setVersionError] = useState(false);
+  const chatBusy = useChatStore(
+    (state) => state.isStreaming || state.isChangingBranch,
+  );
+  const handleRegenerate = useCallback(async () => {
+    if (
+      useChatStore.getState().isStreaming ||
+      useChatStore.getState().isChangingBranch ||
+      changingVersion
+    )
+      return;
+    speechRef.current?.stop();
+    setIsReading(false);
+    setChangingVersion(true);
+    try {
+      const store = useChatStore.getState();
+      let conv = store.conversations.find((c) => c.id === conversationId);
+      const index = conv?.messages.findIndex((m) => m.id === message.id) ?? -1;
+      if (!conv || index < 1) return;
+      // Resolve optimistic message IDs before requesting a durable regeneration.
+      if (!conv.temporary) {
+        await store.loadMessages(conversationId);
+        conv = useChatStore
+          .getState()
+          .conversations.find((c) => c.id === conversationId);
+      }
+      const target = conv?.messages[index];
+      const userMsg = conv?.messages[index - 1];
+      if (!target || target.role !== "assistant" || userMsg?.role !== "user")
+        return;
+      window.dispatchEvent(
+        new CustomEvent("regenerate-message", {
+          detail: {
+            content: userMsg.content,
+            conversationId,
+            regenerateMessageId: target.id,
+            selectedSourceIds: userMsg.selectedSourceIds,
+            pinnedArtifact: userMsg.pinnedArtifact,
+            selectedSourceTitles: userMsg.selectedSourceTitles,
+          },
+        }),
+      );
+    } finally {
+      setChangingVersion(false);
+    }
+  }, [conversationId, message.id, changingVersion]);
+
+  const selectVersion = async (index: number) => {
+    if (chatBusy || changingVersion || !message.responseVersions?.[index])
+      return;
+    setChangingVersion(true);
+    setVersionError(false);
+    try {
+      const conv = useChatStore
+        .getState()
+        .conversations.find((c) => c.id === conversationId);
+      if (!conv?.temporary) {
+        const response = await fetch(
+          `/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(message.id)}/version`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ index }),
+          },
+        );
+        if (!response.ok) throw new Error("Could not select response version");
+      }
+      speechRef.current?.stop();
+      setIsReading(false);
+      useChatStore.getState().updateMessage(conversationId, message.id, {
+        ...message.responseVersions[index],
+        id: message.id,
+        responseVersions: message.responseVersions,
+        responseVersionIndex: index,
+      });
+    } catch {
+      setVersionError(true);
+    } finally {
+      setChangingVersion(false);
+    }
+  };
+
+  const [editing, setEditing] = useState(false);
+  const [editContent, setEditContent] = useState(message.content);
+  const [branchBusy, setBranchBusy] = useState(false);
+  const [branchError, setBranchError] = useState(false);
+  const lastUserWithoutReply = useChatStore(
+    (state) =>
+      state.conversations
+        .find((c) => c.id === conversationId)
+        ?.messages.slice(-1)[0]?.id === message.id,
+  );
+  const promptIndex =
+    message.promptVersions?.findIndex((v) => v.id === message.id) ?? 0;
+
+  const generateEditedReply = (userId: string) => {
+    const user = useChatStore
       .getState()
-      .conversations.find((c) => c.id === conversationId);
-    if (!conv) return;
-    const msgIndex = conv.messages.findIndex((m) => m.id === message.id);
-    if (msgIndex < 1) return;
-
-    const userMsg = conv.messages[msgIndex - 1];
-    if (userMsg.role !== "user") return;
-
-    // Remove this assistant message and re-trigger
-    useChatStore.setState((s) => ({
-      conversations: s.conversations.map((c) =>
-        c.id === conversationId
-          ? { ...c, messages: c.messages.filter((m) => m.id !== message.id) }
-          : c,
-      ),
-    }));
-
-    // Find and trigger the InputArea's send — we'll dispatch a custom event
+      .conversations.find((c) => c.id === conversationId)
+      ?.messages.find((m) => m.id === userId);
+    if (!user) return;
     window.dispatchEvent(
       new CustomEvent("regenerate-message", {
-        detail: { content: userMsg.content, conversationId },
+        detail: {
+          content: user.content,
+          conversationId,
+          reuseUserMessageId: user.id,
+          selectedSourceIds: user.selectedSourceIds,
+          pinnedArtifact: user.pinnedArtifact,
+          selectedSourceTitles: user.selectedSourceTitles,
+        },
       }),
     );
-  }, [conversationId, message.id]);
+  };
+
+  const saveEdit = async () => {
+    if (
+      chatBusy ||
+      branchBusy ||
+      !editContent.trim() ||
+      editContent === message.content
+    )
+      return;
+    setBranchBusy(true);
+    setBranchError(false);
+    try {
+      const userId = await useChatStore
+        .getState()
+        .editUserMessage(conversationId, message.id, editContent);
+      setEditing(false);
+      generateEditedReply(userId);
+    } catch {
+      setBranchError(true);
+    } finally {
+      setBranchBusy(false);
+    }
+  };
+
+  const switchPrompt = async (index: number) => {
+    const target = message.promptVersions?.[index];
+    if (!target || chatBusy || branchBusy) return;
+    setBranchBusy(true);
+    setBranchError(false);
+    try {
+      await useChatStore
+        .getState()
+        .selectUserBranch(conversationId, message.id, target.id);
+    } catch {
+      setBranchError(true);
+    } finally {
+      setBranchBusy(false);
+    }
+  };
 
   // Calculate response time for assistant messages
   // Prefer DB-persisted generationDuration, fallback to frontend-computed time
@@ -1879,11 +2275,15 @@ export function MessageBubble({
 
   // ─── User Message ─────────────────────────────────────────────
   if (!isAssistant) {
+    const { command, remainingContent } =
+      message.role === "user" && message.modality !== "voice"
+        ? parseSlashCommand(message.content)
+        : { command: null, remainingContent: message.content };
     return (
       <div className="flex justify-end animate-fade-in group">
         <div className="relative max-w-[85%] md:max-w-[75%]">
           {/* Shrug overlay */}
-          {message.shrugOverlay && (
+          {(message.shrugOverlay || command?.shrug) && (
             <div className="text-center mb-1.5">
               <span
                 className="text-[28px] leading-none font-medium select-none"
@@ -1893,10 +2293,7 @@ export function MessageBubble({
               </span>
             </div>
           )}
-          {/* Image/document indicators + voice-modality badge */}
-          {(message.hasImage ||
-            message.hasDocument ||
-            message.modality === "voice") && (
+          {(message.hasDocument || message.modality === "voice") && (
             <div className="flex gap-1.5 mb-1.5 justify-end">
               {message.modality === "voice" && (
                 <span
@@ -1905,13 +2302,6 @@ export function MessageBubble({
                 >
                   <Mic className="w-2.5 h-2.5" />
                   {t("voice.message.voiceSent")}
-                </span>
-              )}
-              {message.hasImage && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary text-[11px] font-medium text-muted-foreground">
-                  <Image className="w-2.5 h-2.5" />
-                  {message.imageCount} image
-                  {message.imageCount !== 1 ? "s" : ""}
                 </span>
               )}
               {message.hasDocument && (
@@ -1931,27 +2321,176 @@ export function MessageBubble({
           {message.digestProgress && message.digestProgress.length > 0 && (
             <DigestProgressIndicator items={message.digestProgress} />
           )}
-          <div className="rounded-xl bg-secondary px-4 py-2.5">
-            <p
-              className="whitespace-pre-wrap leading-relaxed"
-              style={{ fontSize: "var(--app-font-size)" }}
+          {editing && (
+            <div className="w-[min(36rem,75vw)] rounded-xl border border-border bg-secondary p-3 space-y-3">
+              <textarea
+                autoFocus
+                aria-label={translate("message.editPrompt")}
+                value={editContent}
+                onChange={(event) => setEditContent(event.target.value)}
+                disabled={branchBusy}
+                rows={4}
+                maxLength={100000}
+                className="w-full resize-y rounded-lg bg-background p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => {
+                    setEditing(false);
+                    setBranchError(false);
+                  }}
+                  disabled={branchBusy}
+                  className="rounded-lg px-3 py-1.5 text-sm hover:bg-surface-hover"
+                >
+                  {translate("message.cancelEdit")}
+                </button>
+                <button
+                  onClick={() => void saveEdit()}
+                  disabled={
+                    branchBusy ||
+                    chatBusy ||
+                    !editContent.trim() ||
+                    editContent === message.content
+                  }
+                  className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-40"
+                >
+                  {branchBusy && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  {translate("message.saveAndSend")}
+                </button>
+              </div>
+            </div>
+          )}
+          {!editing &&
+          (remainingContent || command || message.selectedSourceIds?.length) ? (
+            <div
+              className={cn(
+                "ms-auto w-fit max-w-full rounded-xl bg-secondary px-4 py-2.5",
+                command && "ring-1 ring-inset ring-primary/20",
+              )}
             >
-              {message.content}
+              {command && (
+                <span
+                  dir="ltr"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-2 py-1 font-mono text-xs font-medium text-primary [&_svg]:size-3.5"
+                >
+                  {command.icon}/{command.name}
+                </span>
+              )}
+              {!!message.selectedSourceIds?.length && (
+                <SelectedCommandSources
+                  ids={message.selectedSourceIds}
+                  titles={message.selectedSourceTitles}
+                  conversationId={conversationId}
+                />
+              )}
+              {(!command || remainingContent) && (
+                <p
+                  className={cn(
+                    "whitespace-pre-wrap leading-relaxed",
+                    command && "mt-1.5",
+                  )}
+                  style={{ fontSize: "var(--app-font-size)" }}
+                >
+                  {remainingContent}
+                </p>
+              )}
+            </div>
+          ) : null}
+          {message.hasImage && (
+            <MessageImages
+              attachments={message.imageAttachments}
+              files={message.localImageFiles}
+              conversationId={conversationId}
+            />
+          )}
+          {!editing && (
+            <div
+              className={cn(
+                "absolute -bottom-7 end-0 flex items-center gap-1 text-muted-foreground transition-opacity group-hover:opacity-100 focus-within:opacity-100",
+                (message.promptVersions?.length ?? 0) > 1
+                  ? "opacity-100"
+                  : "opacity-0",
+              )}
+            >
+              <button
+                onClick={handleCopy}
+                className="rounded-md p-1 hover:bg-surface-hover"
+                aria-label="Copy message"
+                title="Copy message"
+              >
+                {copied ? (
+                  <Check className="h-3.5 w-3.5 text-success" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+              </button>
+              {message.role === "user" && (
+                <button
+                  disabled={chatBusy || branchBusy}
+                  onClick={() => {
+                    setEditContent(message.content);
+                    setBranchError(false);
+                    setEditing(true);
+                  }}
+                  title={translate("message.editPrompt")}
+                  aria-label={translate("message.editPrompt")}
+                  className="rounded-md p-1 hover:bg-surface-hover disabled:opacity-40"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {(message.promptVersions?.length ?? 0) > 1 && (
+                <div
+                  className="inline-flex items-center gap-1 text-xs tabular-nums"
+                  aria-label={translate("message.promptVersions")}
+                >
+                  <button
+                    disabled={chatBusy || branchBusy || promptIndex <= 0}
+                    onClick={() => void switchPrompt(promptIndex - 1)}
+                    aria-label={translate("message.previousPrompt")}
+                    className="rounded p-1 hover:bg-surface-hover disabled:opacity-35"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+                  <span aria-live="polite">
+                    {promptIndex + 1} / {message.promptVersions!.length}
+                  </span>
+                  <button
+                    disabled={
+                      chatBusy ||
+                      branchBusy ||
+                      promptIndex >= message.promptVersions!.length - 1
+                    }
+                    onClick={() => void switchPrompt(promptIndex + 1)}
+                    aria-label={translate("message.nextPrompt")}
+                    className="rounded p-1 hover:bg-surface-hover disabled:opacity-35"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+              {lastUserWithoutReply &&
+                !chatBusy &&
+                (message.promptVersions?.length ?? 0) > 1 && (
+                  <button
+                    disabled={branchBusy}
+                    onClick={() => generateEditedReply(message.id)}
+                    aria-label={translate("message.generateReply")}
+                    title={translate("message.generateReply")}
+                    className="rounded-md p-1 hover:bg-surface-hover disabled:opacity-40"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                  </button>
+                )}
+            </div>
+          )}
+          {branchError && (
+            <p role="alert" className="mt-2 text-xs text-destructive">
+              {translate("message.branchError")}
             </p>
-          </div>
-          {/* Copy icon */}
-          <button
-            onClick={handleCopy}
-            className="absolute -bottom-6 right-0 opacity-0 group-hover:opacity-100 transition-opacity duration-150 p-1 rounded-md hover:bg-surface-hover cursor-pointer focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-            aria-label="Copy message"
-            title="Copy message"
-          >
-            {copied ? (
-              <Check className="w-3.5 h-3.5 text-success" />
-            ) : (
-              <Copy className="w-3.5 h-3.5 text-muted-foreground" />
-            )}
-          </button>
+          )}
         </div>
       </div>
     );
@@ -1960,20 +2499,45 @@ export function MessageBubble({
   // ─── Assistant Message — render blocks in chronological order ──
   const blocks = message.blocks ?? [];
   const hasContent = blocks.length > 0 || message.content;
+  const sourceList = blocks.find(
+    (block) => block.toolCall?.toolName === "list_search_sources",
+  )?.toolCall;
 
   return (
     <div className="animate-fade-in wrap-break-word">
-      {blocks.map((block) => (
-        <BlockView
-          key={block.id}
-          block={block}
-          isStreaming={message.isStreaming}
-          canViewPptx={libreOfficeAvailable}
-          onViewPptx={(reportId, filename, downloadUrl, format) =>
-            setViewingPptx({ reportId, filename, downloadUrl, format })
-          }
+      {sourceList ? (
+        <SearchSourceCards
+          output={sourceList.output ?? ""}
+          title={sourceList.title}
+          fallback={message.content}
+          conversationId={conversationId}
         />
-      ))}
+      ) : (
+        blocks.map((block) => (
+          <BlockView
+            key={block.id}
+            block={block}
+            conversationId={conversationId}
+            isStreaming={message.isStreaming}
+            canViewPptx={libreOfficeAvailable}
+            onViewPptx={(
+              reportId,
+              filename,
+              downloadUrl,
+              format,
+              artifactVersion,
+            ) =>
+              openFilePreview({
+                reportId,
+                filename,
+                downloadUrl,
+                format,
+                artifactVersion,
+              })
+            }
+          />
+        ))
+      )}
 
       {/* Fallback: if no blocks but has content (e.g. loading from old data) */}
       {blocks.length === 0 && message.content && (
@@ -2039,14 +2603,19 @@ export function MessageBubble({
               downloadUrl={d.download_url}
               onView={
                 d.report_id &&
+                !d.download_url.startsWith("/api/chat/temporary/") &&
                 ["pdf", "docx", "pptx", "xlsx"].includes(d.format) &&
                 (d.format === "pdf" || libreOfficeAvailable)
                   ? () =>
-                      setViewingPptx({
+                      openFilePreview({
                         reportId: d.report_id!,
                         filename: d.filename,
                         downloadUrl: d.download_url,
                         format: (d.format as ViewerFormat) || "pptx",
+                        artifactVersion:
+                          d.artifact_id && d.version
+                            ? { artifact_id: d.artifact_id, version: d.version }
+                            : undefined,
                       })
                   : undefined
               }
@@ -2166,13 +2735,59 @@ export function MessageBubble({
             </div>
           )}
           <button
-            onClick={handleRegenerate}
+            disabled={chatBusy || changingVersion}
+            onClick={() => void handleRegenerate()}
             className="p-1.5 rounded-md text-muted-foreground/70 hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             title="Regenerate"
             aria-label="Regenerate"
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
+          {(message.responseVersions?.length ?? 0) > 1 && (
+            <div
+              className="inline-flex items-center gap-1 tabular-nums text-xs"
+              aria-label={translate("message.versions")}
+            >
+              <button
+                aria-label={translate("message.previousVersion")}
+                disabled={
+                  chatBusy ||
+                  changingVersion ||
+                  (message.responseVersionIndex ?? 0) === 0
+                }
+                className="p-1 rounded hover:bg-surface-hover disabled:opacity-35"
+                onClick={() =>
+                  void selectVersion((message.responseVersionIndex ?? 0) - 1)
+                }
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <span aria-live="polite">
+                {(message.responseVersionIndex ?? 0) + 1} /{" "}
+                {message.responseVersions!.length}
+              </span>
+              <button
+                aria-label={translate("message.nextVersion")}
+                disabled={
+                  chatBusy ||
+                  changingVersion ||
+                  (message.responseVersionIndex ?? 0) >=
+                    message.responseVersions!.length - 1
+                }
+                className="p-1 rounded hover:bg-surface-hover disabled:opacity-35"
+                onClick={() =>
+                  void selectVersion((message.responseVersionIndex ?? 0) + 1)
+                }
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+          {versionError && (
+            <span role="alert" className="text-xs text-destructive">
+              {translate("message.versionError")}
+            </span>
+          )}
           {message.modality === "voice" && (
             <span
               className="ml-1 inline-flex items-center select-none text-muted-foreground/70"
@@ -2203,6 +2818,7 @@ export function MessageBubble({
           filename={viewingPptx.filename}
           downloadUrl={viewingPptx.downloadUrl}
           format={viewingPptx.format}
+          artifactVersion={viewingPptx.artifactVersion}
           onClose={() => setViewingPptx(null)}
         />
       )}

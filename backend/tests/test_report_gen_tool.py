@@ -11,7 +11,7 @@ Scope:
   _validate_report_custom validator.
 
 Mocks:
-- app.services.report_gen.generate_report is patched in the tool's
+- app.services.artifacts.report_gen.generate_report is patched in the tool's
   namespace (no LLM, no WeasyPrint/python-docx run, no file writes).
 - config_store.tool_model_override / get_tool_config are patched where
   a persisted tool configuration is needed.
@@ -27,7 +27,6 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-import app.agent.tools  # noqa: E402,F401
 from app.agent.base import ToolType, get_tool_registry  # noqa: E402
 from app.agent.tools.config_base import config_registry  # noqa: E402
 from app.agent.tools.report_gen import (  # noqa: E402

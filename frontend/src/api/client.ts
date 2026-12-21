@@ -1,3 +1,4 @@
+import type { PinnedArtifact } from "@/api/artifactsClient";
 import type { ModelOption } from "@/store/chatStore";
 import type { RetrievedSourceDTO } from "@/api/documentsClient";
 import { dbgError, createDebugLogger } from "@/lib/debug";
@@ -55,7 +56,9 @@ export async function fetchModels(): Promise<{
 /** A model entry in the Settings ▸ AI ▸ Models dropdowns. */
 export interface AvailableModel {
   id: string;
-  provider: "ollama" | "groq";
+  available?: boolean;
+  unavailable_reason?: string | null;
+  provider: "ollama" | "groq" | "diffusers" | "mflux";
   installed: boolean;
   description: string;
   size: string;
@@ -67,7 +70,7 @@ export interface ModelTaskSlot {
   task: string;
   label: string;
   model: string;
-  provider: "ollama" | "groq";
+  provider: "ollama" | "groq" | "diffusers" | "mflux";
   default_model: string;
   is_default: boolean;
   local_only: boolean;
@@ -273,6 +276,7 @@ export async function fetchModules(): Promise<ModuleInfo[]> {
 export async function toggleModule(
   moduleName: string,
   enabled: boolean,
+  signal?: AbortSignal,
 ): Promise<{
   module: string;
   enabled: boolean;
@@ -284,6 +288,7 @@ export async function toggleModule(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ module: moduleName, enabled }),
+      signal,
     });
     log(`   response  status=${res.status}  ok=${res.ok}`);
     if (res.ok) return await res.json();
@@ -298,13 +303,16 @@ export async function toggleModule(
 export async function installModuleModels(
   moduleName: string,
   onEvent: (event: Record<string, unknown>) => void,
+  signal?: AbortSignal,
+  model?: string,
 ): Promise<boolean> {
   log(`➡️  installModuleModels  module=${moduleName}`);
   try {
     const res = await fetch("/api/modules/install", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ module: moduleName }),
+      body: JSON.stringify({ module: moduleName, ...(model ? { model } : {}) }),
+      signal,
     });
 
     if (!res.ok || !res.body) {
@@ -316,26 +324,32 @@ export async function installModuleModels(
     const decoder = new TextDecoder();
     let buffer = "";
 
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
+    try {
+      while (true) {
+        signal?.throwIfAborted();
+        const { done, value } = await reader.read();
+        if (done) break;
 
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() || "";
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
 
-      for (const line of lines) {
-        if (!line.startsWith("data: ")) continue;
-        try {
-          const event = JSON.parse(line.slice(6));
-          onEvent(event);
-        } catch {
-          // Skip malformed JSON
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const event = JSON.parse(line.slice(6));
+            if (!signal?.aborted) onEvent(event);
+          } catch {
+            // Skip malformed JSON
+          }
         }
       }
-    }
 
-    return true;
+      return true;
+    } finally {
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
+    }
   } catch (err) {
     dbgError(`   ❌ installModuleModels error: ${err}`);
     return false;
@@ -346,6 +360,8 @@ export async function installModuleModels(
 
 /** Shape of a tool call as stored inside a block's `tool_call` field */
 export interface BackendToolCall {
+  imageScope?: "chat" | "library";
+  imageResults?: import("./lensClient").LensMatch[];
   progress?: { stage: string; completed: number; total: number };
   id?: string;
   type?: string;
@@ -362,7 +378,14 @@ export interface BackendToolCall {
   webResults?: { title: string; url: string; snippet: string }[];
   genResults?: {
     type: string;
+    id?: string;
+    media_url?: string;
+    duration?: number;
     data?: string;
+    original_data?: string;
+    original_width?: number;
+    original_height?: number;
+    upscaler?: string;
     filename?: string;
     format?: string;
     download_url?: string;
@@ -375,6 +398,7 @@ export interface BackendToolCall {
     card_count?: number;
   }[];
   imageDescription?: string;
+  ocrText?: string;
   filePath?: string;
   fileContent?: string;
   diff?: string;
@@ -419,6 +443,7 @@ export interface BackendBlock extends ThinkingContext {
 export interface ConversationDTO {
   id: string;
   isNotebook?: boolean;
+  projectId?: string | null;
   title: string;
   model: string | null;
   sandboxId?: string | null;
@@ -435,7 +460,30 @@ export interface ConversationDTO {
   summaryAt?: number | null;
 }
 
+export type ChatCommandSource = {
+  id: string;
+  title: string;
+  document_id: string | null;
+};
+
+export async function fetchChatCommandSources(
+  conversationId: string,
+  temporary: boolean,
+  signal: AbortSignal,
+): Promise<ChatCommandSource[]> {
+  const id = encodeURIComponent(conversationId);
+  const response = await fetch(
+    `/api/chat/${id}/command-sources?temporary=${temporary}`,
+    { signal },
+  );
+  if (!response.ok) throw new Error("Could not load chat sources");
+  return response.json();
+}
+
 export interface MessageDTO {
+  promptVersions?: { id: string; content: string }[];
+  responseVersions?: MessageDTO[];
+  responseVersionIndex?: number;
   id: string;
   conversationId: string;
   role: "user" | "assistant" | "system";
@@ -445,7 +493,11 @@ export interface MessageDTO {
   hasImage: boolean;
   hasDocument: boolean;
   imageCount: number;
+  imageAttachments?: { id: string; filename: string }[];
   documentCount: number;
+  selectedSourceIds?: string[];
+  pinnedArtifact?: PinnedArtifact;
+  selectedSourceTitles?: Record<string, string>;
   createdAt: number;
   /** How the message was produced: spoken ("voice") or typed ("text").
    * Null for messages created before the voice feature. */
@@ -469,6 +521,8 @@ export interface BackendDeliverable {
   file_path: string;
   download_url: string;
   report_id?: string;
+  artifact_id?: string;
+  version?: number;
   thumbnail_url?: string;
   created_at?: number;
 }
@@ -512,11 +566,13 @@ export async function fetchConversations(
 export async function createConversation(
   title = "New Chat",
   model?: string,
+  projectId?: string,
 ): Promise<ConversationDTO | null> {
   log(`➡️  createConversation  title=${title}  model=${model}`);
   try {
     const params = new URLSearchParams({ title });
     if (model) params.set("model", model);
+    if (projectId) params.set("project_id", projectId);
     const res = await fetch(`/api/conversations?${params.toString()}`, {
       method: "POST",
     });
@@ -526,6 +582,46 @@ export async function createConversation(
     dbgError(`   ❌ createConversation error: ${err}`);
   }
   return null;
+}
+
+export async function importTemporaryConversation(body: {
+  active_leaf_client_id?: string;
+  id: string;
+  title: string;
+  model: string;
+  messages: {
+    client_id?: string;
+    parent_client_id?: string | null;
+    branch_leaf_client_id?: string;
+    attachment_source_client_id?: string;
+    role: "user" | "assistant";
+    content: string;
+    model?: string;
+    modality?: "voice" | "text";
+    has_image?: boolean;
+    has_document?: boolean;
+    image_count?: number;
+    document_count?: number;
+    selected_source_ids?: string[];
+    pinned_artifact?: PinnedArtifact;
+    blocks?: {
+      type: string;
+      content?: string;
+      duration?: number | null;
+      tool_call?: Record<string, unknown>;
+    }[];
+    deliverables?: BackendDeliverable[];
+    generation_duration?: number;
+    completion_status?: "completed" | "interrupted" | "error";
+  }[];
+}): Promise<{ conversation: ConversationDTO; messages: MessageDTO[] }> {
+  const response = await fetch("/api/conversations/import-temporary", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
 }
 
 export async function fetchConversationMessages(
@@ -669,4 +765,38 @@ export async function searchPastConversations(
     dbgError(`   ❌ searchPastConversations error: ${err}`);
   }
   return [];
+}
+
+export async function editUserMessage(
+  conversationId: string,
+  messageId: string,
+  content: string,
+): Promise<MessageDTO[]> {
+  const response = await fetch(
+    `/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/edit`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content }),
+    },
+  );
+  if (!response.ok) throw new Error("Could not edit message");
+  return response.json();
+}
+
+export async function selectUserBranch(
+  conversationId: string,
+  messageId: string,
+  targetId: string,
+): Promise<MessageDTO[]> {
+  const response = await fetch(
+    `/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/branch`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message_id: targetId }),
+    },
+  );
+  if (!response.ok) throw new Error("Could not switch prompt version");
+  return response.json();
 }

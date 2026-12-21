@@ -32,7 +32,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -75,11 +75,11 @@ jobs:
           key: poetry-${{ runner.os }}-py312-${{ hashFiles('backend/poetry.lock') }}
           restore-keys: |
             poetry-${{ runner.os }}-py312-
-      - name: Install PDF runtime libraries
+      - name: Install PDF and media runtime libraries
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
-            libglib2.0-0 libpango-1.0-0 libpangoft2-1.0-0 \
+            ffmpeg libglib2.0-0 libpango-1.0-0 libpangoft2-1.0-0 \
             libharfbuzz-subset0 fontconfig fonts-dejavu-core
       - name: Install dependencies
         run: poetry install --no-interaction --no-ansi --no-root --with dev
@@ -106,6 +106,12 @@ jobs:
       - name: Validate whitespace in pull request
         run: git diff --check "${{ github.event.pull_request.base.sha }}" HEAD
         if: github.event_name == 'pull_request'
+      - name: Set up Python for architecture checks
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Check architecture boundaries
+        run: make check-architecture
       - name: Validate hardware profiles
         run: make validate-profiles
       - name: Validate module profiles

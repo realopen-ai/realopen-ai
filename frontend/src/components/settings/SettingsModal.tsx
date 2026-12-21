@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import {
   X,
   Sun,
@@ -7,6 +7,7 @@ import {
   Check,
   Bot,
   Image,
+  Film,
   Download,
   Loader2,
   Puzzle,
@@ -133,6 +134,8 @@ function ModuleIcon({ icon, className }: { icon: string; className?: string }) {
   switch (icon) {
     case "bot":
       return <Bot className={className} />;
+    case "video":
+      return <Film className={className} />;
     case "image":
       return <Image className={className} />;
     default:
@@ -248,8 +251,19 @@ function ModuleRow({
                 </div>
                 <div className="h-1 w-full overflow-hidden rounded-full bg-secondary">
                   <div
-                    className="h-full rounded-full bg-primary transition-all duration-300"
-                    style={{ width: `${progress.percent}%` }}
+                    className={cn(
+                      "h-full rounded-full bg-primary transition-all duration-300",
+                      module.name === "image_generation" &&
+                        progress.percent === 0 &&
+                        "animate-pulse",
+                    )}
+                    style={{
+                      width:
+                        module.name === "image_generation" &&
+                        progress.percent === 0
+                          ? "100%"
+                          : `${progress.percent}%`,
+                    }}
                   />
                 </div>
               </div>
@@ -306,11 +320,16 @@ function ModuleRow({
 export function SettingsModal({
   open,
   onClose,
+  initialTab,
 }: {
   open: boolean;
   onClose: () => void;
+  initialTab?: TabKey;
 }) {
   const [tab, setTab] = useState<TabKey>("general");
+  useEffect(() => {
+    if (open && initialTab) setTab(initialTab);
+  }, [open, initialTab]);
   const t = useT();
 
   const appearance = useSettingsStore((s) => s.appearance);
@@ -403,6 +422,14 @@ export function SettingsModal({
             [moduleName]: {
               percent: 0,
               status: `${t("modules.pullingModel")}: ${event.model}`,
+            },
+          }));
+        } else if (evt === "pull_status") {
+          setInstallProgress((prev) => ({
+            ...prev,
+            [moduleName]: {
+              percent: prev[moduleName]?.percent ?? 0,
+              status: String(event.status || event.output || ""),
             },
           }));
         } else if (evt === "pull_progress") {
@@ -670,7 +697,7 @@ export function SettingsModal({
                 </div>
               )}
 
-              {tab === "ai" && <AiTab />}
+              {tab === "ai" && <AiTab onManageModels={onClose} />}
 
               {tab === "voice" && <VoiceTab />}
 

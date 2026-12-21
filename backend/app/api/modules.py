@@ -15,10 +15,12 @@ import logging
 import httpx
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.agent.base import get_tool_registry
 from app.config import settings, ModuleConfig
+from app.services.images import diffusion
+from contextlib import aclosing
 from app.core.logger import is_debug
 
 logger = logging.getLogger(__name__)
@@ -36,6 +38,7 @@ class ToggleModuleRequest(BaseModel):
 
 class InstallModuleRequest(BaseModel):
     module: str
+    model: str | None = Field(default=None, max_length=100)
 
 
 # ─── Helper Functions ────────────────────────────────────────────────
@@ -46,20 +49,11 @@ async def _get_hardware_info() -> dict:
 
     Tries to read from data/hardware.json (written by setup detection script).
     """
-    from pathlib import Path
-
-    candidates = [
-        Path("/app/data/hardware.json"),
-        Path(__file__).parent.parent.parent.parent / "data" / "hardware.json",
-    ]
-
-    for p in candidates:
-        if p.exists():
-            try:
-                data = json.loads(p.read_text(encoding="utf-8"))
-                return data
-            except Exception:
-                pass
+    path = settings.get_data_dir() / "hardware.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
 
     # Fallback: estimate based on profile
     profile_name = settings.HARDWARE_PROFILE
@@ -99,9 +93,7 @@ def _apply_module_tools(module_name: str, enabled: bool) -> None:
         )
 
 
-async def _check_module_models_downloaded(
-    module: ModuleConfig, profile_name: str
-) -> bool:
+async def _check_module_models_downloaded(module: ModuleConfig, profile_name: str) -> bool:
     """Check if all models for a module are downloaded (parallelized)."""
     module_models = module.get_models_for_profile(profile_name)
     if not module_models:
@@ -140,9 +132,7 @@ async def list_modules():
         # Check model download status (parallelized per module)
         models_downloaded = True
         if available and not module.required:
-            models_downloaded = await _check_module_models_downloaded(
-                module, profile_name
-            )
+            models_downloaded = await _check_module_models_downloaded(module, profile_name)
 
         # Check hardware requirements
         requirements_met = True
@@ -180,9 +170,7 @@ async def toggle_module(request: ToggleModuleRequest):
         )
 
     # Check if module is available for current profile
-    if request.enabled and not module.is_available_for_profile(
-        settings.HARDWARE_PROFILE
-    ):
+    if request.enabled and not module.is_available_for_profile(settings.HARDWARE_PROFILE):
         raise HTTPException(
             status_code=400,
             detail=(
@@ -198,14 +186,10 @@ async def toggle_module(request: ToggleModuleRequest):
         vram_gb = hw_info.get("gpu_vram_gb", 0)
         if not module.meets_requirements(ram_gb, vram_gb):
             required_ram = (
-                module.minimum_requirements.get("ram", 0)
-                if module.minimum_requirements
-                else 0
+                module.minimum_requirements.get("ram", 0) if module.minimum_requirements else 0
             )
             required_vram = (
-                module.minimum_requirements.get("vram", 0)
-                if module.minimum_requirements
-                else 0
+                module.minimum_requirements.get("vram", 0) if module.minimum_requirements else 0
             )
             raise HTTPException(
                 status_code=400,
@@ -230,9 +214,7 @@ async def toggle_module(request: ToggleModuleRequest):
     # Check model download status for the response
     models_downloaded = True
     if request.enabled:
-        models_downloaded = await _check_module_models_downloaded(
-            module, settings.HARDWARE_PROFILE
-        )
+        models_downloaded = await _check_module_models_downloaded(module, settings.HARDWARE_PROFILE)
 
     return {
         "module": request.module,
@@ -314,6 +296,60 @@ async def install_module(request: InstallModuleRequest):
             detail=f"No models defined for module '{request.module}' on profile '{profile_name}'",
         )
 
+    if request.module == "video_generation":
+        from app.services.video import runtime as video_runtime
+        from app.services.video.inference.catalog import selection
+
+        try:
+            selected, _ = selection(request.model, profile_name)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+        async def video_stream():
+            async with aclosing(video_runtime.install_events(model=selected)) as stream:
+                async for event in stream:
+                    yield f"data: {json.dumps(event)}\n\n"
+            yield f"data: {json.dumps({'event': 'install_complete', 'module': 'video_generation'})}\n\n"
+
+        return StreamingResponse(video_stream(), media_type="text/event-stream")
+
+    if request.module == "image_generation" and request.model is not None:
+        if request.model not in diffusion.specifications(profile_name):
+            raise HTTPException(422, "Choose an image model supported by this hardware profile.")
+
+        async def selected_image_stream():
+            common = {"model": request.model, "module": request.module}
+            yield f"data: {json.dumps({**common, 'event': 'pull_start'})}\n\n"
+            try:
+                async with aclosing(
+                    diffusion.events("install", request.model, profile=profile_name)
+                ) as stream:
+                    async for event in stream:
+                        if event.get("event") == "error":
+                            raise RuntimeError(
+                                "Image installation failed. Check the runtime and retry."
+                            )
+                        yield f"data: {json.dumps({**common, 'event': 'pull_status', 'status': event.get('message') or event.get('stage') or 'Installing image model'})}\n\n"
+            except (RuntimeError, ValueError, OSError):
+                logger.exception("Selected image installation failed")
+                yield f"data: {json.dumps({**common, 'event': 'pull_error', 'error': 'Image installation failed. Check the runtime and retry.'})}\n\n"
+                return
+            yield f"data: {json.dumps({**common, 'event': 'pull_done'})}\n\n"
+            yield f"data: {json.dumps({'event': 'install_complete', 'module': request.module})}\n\n"
+
+        return StreamingResponse(selected_image_stream(), media_type="text/event-stream")
+
+    if request.module == "image_generation" and any(
+        m.id.startswith(("diffusers:", "mflux:")) for m in module_models
+    ):
+
+        async def image_stream():
+            async with aclosing(diffusion.install_events(profile_name)) as stream:
+                async for event in stream:
+                    yield f"data: {json.dumps(event)}\n\n"
+
+        return StreamingResponse(image_stream(), media_type="text/event-stream")
+
     async def _stream_pull():
         """Stream Ollama pull progress as SSE events."""
         total_models = len(module_models)
@@ -367,9 +403,7 @@ async def install_module(request: InstallModuleRequest):
                                 if "pulling" in status:
                                     completed = chunk.get("completed", 0)
                                     total = chunk.get("total", 0)
-                                    pct = (
-                                        int(completed / total * 100) if total > 0 else 0
-                                    )
+                                    pct = int(completed / total * 100) if total > 0 else 0
                                     payload = {
                                         "event": "pull_progress",
                                         "model": model.id,

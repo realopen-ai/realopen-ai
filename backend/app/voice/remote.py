@@ -52,7 +52,7 @@ class RemoteAsrEngine(AsrProvider):
             return ""
         language = str(getattr(self._spec, "language", None) or "")
         try:
-            async with httpx.AsyncClient(timeout=45.0) as client:
+            async with httpx.AsyncClient(timeout=getattr(self._spec, "inference_timeout", 45.0)) as client:
                 response = await client.post(
                     f"{_base_url()}/v1/asr",
                     params={"language": language},
@@ -76,6 +76,9 @@ class RemoteTtsEngine(TtsProvider):
 
     def __init__(self, spec: Any):
         self._cancelled = False
+        # Studio freezes the requested voice; voice chat follows saved preferences.
+        self._voice_override = getattr(spec, "voice_override", None)
+        self._voice_prepared = False
 
     async def warm_up(self) -> None:
         try:
@@ -90,15 +93,29 @@ class RemoteTtsEngine(TtsProvider):
 
     async def synthesize(self, text: str) -> AsyncIterator[bytes]:
         self._cancelled = False
-        from app.services import voice_settings
+        from app.services.voice import settings as voice_settings
 
         selected = voice_settings.get()
         try:
             async with httpx.AsyncClient(timeout=120.0) as client:
+                if self._voice_override and not self._voice_prepared:
+                    # Cache the requested catalog voice without changing chat settings.
+                    try:
+                        prepared = await client.post(
+                            f"{_base_url()}/v1/voices/prepare",
+                            json={"voice": self._voice_override},
+                        )
+                        prepared.raise_for_status()
+                    except httpx.HTTPError as exc:
+                        raise TtsError(
+                            "The selected voice could not be prepared.",
+                            code="tts_voice_preparation_failed",
+                        ) from exc
+                    self._voice_prepared = True
                 async with client.stream(
                     "POST",
                     f"{_base_url()}/v1/tts",
-                    json={"text": text, "voice": selected["voice"]},
+                    json={"text": text, "voice": self._voice_override or selected["voice"]},
                 ) as response:
                     response.raise_for_status()
                     async for chunk in response.aiter_bytes(8192):
@@ -106,6 +123,8 @@ class RemoteTtsEngine(TtsProvider):
                             return
                         if chunk:
                             yield chunk
+        except TtsError:
+            raise
         except Exception as exc:
             raise TtsError(str(exc), code="tts_host_error") from exc
 

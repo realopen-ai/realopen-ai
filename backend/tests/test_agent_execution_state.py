@@ -7,7 +7,7 @@ import pytest
 from app.agent.execution_state import ExecutionState
 from app.agent.validation import argument_errors, normalize_structured_arguments
 from app.learn.quizzes import QUESTION_SCHEMA
-from app.services.context_relevance import relevant_context, topic_tokens
+from app.services.memory.relevance import relevant_context, topic_tokens
 
 
 def test_execution_ledger_preserves_success_ids_and_latest_failures():

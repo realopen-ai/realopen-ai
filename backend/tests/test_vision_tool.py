@@ -29,7 +29,6 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 # Importing the tools package registers every tool in the global registry.
-import app.agent.tools  # noqa: E402,F401
 from app.agent.base import ToolType, get_tool_registry  # noqa: E402
 from app.agent.tools.config_base import config_registry  # noqa: E402
 from app.agent.tools.vision import (  # noqa: E402
@@ -100,7 +99,7 @@ class TestVisionSchema:
     def test_parameters_and_required_params(self):
         tool = VisionTool()
         params = tool.get_parameters()
-        assert set(params) == {"prompt"}
+        assert set(params) == {"prompt", "lens_image_id"}
         assert params["prompt"]["type"] == "string"
         assert tool.get_required_params() == []
 
@@ -204,9 +203,9 @@ class TestVisionExecute:
         assert recorded["posts"][0]["json"]["model"] == "resolved-vision-model"
 
     @pytest.mark.asyncio
-    async def test_missing_image_argument_raises_type_error(self):
-        with pytest.raises(TypeError):
-            await VisionTool().execute(prompt="no image")
+    async def test_missing_image_argument_returns_validation_error(self):
+        result = await VisionTool().execute(prompt="no image")
+        assert result.failure_kind == "validation"
 
     @pytest.mark.asyncio
     async def test_non_200_response_returns_failure(self):

@@ -20,7 +20,8 @@ import { cn } from "@/lib/utils";
 /** Status dot: green = pulled locally, amber = cloud, grey = not pulled. */
 function modelDotClass(model: AvailableModel) {
   if (model.provider === "groq") return "bg-warning";
-  if (model.installed === false) return "bg-muted-foreground/40";
+  if (model.installed === false || model.available === false)
+    return "bg-muted-foreground/40";
   return "bg-success";
 }
 
@@ -68,6 +69,11 @@ function ModelRow({
             ` · ${t("settings.ai.models.notInstalled")}`}
           {model.provider === "groq" && " · cloud"}
         </span>
+        {model.unavailable_reason && (
+          <span className="block text-[11px] text-muted-foreground whitespace-normal">
+            {model.unavailable_reason}
+          </span>
+        )}
       </span>
 
       {disabled && reason ? (
@@ -138,14 +144,17 @@ export function ModelSelect({
   const { localModels, cloudModels } = useMemo(() => {
     const q = query.trim().toLowerCase();
     const matches = (m: AvailableModel) =>
-      !q ||
-      m.description.toLowerCase().includes(q) ||
-      m.id.toLowerCase().includes(q);
+      (task === "image"
+        ? m.type === "image" || ["diffusers", "mflux"].includes(m.provider)
+        : m.type !== "image" && !["diffusers", "mflux"].includes(m.provider)) &&
+      (!q ||
+        m.description.toLowerCase().includes(q) ||
+        m.id.toLowerCase().includes(q));
     return {
-      localModels: models.filter((m) => m.provider === "ollama" && matches(m)),
+      localModels: models.filter((m) => m.provider !== "groq" && matches(m)),
       cloudModels: models.filter((m) => m.provider === "groq" && matches(m)),
     };
-  }, [models, query]);
+  }, [models, query, task]);
 
   return (
     <div ref={rootRef} className="relative">

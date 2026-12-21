@@ -18,7 +18,7 @@ Scope — every REST endpoint on the router plus the terminal proxy helper:
   - terminal_proxy() — WebSocket bridge to the sandbox host terminal
 
 Mocks:
-  - app.services.sandbox_host.call / preview_get / payload — never a real
+  - app.services.sandbox.host.call / preview_get / payload — never a real
     HTTP call to the sandbox runtime; no Docker containers are started.
   - provision_sandbox — no real provisioning.
   - get_db dependency override — an in-memory FakeDB (no Postgres).

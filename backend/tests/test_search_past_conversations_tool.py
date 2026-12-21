@@ -13,7 +13,7 @@ Scope:
 Mocks:
 - async_session_factory is replaced by an in-memory fake context manager
   (NO database connection).
-- app.services.session_search.search_past_messages is patched in the
+- app.services.chat.session_search.search_past_messages is patched in the
   tool's namespace — the real SQL never runs; result formatting still
   uses the real implementation.
 - config_store.get_tool_config is patched where a persisted tool
@@ -31,7 +31,6 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-import app.agent.tools  # noqa: E402,F401
 from app.agent.base import ToolType, get_tool_registry  # noqa: E402
 from app.agent.tools.config_base import config_registry  # noqa: E402
 from app.agent.tools.search_past_conversations import (  # noqa: E402
@@ -153,6 +152,8 @@ class TestSearchExecute:
             "query": "anything",
             "limit": DEFAULT_MAX_RESULTS,
             "exclude_conversation_id": None,
+            "scoped": True,
+            "project_id": None,
         }
 
     @pytest.mark.asyncio

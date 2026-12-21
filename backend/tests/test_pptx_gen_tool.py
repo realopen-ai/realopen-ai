@@ -12,7 +12,7 @@ Scope:
   and the _validate_pptx_custom validator.
 
 Mocks:
-- app.services.pptx_gen.generate_presentation, _get_available_templates_from_db
+- app.services.artifacts.pptx_gen.generate_presentation, _get_available_templates_from_db
   and _get_templates_with_descriptions are patched in the tool's namespace —
   no LLM call, no DB query, no file generation happens here (the real
   rendering pipeline is covered by tests/test_pptx_gen_service.py).
@@ -30,7 +30,6 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-import app.agent.tools  # noqa: E402,F401
 from app.agent.base import ToolType, get_tool_registry  # noqa: E402
 from app.agent.tools.config_base import config_registry  # noqa: E402
 from app.agent.tools.pptx_gen import (  # noqa: E402
@@ -40,7 +39,7 @@ from app.agent.tools.pptx_gen import (  # noqa: E402
     _configured_max_slides,
     _validate_pptx_custom,
 )
-from app.services.pptx_gen import (  # noqa: E402
+from app.services.artifacts.pptx_gen import (  # noqa: E402
     AVAILABLE_TEMPLATES,
     DEFAULT_TEMPLATE,
     MAX_SLIDES,

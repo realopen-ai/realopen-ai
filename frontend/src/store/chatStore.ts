@@ -1,11 +1,21 @@
+import type { PinnedArtifact } from "@/api/artifactsClient";
 import { create } from "zustand";
 import {
+  editTemporaryPrompt,
+  selectTemporaryBranch,
+  temporaryMessagesForSave,
+  type TemporaryMessageTree,
+} from "@/lib/temporaryChatBranches";
+import {
+  editUserMessage as apiEditUserMessage,
+  selectUserBranch as apiSelectUserBranch,
   fetchConversations,
   createConversation as apiCreateConversation,
   deleteConversation as apiDeleteConversation,
   updateConversationTitle as apiUpdateConversationTitle,
   updateConversationFlags as apiUpdateConversationFlags,
   fetchConversationMessages,
+  importTemporaryConversation,
   fetchConversationDetail,
   fetchModules as apiFetchModules,
   toggleModule as apiToggleModule,
@@ -25,6 +35,8 @@ export interface ToolCallResult {
   id: string;
   type:
     | "websearch"
+    | "webfetch"
+    | "image_search"
     | "vision"
     | "code_exec"
     | "skill"
@@ -38,6 +50,7 @@ export interface ToolCallResult {
     | "file_write"
     | "deepsearch"
     | "image_gen"
+    | "video_gen"
     | "sandbox"
     | "preview";
   status: "running" | "completed" | "warning" | "error";
@@ -51,6 +64,8 @@ export interface ToolCallResult {
   // Web search
   query?: string;
   webResults?: { title: string; url: string; snippet: string }[];
+  imageScope?: "chat" | "library";
+  imageResults?: import("@/api/lensClient").LensMatch[];
   // Code exec
   language?: string;
   code?: string;
@@ -58,6 +73,7 @@ export interface ToolCallResult {
   exitCode?: number;
   // Vision
   imageDescription?: string;
+  ocrText?: string;
   // Deep search
   steps?: { label: string; status: "pending" | "running" | "done" }[];
   progress?: { stage: string; completed: number; total: number };
@@ -65,7 +81,14 @@ export interface ToolCallResult {
   // (type: "report", format, filename, download_url, etc.)
   genResults?: {
     type: string;
+    id?: string;
+    media_url?: string;
+    duration?: number;
     data?: string;
+    original_data?: string;
+    original_width?: number;
+    original_height?: number;
+    upscaler?: string;
     filename?: string;
     format?: string;
     download_url?: string;
@@ -117,6 +140,12 @@ export interface MessageBlock extends ThinkingContext {
 }
 
 export interface Message {
+  parentMessageId?: string | null;
+  branchLeafMessageId?: string;
+  attachmentSourceMessageId?: string;
+  promptVersions?: MessageDTO["promptVersions"];
+  responseVersions?: Message[];
+  responseVersionIndex?: number;
   id: string;
   role: "user" | "assistant" | "system";
   content: string;
@@ -136,7 +165,12 @@ export interface Message {
   hasImage?: boolean;
   hasDocument?: boolean;
   imageCount?: number;
+  imageAttachments?: MessageDTO["imageAttachments"];
+  localImageFiles?: File[];
   documentCount?: number;
+  selectedSourceIds?: string[];
+  pinnedArtifact?: PinnedArtifact;
+  selectedSourceTitles?: Record<string, string>;
   // Total generation duration across all agent rounds (seconds).
   generationDuration?: number;
   completionStatus?: "streaming" | "completed" | "interrupted" | "error";
@@ -190,12 +224,18 @@ export interface Deliverable {
   download_url: string;
   thumbnail_url?: string;
   report_id?: string;
+  artifact_id?: string;
+  version?: number;
   created_at?: number;
 }
 
 export interface Conversation {
+  temporaryMessageTree?: TemporaryMessageTree;
   id: string;
   isNotebook?: boolean;
+  projectId?: string | null;
+  temporary?: boolean;
+  saving?: boolean;
   title: string;
   messages: Message[];
   model: string;
@@ -226,6 +266,7 @@ interface ChatState {
   profileName: string;
   profileLabel: string;
   isStreaming: boolean;
+  isChangingBranch: boolean;
   isLoadingConversations: boolean;
 
   // Module state
@@ -234,9 +275,23 @@ interface ChatState {
 
   // Actions
   loadConversations: () => Promise<void>;
-  createConversation: () => Promise<string>;
+  createConversation: (
+    temporary?: boolean,
+    projectId?: string,
+  ) => Promise<string>;
+  saveTemporaryConversation: (id: string) => Promise<void>;
   deleteConversation: (id: string) => Promise<void>;
   setActiveConversation: (id: string | null) => void;
+  editUserMessage: (
+    conversationId: string,
+    messageId: string,
+    content: string,
+  ) => Promise<string>;
+  selectUserBranch: (
+    conversationId: string,
+    messageId: string,
+    targetId: string,
+  ) => Promise<void>;
   loadMessages: (conversationId: string) => Promise<void>;
   loadConversationById: (id: string) => Promise<boolean>;
   addMessage: (
@@ -365,6 +420,7 @@ function dtoToConversation(dto: ConversationDTO): Conversation {
   return {
     id: dto.id,
     isNotebook: dto.isNotebook ?? false,
+    projectId: dto.projectId,
     title: dto.title ?? "New Chat",
     messages: [], // Messages are loaded lazily when a conversation is selected
     model: dto.model ?? "default",
@@ -385,10 +441,36 @@ function dtoToConversation(dto: ConversationDTO): Conversation {
  * Exported so the voice pipeline can convert the `assistant_message`
  * WebSocket event (same DTO message shape) into final Message fields.
  */
+/** Repair historical progress snapshots saved as separate blocks with the same ID. */
+function coalesceToolCallBlocks(blocks: NonNullable<MessageDTO["blocks"]>) {
+  const result: typeof blocks = [];
+  const calls = new Map<string, (typeof blocks)[number]>();
+  for (const block of blocks) {
+    const id = block.type === "tool_call" ? block.tool_call?.id : undefined;
+    if (!id) {
+      result.push(block);
+      continue;
+    }
+    const existing = calls.get(id);
+    if (existing?.tool_call && block.tool_call) {
+      const terminal = ["completed", "error", "warning"].includes(
+        existing.tool_call.status ?? "",
+      );
+      if (!(terminal && block.tool_call.status === "running"))
+        existing.tool_call = { ...existing.tool_call, ...block.tool_call };
+    } else {
+      const copy = { ...block, tool_call: { ...block.tool_call } };
+      calls.set(id, copy);
+      result.push(copy);
+    }
+  }
+  return result;
+}
+
 export function dtoToMessage(dto: MessageDTO): Message {
   // Convert backend blocks (raw JSON) to frontend MessageBlock[] with IDs.
   const blocks: MessageBlock[] | undefined = dto.blocks
-    ? dto.blocks.map((b, i) => {
+    ? coalesceToolCallBlocks(dto.blocks).map((b, i) => {
         if (b.type === "tool_call" && b.tool_call) {
           return {
             id: `block-${dto.id}-${i}`,
@@ -418,6 +500,7 @@ export function dtoToMessage(dto: MessageDTO): Message {
               exitCode: b.tool_call.exitCode,
               ...persistedToolCallDetails(b.tool_call),
               imageDescription: b.tool_call.imageDescription,
+              ocrText: b.tool_call.ocrText,
               error: b.tool_call.error,
               sources: b.tool_call.sources,
             },
@@ -452,7 +535,17 @@ export function dtoToMessage(dto: MessageDTO): Message {
     hasImage: dto.hasImage,
     hasDocument: dto.hasDocument,
     imageCount: dto.imageCount,
+    imageAttachments: dto.imageAttachments,
     documentCount: dto.documentCount,
+    selectedSourceIds: dto.selectedSourceIds,
+    pinnedArtifact: dto.pinnedArtifact,
+    selectedSourceTitles: dto.selectedSourceTitles,
+    promptVersions: dto.promptVersions,
+    responseVersions: (dto.completionStatus === "streaming"
+      ? dto.responseVersions?.slice(0, -1)
+      : dto.responseVersions
+    )?.map(dtoToMessage),
+    responseVersionIndex: dto.responseVersionIndex,
     generationDuration: dto.generationDuration,
     completionStatus: dto.completionStatus ?? "completed",
     deliverables: (dto.deliverables ?? undefined)?.map((d) => ({
@@ -466,6 +559,8 @@ export function dtoToMessage(dto: MessageDTO): Message {
   };
 }
 
+let conversationLoadVersion = 0;
+
 export const useChatStore = create<ChatState>((set, get) => ({
   conversations: [],
   activeConversationId: null,
@@ -474,11 +569,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
   profileName: "",
   profileLabel: "",
   isStreaming: false,
+  isChangingBranch: false,
   isLoadingConversations: false,
   modules: [],
   isLoadingModules: false,
 
   loadConversations: async () => {
+    const version = ++conversationLoadVersion;
+    const temporaryIds = new Set(
+      get()
+        .conversations.filter((c) => c.temporary)
+        .map((c) => c.id),
+    );
     set({ isLoadingConversations: true });
     try {
       // Fetch active + archived conversations in parallel (the sidebar
@@ -488,48 +590,68 @@ export const useChatStore = create<ChatState>((set, get) => ({
         fetchConversations(50, 0, false),
         fetchConversations(100, 0, true),
       ]);
+      if (version !== conversationLoadVersion) return;
       const dtos = [...activeDtos, ...archivedDtos];
       const newConvs = dtos.map(dtoToConversation);
       set((s) => ({
-        conversations: newConvs.map((newConv) => {
-          // Preserve messages from existing conversations in store
-          const existing = s.conversations.find((c) => c.id === newConv.id);
-          if (existing && existing.messages.length > 0) {
-            return { ...newConv, messages: existing.messages };
-          }
-          return newConv;
-        }),
+        conversations: [
+          ...s.conversations.filter(
+            (c) =>
+              (c.temporary ||
+                temporaryIds.has(c.id) ||
+                c.id === s.activeConversationId) &&
+              !newConvs.some((remote) => remote.id === c.id),
+          ),
+          ...newConvs.map((newConv) => {
+            // Preserve messages from existing conversations in store
+            const existing = s.conversations.find((c) => c.id === newConv.id);
+            if (existing && existing.messages.length > 0) {
+              return existing.saving
+                ? existing
+                : { ...newConv, messages: existing.messages };
+            }
+            return newConv;
+          }),
+        ],
         isLoadingConversations: false,
       }));
     } catch {
-      set({ isLoadingConversations: false });
+      if (version === conversationLoadVersion)
+        set({ isLoadingConversations: false });
     }
   },
 
-  createConversation: async () => {
-    const state = get();
-    try {
-      const dto = await apiCreateConversation("New Chat", state.selectedModel);
-      if (dto) {
-        const conv = dtoToConversation(dto);
-        set((s) => ({
-          conversations: [conv, ...s.conversations],
-          activeConversationId: conv.id,
-        }));
-        return conv.id;
+  createConversation: async (temporary = false, projectId) => {
+    if (!temporary) {
+      try {
+        const dto = await apiCreateConversation(
+          "New Chat",
+          get().selectedModel,
+          projectId,
+        );
+        if (dto) {
+          const conv = dtoToConversation(dto);
+          set((s) => ({
+            conversations: [conv, ...s.conversations],
+            activeConversationId: conv.id,
+          }));
+          return conv.id;
+        }
+      } catch {
+        /* fallback below */
       }
-    } catch {
-      /* fallback below */
     }
-    // Fallback: create a local-only conversation
-    const id = `local-${Date.now()}`;
+    if (projectId) throw new Error("Could not create project chat.");
+    const id = temporary ? crypto.randomUUID() : `local-${Date.now()}`;
+    const now = Date.now();
     const conv: Conversation = {
       id,
+      temporary,
       title: "New Chat",
       messages: [],
       model: get().selectedModel,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
+      createdAt: now,
+      updatedAt: now,
       pinned: false,
       archived: false,
       pinnedAt: null,
@@ -542,7 +664,98 @@ export const useChatStore = create<ChatState>((set, get) => ({
     return id;
   },
 
+  saveTemporaryConversation: async (id) => {
+    const conversation = get().conversations.find((c) => c.id === id);
+    if (
+      !conversation?.temporary ||
+      conversation.saving ||
+      get().isChangingBranch ||
+      !conversation.messages.length ||
+      conversation.messages.some((m) => m.isStreaming)
+    )
+      return;
+    set((s) => ({
+      conversations: s.conversations.map((c) =>
+        c.id === id ? { ...c, saving: true } : c,
+      ),
+    }));
+    try {
+      const saved = await importTemporaryConversation({
+        id,
+        title: conversation.title,
+        model: conversation.model,
+        active_leaf_client_id:
+          conversation.messages[conversation.messages.length - 1]?.id,
+        messages: temporaryMessagesForSave(conversation).flatMap((message) => {
+          if (message.role === "system") return [];
+          const versions = message.responseVersions;
+          const latest = versions?.[versions.length - 1] ?? message;
+          return [
+            {
+              client_id: message.id,
+              parent_client_id: message.parentMessageId,
+              branch_leaf_client_id: message.branchLeafMessageId,
+              attachment_source_client_id: message.attachmentSourceMessageId,
+              response_versions: versions?.slice(0, -1).map((version) => ({
+                ...version,
+                model: version.model ?? null,
+                tokens: null,
+                conversationId: id,
+                blocks: version.blocks?.map((block) => ({
+                  ...block,
+                  tool_call: block.toolCall,
+                })),
+                responseVersions: undefined,
+                responseVersionIndex: undefined,
+              })),
+              response_version_index: message.responseVersionIndex,
+              role: message.role,
+              content: latest.content,
+              model: latest.model,
+              modality: latest.modality,
+              has_image: message.hasImage,
+              has_document: message.hasDocument,
+              image_count: message.imageCount,
+              document_count: message.documentCount,
+              selected_source_ids: message.selectedSourceIds,
+              blocks: latest.blocks?.map((block) => ({
+                type: block.type,
+                content: block.content,
+                duration: block.duration,
+                tool_call: block.toolCall ? { ...block.toolCall } : undefined,
+              })),
+              deliverables: latest.deliverables,
+              generation_duration: latest.generationDuration,
+              completion_status:
+                latest.completionStatus === "streaming"
+                  ? "interrupted"
+                  : latest.completionStatus,
+            },
+          ];
+        }),
+      });
+      set((s) => ({
+        conversations: s.conversations.map((c) =>
+          c.id === id
+            ? {
+                ...dtoToConversation(saved.conversation),
+                messages: saved.messages.map(dtoToMessage),
+              }
+            : c,
+        ),
+      }));
+    } finally {
+      set((s) => ({
+        conversations: s.conversations.map((c) =>
+          c.id === id && c.saving ? { ...c, saving: false } : c,
+        ),
+      }));
+    }
+  },
+
   deleteConversation: async (id) => {
+    const conv = get().conversations.find((c) => c.id === id);
+    if (conv?.saving) return;
     // Optimistically remove from local state
     set((s) => ({
       conversations: s.conversations.filter((c) => c.id !== id),
@@ -552,7 +765,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
         s.activeConversationId === id ? null : s.activeConversationId,
     }));
     // Delete from backend
-    await apiDeleteConversation(id);
+    if (conv?.temporary) {
+      void fetch(`/api/chat/temporary/${id}/discard`, { method: "POST" }).catch(
+        () => {},
+      );
+    } else {
+      await apiDeleteConversation(id);
+    }
   },
 
   setActiveConversation: (id) => {
@@ -560,13 +779,119 @@ export const useChatStore = create<ChatState>((set, get) => ({
     // Load messages if not yet loaded
     if (id) {
       const conv = get().conversations.find((c) => c.id === id);
-      if (conv && conv.messages.length === 0) {
+      if (conv && !conv.temporary && conv.messages.length === 0) {
         get().loadMessages(id);
       }
     }
   },
 
+  editUserMessage: async (conversationId, messageId, content) => {
+    const state = get();
+    const conversation = state.conversations.find(
+      (c) => c.id === conversationId,
+    );
+    if (
+      !conversation ||
+      state.isStreaming ||
+      state.isChangingBranch ||
+      conversation.saving
+    )
+      throw new Error("Chat is unavailable");
+    if (conversation.temporary) {
+      const id = genId();
+      const next = editTemporaryPrompt(
+        conversation,
+        messageId,
+        content,
+        id,
+        Date.now(),
+      );
+      set((s) => ({
+        conversations: s.conversations.map((c) =>
+          c.id === conversationId ? { ...c, ...next } : c,
+        ),
+      }));
+      return id;
+    }
+    set({ isChangingBranch: true });
+    try {
+      const index = conversation.messages.findIndex(
+        (m) => m.id === messageId && m.role === "user",
+      );
+      if (index < 0) throw new Error("Message not found");
+      const persisted = await fetchConversationMessages(conversationId);
+      const original =
+        persisted.find((m) => m.id === messageId) ?? persisted[index];
+      if (
+        !original ||
+        original.role !== "user" ||
+        original.content !== conversation.messages[index].content
+      )
+        throw new Error("Conversation changed");
+      const dtos = await apiEditUserMessage(
+        conversationId,
+        original.id,
+        content,
+      );
+      const last = dtos[dtos.length - 1];
+      if (!last || last.role !== "user")
+        throw new Error("Edited message missing");
+      set((s) => ({
+        conversations: s.conversations.map((c) =>
+          c.id === conversationId
+            ? { ...c, messages: dtos.map(dtoToMessage) }
+            : c,
+        ),
+      }));
+      return last.id;
+    } finally {
+      set({ isChangingBranch: false });
+    }
+  },
+
+  selectUserBranch: async (conversationId, messageId, targetId) => {
+    const state = get();
+    const conversation = state.conversations.find(
+      (c) => c.id === conversationId,
+    );
+    if (
+      !conversation ||
+      state.isStreaming ||
+      state.isChangingBranch ||
+      conversation.saving
+    )
+      throw new Error("Chat is unavailable");
+    if (conversation.temporary) {
+      const next = selectTemporaryBranch(conversation, messageId, targetId);
+      set((s) => ({
+        conversations: s.conversations.map((c) =>
+          c.id === conversationId ? { ...c, ...next } : c,
+        ),
+      }));
+      return;
+    }
+    set({ isChangingBranch: true });
+    try {
+      const dtos = await apiSelectUserBranch(
+        conversationId,
+        messageId,
+        targetId,
+      );
+      set((s) => ({
+        conversations: s.conversations.map((c) =>
+          c.id === conversationId
+            ? { ...c, messages: dtos.map(dtoToMessage) }
+            : c,
+        ),
+      }));
+    } finally {
+      set({ isChangingBranch: false });
+    }
+  },
+
   loadMessages: async (conversationId) => {
+    if (get().conversations.some((c) => c.id === conversationId && c.temporary))
+      return;
     try {
       const dtos = await fetchConversationMessages(conversationId);
       const messages = dtos.map(dtoToMessage);
@@ -670,13 +995,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const clean = (title ?? "").trim();
     if (!clean) return;
     const conv = get().conversations.find((c) => c.id === id);
-    if (!conv || conv.title === clean) return;
+    if (!conv || conv.saving || conv.title === clean) return;
     // Optimistic local update
     set((s) => ({
       conversations: s.conversations.map((c) =>
         c.id === id ? { ...c, title: clean } : c,
       ),
     }));
+    if (conv.temporary) return;
     const ok = await apiUpdateConversationTitle(id, clean);
     if (!ok) {
       // Revert on failure
@@ -690,7 +1016,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   togglePinConversation: async (id) => {
     const conv = get().conversations.find((c) => c.id === id);
-    if (!conv) return;
+    if (!conv || conv.temporary) return;
     const next = !conv.pinned;
     const prev = {
       pinned: conv.pinned,
@@ -725,7 +1051,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   toggleArchiveConversation: async (id) => {
     const conv = get().conversations.find((c) => c.id === id);
-    if (!conv) return;
+    if (!conv || conv.temporary) return;
     const next = !conv.archived;
     const prev = {
       pinned: conv.pinned,

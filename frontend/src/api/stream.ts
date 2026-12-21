@@ -1,13 +1,15 @@
+import type { PinnedArtifact } from "@/api/artifactsClient";
 import type { ToolCallResult, AgentActivity } from "@/store/chatStore";
 import type { RetrievedSourceDTO } from "@/api/documentsClient";
 import { dbgError, createDebugLogger } from "@/lib/debug";
 import { persistedToolCallDetails } from "@/store/toolCallPersistence";
 import { epochMilliseconds } from "@/lib/timing";
-import type { ThinkingContext } from "@/api/client";
+import type { BackendDeliverable, ThinkingContext } from "@/api/client";
 
 const log = createDebugLogger("stream");
 
 export interface StreamCallbacks {
+  onAutomationMonitoring?: () => void;
   onToken: (token: string) => void;
   onThinkingStart: (context?: ThinkingContext) => void;
   onThinkingToken: (token: string) => void;
@@ -37,15 +39,7 @@ export interface StreamCallbacks {
   onRagSources?: (sources: RetrievedSourceDTO[], toolCallId: string) => void;
   /** Deliverables — fired when a tool produces a downloadable file (report, presentation) */
   onDeliverables?: (
-    deliverables: Array<{
-      type: string;
-      format: string;
-      filename: string;
-      file_path: string;
-      download_url: string;
-      report_id?: string;
-      created_at?: number;
-    }>,
+    deliverables: BackendDeliverable[],
     toolCallId: string,
   ) => void;
   /** Document digestion progress — fired during chat-upload doc digestion */
@@ -82,12 +76,18 @@ export interface StreamCallbacks {
 const STREAM_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 
 const activeControllers = new Set<AbortController>();
+const temporaryControllers = new Map<string, AbortController>();
 
 /** Stop user-visible text generation without treating it as a timeout. */
 export async function stopActiveStream(
   conversationId?: string | null,
 ): Promise<void> {
   if (conversationId) {
+    const temporary = temporaryControllers.get(conversationId);
+    if (temporary) {
+      temporary.abort("user_stop");
+      return;
+    }
     try {
       const response = await fetch(
         `/api/chat/stream/${encodeURIComponent(conversationId)}/stop`,
@@ -111,12 +111,23 @@ export async function streamChat(
   callbacks: StreamCallbacks,
   options?: {
     conversationId?: string;
+    temporary?: boolean;
+    userMessageId?: string;
+    attachmentSourceMessageId?: string;
+    activeMessageIds?: string[];
     modelOverride?: string;
     shrug?: boolean;
+    reuseUserMessageId?: string;
+    regenerateMessageId?: string;
+    resumeCoderTaskId?: string;
+    selectedSourceIds?: string[];
+    pinnedArtifact?: PinnedArtifact;
   },
 ): Promise<void> {
   const controller = new AbortController();
-  activeControllers.add(controller);
+  const temporaryId = options?.temporary ? options.conversationId : undefined;
+  if (temporaryId) temporaryControllers.set(temporaryId, controller);
+  else activeControllers.add(controller);
   // An active task may legitimately run for hours. Only dead transports time out.
   // Idle timeout: abort if no data received for this long
   let idleTimeoutId = setTimeout(
@@ -142,21 +153,35 @@ export async function streamChat(
       messages,
       model,
       stream: true,
-      conversation_id: options?.conversationId,
+      conversation_id: options?.temporary ? undefined : options?.conversationId,
+      temporary_id: temporaryId,
+      user_message_id: temporaryId ? options?.userMessageId : undefined,
+      attachment_source_message_id: temporaryId
+        ? options?.attachmentSourceMessageId
+        : undefined,
+      active_message_ids: temporaryId ? options?.activeMessageIds : undefined,
       model_override: options?.modelOverride,
       shrug: options?.shrug,
+      reuse_user_message_id: options?.reuseUserMessageId,
+      regenerate_message_id: options?.regenerateMessageId,
+      resume_coder_task_id: options?.resumeCoderTaskId,
+      selected_source_ids: options?.selectedSourceIds,
+      pinned_artifact: options?.pinnedArtifact,
     };
     log(
       `   request body: messages=${messages.length}  model=${model}  stream=true  convId=${options?.conversationId ?? "none"}  modelOverride=${options?.modelOverride ?? "none"}`,
     );
 
-    const response = await fetch("/api/chat/stream", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(requestBody),
-      signal: controller.signal,
-      keepalive: true, // allow request to outlive page navigation (for better chance of receiving response in case of accidental nav)
-    });
+    const response = await fetch(
+      options?.temporary ? "/api/chat/temporary/stream" : "/api/chat/stream",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestBody),
+        signal: controller.signal,
+        keepalive: !options?.temporary,
+      },
+    );
 
     // We got a response — reset idle timeout
     resetIdleTimeout();
@@ -176,7 +201,7 @@ export async function streamChat(
       callbacks,
       resetIdleTimeout,
       controller,
-      options?.conversationId,
+      options?.temporary ? undefined : options?.conversationId,
     );
     log("✅ streamChat complete");
   } catch (err) {
@@ -195,6 +220,9 @@ export async function streamChat(
   } finally {
     clearTimeout(idleTimeoutId);
     activeControllers.delete(controller);
+    if (temporaryId && temporaryControllers.get(temporaryId) === controller) {
+      temporaryControllers.delete(temporaryId);
+    }
   }
 }
 
@@ -212,11 +240,19 @@ export async function streamChatWithFiles(
   },
   options?: {
     conversationId?: string;
+    temporary?: boolean;
+    userMessageId?: string;
+    attachmentSourceMessageId?: string;
+    activeMessageIds?: string[];
     modelOverride?: string;
+    selectedSourceIds?: string[];
+    pinnedArtifact?: PinnedArtifact;
   },
 ): Promise<void> {
   const controller = new AbortController();
-  activeControllers.add(controller);
+  const temporaryId = options?.temporary ? options.conversationId : undefined;
+  if (temporaryId) temporaryControllers.set(temporaryId, controller);
+  else activeControllers.add(controller);
   let idleTimeoutId = setTimeout(
     () => controller.abort(),
     STREAM_IDLE_TIMEOUT_MS,
@@ -238,10 +274,23 @@ export async function streamChatWithFiles(
     const formData = new FormData();
     formData.append("messages", JSON.stringify(messages));
     if (model) formData.append("model", model);
-    if (options?.conversationId)
+    if (temporaryId) {
+      formData.append("temporary_id", temporaryId);
+      if (options?.userMessageId)
+        formData.append("user_message_id", options.userMessageId);
+      for (const id of options?.activeMessageIds ?? [])
+        formData.append("active_message_ids", id);
+    } else if (options?.conversationId)
       formData.append("conversation_id", options.conversationId);
     if (options?.modelOverride)
       formData.append("model_override", options.modelOverride);
+    for (const id of options?.selectedSourceIds ?? [])
+      formData.append("selected_source_ids", id);
+    if (options?.pinnedArtifact)
+      formData.append(
+        "pinned_artifact",
+        JSON.stringify(options.pinnedArtifact),
+      );
 
     // Attach image files
     if (files.images) {
@@ -257,12 +306,17 @@ export async function streamChatWithFiles(
       }
     }
 
-    const response = await fetch("/api/chat/stream/multipart", {
-      method: "POST",
-      body: formData,
-      signal: controller.signal,
-      keepalive: true, // allow request to outlive page navigation (for better chance of receiving response in case of accidental nav)
-    });
+    const response = await fetch(
+      options?.temporary
+        ? "/api/chat/temporary/stream/multipart"
+        : "/api/chat/stream/multipart",
+      {
+        method: "POST",
+        body: formData,
+        signal: controller.signal,
+        keepalive: !options?.temporary,
+      },
+    );
 
     resetIdleTimeout();
 
@@ -281,7 +335,7 @@ export async function streamChatWithFiles(
       callbacks,
       resetIdleTimeout,
       controller,
-      options?.conversationId,
+      options?.temporary ? undefined : options?.conversationId,
     );
     log("✅ streamChatWithFiles complete");
   } catch (err) {
@@ -300,6 +354,8 @@ export async function streamChatWithFiles(
   } finally {
     clearTimeout(idleTimeoutId);
     activeControllers.delete(controller);
+    if (temporaryId && temporaryControllers.get(temporaryId) === controller)
+      temporaryControllers.delete(temporaryId);
   }
 }
 
@@ -473,7 +529,7 @@ const resumeRequests = new Map<string, Promise<boolean>>();
 
 export function resumeChatStream(
   conversationId: string,
-  onConnected: () => StreamCallbacks | Promise<StreamCallbacks>,
+  onConnected: () => StreamCallbacks | null | Promise<StreamCallbacks | null>,
 ): Promise<boolean> {
   const existing = resumeRequests.get(conversationId);
   if (existing) return existing;
@@ -488,7 +544,7 @@ export function resumeChatStream(
 
 async function reconnectChatStream(
   conversationId: string,
-  onConnected: () => StreamCallbacks | Promise<StreamCallbacks>,
+  onConnected: () => StreamCallbacks | null | Promise<StreamCallbacks | null>,
 ): Promise<boolean> {
   const controller = new AbortController();
   activeControllers.add(controller);
@@ -511,6 +567,10 @@ async function reconnectChatStream(
     if (response.status === 404) return false;
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const callbacks = await onConnected();
+    if (callbacks === null) {
+      await response.body?.cancel();
+      return true;
+    }
     resetIdleTimeout();
     await consumeChatStream(
       response,
@@ -552,6 +612,9 @@ export function dispatchAgentEvent(
 ): boolean {
   const p = parsed as Record<string, any>;
   const eventType = p.event;
+  if (eventType === "automation_monitoring") {
+    callbacks.onAutomationMonitoring?.();
+  }
 
   // ── Message token ──
   if (eventType === "message" && p.message?.content) {
@@ -649,15 +712,7 @@ export function dispatchAgentEvent(
 
   // ── Deliverables (reports, presentations) ──
   if (eventType === "deliverables" && p.deliverables) {
-    const deliverables = p.deliverables as Array<{
-      type: string;
-      format: string;
-      filename: string;
-      file_path: string;
-      download_url: string;
-      report_id?: string;
-      created_at?: number;
-    }>;
+    const deliverables = p.deliverables as BackendDeliverable[];
     const tcId = p.tool_call_id as string | undefined;
     log(
       `   📦 deliverables event received  count=${deliverables.length}  tool_call_id=${tcId ?? "(none)"}`,
@@ -735,6 +790,7 @@ export function dispatchAgentEvent(
         language: tc.language,
         code: tc.code,
         imageDescription: tc.imageDescription,
+        ocrText: tc.ocrText,
         webResults: tc.webResults,
         genResults: tc.genResults,
         output: tc.output,
@@ -791,11 +847,13 @@ export function dispatchAgentEvent(
         updates.durationMs = tc.durationMs;
       }
       if (tc.webResults) updates.webResults = tc.webResults;
+      if (tc.query) updates.query = tc.query;
       if (tc.genResults) updates.genResults = tc.genResults;
       if (tc.output) updates.output = tc.output;
       if (tc.exitCode !== undefined) updates.exitCode = tc.exitCode;
       if (tc.refreshFiles === true) updates.refreshFiles = true;
       if (tc.imageDescription) updates.imageDescription = tc.imageDescription;
+      if (tc.ocrText) updates.ocrText = tc.ocrText;
       Object.assign(updates, persistedToolCallDetails(tc));
       if (tc.error) updates.error = tc.error;
 

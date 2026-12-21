@@ -13,13 +13,12 @@ import logging
 import time
 from typing import Any, Dict, List, Optional
 
-from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
+from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
 from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
-    register_config,
 )
-from app.services.pptx_gen import (
+from app.services.artifacts.pptx_gen import (
     generate_presentation,
     _get_available_templates_from_db,
     _get_templates_with_descriptions,
@@ -266,7 +265,4 @@ PPTX_GEN_CONFIG = ToolConfigDefinition(
     validate_custom=_validate_pptx_custom,
 )
 
-register_config(PPTX_GEN_CONFIG)
-
-
-tool_registry.register(PptxGenTool())
+TOOL_CONFIG = PPTX_GEN_CONFIG

@@ -57,7 +57,7 @@ def main(tmp_path_factory):
     sys.path-register) a persistent site-packages target under the repo's
     data/ directory. The test hook keeps the side effect inside tmp.
     """
-    import app.services.pip_persistence as pip_persistence
+    import app.services.dependencies.pip_persistence as pip_persistence
 
     persist_root = tmp_path_factory.mktemp("pip_persistence")
     site_dir = persist_root / "site"
@@ -93,7 +93,7 @@ def test_get_data_dir_falls_back_when_app_data_unwritable(main, monkeypatch):
                 raise OSError("simulated: /app/data not writable")
             return super().mkdir(*args, **kwargs)
 
-    monkeypatch.setattr(main, "Path", _NoAppDataPath)
+    monkeypatch.setattr(importlib.import_module("app.config"), "Path", _NoAppDataPath)
     result = main._get_data_dir()
 
     expected = Path(main.__file__).parent.parent.parent / "data"
@@ -108,7 +108,7 @@ def test_get_data_dir_raises_when_all_candidates_fail(main, monkeypatch):
         def mkdir(self, *args, **kwargs):
             raise OSError("simulated: everything is read-only")
 
-    monkeypatch.setattr(main, "Path", _FailingPath)
+    monkeypatch.setattr(importlib.import_module("app.config"), "Path", _FailingPath)
     with pytest.raises(OSError, match="read-only"):
         main._get_data_dir()
 
@@ -344,7 +344,7 @@ async def test_seed_default_templates_seeds_all_defaults_when_files_exist(
     _pretend_pptx_files_exist(monkeypatch)
 
     thumb = mock.MagicMock(return_value="thumb-b64")
-    monkeypatch.setattr("app.services.thumbnail_gen.generate_schematic_thumbnail", thumb)
+    monkeypatch.setattr("app.services.artifacts.pptx_thumbnails.generate_schematic_thumbnail", thumb)
 
     with caplog.at_level(logging.INFO, logger="app.main"):
         await main._seed_default_templates()
@@ -374,7 +374,7 @@ async def test_seed_default_templates_seeds_only_slugs_with_files(main, monkeypa
     monkeypatch.setattr("app.db.session.async_session_factory", lambda: fake)
     _pretend_pptx_files_exist(monkeypatch, only_slugs={"modern"})
     monkeypatch.setattr(
-        "app.services.thumbnail_gen.generate_schematic_thumbnail",
+        "app.services.artifacts.pptx_thumbnails.generate_schematic_thumbnail",
         mock.MagicMock(return_value="t"),
     )
 
@@ -397,7 +397,7 @@ async def test_seed_default_templates_thumbnail_failure_still_seeds(
         raise RuntimeError("thumbnail blew up")
 
     monkeypatch.setattr(
-        "app.services.thumbnail_gen.generate_schematic_thumbnail", broken_thumb
+        "app.services.artifacts.pptx_thumbnails.generate_schematic_thumbnail", broken_thumb
     )
 
     with caplog.at_level(logging.WARNING, logger="app.main"):
@@ -416,6 +416,7 @@ async def test_seed_default_templates_thumbnail_failure_still_seeds(
 @pytest.fixture
 def mocked_lifespan_deps(main, monkeypatch):
     """Mock every lifespan dependency that touches DB, apt, or the tool store."""
+    monkeypatch.setattr(main.automation_worker, "monitor", mock.AsyncMock())
     upgrade = mock.Mock()
     monkeypatch.setattr("alembic.command.upgrade", upgrade)
     seed_templates = mock.AsyncMock()
@@ -423,7 +424,7 @@ def mocked_lifespan_deps(main, monkeypatch):
     seed_and_load = mock.AsyncMock(return_value={"seeded": 2, "loaded": 5})
     monkeypatch.setattr("app.agent.tools.config_store.seed_and_load", seed_and_load)
     verify_deps = mock.AsyncMock()
-    monkeypatch.setattr("app.services.deps_manager.verify_deps_on_startup", verify_deps)
+    monkeypatch.setattr("app.services.dependencies.manager.verify_deps_on_startup", verify_deps)
     apply_config = mock.Mock()
     monkeypatch.setattr(main, "_apply_module_config", apply_config)
     return SimpleNamespace(
@@ -603,7 +604,7 @@ async def test_lifespan_idle_sandbox_monitor_stops_only_idle_sandboxes(
     monkeypatch.setattr("app.db.session.async_session_factory", lambda: fake_session)
 
     stop_calls = mock.AsyncMock()
-    monkeypatch.setattr("app.services.sandbox_host.call", stop_calls)
+    monkeypatch.setattr("app.services.sandbox.host.call", stop_calls)
 
     # The monitor sleeps 30 s between ticks. Replace ONLY that sleep: the
     # first tick returns immediately (one DB pass), the second cancels the

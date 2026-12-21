@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.services import rag
+from app.services.retrieval import rag
 
 
 @pytest.fixture
@@ -49,7 +49,7 @@ async def test_search_empty_query_returns_empty(mock_db):
 @pytest.mark.asyncio
 async def test_search_embedding_failure_returns_empty(mock_db):
     """If the embedding call fails, return empty (graceful degradation)."""
-    with patch("app.services.rag.get_embedding", new=AsyncMock(return_value=None)):
+    with patch("app.services.retrieval.rag.get_embedding", new=AsyncMock(return_value=None)):
         result = await rag.search_documents(mock_db, "test query")
     assert result == []
 
@@ -62,7 +62,7 @@ async def test_search_no_candidates_returns_empty(mock_db, conv_id):
     mock_result.all.return_value = []
     mock_db.execute.return_value = mock_result
 
-    with patch("app.services.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
+    with patch("app.services.retrieval.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
         result = await rag.search_documents(
             mock_db,
             "test query",
@@ -82,7 +82,7 @@ async def test_search_with_conversation_id_filters_correctly(mock_db, conv_id):
     mock_result.all.return_value = []
     mock_db.execute.return_value = mock_result
 
-    with patch("app.services.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
+    with patch("app.services.retrieval.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
         await rag.search_documents(
             mock_db,
             "test query",
@@ -109,7 +109,7 @@ async def test_search_without_conversation_id_only_public(mock_db):
     mock_result.all.return_value = []
     mock_db.execute.return_value = mock_result
 
-    with patch("app.services.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
+    with patch("app.services.retrieval.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
         await rag.search_documents(mock_db, "test query")
 
     stmt = mock_db.execute.call_args[0][0]
@@ -155,7 +155,7 @@ async def test_explicit_document_selection_scopes_vector_and_keyword_queries(moc
     ranks = MagicMock()
     ranks.__iter__.return_value = iter([])
     mock_db.execute.side_effect = [vector, keyword, ranks]
-    with patch("app.services.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
+    with patch("app.services.retrieval.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
         result = await rag.search_documents(
             mock_db, "test query", conversation_id=conv_id, document_ids=[selected]
         )
@@ -185,7 +185,7 @@ async def test_search_returns_ranked_sources(mock_db, conv_id):
     # First call = vector search, second = BM25
     mock_db.execute.side_effect = [vector_result, bm25_result]
 
-    with patch("app.services.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
+    with patch("app.services.retrieval.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
         result = await rag.search_documents(
             mock_db,
             "query",
@@ -215,7 +215,7 @@ async def test_search_similarity_cutoff_drops_low_matches(mock_db, conv_id):
 
     mock_db.execute.side_effect = [vector_result, bm25_result]
 
-    with patch("app.services.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
+    with patch("app.services.retrieval.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
         result = await rag.search_documents(
             mock_db,
             "query",
@@ -247,7 +247,7 @@ async def test_search_per_doc_cap(mock_db, conv_id):
 
     mock_db.execute.side_effect = [vector_result, bm25_result]
 
-    with patch("app.services.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
+    with patch("app.services.retrieval.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
         result = await rag.search_documents(
             mock_db,
             "query",
@@ -285,7 +285,7 @@ async def test_search_total_top_k_cap(mock_db, conv_id):
 
     mock_db.execute.side_effect = [vector_result, bm25_result]
 
-    with patch("app.services.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
+    with patch("app.services.retrieval.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
         result = await rag.search_documents(
             mock_db,
             "query",
@@ -308,7 +308,7 @@ async def test_search_custom_top_k(mock_db, conv_id):
 
     mock_db.execute.side_effect = [vector_result, bm25_result]
 
-    with patch("app.services.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
+    with patch("app.services.retrieval.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
         result = await rag.search_documents(
             mock_db,
             "query",

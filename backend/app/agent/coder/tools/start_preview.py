@@ -1,8 +1,8 @@
 """start preview tool: schema and execution."""
 
 import json
-from app.services import sandbox_host
-from app.services.sandbox_manager import remember_preview_command
+from app.services.sandbox import host as sandbox_host
+from app.services.sandbox.manager import remember_preview_command
 from app.agent.coder.tools.common import FRONTEND_PORT
 from app.agent.coder.tools.common import BACKEND_PORT
 from app.agent.coder.tools.schema import _function

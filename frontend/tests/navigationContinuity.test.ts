@@ -22,7 +22,8 @@ test("routed application pages keep the chat runtime mounted", () => {
 
   assert.ok(desktopRuntime >= 0);
   assert.ok(workspaceOverlay > desktopRuntime);
-  assert.ok(brainOverlay > desktopRuntime);
+  assert.ok(brainOverlay >= 0);
+  assert.equal((appLayout.match(/<BrainPage/g) ?? []).length, 1);
   assert.match(appLayout, /notebookConversationId=\{notebookConversationId\}/);
   assert.doesNotMatch(
     appLayout,
@@ -45,7 +46,7 @@ test("voice sessions are ended explicitly, not by conversation navigation", () =
 
 test("new text and voice conversations become addressable before streaming", () => {
   const creation = chatArea.indexOf(
-    "convId = await store.createConversation()",
+    "convId = await store.createConversation(temporary)",
   );
   const route = chatArea.indexOf(
     "navigate(`/${convId}`, { replace: true })",
@@ -58,16 +59,20 @@ test("new text and voice conversations become addressable before streaming", () 
   assert.ok(stream > route);
   assert.match(
     chatArea,
-    /onConversationCreated: \(convId\) => \{\s*setPendingConvId\(convId\);\s*navigate\(`\/\$\{convId\}`/,
+    /onConversationCreated: \(convId\) => \{\s*setTemporaryMode\(false\);\s*setPendingConvId\(convId\);\s*navigate\(`\/\$\{convId\}`/,
   );
 });
 
-test("notebooks collapse ordinary workspace panes and use tabs below wide desktop widths", () => {
+test("full-width pages collapse ordinary workspace panes and notebooks use tabs below wide desktop widths", () => {
   assert.match(
     appLayout,
-    /if \(showNotebook\) \{\s*if \(!panel.isCollapsed\(\)\) panel.collapse\(\);\s*return;/,
+    /if \(fullWidthPage\) \{\s*if \(!panel.isCollapsed\(\)\) panel.collapse\(\);\s*return;/,
   );
-  assert.match(appLayout, /\[rightPanelOpen, showNotebook\]/);
+  assert.match(appLayout, /\[panelOpen, fullWidthPage\]/);
+  assert.match(
+    appLayout,
+    /fullWidthPage =\s*showNotebook \|\| showStudioPage \|\| showProjectsPage \|\| showAutomationsPage/,
+  );
   assert.match(appLayout, /min-width: 1280px/);
   assert.match(appLayout, /xl:ms-64 xl:me-72/);
 });

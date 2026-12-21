@@ -1,5 +1,6 @@
-export type BrainTab = "memories" | "history" | "skills" | "tools";
+export type BrainTab = "memories" | "history" | "skills" | "tools" | "models";
 export type WorkspaceSection =
+  | "images"
   | "documents"
   | "templates"
   | "generated"
@@ -7,11 +8,18 @@ export type WorkspaceSection =
   | "sandboxes"
   | "artifacts";
 
-const brainTabs = new Set<BrainTab>(["memories", "history", "skills", "tools"]);
+const brainTabs = new Set<BrainTab>([
+  "memories",
+  "history",
+  "skills",
+  "tools",
+  "models",
+]);
 
 const workspaceSections = new Set<WorkspaceSection>([
   "artifacts",
   "documents",
+  "images",
   "templates",
   "generated",
   "assets",
@@ -28,6 +36,18 @@ export function isLearnRoute(pathname: string): boolean {
 
 export function isWorkspaceRoute(pathname: string): boolean {
   return pathname === "/workspace" || pathname.startsWith("/workspace/");
+}
+
+export function isAutomationsRoute(pathname: string): boolean {
+  return pathname === "/automations";
+}
+
+export function isProjectsRoute(pathname: string): boolean {
+  return pathname === "/projects" || pathname.startsWith("/projects/");
+}
+
+export function isStudioRoute(pathname: string): boolean {
+  return pathname === "/studio" || pathname.startsWith("/studio/");
 }
 
 export function getBrainRoute(pathname: string): {
@@ -55,4 +75,15 @@ export function brainTabPath(tab: BrainTab): string {
 
 export function workspaceSectionPath(section: WorkspaceSection): string {
   return `/workspace/${section}`;
+}
+
+/** Keep saved links from before Studio was split from the image library. */
+export function legacyStudioUrl(
+  pathname: string,
+  search: string,
+): string | null {
+  const params = new URLSearchParams(search);
+  return pathname === "/workspace/images" && params.has("generation")
+    ? `/studio?${params}`
+    : null;
 }

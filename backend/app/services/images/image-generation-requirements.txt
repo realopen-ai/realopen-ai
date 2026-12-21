@@ -1,0 +1,6 @@
+diffusers==0.43.0
+transformers>=4.56,<6
+accelerate>=1.0,<2
+torch>=2.6,<3
+safetensors>=0.4,<1
+pillow>=12.2,<14

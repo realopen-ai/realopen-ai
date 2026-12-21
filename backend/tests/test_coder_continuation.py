@@ -8,11 +8,12 @@ import pytest
 
 from app.agent.coder import provider
 from app.agent.coder.context import tokens
-from app.agent.coder.tools import dispatch_tool
+from app.agent.coder.registry import dispatch_tool
 from app.agent.coder.working_state import RunState, inspection_step
 from app.agent.protocol import assistant_call_message, tool_result_message
 from app.config import settings
-from app.services import agent_settings, coder_settings, context_compactor as cc
+from app.services.agent_runtime import context_compactor as cc, settings as agent_settings
+from app.services.sandbox import coder_settings
 
 
 @pytest.fixture(autouse=True)

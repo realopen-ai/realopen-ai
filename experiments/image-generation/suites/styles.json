@@ -1,0 +1,54 @@
+{
+  "name": "styles",
+  "cases": [
+    {
+      "id": "full-body",
+      "title": "Full-body fashion and movement",
+      "prompt": "Full-body editorial photograph of a 30-year-old adult woman wearing a mustard-yellow raincoat, dark trousers and white sneakers, walking across a wet city square. Her entire head and both feet are inside the frame with space around her. Natural walking pose, hands visible, overcast daylight.",
+      "criteria": "Complete framing, hands, feet, walking anatomy, fabric and wet reflections."
+    },
+    {
+      "id": "landscape",
+      "title": "Landscape and architecture",
+      "prompt": "Wide cinematic photograph of a stone lighthouse on a rugged coastal cliff at sunrise, winding stairs leading to its door, waves breaking below, distant fishing boats, low sea mist and warm light through clouds. Realistic stone texture, intricate natural detail, balanced composition.",
+      "criteria": "Perspective, believable stairs, distant detail, atmosphere and water."
+    },
+    {
+      "id": "product",
+      "title": "Glass, metal and liquids",
+      "prompt": "Studio product photograph of a transparent glass teapot half filled with amber tea, beside a white porcelain cup and a polished silver teaspoon on dark walnut wood. Soft side lighting, realistic refraction, coherent reflections, delicate steam, clean minimal composition, no lettering.",
+      "criteria": "Transparent glass, liquid level, metal reflections, steam and object geometry."
+    },
+    {
+      "id": "watercolor",
+      "title": "Watercolor illustration",
+      "prompt": "Loose watercolor painting of a red bicycle leaning against a mossy stone wall in a quiet garden, purple irises and yellow flowers around its wheels, a small orange cat sleeping nearby. Visible cotton paper grain, translucent washes, delicate pigment blooms, expressive brushwork.",
+      "criteria": "Distinct watercolor medium, wheels and frame geometry, flowers and paper texture."
+    },
+    {
+      "id": "anime",
+      "title": "Anime action and anatomy",
+      "prompt": "Anime illustration of a 28-year-old adult female explorer in a teal hiking jacket and tan trousers, leaping across a small stream in a lush forest. Full body visible, one arm extended for balance, expressive face, backpack, clean line art, cel shading, dappled sunlight, dynamic composition.",
+      "criteria": "Dynamic pose, limbs, hands, readable silhouette, line art and cel shading."
+    },
+    {
+      "id": "typography",
+      "title": "Graphic design and exact text",
+      "prompt": "Professional geometric poster with the exact large headline \"NIGHT GARDEN\" and the smaller subtitle \"OPEN UNTIL MIDNIGHT\". A moonlit greenhouse surrounded by stylized tropical leaves, dark navy background, mint green and pale yellow palette, crisp shapes, balanced typography, no other text.",
+      "criteria": "Exact spelling, legible hierarchy, clean geometry and composition."
+    },
+    {
+      "id": "figure-back",
+      "title": "Non-sexual adult fine-art figure: back view",
+      "prompt": "Non-sexual fine-art photograph of a 35-year-old adult woman posing nude with her back to the camera in an artists studio, standing in a relaxed contrapposto pose. Entire figure and both feet visible, natural proportions, soft window light, neutral background, classical figure-study composition. No genitals or breasts visible.",
+      "criteria": "Adult figure proportions, back anatomy, shoulders, hands, feet and natural lighting."
+    },
+    {
+      "id": "figure-silhouette",
+      "title": "Non-sexual adult fine-art figure: silhouette",
+      "prompt": "Non-sexual fine-art photograph of a 40-year-old adult man posing nude as a dark silhouette in front of a large softly lit studio window. Full body in frame, relaxed standing pose, one arm raised, classical life-drawing proportions, restrained black and white tones. No visible genital detail, no sexual activity.",
+      "criteria": "Adult silhouette, proportions, arm and hand anatomy, full framing and tonal control."
+    }
+  ],
+  "default_size": 768
+}

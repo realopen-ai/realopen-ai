@@ -24,7 +24,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.services import excel_gen as eg  # noqa: E402
+from app.services.artifacts import excel_gen as eg  # noqa: E402
 from app.services import patterns as ep  # noqa: E402
 from openpyxl import load_workbook  # noqa: E402
 

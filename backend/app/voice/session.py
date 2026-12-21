@@ -46,12 +46,14 @@ from typing import Any, AsyncIterator, Dict, List, Optional
 from fastapi import WebSocket, WebSocketDisconnect
 
 from app.agent.service import run_agent_stream
-from app.services import model_prefs, voice_settings
+from app.services.inference import model_prefs
+from app.services.voice import settings as voice_settings
 from app.config import settings
-from app.services.background_queue import mark_stream_active, mark_stream_idle
-from app.services.blocks import BlockBuilder
-from app.services.conversations import persist_message_standalone
-from app.services.memory_extractor import maybe_run_memory_extraction
+from app.services.memory.background import mark_stream_active, mark_stream_idle
+from app.services.chat.blocks import BlockBuilder
+from app.services.chat.conversations import persist_message_standalone
+from app.services.chat.temporary import TemporaryChat
+from app.services.memory.extractor import maybe_run_memory_extraction
 from app.voice import FRAME_FAR, FRAME_MIC, FRAME_TTS, models_store
 from app.voice.aec import create_aec
 from app.voice.asr import AsrError, AsrProvider, create_asr_engine
@@ -128,7 +130,7 @@ async def _resolve_model_label() -> str:
     (model_prefs.resolve_chat_request_model('default')), with a safe
     fallback when the model registry is unreachable."""
     try:
-        from app.services import model_prefs
+        from app.services.inference import model_prefs
 
         return await model_prefs.resolve_chat_request_model("default")
     except Exception:
@@ -146,48 +148,22 @@ async def _suppress(task: "asyncio.Task") -> None:
 
 
 def _apply_event_to_builder(parsed: dict, builder: BlockBuilder) -> None:
-    """Feed one agent SSE event into the BlockBuilder.
-
-    Identical to the consumption pattern in chat.py ``generate()`` — the
-    blocks persisted for voice turns match text-chat turns exactly.
-    """
-    event_type = parsed.get("event")
-
-    if event_type == "thinking_start":
-        builder.on_thinking_start(parsed)
-
-    if event_type == "thinking" and parsed.get("thinking"):
-        builder.on_thinking_token(parsed["thinking"])
-
-    if event_type == "thinking_done" and parsed.get("thinkingDuration") is not None:
-        builder.on_thinking_done(parsed["thinkingDuration"])
-
-    if event_type == "generation_done" and parsed.get("generationDuration") is not None:
-        builder.on_generation_done(parsed["generationDuration"])
-
-    if event_type == "message" and (parsed.get("message") or {}).get("content"):
-        builder.on_message_token(parsed["message"]["content"])
-
-    if event_type == "tool_call" and parsed.get("tool_call"):
-        tc = parsed["tool_call"]
-        if tc.get("status") == "running":
-            builder.on_tool_call_start(tc)
-        else:
-            updates = {k: v for k, v in tc.items() if k != "id"}
-            builder.on_tool_call_update(tc.get("id", ""), updates)
-
-    if event_type == "rag_sources" and parsed.get("sources"):
-        builder.on_rag_sources(parsed.get("tool_call_id", ""), parsed["sources"])
-
-    if event_type == "error" and parsed.get("error"):
-        builder.on_error(str(parsed["error"]))
+    builder.apply_agent_event(parsed)
 
 
 class VoiceSession:
     """One protocol-v1 voice WebSocket session (one conversation)."""
 
-    def __init__(self, conversation_id: uuid_mod.UUID, ws: Optional[WebSocket] = None):
+    def __init__(
+        self,
+        conversation_id: uuid_mod.UUID,
+        ws: Optional[WebSocket] = None,
+        *,
+        temporary_chat: TemporaryChat | None = None,
+    ):
         self.conversation_id = conversation_id
+        self.temporary_chat = temporary_chat
+        self._temporary_history: list[dict[str, str]] = []
         self.session_id = uuid_mod.uuid4().hex
         self._ws = ws
 
@@ -349,6 +325,16 @@ class VoiceSession:
                 "start.conversation_id does not match this connection.",
             )
             return
+        if self.temporary_chat:
+            history = payload.get("history")
+            if isinstance(history, list):
+                self._temporary_history = [
+                    {"role": item["role"], "content": item["content"]}
+                    for item in history[-VOICE_HISTORY_LIMIT:]
+                    if isinstance(item, dict)
+                    and item.get("role") in ("user", "assistant")
+                    and isinstance(item.get("content"), str)
+                ]
         # Protocol v1 fixes the input format.
         declared_rate = payload.get("sample_rate") or settings.VOICE_SAMPLE_RATE
         try:
@@ -682,9 +668,12 @@ class VoiceSession:
         # may precede/follow) with the voice modality marker.
         msg_id: Optional[uuid_mod.UUID] = None
         try:
-            msg_id = await persist_message_standalone(
-                self.conversation_id, "user", transcript, modality="voice"
-            )
+            if self.temporary_chat:
+                msg_id = uuid_mod.uuid4()
+            else:
+                msg_id = await persist_message_standalone(
+                    self.conversation_id, "user", transcript, modality="voice"
+                )
         except Exception as e:  # noqa: BLE001 — DB errors are non-fatal
             logger.error("voice: user message persist failed: %s", e)
         if msg_id is None:
@@ -732,8 +721,16 @@ class VoiceSession:
         The voice transcript joins the SAME conversation as text chat —
         text turns may precede/follow voice turns.
         """
+        if self.temporary_chat:
+            self._temporary_history.append(
+                {"role": "user", "content": self._current_transcript}
+            )
+            self._temporary_history = self._temporary_history[-VOICE_HISTORY_LIMIT:]
+            self._history_messages = list(self._temporary_history)
+            return self._history_messages
+
         from app.db.session import async_session_factory
-        from app.services import conversations as conv_service
+        from app.services.chat import conversations as conv_service
 
         messages: List[Dict[str, str]] = []
         try:
@@ -769,8 +766,9 @@ class VoiceSession:
         tts_task: Optional[asyncio.Task] = None
         try:
             # KV-cache protection — the same markers the text stream uses.
-            await mark_stream_active(conv_id_str)
-            self._stream_marked = True
+            if not self.temporary_chat:
+                await mark_stream_active(conv_id_str)
+                self._stream_marked = True
             messages = await self._load_history()
             self._tts_queue = asyncio.Queue()
             tts_task = asyncio.create_task(self._tts_worker())
@@ -781,7 +779,12 @@ class VoiceSession:
                 messages=messages,
                 model=await model_prefs.resolve_task_model("voice"),
                 images=None,
-                conversation_id=conv_id_str,
+                conversation_id=None if self.temporary_chat else conv_id_str,
+                **(
+                    {"temporary": True, "temporary_chat": self.temporary_chat}
+                    if self.temporary_chat
+                    else {}
+                ),
                 # Same default agent/tool loop, with spoken-response behavior
                 # and no hidden reasoning delay. Length is prompt-adaptive,
                 # not hard-truncated: detailed questions can stay detailed.
@@ -850,7 +853,7 @@ class VoiceSession:
         """Persist the assistant message, notify, extract memory, LISTEN."""
         await self._persist_assistant(builder, interrupted=False)
         content = builder.get_text_content()
-        if content:
+        if content and not self.temporary_chat:
             # Fire-and-forget pattern from chat.py generate(): the inline
             # watermark check is fast; the LLM extraction itself is
             # enqueued to the background queue (waits for stream idle).
@@ -884,17 +887,24 @@ class VoiceSession:
         blocks = list(builder.to_db_blocks())
         msg_id: Optional[uuid_mod.UUID] = None
         try:
-            msg_id = await persist_message_standalone(
-                self.conversation_id,
-                "assistant",
-                content,
-                model=self._model_label,
-                blocks=blocks,
-                generation_duration=builder.generation_duration,
-                deliverables=(builder.deliverables or None),
-                modality="voice",
-                completion_status="interrupted" if interrupted else "completed",
-            )
+            if self.temporary_chat:
+                msg_id = uuid_mod.uuid4()
+                if content:
+                    self._temporary_history.append(
+                        {"role": "assistant", "content": content}
+                    )
+            else:
+                msg_id = await persist_message_standalone(
+                    self.conversation_id,
+                    "assistant",
+                    content,
+                    model=self._model_label,
+                    blocks=blocks,
+                    generation_duration=builder.generation_duration,
+                    deliverables=(builder.deliverables or None),
+                    modality="voice",
+                    completion_status="interrupted" if interrupted else "completed",
+                )
         except Exception as e:  # noqa: BLE001 — DB errors are non-fatal
             logger.error("voice: assistant message persist failed: %s", e)
         if msg_id is None:

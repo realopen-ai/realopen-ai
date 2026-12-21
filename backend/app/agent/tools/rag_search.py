@@ -9,7 +9,7 @@ Why a tool (not always-inject):
 
 The tool:
   1. Receives a `query` from the LLM (the question to ground).
-  2. Calls app.services.rag.search_documents with the active conversation_id
+  2. Calls app.services.retrieval.rag.search_documents with the active conversation_id
      so private docs tied to this conversation are included alongside
      public docs.
   3. Returns the chunks as a formatted string for the LLM (with [Source N]
@@ -30,14 +30,13 @@ import uuid
 from app.learn.notebooks import selected_document_ids
 from typing import Optional, List
 
-from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
+from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
 from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
-    register_config,
 )
 from app.db.session import async_session_factory
-from app.services import rag as rag_service
+from app.services.retrieval import rag as rag_service
 
 logger = logging.getLogger(__name__)
 
@@ -78,13 +77,28 @@ class RagSearchTool(BaseTool):
                 "type": "string",
                 "description": "Search query to find relevant document excerpts",
             },
+            "exact_text": {
+                "type": "string",
+                "maxLength": 300,
+                "description": "For an exact name or phrase in an attachment, provide just that literal text.",
+            },
+            "attachment_id": {
+                "type": "string",
+                "description": "Optional exact attachment ID from the conversation's file metadata.",
+            },
         }
 
     def get_required_params(self) -> List[str]:
         return ["query"]
 
     async def execute(
-        self, *, query: str, conversation_id: Optional[str] = None, **kwargs
+        self,
+        *,
+        query: str,
+        conversation_id: Optional[str] = None,
+        exact_text: str | None = None,
+        attachment_id: str | None = None,
+        **kwargs,
     ) -> ToolResult:
         """Run the RAG search and return formatted results for the LLM.
 
@@ -118,7 +132,25 @@ class RagSearchTool(BaseTool):
             _log("empty query — nothing to search")
             return self.invalid_arguments("No query provided.", tool_call)
 
-        _log("execute START  query=%r  conv=%s", query[:80], conversation_id)
+        temporary = kwargs.get("_temporary_chat")
+        attachment_ids = kwargs.get("_attachment_ids")
+        if attachment_id:
+            matching_ids = [
+                ident for ident in attachment_ids or [] if str(ident) == attachment_id
+            ]
+            if not matching_ids:
+                return self.invalid_arguments(
+                    "Choose an attachment ID in the current search scope.", tool_call
+                )
+            attachment_ids = matching_ids
+        exact_text = exact_text.strip() if exact_text else None
+        if exact_text and attachment_ids is None:
+            return self.invalid_arguments(
+                "exact_text is available for attachment searches. Use query for library search.",
+                tool_call,
+            )
+        if not temporary:
+            _log("execute START  query=%r  conv=%s", query[:80], conversation_id)
 
         # Parse conversation_id (it arrives as a string from the LLM/tool args)
         conv_uuid: Optional[uuid.UUID] = None
@@ -136,18 +168,38 @@ class RagSearchTool(BaseTool):
             # Retrieval knobs come from the persisted tool configuration
             # (Brain ▸ Tools ▸ Document Search); defaults mirror the
             # global RAG_* env settings.
-            top_k_per_doc, top_k_total, cutoff = _configured_retrieval()
-            async with async_session_factory() as db:
-                document_ids = await selected_document_ids(db, conv_uuid)
-                sources = await rag_service.search_documents(
-                    db,
-                    query=query,
-                    conversation_id=conv_uuid,
-                    top_k_per_doc=top_k_per_doc,
-                    top_k_total=top_k_total,
-                    similarity_cutoff=cutoff,
-                    document_ids=document_ids,
+            top_k_per_doc, top_k_total, cutoff = configured_retrieval()
+            if attachment_ids == []:
+                sources = []
+            elif temporary and attachment_ids is not None:
+                sources = temporary.search(
+                    query,
+                    top_k_total,
+                    document_ids=attachment_ids,
+                    exact_text=exact_text,
                 )
+            else:
+                async with async_session_factory() as db:
+                    if exact_text:
+                        sources = await rag_service.search_attachment_text(
+                            db, attachment_ids, exact_text, top_k_total
+                        )
+                    else:
+                        document_ids = (
+                            attachment_ids
+                            if attachment_ids is not None
+                            else await selected_document_ids(db, conv_uuid)
+                        )
+                        sources = await rag_service.search_documents(
+                            db,
+                            query=query,
+                            conversation_id=conv_uuid,
+                            top_k_per_doc=top_k_per_doc,
+                            top_k_total=top_k_total,
+                            similarity_cutoff=cutoff,
+                            document_ids=document_ids,
+                            **({"rerank": False} if attachment_ids is not None else {}),
+                        )
         except Exception as e:
             _log("search FAILED: %s", e)
             tool_call.status = "error"
@@ -164,6 +216,10 @@ class RagSearchTool(BaseTool):
         # `output` field for the LLM-facing text, and put the structured
         # sources in a separate attribute.
         formatted = rag_service.format_sources_for_llm(sources)
+        if attachment_ids == []:
+            formatted = "No uploaded documents were available to search for this turn."
+        elif exact_text and not sources:
+            formatted = "No exact match found in the extracted text of the selected attachments."
         source_dicts = [rag_service.retrieved_source_to_dict(s) for s in sources]
 
         tool_call.status = "completed"
@@ -173,13 +229,14 @@ class RagSearchTool(BaseTool):
         # ToolCall is a dataclass so we can attach ad-hoc attributes.
         tool_call.rag_sources = source_dicts  # type: ignore[attr-defined]
 
-        _log(
-            "execute DONE  query=%r  conv=%s  sources=%d  time=%.2fs",
-            query[:80],
-            conv_uuid,
-            len(sources),
-            time.time() - start,
-        )
+        if not temporary:
+            _log(
+                "execute DONE  query=%r  conv=%s  sources=%d  time=%.2fs",
+                query[:80],
+                conv_uuid,
+                len(sources),
+                time.time() - start,
+            )
 
         return ToolResult(
             success=True,
@@ -191,7 +248,7 @@ class RagSearchTool(BaseTool):
 # ── Configuration definition (Brain ▸ Tools ▸ Document Search) ────
 
 
-def _configured_retrieval() -> tuple:
+def configured_retrieval() -> tuple:
     """The persisted retrieval settings, or the global defaults.
 
     Returns (top_k_per_doc, top_k_total, similarity_cutoff) — any of
@@ -306,9 +363,8 @@ RAG_SEARCH_CONFIG = ToolConfigDefinition(
     validate_custom=_validate_rag_custom,
 )
 
-register_config(RAG_SEARCH_CONFIG)
+TOOL_CONFIG = RAG_SEARCH_CONFIG
 
 
 # Register the tool
-tool_registry.register(RagSearchTool())
 logger.info("[rag_tool] RagSearchTool registered")

@@ -13,7 +13,7 @@ Scope:
   _validate_code_exec_custom validator.
 
 Mocks:
-- app.services.sandbox_commands.persist_general_code_command is patched
+- app.services.sandbox.commands.persist_general_code_command is patched
   (never a real DB session).
 - subprocess.run is patched to raise TimeoutExpired for the timeout
   branch (no real slow child processes).
@@ -34,7 +34,6 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-import app.agent.tools  # noqa: E402,F401
 from app.agent.base import ToolType, get_tool_registry  # noqa: E402
 from app.agent.tools.code_exec import (  # noqa: E402
     DEFAULT_TIMEOUT_S,

@@ -30,16 +30,14 @@ from app.agent.base import (
     ToolResult,
     ToolType,
     ToolArgumentError,
-    tool_registry,
 )
 from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
-    register_config,
 )
-from app.services.report_gen import generate_report
+from app.services.artifacts.report_gen import generate_report
 from app.agent.tools import config_store
-from app.services import artifacts as artifact_service
+from app.services.artifacts import store as artifact_service
 from app.db.session import async_session_factory
 from fastapi import HTTPException
 
@@ -389,9 +387,8 @@ REPORT_GEN_CONFIG = ToolConfigDefinition(
     validate_custom=_validate_report_custom,
 )
 
-register_config(REPORT_GEN_CONFIG)
+TOOL_CONFIG = REPORT_GEN_CONFIG
 
 
 # Register the tool
-tool_registry.register(ReportGenTool())
 logger.info("[report_gen_tool] ReportGenTool registered")

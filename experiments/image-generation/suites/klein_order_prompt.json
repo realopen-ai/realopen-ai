@@ -1,0 +1,57 @@
+{
+  "title": "Klein reference order \u00d7 replacement instruction \u00d7 seed",
+  "cases": [
+    {
+      "id": "scene-first-original",
+      "title": "Scene First / original",
+      "references": [
+        "scene",
+        "woman",
+        "bottle"
+      ],
+      "prompt": "A candid photograph of the woman from image 2 sitting beside the man in the red jacket from image 1 at an outdoor cafe table. She holds the perfume bottle from image 3 in her right hand. Preserve their identities and the perfume bottle shape. Soft natural daylight.",
+      "order": "scene-first",
+      "prompt_style": "original",
+      "check": "Is the perfume bottle visibly present and recognisable, with the yellow book removed? Compare the intended identities and hand placement. Score this visually; conditioning checks alone do not establish success."
+    },
+    {
+      "id": "scene-first-explicit-replacement",
+      "title": "Scene First / explicit replacement",
+      "references": [
+        "scene",
+        "woman",
+        "bottle"
+      ],
+      "prompt": "A candid photograph of the woman from image 2 sitting beside the man in the red jacket from image 1 at an outdoor cafe table. She holds the perfume bottle from image 3 in her right hand. Preserve their identities and the perfume bottle shape. Soft natural daylight. Replace the yellow book with this perfume bottle. She is holding the bottle rather than a book. Keep the bottle clearly visible above the table.",
+      "order": "scene-first",
+      "prompt_style": "explicit-replacement",
+      "check": "Is the perfume bottle visibly present and recognisable, with the yellow book removed? Compare the intended identities and hand placement. Score this visually; conditioning checks alone do not establish success."
+    },
+    {
+      "id": "bottle-first-original",
+      "title": "Bottle First / original",
+      "references": [
+        "bottle",
+        "scene",
+        "woman"
+      ],
+      "prompt": "A candid photograph of the woman from image 3 sitting beside the man in the red jacket from image 2 at an outdoor cafe table. She holds the perfume bottle from image 1 in her right hand. Preserve their identities and the perfume bottle shape. Soft natural daylight.",
+      "order": "bottle-first",
+      "prompt_style": "original",
+      "check": "Is the perfume bottle visibly present and recognisable, with the yellow book removed? Compare the intended identities and hand placement. Score this visually; conditioning checks alone do not establish success."
+    },
+    {
+      "id": "bottle-first-explicit-replacement",
+      "title": "Bottle First / explicit replacement",
+      "references": [
+        "bottle",
+        "scene",
+        "woman"
+      ],
+      "prompt": "A candid photograph of the woman from image 3 sitting beside the man in the red jacket from image 2 at an outdoor cafe table. She holds the perfume bottle from image 1 in her right hand. Preserve their identities and the perfume bottle shape. Soft natural daylight. Replace the yellow book with this perfume bottle. She is holding the bottle rather than a book. Keep the bottle clearly visible above the table.",
+      "order": "bottle-first",
+      "prompt_style": "explicit-replacement",
+      "check": "Is the perfume bottle visibly present and recognisable, with the yellow book removed? Compare the intended identities and hand placement. Score this visually; conditioning checks alone do not establish success."
+    }
+  ]
+}

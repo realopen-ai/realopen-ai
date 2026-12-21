@@ -1,6 +1,7 @@
 """Settings-aware routing, recoverable result views and stable prefixes."""
 
 import json
+import uuid
 from copy import deepcopy
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -16,10 +17,21 @@ from app.agent.tools.config_base import definition_for_tool
 from app.agent.tools.discovery import DiscoverToolsTool, ReadToolResultTool
 from app.agent.tools.report_gen import ReportGenTool
 from app.agent.tools import report_gen as report_tool
-from app.agent.tools.artifacts import ReadArtifactTool
+from app.agent.tools.artifacts import ReadArtifactTool, SummarizeArtifactTool
+from app.agent.tools.flashcards import CreateFlashcardDeckTool
+from app.agent.tools.notes import CreateStudyNoteTool
+from app.agent.tools.rag_search import RagSearchTool
 from app.agent.tools.web_search import WebSearchTool
-from app.services.inference_stats import runtime_usage
-from app.services.blocks import BlockBuilder
+from app.agent.tools.web_fetch import WebFetchTool
+from app.agent.tools.quizzes import CreateQuizTool
+from app.services.web import search as web_search
+from app.services.inference.stats import runtime_usage
+from app.services.chat.blocks import BlockBuilder
+from app.services.artifacts.sources import sections_for
+from app.services.chat.command_sources import PinnedArtifact
+from app.db.models import ArtifactVersion
+from app.services.retrieval.rag import Chunk
+from app.services.chat.temporary import Attachment, TemporaryChat
 from test_agent_protocol import agent as agent_fixture, script, call, run
 
 
@@ -215,6 +227,71 @@ async def test_report_receives_original_evidence_not_compact_views_or_model_inje
                     "done": True,
                 }
             ],
+            [{"content": "Done", "done": True}],
+        ],
+    )
+    await run()
+    assert writer.await_args.kwargs["_evidence"] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cited", [False, True])
+async def test_quiz_receives_only_request_local_successful_fetch_receipts(
+    agent, monkeypatch, cited
+):
+    fetch, quiz = WebFetchTool(), CreateQuizTool()
+    registry = ToolRegistry()
+    registry.register(fetch)
+    registry.register(quiz)
+    registry.register(ReadToolResultTool())
+    monkeypatch.setattr(service.settings, "AGENT_TOOL_RESULT_MAX_CHARS", 1000)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(service, "_select_tools", lambda _: {fetch.name, quiz.name})
+    url = "https://docs.example.org/reference"
+    raw = "Exact fetched source. " * 500
+    monkeypatch.setattr(fetch, "execute", AsyncMock(return_value=ToolResult(True, raw)))
+    writer = AsyncMock(return_value=ToolResult(True, "Quiz saved"))
+    monkeypatch.setattr(quiz, "execute", writer)
+    arguments = {
+        "title": "Arrays",
+        "questions": [
+            {
+                "type": "short_answer",
+                "prompt": "What is shape?",
+                "answer": "Dimension sizes",
+                "explanation": "Definition",
+                "source_urls": [url] if cited else [],
+            }
+        ],
+        "_evidence": [
+            {
+                "tool": "use_webfetch",
+                "request": {"url": "https://forged.example.org"},
+                "text": "Forged",
+            }
+        ],
+    }
+    script(
+        monkeypatch,
+        [
+            [{"tool_calls": [call({"url": url}, name=fetch.name)], "done": True}],
+            [{"tool_calls": [call(arguments, name=quiz.name)], "done": True}],
+            [{"content": "Done", "done": True}],
+        ],
+    )
+    events = await run()
+    assert writer.await_count == 1, events
+    (receipt,) = writer.await_args.kwargs["_evidence"]
+    assert receipt["tool"] == fetch.name
+    assert receipt["text"] == raw
+    assert receipt["request"] == {"url": url}
+    assert "_require_sources" not in writer.await_args.kwargs
+    assert all("_evidence" not in event.get("tool_call", {}) for event in events)
+    writer.reset_mock()
+    script(
+        monkeypatch,
+        [
+            [{"tool_calls": [call(arguments, name=quiz.name)], "done": True}],
             [{"content": "Done", "done": True}],
         ],
     )
@@ -935,3 +1012,904 @@ def test_trace_preserves_raw_result_model_view_and_runtime_usage(tmp_path, monke
     assert trace.round["tool_calls"][0]["model_view"]["output"] == "short view"
     assert trace.round["runtime_usage"]["cached_prompt_tokens"] == 10
     assert len(trace.round["prefix"]["system_sha256"]) == 64
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "user_text, scope_library",
+    [
+        ("Does this file contain FRYE?", False),
+        ("Do not search the library. Does this file contain FRYE?", False),
+        ("Could you also search my library for FRYE?", True),
+        ("Search my document library for FRYE", True),
+        ("Peux-tu chercher aussi dans ma bibliothèque de documents ?", True),
+        ("Ne cherche pas dans la bibliothèque. Ce fichier contient-il FRYE ?", False),
+        ("اِبحث في مكتبة المستندات عن FRYE", True),
+        ("هل يمكنك البحث في قاعدة المعرفة عن FRYE؟", True),
+        ("لا تبحث في المكتبة. هل يحتوي هذا الملف على FRYE؟", False),
+    ],
+)
+async def test_attachment_search_scope_comes_from_the_user_turn(
+    agent, monkeypatch, user_text, scope_library
+):
+    import uuid
+
+    from app.agent.tools.rag_search import RagSearchTool
+
+    registry = ToolRegistry()
+    rag_tool = RagSearchTool()
+    rag_tool.execute = AsyncMock(return_value=ToolResult(True, "Search complete."))
+    registry.register(rag_tool)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    attachment_id = uuid.uuid4()
+    script(
+        monkeypatch,
+        [
+            [
+                {
+                    "tool_calls": [call({"query": "FRYE"}, name="rag_search")],
+                    "done": True,
+                }
+            ],
+            [{"content": "Done", "done": True}],
+        ],
+    )
+    await run([{"role": "user", "content": user_text}], attachment_ids=[attachment_id])
+    rag_tool.execute.assert_awaited_once()
+    assert rag_tool.execute.await_args.kwargs["_attachment_ids"] == (
+        None if scope_library else [attachment_id]
+    )
+
+
+@pytest.mark.asyncio
+async def test_library_command_searches_before_first_model_response(agent, monkeypatch):
+    import uuid
+
+    from app.agent.tools.rag_search import RagSearchTool
+
+    registry = ToolRegistry()
+    rag_tool = RagSearchTool()
+    rag_tool.execute = AsyncMock(return_value=ToolResult(True, "Found in catalog.txt."))
+    registry.register(rag_tool)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    captured = script(monkeypatch, [[{"content": "Found it.", "done": True}]])
+
+    events = await run(
+        [{"role": "user", "content": "/library أين أجد FRYE؟"}],
+        attachment_ids=[uuid.uuid4()],
+    )
+
+    rag_tool.execute.assert_awaited_once()
+    args = rag_tool.execute.await_args.kwargs
+    assert args["query"] == "أين أجد FRYE؟"
+    assert args["_attachment_ids"] is None
+    assert "Found in catalog.txt." in json.dumps(captured[0]["messages"])
+    assert events[-1]["event"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_find_returns_literal_temporary_matches_without_inference(
+    agent, monkeypatch
+):
+    registry = ToolRegistry()
+    registry.register(RagSearchTool())
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(config_store, "get_all_tool_configs", lambda: {})
+    monkeypatch.setattr(config_store, "get_tool_config", lambda _: None)
+    captured = script(monkeypatch, [])
+    chat = TemporaryChat(uuid.uuid4())
+    older, current = uuid.uuid4(), uuid.uuid4()
+    chat.attachments = [
+        Attachment(
+            older,
+            "older.txt",
+            b"",
+            False,
+            0,
+            [(uuid.uuid4(), Chunk("Rate: 50%", 0, 1))],
+            1,
+        ),
+        Attachment(
+            current,
+            "current.txt",
+            b"",
+            False,
+            1,
+            [
+                (uuid.uuid4(), Chunk("Rate: 50%", 0, 2)),
+                (uuid.uuid4(), Chunk("Rate: 500", 1, 3)),
+                (
+                    uuid.uuid4(),
+                    Chunk("Rate: 50%", 2, 4, chunk_type="image_description"),
+                ),
+            ],
+            4,
+        ),
+    ]
+    events = await run(
+        [{"role": "user", "content": "/FIND 50%"}],
+        temporary=True,
+        temporary_chat=chat,
+        attachment_ids=[current],
+    )
+    source_event = next(event for event in events if event["event"] == "rag_sources")
+    assert [(s["document_id"], s["page_number"]) for s in source_event["sources"]] == [
+        (str(current), 2)
+    ]
+    assert source_event["tool_call_id"] == events[0]["tool_call"]["id"]
+    assert events[0]["tool_call"]["toolName"] == "find_attachment_text"
+    assert events[0]["tool_call"]["query"] == "50%"
+    assert not captured
+    assert events[-1]["event"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_find_does_not_fall_back_to_the_library(agent, monkeypatch):
+    registry = ToolRegistry()
+    tool = RagSearchTool()
+    tool.execute = AsyncMock()
+    registry.register(tool)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(config_store, "get_all_tool_configs", lambda: {})
+    captured = script(monkeypatch, [])
+    events = await run([{"role": "user", "content": "/find FRYE"}], attachment_ids=[])
+    assert events[0]["message"]["content"] == "Attach a document to use /find."
+    tool.execute.assert_not_awaited()
+    assert not captured
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("available", [True, False])
+async def test_find_enforces_explicit_temporary_selection(
+    agent, monkeypatch, available
+):
+    registry = ToolRegistry()
+    tool = RagSearchTool()
+    tool.execute = AsyncMock(return_value=ToolResult(True, "No exact match"))
+    registry.register(tool)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(config_store, "get_all_tool_configs", lambda: {})
+    chat = TemporaryChat(uuid.uuid4())
+    selected = uuid.uuid4()
+    for ident in [uuid.uuid4(), *([selected] if available else [])]:
+        chat.attachments.append(Attachment(ident, "file.txt", b"", False, 0, [], 1))
+    captured = script(monkeypatch, [])
+    events = await run(
+        [{"role": "user", "content": "/find FRYE"}],
+        temporary=True,
+        temporary_chat=chat,
+        selected_source_ids=[selected],
+    )
+    if available:
+        assert tool.execute.await_args.kwargs["_attachment_ids"] == [selected]
+    else:
+        tool.execute.assert_not_awaited()
+        assert events[0]["event"] == "error"
+    assert not captured
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("temporary", [False, True])
+async def test_find_selected_generated_presentation(agent, monkeypatch, temporary):
+    registry = ToolRegistry()
+    tool = RagSearchTool()
+    tool.execute = AsyncMock()
+    registry.register(tool)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(config_store, "get_all_tool_configs", lambda: {})
+    captured = script(monkeypatch, [])
+    chat = TemporaryChat(uuid.uuid4())
+    selected = uuid.uuid4()
+    title = "AI case study.pptx"
+    source = "# Introduction\nOverview\n---\n# Findings\nSCQ (AI) approach"
+    version = ArtifactVersion(
+        artifact_id=selected,
+        number=2,
+        source=source,
+        sections=sections_for(source, "presentation"),
+        settings={},
+        outputs={},
+    )
+    if temporary:
+        chat.reports[str(selected)] = {"filename": title, "type": "presentation"}
+        chat.versions[selected] = [version]
+    else:
+        from app.services.chat import command_sources as chat_command_sources
+
+        monkeypatch.setattr(
+            service,
+            "list_sources",
+            AsyncMock(
+                return_value=[
+                    {"id": str(selected), "title": title, "document_id": None},
+                ]
+            ),
+        )
+        get_artifact = AsyncMock(return_value=SimpleNamespace(title=title))
+        monkeypatch.setattr(chat_command_sources, "get_artifact", get_artifact)
+        monkeypatch.setattr(
+            chat_command_sources, "get_version", AsyncMock(return_value=version)
+        )
+    events = await run(
+        [{"role": "user", "content": "/find scq (ai)"}],
+        conversation_id=None if temporary else str(chat.id),
+        temporary=temporary,
+        temporary_chat=chat if temporary else None,
+        selected_source_ids=[selected],
+    )
+    sources = next(
+        event["sources"] for event in events if event["event"] == "rag_sources"
+    )
+    assert len(sources) == 1
+    assert sources[0]["document_filename"] == title
+    assert "SCQ (AI)" in sources[0]["text"]
+    assert sources[0]["artifact"] == {
+        "artifact_id": str(selected),
+        "version": 2,
+        "section_id": "slide-2",
+        "slide": 2,
+    }
+    if not temporary:
+        assert get_artifact.await_args.args[1:] == (selected, str(chat.id))
+        assert get_artifact.await_args.kwargs == {"scoped": True}
+    assert not captured
+    tool.execute.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("generated", [False, True])
+async def test_selected_summary_uses_exact_file_and_instructions(
+    agent, monkeypatch, generated
+):
+    registry = ToolRegistry()
+    tool = SummarizeArtifactTool()
+    tool.execute = AsyncMock(
+        return_value=ToolResult(True, "Summary from selected file.")
+    )
+    registry.register(tool)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(config_store, "get_all_tool_configs", lambda: {})
+    monkeypatch.setattr(config_store, "get_tool_config", lambda _: None)
+    chat = TemporaryChat(uuid.uuid4())
+    selected = uuid.uuid4()
+    chat.attachments.append(Attachment(uuid.uuid4(), "other.txt", b"", False, 0, [], 1))
+    if generated:
+        chat.reports[str(selected)] = {"filename": "AI.pptx", "type": "presentation"}
+        chat.versions[selected] = [ArtifactVersion(number=1)]
+    else:
+        chat.attachments.append(Attachment(selected, "file.txt", b"", False, 0, [], 1))
+    captured = script(monkeypatch, [[{"content": "Done.", "done": True}]])
+    await run(
+        [{"role": "user", "content": "/summarize Focus on chapter 2"}],
+        temporary=True,
+        temporary_chat=chat,
+        selected_source_ids=[selected],
+    )
+    tool.execute.assert_awaited_once()
+    args = tool.execute.await_args.kwargs
+    assert args["artifact_id"] == str(selected)
+    assert args["question"] == "Focus on chapter 2"
+    assert "Summary from selected file." in json.dumps(captured[0]["messages"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("command", "tool_class", "fields"),
+    [
+        (
+            "/note",
+            CreateStudyNoteTool,
+            {"content": "A model learns from training data."},
+        ),
+        (
+            "/flashcards",
+            CreateFlashcardDeckTool,
+            {
+                "cards": [
+                    {"front": "What does a model learn from?", "back": "Training data."}
+                ]
+            },
+        ),
+        (
+            "/quiz on model training",
+            CreateQuizTool,
+            {
+                "questions": [
+                    {
+                        "type": "short_answer",
+                        "prompt": "What does a model learn from?",
+                        "answer": "Training data",
+                        "explanation": "The slide explains that models learn from training data.",
+                    }
+                ]
+            },
+        ),
+    ],
+)
+@pytest.mark.parametrize("reader", ["read_artifact", "summarize_artifact"])
+async def test_learn_commands_keep_generated_slide_provenance(
+    agent, monkeypatch, command, tool_class, fields, reader
+):
+    registry = ToolRegistry()
+    tool = tool_class()
+    tool.execute = AsyncMock(wraps=tool.execute)
+    for entry in (tool, ReadArtifactTool(), SummarizeArtifactTool(), RagSearchTool()):
+        registry.register(entry)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(config_store, "get_all_tool_configs", lambda: {})
+    monkeypatch.setattr(config_store, "get_tool_config", lambda _: None)
+    chat = TemporaryChat(uuid.uuid4())
+    selected = uuid.uuid4()
+    source = "# Training\nA model learns from training data."
+    chat.reports[str(selected)] = {"filename": "AI.pptx", "type": "presentation"}
+    chat.versions[selected] = [
+        ArtifactVersion(
+            artifact_id=selected,
+            number=1,
+            source=source,
+            sections=sections_for(source, "presentation"),
+            settings={},
+            outputs={},
+        )
+    ]
+    source_args = {"artifact_id": str(selected)}
+    if reader == "read_artifact":
+        source_args["section_id"] = "slide-1"
+    else:
+        from app.agent.tools import artifacts
+
+        monkeypatch.setattr(
+            artifacts.service,
+            "summarize",
+            AsyncMock(
+                return_value={
+                    "summary": "A model learns from training data.",
+                    "source_references": [{"id": "slide-1", "slide": 1}],
+                }
+            ),
+        )
+    captured = script(
+        monkeypatch,
+        [
+            [
+                {
+                    "tool_calls": [call(source_args, name=reader)],
+                    "done": True,
+                }
+            ],
+            [
+                {
+                    "tool_calls": [
+                        call({"title": "Training", **fields}, name=tool.name)
+                    ],
+                    "done": True,
+                }
+            ],
+            [{"content": "Done.", "done": True}],
+        ],
+    )
+    events = await run(
+        [{"role": "user", "content": command}],
+        temporary=True,
+        temporary_chat=chat,
+        selected_source_ids=[selected],
+    )
+    names = {schema["function"]["name"] for schema in captured[0]["tools"]}
+    assert "summarize_artifact" in names
+    assert "rag_search" not in names
+    tool.execute.assert_awaited_once()
+    args = tool.execute.await_args.kwargs
+    citation = (
+        args["questions"][0]["source_artifact"]
+        if "questions" in args
+        else args["source_artifact"]
+    )
+    assert citation == {
+        "artifact_id": str(selected),
+        "version": 1,
+        "section_id": "slide-1",
+    }
+    assert any(
+        result["type"] == "temporary_output"
+        for event in events
+        for result in event.get("tool_call", {}).get("genResults", [])
+    )
+
+
+@pytest.mark.asyncio
+async def test_learn_command_pins_reads_and_citations_to_preview_section(
+    agent, monkeypatch
+):
+    selected = uuid.uuid4()
+    pin = PinnedArtifact(artifact_id=selected, version=2, section_id="slide-4")
+    reader = ReadArtifactTool()
+    reader.execute = AsyncMock(
+        return_value=ToolResult(
+            True,
+            json.dumps(
+                {
+                    "artifact_id": str(selected),
+                    "version": 2,
+                    "id": "slide-4",
+                    "slide": 4,
+                    "content": "Training data is used to fit a model.",
+                }
+            ),
+        )
+    )
+    note = CreateStudyNoteTool()
+    note.execute = AsyncMock(return_value=ToolResult(True, "Saved note."))
+    registry = ToolRegistry()
+    for tool in (reader, note, RagSearchTool()):
+        registry.register(tool)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(config_store, "get_all_tool_configs", lambda: {})
+    monkeypatch.setattr(
+        service,
+        "pinned_source",
+        AsyncMock(
+            return_value={
+                "id": str(selected),
+                "document_id": str(selected),
+                "title": "Training.pptx",
+                **pin.model_dump(mode="json"),
+            }
+        ),
+    )
+    wrong = {"artifact_id": str(selected), "version": 3, "section_id": "slide-1"}
+    script(
+        monkeypatch,
+        [
+            [{"tool_calls": [call(wrong, name=reader.name)], "done": True}],
+            [
+                {
+                    "tool_calls": [
+                        call(
+                            {
+                                "title": "Training",
+                                "content": "Training data is used to fit a model.",
+                                "source_artifact": wrong,
+                            },
+                            name=note.name,
+                        )
+                    ],
+                    "done": True,
+                }
+            ],
+            [{"content": "Done.", "done": True}],
+        ],
+    )
+    await run(
+        [{"role": "user", "content": "/note"}],
+        conversation_id=str(uuid.uuid4()),
+        selected_source_ids=[selected],
+        pinned_artifact=pin,
+    )
+    assert reader.execute.await_count >= 1
+    for attempt in reader.execute.await_args_list:
+        assert attempt.kwargs["version"] == 2
+        assert attempt.kwargs["section_id"] == "slide-4"
+    note.execute.assert_awaited_once()
+    assert note.execute.await_args.kwargs["source_artifact"] == pin.model_dump(
+        mode="json"
+    )
+
+
+@pytest.mark.asyncio
+async def test_selected_quiz_retrieves_only_selected_content_and_limits_citations(
+    agent, monkeypatch
+):
+    registry = ToolRegistry()
+    for tool in (RagSearchTool(), CreateQuizTool(), WebSearchTool()):
+        registry.register(tool)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(service, "_select_tools", lambda _: {"use_websearch"})
+    monkeypatch.setattr(config_store, "get_all_tool_configs", lambda: {})
+    monkeypatch.setattr(config_store, "get_tool_config", lambda _: None)
+    chat = TemporaryChat(uuid.uuid4())
+    selected, excluded = uuid.uuid4(), uuid.uuid4()
+    for ident, text in [
+        (selected, "Addition combines numbers."),
+        (excluded, "Unselected text."),
+    ]:
+        chat.attachments.append(
+            Attachment(
+                ident, "file.txt", b"", False, 0, [(uuid.uuid4(), Chunk(text, 0, 1))], 1
+            )
+        )
+    args = {
+        "title": "Addition",
+        "questions": [
+            {
+                "type": "short_answer",
+                "prompt": "What combines numbers?",
+                "answer": "Addition",
+                "explanation": "Addition combines numbers.",
+                "source_document_id": str(excluded),
+            }
+        ],
+    }
+    quiz = registry.get("create_quiz")
+    quiz.execute = AsyncMock(wraps=quiz.execute)
+    captured = script(
+        monkeypatch,
+        [
+            [{"tool_calls": [call(args, name="create_quiz")], "done": True}],
+            [
+                {
+                    "tool_calls": [call({"query": "Addition"}, name="rag_search")],
+                    "done": True,
+                }
+            ],
+            [{"tool_calls": [call(args, name="create_quiz")], "done": True}],
+            [{"content": "Done.", "done": True}],
+        ],
+    )
+    events = await run(
+        [{"role": "user", "content": "/quiz about arithmetic"}],
+        temporary=True,
+        temporary_chat=chat,
+        selected_source_ids=[selected],
+    )
+    source_event = next(event for event in events if event["event"] == "rag_sources")
+    assert [item["document_id"] for item in source_event["sources"]] == [str(selected)]
+    quiz.execute.assert_awaited_once()
+    assert "source_document_id" not in quiz.execute.await_args.kwargs["questions"][0]
+    assert all(
+        schema["function"]["name"] != "use_websearch"
+        for round_ in captured
+        for schema in round_["tools"]
+    )
+
+
+@pytest.mark.asyncio
+async def test_find_in_notebook_uses_only_selected_documents(agent, monkeypatch):
+    registry = ToolRegistry()
+    tool = RagSearchTool()
+    tool.execute = AsyncMock(return_value=ToolResult(True, "No exact match"))
+    registry.register(tool)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(config_store, "get_all_tool_configs", lambda: {})
+    monkeypatch.setattr(service, "for_conversation", AsyncMock(return_value=object()))
+    selected = uuid.uuid4()
+    monkeypatch.setattr(
+        service, "selected_document_ids", AsyncMock(return_value=[selected])
+    )
+    captured = script(monkeypatch, [])
+    ident = str(uuid.uuid4())
+    events = await run(
+        [{"role": "user", "content": "/find FRYE"}],
+        conversation_id=ident,
+        attachment_ids=[uuid.uuid4()],
+    )
+    assert tool.execute.await_args.kwargs["_attachment_ids"] == [selected]
+    assert (
+        events[-2]["message"]["content"]
+        == "No exact match found in the extracted text."
+    )
+    assert not captured
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("command", "tool_class", "fields"),
+    [
+        ("/note", CreateStudyNoteTool, {"content": "## Addition\nCombine numbers."}),
+        (
+            "/flashcards",
+            CreateFlashcardDeckTool,
+            {"cards": [{"front": "What is 1 + 1?", "back": "2"}]},
+        ),
+        (
+            "/quiz Basic arithmetic",
+            CreateQuizTool,
+            {
+                "questions": [
+                    {
+                        "type": "short_answer",
+                        "prompt": "What is 1 + 1?",
+                        "answer": "2",
+                        "explanation": "One plus one makes two.",
+                    }
+                ]
+            },
+        ),
+    ],
+)
+async def test_learn_commands_stage_one_item_in_temporary_chat_without_tags(
+    agent, monkeypatch, command, tool_class, fields
+):
+    registry = ToolRegistry()
+    tool = tool_class()
+    registry.register(tool)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(service, "_select_tools", lambda _: set())
+    monkeypatch.setattr(config_store, "get_all_tool_configs", lambda: {})
+    monkeypatch.setattr(config_store, "get_tool_config", lambda _: None)
+    args = {"title": "Addition", **fields}
+    captured = script(
+        monkeypatch,
+        [
+            [
+                {
+                    "tool_calls": [
+                        call(args, name=tool.name),
+                        call(args, name=tool.name, id="duplicate"),
+                    ],
+                    "done": True,
+                }
+            ],
+            [{"content": "Done.", "done": True}],
+        ],
+    )
+    events = await run(
+        [{"role": "user", "content": command}],
+        temporary=True,
+        temporary_chat=TemporaryChat(uuid.uuid4()),
+    )
+    assert tool.name in {schema["function"]["name"] for schema in captured[0]["tools"]}
+    assert f"Use the {tool.name} tool" in captured[0]["messages"][0]["content"]
+    outputs = [
+        result
+        for event in events
+        for result in event.get("tool_call", {}).get("genResults", [])
+    ]
+    assert [item["type"] for item in outputs] == ["temporary_output"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("multiple", [False, True])
+async def test_bare_summarize_needs_one_unambiguous_file(agent, monkeypatch, multiple):
+    registry = ToolRegistry()
+    tool = SummarizeArtifactTool()
+    tool.execute = AsyncMock(return_value=ToolResult(True, "Summary from the file."))
+    registry.register(tool)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(config_store, "get_all_tool_configs", lambda: {})
+    monkeypatch.setattr(config_store, "get_tool_config", lambda _: None)
+    captured = script(
+        monkeypatch, [] if multiple else [[{"content": "Done.", "done": True}]]
+    )
+    ident = uuid.uuid4()
+    events = await run(
+        [{"role": "user", "content": "/summarize"}],
+        attachment_ids=[ident, uuid.uuid4()] if multiple else [ident],
+    )
+    if multiple:
+        assert events[0]["error"] == "Specify which file to summarize after /summarize."
+        tool.execute.assert_not_awaited()
+        assert not captured
+    else:
+        tool.execute.assert_awaited_once()
+        assert tool.execute.await_args.kwargs["artifact_id"] == str(ident)
+        assert "Summary from the file." in json.dumps(captured[0]["messages"])
+    assert events[-1]["event"] == "done"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("command", "tool_class"),
+    [
+        ("/find FRYE", RagSearchTool),
+        ("/note", CreateStudyNoteTool),
+        ("/flashcards", CreateFlashcardDeckTool),
+        ("/quiz Arithmetic", CreateQuizTool),
+        ("/summarize", SummarizeArtifactTool),
+    ],
+)
+async def test_new_slash_commands_honor_disabled_tools(
+    agent, monkeypatch, command, tool_class
+):
+    registry = ToolRegistry()
+    tool = tool_class()
+    registry.register(tool)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(
+        config_store, "get_all_tool_configs", lambda: {tool.name: {"enabled": False}}
+    )
+    captured = script(monkeypatch, [])
+    events = await run([{"role": "user", "content": command}])
+    assert "Brain → Tools" in events[0]["error"]
+    assert events[-1]["event"] == "done"
+    assert not captured
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_web_command_respects_saved_search_preferences(
+    agent, monkeypatch, enabled
+):
+    registry = ToolRegistry()
+    registry.register(WebSearchTool())
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    prefs = {
+        "use_websearch": {
+            "enabled": enabled,
+            "always_load": False,
+            "tags": [],
+            "custom": {
+                "providers": {
+                    "searxng": {"enabled": False},
+                    "wikipedia": {"enabled": True, "language": "fr", "max_results": 2},
+                }
+            },
+        }
+    }
+    monkeypatch.setattr(config_store, "get_all_tool_configs", lambda: prefs)
+    monkeypatch.setattr(config_store, "get_tool_config", prefs.get)
+    wikipedia = AsyncMock(
+        return_value=(
+            "wikipedia",
+            [
+                {
+                    "title": "Paris",
+                    "url": "https://example.org/paris",
+                    "snippet": "France",
+                }
+            ],
+        )
+    )
+    searxng = AsyncMock()
+    monkeypatch.setattr(web_search.wikipedia, "search_wikipedia", wikipedia)
+    monkeypatch.setattr(web_search.searxng, "search_searxng", searxng)
+    captured = script(
+        monkeypatch, [[{"content": "Done.", "done": True}]] if enabled else []
+    )
+
+    events = await run([{"role": "user", "content": "/web Paris"}])
+
+    searxng.assert_not_awaited()
+    if enabled:
+        wikipedia.assert_awaited_once_with("Paris", language="fr", max_results=2)
+        assert any(
+            'Web search results for "Paris"' in message.get("content", "")
+            for message in captured[0]["messages"]
+        )
+    else:
+        wikipedia.assert_not_awaited()
+        assert not captured
+        assert any(
+            e.get("error", "").startswith("Web Search is disabled.") for e in events
+        )
+    assert events[-1]["event"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_composer_command_prefixes_are_removed_from_model_messages(
+    agent, monkeypatch
+):
+    captured = script(monkeypatch, [[{"content": "Done", "done": True}]])
+    command = "/think Explain this code:\n\n    return value"
+    await run(
+        [
+            {"role": "user", "content": "/imagine A forest"},
+            {"role": "assistant", "content": "Done."},
+            {"role": "user", "content": command},
+        ],
+        trace_user_message=command,
+    )
+    contents = [message["content"] for message in captured[0]["messages"]]
+    assert "A forest" in contents
+    assert "Explain this code:\n\n    return value" in contents
+    assert command not in contents
+
+
+@pytest.mark.asyncio
+async def test_nothink_applies_to_each_reply_round_but_not_the_next_turn(
+    agent, monkeypatch
+):
+    captured = script(
+        monkeypatch,
+        [
+            [{"tool_calls": [call({"input": "hello"})], "done": True}],
+            [{"content": "Done.", "done": True}],
+            [{"content": "Next reply.", "done": True}],
+        ],
+    )
+    user = {"role": "user", "content": "/nothink Use echo"}
+    await run([user], trace_user_message=user["content"], think=True)
+    assert agent.executed == [{"input": "hello"}]
+    assert [round_request["think"] for round_request in captured] == [False, False]
+    assert any(
+        message["role"] == "user" and message["content"] == "Use echo"
+        for message in captured[0]["messages"]
+    )
+
+    await run(
+        [
+            user,
+            {"role": "assistant", "content": "Done."},
+            {"role": "user", "content": "Another question"},
+        ],
+        think=True,
+    )
+    assert captured[-1]["think"] is True
+
+
+@pytest.mark.asyncio
+async def test_sources_lists_current_temporary_attachments_without_inference(
+    agent, monkeypatch
+):
+    import uuid
+    from app.services.chat.temporary import Attachment, TemporaryChat
+
+    session = TemporaryChat(uuid.uuid4())
+    current_id = uuid.uuid4()
+    session.attachments.extend(
+        [
+            Attachment(uuid.uuid4(), "older.txt", b"Older", False, 0, [], 1),
+            Attachment(
+                current_id,
+                "current.txt",
+                b"Current",
+                False,
+                1,
+                [],
+                1,
+                created_at=datetime(2026, 11, 12),
+            ),
+            Attachment(uuid.uuid4(), "photo.png", b"Photo", True, 1, [], 0),
+        ]
+    )
+    captured = script(monkeypatch, [])
+    events = await run(
+        [{"role": "user", "content": "/sources"}],
+        temporary=True,
+        temporary_chat=session,
+        attachment_ids=[current_id],
+    )
+    assert events[0]["message"]["content"] == "**Chat attachments**\n\n- current.txt"
+    result = events[1]["tool_call"]
+    assert result["toolName"] == "list_search_sources"
+    assert json.loads(result["output"])["sources"] == [
+        {
+            "id": str(current_id),
+            "name": "current.txt",
+            "kind": "document",
+            "size": 7,
+            "pages": 1,
+            "chunks": 0,
+            "createdAt": 1794441600000,
+        },
+    ]
+    assert events[-1] == {"event": "done"}
+    assert captured == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("temporary", [False, True])
+async def test_coder_command_delegates_directly_only_in_saved_chat(
+    agent, monkeypatch, temporary
+):
+    import uuid
+
+    from app.agent.coder.agent import CoderAgent
+
+    registry = ToolRegistry()
+    coder = CoderAgent()
+    coder.execute = AsyncMock(return_value=ToolResult(True, "Workspace task complete."))
+    registry.register(coder)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    captured = script(
+        monkeypatch, [[{"content": "Done.", "done": True}]] if not temporary else []
+    )
+    ident = str(uuid.uuid4())
+    task = "Implement the health endpoint.\nKeep it public."
+    events = await run(
+        [{"role": "user", "content": f"/coder {task}"}],
+        conversation_id=ident,
+        temporary=temporary,
+    )
+    if temporary:
+        coder.execute.assert_not_awaited()
+        assert not captured
+        assert any(
+            e.get("error") == "Save this chat before using /coder." for e in events
+        )
+    else:
+        coder.execute.assert_awaited_once()
+        args = coder.execute.await_args.kwargs
+        assert args["task"] == args["_user_request"] == task
+        assert args["conversation_id"] == ident
+        assert "Workspace task complete." in json.dumps(captured[0]["messages"])
+    assert events[-1]["event"] == "done"

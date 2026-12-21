@@ -1,3 +1,5 @@
+import { VoicePreview, CustomVoices } from "./VoiceTools";
+import { voicesChanged } from "@/api/voiceClient";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Loader2, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
 
@@ -65,7 +67,14 @@ export function VoiceTab() {
     setError("");
     try {
       await updateVoiceSettings(patch);
+      if (patch.voice) voicesChanged();
     } catch (e) {
+      if (patch.voice)
+        setSettings((current) =>
+          current?.voice === next.voice
+            ? { ...current, voice: settings.voice }
+            : current,
+        );
       setError(String(e));
     } finally {
       setSaving(false);
@@ -180,6 +189,7 @@ export function VoiceTab() {
             </div>
             <select
               value={settings.voice}
+              disabled={saving}
               onChange={(e) => void save({ voice: e.target.value })}
               className={cn(controlClass, "w-full sm:w-64 cursor-pointer")}
               aria-label={t("settings.voice.voice")}
@@ -187,7 +197,9 @@ export function VoiceTab() {
               <optgroup label={t("settings.voice.builtinVoices")}>
                 {voices.builtin.map((voice) => (
                   <option key={voice} value={voice}>
-                    {voice.replace(/_/g, " ")}
+                    {voice
+                      .replace(/_/g, " ")
+                      .replace(/\b\w/g, (value) => value.toUpperCase())}
                   </option>
                 ))}
               </optgroup>
@@ -203,6 +215,23 @@ export function VoiceTab() {
             </select>
           </div>
 
+          <div className="mt-3">
+            <VoicePreview voice={settings.voice} disabled={saving} />
+          </div>
+          <div className="mt-3">
+            <CustomVoices
+              voices={voices.custom}
+              disabled={saving}
+              onChanged={async () => {
+                const [nextSettings, nextVoices] = await Promise.all([
+                  fetchVoiceSettings(),
+                  fetchVoices(),
+                ]);
+                setSettings(nextSettings);
+                setVoices(nextVoices);
+              }}
+            />
+          </div>
           <div className="mt-3 space-y-2.5">
             <input
               ref={fileRef}
@@ -218,6 +247,7 @@ export function VoiceTab() {
                   const added = await uploadVoice(file);
                   setVoices((v) => ({ ...v, custom: [...v.custom, added] }));
                   await save({ voice: added.voice });
+                  voicesChanged();
                 } catch (err) {
                   setError(String(err));
                 } finally {

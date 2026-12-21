@@ -1,7 +1,7 @@
 """Select scaffold capability from the configured coder runtime context."""
 
 from app.config import settings
-from app.services import coder_settings
+from app.services.sandbox import coder_settings
 
 ADVANCED_SCAFFOLD_CONTEXT = 100_000
 

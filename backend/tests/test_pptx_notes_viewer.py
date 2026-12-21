@@ -26,7 +26,9 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.api import reports  # noqa: E402
-from app.services.integrations import libreoffice  # noqa: E402
+from app.services.documents import libreoffice  # noqa: E402
+from app.services.documents import previews as document_previews  # noqa: E402
+from app.services.documents import preview_cache as document_cache  # noqa: E402
 
 # ══════════════════════════════════════════════════════════════════════
 # Helpers
@@ -62,7 +64,7 @@ def _write_fake_cache(pptx: Path, count: int = 2, notes: list | None = None) -> 
 
     from PIL import Image
 
-    cache_dir = libreoffice.slides_cache_dir(pptx)
+    cache_dir = document_cache.slides_cache_dir(pptx)
     cache_dir.mkdir(parents=True, exist_ok=True)
     buf = io.BytesIO()
     Image.new("RGB", (1600, 900), (60, 120, 200)).save(buf, format="JPEG")
@@ -72,14 +74,14 @@ def _write_fake_cache(pptx: Path, count: int = 2, notes: list | None = None) -> 
     thumb_jpeg = buf2.getvalue()
 
     for i in range(1, count + 1):
-        (cache_dir / libreoffice.slide_image_name(i)).write_bytes(full_jpeg)
-        (cache_dir / libreoffice.slide_image_name(i, thumb=True)).write_bytes(
+        (cache_dir / document_cache.slide_image_name(i)).write_bytes(full_jpeg)
+        (cache_dir / document_cache.slide_image_name(i, thumb=True)).write_bytes(
             thumb_jpeg
         )
 
     st = pptx.stat()
     manifest = {
-        "version": libreoffice.SLIDES_MANIFEST_VERSION,
+        "version": document_cache.SLIDES_MANIFEST_VERSION,
         "count": count,
         "width": 1600,
         "height": 900,
@@ -113,7 +115,7 @@ def test_extract_notes_basic(tmp_path):
     pptx = _make_pptx_with_notes(
         tmp_path / "a.pptx", ["First slide notes", None, "Third slide notes"]
     )
-    assert libreoffice.extract_pptx_speaker_notes(pptx) == [
+    assert document_previews.extract_pptx_speaker_notes(pptx) == [
         "First slide notes",
         "",
         "Third slide notes",
@@ -122,42 +124,42 @@ def test_extract_notes_basic(tmp_path):
 
 def test_extract_notes_all_missing(tmp_path):
     pptx = _make_pptx_with_notes(tmp_path / "b.pptx", [None, None])
-    assert libreoffice.extract_pptx_speaker_notes(pptx) == ["", ""]
+    assert document_previews.extract_pptx_speaker_notes(pptx) == ["", ""]
 
 
 def test_extract_notes_strips_surrounding_whitespace(tmp_path):
     pptx = _make_pptx_with_notes(tmp_path / "c.pptx", ["\n\n  hello there  \n\n"])
-    assert libreoffice.extract_pptx_speaker_notes(pptx) == ["hello there"]
+    assert document_previews.extract_pptx_speaker_notes(pptx) == ["hello there"]
 
 
 def test_extract_notes_preserves_internal_linebreaks(tmp_path):
     pptx = _make_pptx_with_notes(
         tmp_path / "d.pptx", ["Line one.\nLine two.\n\nLine three."]
     )
-    notes = libreoffice.extract_pptx_speaker_notes(pptx)
+    notes = document_previews.extract_pptx_speaker_notes(pptx)
     assert notes == ["Line one.\nLine two.\n\nLine three."]
 
 
 def test_extract_notes_pads_to_expected_count(tmp_path):
     pptx = _make_pptx_with_notes(tmp_path / "e.pptx", ["only", None])
-    notes = libreoffice.extract_pptx_speaker_notes(pptx, expected_count=4)
+    notes = document_previews.extract_pptx_speaker_notes(pptx, expected_count=4)
     assert notes == ["only", "", "", ""]
 
 
 def test_extract_notes_truncates_to_expected_count(tmp_path):
     pptx = _make_pptx_with_notes(tmp_path / "f.pptx", ["one", "two", "three"])
-    notes = libreoffice.extract_pptx_speaker_notes(pptx, expected_count=2)
+    notes = document_previews.extract_pptx_speaker_notes(pptx, expected_count=2)
     assert notes == ["one", "two"]
 
 
 def test_extract_notes_missing_file(tmp_path):
-    assert libreoffice.extract_pptx_speaker_notes(tmp_path / "nope.pptx") == []
+    assert document_previews.extract_pptx_speaker_notes(tmp_path / "nope.pptx") == []
 
 
 def test_extract_notes_corrupt_file(tmp_path):
     bad = tmp_path / "bad.pptx"
     bad.write_bytes(b"this is not a real pptx zip archive")
-    assert libreoffice.extract_pptx_speaker_notes(bad) == []
+    assert document_previews.extract_pptx_speaker_notes(bad) == []
 
 
 def test_extract_notes_never_raises_on_pptx_error(tmp_path, monkeypatch):
@@ -174,7 +176,7 @@ def test_extract_notes_never_raises_on_pptx_error(tmp_path, monkeypatch):
 
     monkeypatch.setattr(_pptx_pkg, "Presentation", _Boom)
     try:
-        assert libreoffice.extract_pptx_speaker_notes(pptx) == []
+        assert document_previews.extract_pptx_speaker_notes(pptx) == []
     finally:
         monkeypatch.setattr(_pptx_pkg, "Presentation", _RealPresentation)
 
@@ -193,10 +195,10 @@ def test_manifest_persists_notes(tmp_path):
     cache = tmp_path / "cache"
     cache.mkdir()
 
-    manifest = libreoffice._write_slides_manifest(cache, pptx, _pages(2), ["n1", "n2"])
+    manifest = document_cache._write_slides_manifest(cache, pptx, _pages(2), ["n1", "n2"])
     assert manifest["notes"] == ["n1", "n2"]
 
-    reread = libreoffice.read_slides_manifest(cache)
+    reread = document_cache.read_slides_manifest(cache)
     assert reread is not None
     assert reread["notes"] == ["n1", "n2"]
 
@@ -206,7 +208,7 @@ def test_manifest_pads_short_notes(tmp_path):
     cache = tmp_path / "cache"
     cache.mkdir()
 
-    manifest = libreoffice._write_slides_manifest(cache, pptx, _pages(3), ["n1"])
+    manifest = document_cache._write_slides_manifest(cache, pptx, _pages(3), ["n1"])
     assert manifest["notes"] == ["n1", "", ""]
 
 
@@ -215,7 +217,7 @@ def test_manifest_truncates_long_notes(tmp_path):
     cache = tmp_path / "cache"
     cache.mkdir()
 
-    manifest = libreoffice._write_slides_manifest(
+    manifest = document_cache._write_slides_manifest(
         cache, pptx, _pages(2), ["n1", "n2", "n3", "n4"]
     )
     assert manifest["notes"] == ["n1", "n2"]
@@ -226,7 +228,7 @@ def test_manifest_without_notes_defaults_empty(tmp_path):
     cache = tmp_path / "cache"
     cache.mkdir()
 
-    manifest = libreoffice._write_slides_manifest(cache, pptx, _pages(2))
+    manifest = document_cache._write_slides_manifest(cache, pptx, _pages(2))
     assert manifest["notes"] == ["", ""]
 
 
@@ -236,25 +238,25 @@ def test_v1_manifest_without_notes_is_rejected(tmp_path):
     _write_fake_cache(pptx, count=1)
 
     # Rewrite the manifest as if it came from the pre-notes (v1) era.
-    cache = libreoffice.slides_cache_dir(pptx)
+    cache = document_cache.slides_cache_dir(pptx)
     v1 = json.loads((cache / "manifest.json").read_text())
     v1["version"] = 1
     v1.pop("notes", None)
     (cache / "manifest.json").write_text(json.dumps(v1))
 
-    assert libreoffice.read_slides_manifest(cache) is None
-    assert libreoffice.is_slide_cache_valid(pptx) is False
+    assert document_cache.read_slides_manifest(cache) is None
+    assert document_cache.is_slide_cache_valid(pptx) is False
 
 
 def test_manifest_version_is_2_with_notes(tmp_path):
     pptx = _make_pptx_with_notes(tmp_path / "v.pptx", ["x"])
     _write_fake_cache(pptx, count=1, notes=["x"])
 
-    manifest = libreoffice.read_slides_manifest(libreoffice.slides_cache_dir(pptx))
+    manifest = document_cache.read_slides_manifest(document_cache.slides_cache_dir(pptx))
     assert manifest is not None
     assert manifest["version"] == 2
     assert manifest["notes"] == ["x"]
-    assert libreoffice.is_slide_cache_valid(pptx) is True
+    assert document_cache.is_slide_cache_valid(pptx) is True
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -268,13 +270,13 @@ def test_slides_endpoint_returns_notes(tmp_path, monkeypatch):
     )
 
     async def fake_convert(p, cache_dir=None, **kw):
-        notes = libreoffice.extract_pptx_speaker_notes(p, expected_count=3)
+        notes = document_previews.extract_pptx_speaker_notes(p, expected_count=3)
         return json.loads(
             (_write_fake_cache(p, count=3, notes=notes) / "manifest.json").read_text()
         )
 
     monkeypatch.setattr(libreoffice, "is_available", lambda: True)
-    monkeypatch.setattr(libreoffice, "convert_pptx_to_slide_images", fake_convert)
+    monkeypatch.setattr(document_previews, "convert_pptx_to_slide_images", fake_convert)
 
     async def run():
         client = _make_client(tmp_path, monkeypatch)
@@ -340,7 +342,7 @@ def test_slides_endpoint_serves_cached_manifest_with_notes(tmp_path, monkeypatch
     async def boom(*a, **kw):  # pragma: no cover - must not run
         raise AssertionError("convert must not be called for a fresh cache")
 
-    monkeypatch.setattr(libreoffice, "convert_pptx_to_slide_images", boom)
+    monkeypatch.setattr(document_previews, "convert_pptx_to_slide_images", boom)
 
     async def run():
         client = _make_client(tmp_path, monkeypatch)
@@ -377,7 +379,7 @@ def test_end_to_end_notes_in_manifest_and_api(tmp_path, monkeypatch):
         ["Opening remarks", None, "Closing remarks"],
     )
 
-    manifest = asyncio.run(libreoffice.convert_pptx_to_slide_images(pptx))
+    manifest = asyncio.run(document_previews.convert_pptx_to_slide_images(pptx))
     assert manifest is not None
     assert manifest["count"] == 3
     assert manifest["notes"] == ["Opening remarks", "", "Closing remarks"]
@@ -405,13 +407,13 @@ def test_stale_v1_cache_regenerates_with_notes(tmp_path):
     _write_fake_cache(pptx, count=1)
 
     # Downgrade the manifest to v1 (pre-notes).
-    cache = libreoffice.slides_cache_dir(pptx)
+    cache = document_cache.slides_cache_dir(pptx)
     v1 = json.loads((cache / "manifest.json").read_text())
     v1["version"] = 1
     v1.pop("notes", None)
     (cache / "manifest.json").write_text(json.dumps(v1))
 
-    manifest = asyncio.run(libreoffice.convert_pptx_to_slide_images(pptx))
+    manifest = asyncio.run(document_previews.convert_pptx_to_slide_images(pptx))
     assert manifest is not None
     assert manifest["version"] == 2
     assert manifest["notes"] == ["kept note"]

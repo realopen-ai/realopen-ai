@@ -2,8 +2,8 @@ import asyncio
 
 import pytest
 
-from app.services.chat_streams import ActiveChatStream, start_stream, stop_stream
-from app.services import chat_streams
+from app.services.chat.streams import ActiveChatStream, start_stream, stop_stream
+from app.services.chat import streams as chat_streams
 
 
 @pytest.mark.asyncio

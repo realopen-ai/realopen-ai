@@ -1,0 +1,12 @@
+{
+  "name": "cafe",
+  "cases": [
+    {
+      "id": "two-people",
+      "title": "People and object relationships",
+      "prompt": "Candid photograph of two adult friends at an outdoor cafe. The man on the left wears a red jacket and holds a white coffee cup. The woman on the right wears a blue sweater and reads a yellow book. Their hands are clearly visible, morning sunlight.",
+      "criteria": "People placement, clothing colors, cup, book and hands."
+    }
+  ],
+  "default_size": 512
+}

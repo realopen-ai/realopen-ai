@@ -6,7 +6,6 @@ from app.agent.base import (
     BaseTool,
     ToolResult,
     ToolType,
-    tool_registry,
     ToolArgumentError,
 )
 
@@ -129,7 +128,3 @@ class ReadToolResultTool(BaseTool):
                 ensure_ascii=False,
             ),
         )
-
-
-tool_registry.register(DiscoverToolsTool())
-tool_registry.register(ReadToolResultTool())

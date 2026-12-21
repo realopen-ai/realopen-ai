@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select, or_
 from app.db.models import StudyNote, DocumentChunk
 from app.learn.service import check_sources
-from app.services.artifact_refs import ArtifactReference, validate_reference
+from app.services.artifacts.refs import ArtifactReference, validate_reference
 
 
 class NoteContent(BaseModel):

@@ -18,7 +18,7 @@ Covers the full pipeline required by the task spec:
 5. Web Search — provider matrix read from the persisted config:
    toggling providers changes which search backends run; results are
    interleaved and labeled; failing providers are skipped. The
-   provider implementations live in app/services/web_search.py
+   provider implementations live in app/services/web/providers/
    (like the other services) — tests patch the service functions.
 6. Secrets  — stored in the secret store (never in the config JSON),
    masked in API responses, validated before saving, cleared via null.
@@ -47,8 +47,9 @@ from app.agent.base import BaseTool, ToolResult, get_tool_registry  # noqa: E402
 from app.agent import service  # noqa: E402
 from app.agent.tools import config_store  # noqa: E402
 from app.agent.tools.web_search import WebSearchTool  # noqa
-from app.services import providers, secrets as secret_store  # noqa: E402
-from app.services import web_search as web_search_service  # noqa: E402
+from app.services.inference import providers  # noqa: E402
+from app.services import secrets as secret_store  # noqa: E402
+from app.services.web import search as web_search_service  # noqa: E402
 
 # ─── Fakes: dict-backed DB session ─────────────────────────────────
 
@@ -372,8 +373,8 @@ class TestApi:
             for f in s["fields"]
             if f["key"].startswith("providers.")
         ]
-        assert "providers.ollama.enabled" in provider_fields
-        assert img["config"]["custom"]["providers"]["ollama"]["enabled"] is True
+        assert "providers.diffusers.enabled" in provider_fields
+        assert img["config"]["custom"]["providers"]["diffusers"]["enabled"] is True
 
     def test_get_single_tool(self, client):
         r = client.get("/api/tools/use_websearch")
@@ -726,6 +727,33 @@ class TestSemantics:
 
 class TestModelOverride:
     @pytest.mark.asyncio
+    async def test_lens_exposes_profile_models_and_ignores_old_override(
+        self, client, monkeypatch
+    ):
+        monkeypatch.setattr("app.config.settings.HARDWARE_PROFILE", "apple_large")
+        monkeypatch.setitem(
+            config_store._cache,
+            "search_images",
+            {"model": "qwen3:8b", "custom": {"sources": {"generated_images": False}}},
+        )
+        response = client.get("/api/tools/search_images")
+        assert response.status_code == 200
+        view = response.json()
+        assert view["profile_models"] == [
+            {"title": "SigLIP2 Base Patch16 224", "precision": "FP32"},
+            {"title": "Multilingual E5 Small", "precision": "INT8"},
+        ]
+        assert view["effective_model"] is None
+        assert view["config"]["model"] is None
+        assert view["config"]["custom"]["sources"]["generated_images"] is False
+        assert await config_store.tool_model_override("search_images") is None
+        rejected = client.put(
+            "/api/tools/search_images", json={"config": {"model": "qwen3:8b"}}
+        )
+        assert rejected.status_code == 400
+        assert "hardware profile" in rejected.json()["detail"]
+
+    @pytest.mark.asyncio
     async def test_override_respected_in_resolution(self, client):
         client.put("/api/tools/use_websearch", json={"config": {"model": "qwen3:8b"}})
         assert await config_store.tool_model_override("use_websearch") == "qwen3:8b"
@@ -845,7 +873,7 @@ class TestWebSearchProviders:
         self, client, monkeypatch
     ):
         from app.api import setup as setup_api
-        from app.services import search_services
+        from app.services.web import search_services
 
         client.app.include_router(setup_api.router, prefix="/api")
         monkeypatch.setattr(setup_api, "_apply_profile_and_modules", lambda *args: None)
@@ -980,7 +1008,7 @@ class TestWebSearchProviders:
                 }
             ]
 
-        monkeypatch.setattr(web_search_service, "search_degoog", degoog)
+        monkeypatch.setattr(web_search_service.degoog, "search_degoog", degoog)
         result = await websearch_tool.execute(query="NumPy")
         assert result.success
         assert result.tool_call.web_results[0]["provider"] == "Degoog"
@@ -1025,10 +1053,10 @@ class TestWebSearchProviders:
         async def must_not_run(query, **kw):  # pragma: no cover
             raise AssertionError("must not run")
 
-        monkeypatch.setattr(web_search_service, "search_searxng", fake_searxng)
-        monkeypatch.setattr(web_search_service, "search_arxiv", must_not_run)
-        monkeypatch.setattr(web_search_service, "search_wikipedia", must_not_run)
-        monkeypatch.setattr(web_search_service, "search_google", must_not_run)
+        monkeypatch.setattr(web_search_service.searxng, "search_searxng", fake_searxng)
+        monkeypatch.setattr(web_search_service.arxiv, "search_arxiv", must_not_run)
+        monkeypatch.setattr(web_search_service.wikipedia, "search_wikipedia", must_not_run)
+        monkeypatch.setattr(web_search_service.google, "search_google", must_not_run)
 
         result = await websearch_tool.execute(query="hello")
         assert result.success
@@ -1079,9 +1107,9 @@ class TestWebSearchProviders:
                 ],
             )
 
-        monkeypatch.setattr(web_search_service, "search_searxng", must_not_run)
-        monkeypatch.setattr(web_search_service, "search_arxiv", fake_arxiv)
-        monkeypatch.setattr(web_search_service, "search_wikipedia", fake_wikipedia)
+        monkeypatch.setattr(web_search_service.searxng, "search_searxng", must_not_run)
+        monkeypatch.setattr(web_search_service.arxiv, "search_arxiv", fake_arxiv)
+        monkeypatch.setattr(web_search_service.wikipedia, "search_wikipedia", fake_wikipedia)
 
         result = await websearch_tool.execute(query="transformers")
         assert result.success
@@ -1113,8 +1141,8 @@ class TestWebSearchProviders:
                 ],
             )
 
-        monkeypatch.setattr(web_search_service, "search_searxng", failing)
-        monkeypatch.setattr(web_search_service, "search_wikipedia", ok_wikipedia)
+        monkeypatch.setattr(web_search_service.searxng, "search_searxng", failing)
+        monkeypatch.setattr(web_search_service.wikipedia, "search_wikipedia", ok_wikipedia)
 
         result = await websearch_tool.execute(query="hello")
         assert result.success
@@ -1160,7 +1188,7 @@ class TestWebSearchProviders:
                 captured["url"] = url
                 return R()
 
-        monkeypatch.setattr("app.services.web_search.httpx.AsyncClient", FakeClient)
+        monkeypatch.setattr("httpx.AsyncClient", FakeClient)
         self._set_providers(
             client, {"searxng": {"base_url": "http://custom-searx:9000"}}
         )
@@ -1236,7 +1264,7 @@ class TestWebSearchProviders:
                 captured["params"] = params
                 return R()
 
-        monkeypatch.setattr("app.services.web_search.httpx.AsyncClient", FakeClient)
+        monkeypatch.setattr("httpx.AsyncClient", FakeClient)
         result = await websearch_tool.execute(query="hello")
         assert result.success
         assert captured["url"] == "https://www.googleapis.com/customsearch/v1"
@@ -1291,9 +1319,8 @@ class TestSchemaContract:
         for key in keys:
             assert key.startswith("providers."), key
             assert key.count(".") == 2, key
-        assert "providers.ollama.enabled" in keys
-        assert "providers.ollama.base_url" in keys
-        assert "providers.ollama.timeout_s" in keys
+        assert "providers.diffusers.enabled" in keys
+        assert "providers.diffusers.timeout_s" in keys
 
 
 # ─── 5b. ArXiv: subject-based query construction ──────────────────
@@ -1305,7 +1332,7 @@ class TestArxivQueryConstruction:
     translation the service performs."""
 
     def test_whole_sentence_becomes_anded_keywords(self):
-        q = web_search_service.build_arxiv_query(
+        q = web_search_service.arxiv.build_arxiv_query(
             "latest research on transformer models for image classification"
         )
         assert q == (
@@ -1313,14 +1340,14 @@ class TestArxivQueryConstruction:
         )
 
     def test_subject_prepends_category(self):
-        q = web_search_service.build_arxiv_query(" diffusion models ", "cs.CV")
+        q = web_search_service.arxiv.build_arxiv_query(" diffusion models ", "cs.CV")
         assert q == "cat:cs.CV AND all:diffusion AND all:models"
 
     def test_subject_only_browses_the_category(self):
-        assert web_search_service.build_arxiv_query("", "cs.AI") == "cat:cs.AI"
+        assert web_search_service.arxiv.build_arxiv_query("", "cs.AI") == "cat:cs.AI"
         # a purely-noise query also degrades to the subject
         assert (
-            web_search_service.build_arxiv_query(
+            web_search_service.arxiv.build_arxiv_query(
                 "find me the latest research papers please", "stat.ML"
             )
             == "cat:stat.ML"
@@ -1328,22 +1355,22 @@ class TestArxivQueryConstruction:
 
     def test_quoted_query_is_phrase_search(self):
         assert (
-            web_search_service.build_arxiv_query('"attention is all you need"')
+            web_search_service.arxiv.build_arxiv_query('"attention is all you need"')
             == 'all:"attention is all you need"'
         )
 
     def test_subject_plus_phrase(self):
         assert (
-            web_search_service.build_arxiv_query('"graph neural networks"', "cs.LG")
+            web_search_service.arxiv.build_arxiv_query('"graph neural networks"', "cs.LG")
             == 'cat:cs.LG AND all:"graph neural networks"'
         )
 
     def test_no_subject_no_keywords_is_empty(self):
-        assert web_search_service.build_arxiv_query("the of and") == ""
-        assert web_search_service.build_arxiv_query("   ") == ""
+        assert web_search_service.arxiv.build_arxiv_query("the of and") == ""
+        assert web_search_service.arxiv.build_arxiv_query("   ") == ""
 
     def test_keywords_capped_and_deduplicated(self):
-        kws = web_search_service.arxiv_keywords(
+        kws = web_search_service.arxiv.arxiv_keywords(
             "quantum quantum computing entanglement error correction "
             "codes surface codes thresholds noise"
         )
@@ -1364,7 +1391,7 @@ class TestArxivQueryConstruction:
             "math.ST",
         ]
         for s in ok:
-            assert web_search_service.ARXIV_SUBJECT_RE.match(s), s
+            assert web_search_service.arxiv.ARXIV_SUBJECT_RE.match(s), s
         bad = [
             "CS.AI",
             "cs..AI",
@@ -1374,7 +1401,7 @@ class TestArxivQueryConstruction:
             "/etc/passwd",
         ]
         for s in bad:
-            assert not web_search_service.ARXIV_SUBJECT_RE.match(s), s
+            assert not web_search_service.arxiv.ARXIV_SUBJECT_RE.match(s), s
 
     @pytest.mark.asyncio
     async def test_arxiv_provider_runs_package_in_thread(self, monkeypatch):
@@ -1400,8 +1427,8 @@ class TestArxivQueryConstruction:
             captured["sort_by"] = sort_by
             return []  # shape verified via a real parse below
 
-        monkeypatch.setattr(web_search_service, "_run_arxiv_search", fake_run)
-        outcome = await web_search_service.search_arxiv(
+        monkeypatch.setattr(web_search_service.arxiv, "_run_arxiv_search", fake_run)
+        outcome = await web_search_service.arxiv.search_arxiv(
             "image classification",
             subject="cs.CV",
             max_results=4,
@@ -1420,15 +1447,15 @@ class TestArxivQueryConstruction:
             captured["sort_by"] = sort_by
             return []
 
-        monkeypatch.setattr(web_search_service, "_run_arxiv_search", fake_run)
-        await web_search_service.search_arxiv("latest research", subject="cs.AI")
+        monkeypatch.setattr(web_search_service.arxiv, "_run_arxiv_search", fake_run)
+        await web_search_service.arxiv.search_arxiv("latest research", subject="cs.AI")
         # relevance is undefined for a bare cat: browse → newest first
         assert captured["sort_by"] == "submittedDate"
 
     @pytest.mark.asyncio
     async def test_arxiv_empty_query_errors(self):
         with pytest.raises(RuntimeError):
-            await web_search_service.search_arxiv("the of and")
+            await web_search_service.arxiv.search_arxiv("the of and")
 
     @pytest.mark.asyncio
     async def test_run_arxiv_search_maps_result_fields(self, monkeypatch):
@@ -1468,7 +1495,7 @@ class TestArxivQueryConstruction:
         captured = {}
         monkeypatch.setattr(arxiv_pkg, "Search", FakeSearch)
         monkeypatch.setattr(arxiv_pkg, "Client", FakeClient)
-        out = web_search_service._run_arxiv_search(
+        out = web_search_service.arxiv._run_arxiv_search(
             "cat:cs.CL AND all:attention", 5, "relevance"
         )
         assert captured["search"].query == "cat:cs.CL AND all:attention"
@@ -1502,8 +1529,8 @@ class TestArxivQueryConstruction:
         import unittest.mock as mock
 
         with mock.patch.object(
-            web_search_service, "search_arxiv", fake_arxiv
-        ), mock.patch.object(web_search_service, "search_searxng", must_not_run):
+            web_search_service.arxiv, "search_arxiv", fake_arxiv
+        ), mock.patch.object(web_search_service.searxng, "search_searxng", must_not_run):
             outcome = await web_search_service.search(
                 "image classification",
                 providers_cfg={

@@ -1,5 +1,5 @@
 """
-Direct unit tests for app/services/conversations.py — the persistence service
+Direct unit tests for app/services/chat/conversations.py — the persistence service
 layer used by the chat API and the voice WebSocket session.
 
 Functions covered (with a recording FakeSession — NO live Postgres):
@@ -39,7 +39,7 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.db import models  # noqa: E402
-from app.services import conversations as svc  # noqa: E402
+from app.services.chat import conversations as svc  # noqa: E402
 
 CONV_ID = uuid.uuid4()
 
@@ -83,6 +83,9 @@ class FakeSession:
         if self._results:
             return self._results.pop(0)
         return FakeResult(None)
+
+    async def scalar(self, stmt):
+        return None
 
     async def get(self, model, identifier):
         return None
@@ -470,3 +473,64 @@ def test_message_to_dict_voice_modality_included():
 def test_message_to_dict_completion_status_passthrough():
     d = run(svc.message_to_dict(make_msg(completion_status="error")))
     assert d["completionStatus"] == "error"
+
+
+def test_response_versions_serialize_selected_response_with_latest_preserved():
+    original = run(svc.message_to_dict(make_msg(content="first")))
+    msg = make_msg(content="second", response_versions=[original], response_version_index=0)
+    payload = run(svc.message_to_dict(msg))
+    assert payload["content"] == "first"
+    assert [v["content"] for v in payload["responseVersions"]] == ["first", "second"]
+    assert payload["responseVersionIndex"] == 0
+    assert all("responseVersions" not in version for version in payload["responseVersions"])
+    assert msg.content == "second"
+
+
+@pytest.mark.parametrize("index", [None, -1, 8])
+def test_response_versions_default_to_latest(index):
+    original = run(svc.message_to_dict(make_msg(content="first")))
+    payload = run(svc.message_to_dict(make_msg(content="latest", response_versions=[original], response_version_index=index)))
+    assert payload["content"] == "latest"
+    assert payload["responseVersionIndex"] == 1
+
+
+def test_regeneration_archives_all_versions_and_uses_only_preceding_context(monkeypatch):
+    from unittest.mock import AsyncMock
+    first = run(svc.message_to_dict(make_msg(content="first")))
+    user = make_msg(role="user", content="question", blocks=None)
+    response = make_msg(content="second", response_versions=[first], response_version_index=0)
+    later = make_msg(role="user", content="followup")
+    db = FakeSession()
+    db.scalar = AsyncMock(return_value=response)
+    monkeypatch.setattr(svc, "get_messages", AsyncMock(return_value=[user, response, later]))
+    context, source = run(svc.prepare_regeneration(db, CONV_ID, response.id))
+    assert context == [{"role": "user", "content": "question"}]
+    assert source == user.id
+    assert [v["content"] for v in response.response_versions] == ["first", "second"]
+    assert response.response_version_index is None
+    assert response.content == ""
+    assert response.completion_status == "streaming"
+    assert db.added == []
+    assert later.content == "followup"
+
+
+@pytest.mark.parametrize("kind,status", [("missing", 404), ("streaming", 409), ("orphan", 409)])
+def test_regeneration_rejects_invalid_target_without_changing_history(monkeypatch, kind, status):
+    from unittest.mock import AsyncMock
+    from fastapi import HTTPException
+    response = make_msg(completion_status="streaming" if kind == "streaming" else "completed")
+    db = FakeSession()
+    db.scalar = AsyncMock(return_value=None if kind == "missing" else response)
+    monkeypatch.setattr(svc, "get_messages", AsyncMock(return_value=[response]))
+    with pytest.raises(HTTPException) as error:
+        run(svc.prepare_regeneration(db, CONV_ID, response.id))
+    assert error.value.status_code == status
+    assert response.content == "answer"
+    assert db.flush_count == 0
+
+
+def test_selected_version_does_not_inherit_later_response_metadata():
+    first = run(svc.message_to_dict(make_msg(generation_duration=None, deliverables=None)))
+    selected = run(svc.message_to_dict(make_msg(generation_duration=9, response_versions=[first], response_version_index=0)))
+    assert "generationDuration" not in selected
+    assert selected["deliverables"] is None

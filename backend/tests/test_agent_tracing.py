@@ -13,12 +13,13 @@ import httpx
 
 from app.agent import service, tracing
 from app.agent.coder import agent as coder_agent, provider as coder_provider
+from app.agent.coder import web_tools as coder_web_tools
 from app.agent.coder.checkpoints import PlanCheckpoints, PLAN_TOOLS
 from app.agent.coder.tools.update_plan import execute as save_plan
 from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, ToolRegistry
 from app.config import settings
-from app.services import coder_settings
-from app.services import agent_settings, context_compactor
+from app.services.sandbox import coder_settings
+from app.services.agent_runtime import context_compactor, settings as agent_settings
 from app.prompts import get_prompt
 from app.core.prompt_security import untrusted_context_message
 
@@ -198,7 +199,9 @@ async def test_coder_saves_plan_before_archival_without_displacing_latest_failur
     monkeypatch.setattr(
         coder_agent, "compact_conversation", context_compactor.compact_conversation
     )
-    monkeypatch.setitem(agent_settings._overrides, "compaction_threshold", 0.45)
+    # Keep the first diagnostic intact, then explicitly introduce context
+    # pressure after the second one. Prompt/schema growth must not move the
+    # checkpoint to an earlier round and change which feedback is protected.
     phases = []
     latest_feedback = "SECOND_FAILURE_EXACT: " + "specific failure details " * 160
     initial = {
@@ -211,6 +214,16 @@ async def test_coder_saves_plan_before_archival_without_displacing_latest_failur
         "notes": "Preserve existing interfaces; two diagnostics failed, nothing was implemented.",
     }
     normal_calls = 0
+    effective_preferences = agent_settings.effective
+
+    def preferences_with_pressure():
+        # Coder execution snapshots preferences; override the effective view
+        # explicitly rather than changing persisted settings mid-request.
+        return effective_preferences().model_copy(
+            update={"compaction_threshold": 0.5 if normal_calls >= 2 else 0.95}
+        )
+
+    monkeypatch.setattr(agent_settings, "effective", preferences_with_pressure)
 
     async def chat(model, messages, tools=None, **kwargs):
         nonlocal normal_calls
@@ -475,11 +488,14 @@ async def test_parser_retry_keeps_failed_attempts_separate_from_selected_respons
 
 
 @pytest.mark.asyncio
-async def test_argument_rebuild_keeps_raw_failed_attempts_and_json_response(
+async def test_field_correction_keeps_raw_failed_attempts_and_json_response(
     trace_setup, monkeypatch
 ):
-    raw = {"input": {"invalid": "RAW_REJECTED_PAYLOAD"}}
-    rebuilt = '{"tool":"echo","args":{"input":"fixed"}}'
+    raw = {
+        "input": {"invalid": "RAW_REJECTED_PAYLOAD"},
+        "untouched": "KEEP_OUTSIDE_REPAIR",
+    }
+    rebuilt = '{"tool":"echo","corrections":[{"path":"/input","value":"fixed"}]}'
     scripted(
         monkeypatch,
         [
@@ -496,8 +512,12 @@ async def test_argument_rebuild_keeps_raw_failed_attempts_and_json_response(
     assert record["rounds"][0]["tool_calls"][0]["arguments"] == raw
     second = record["rounds"][1]
     assert second["model_response"]["content"] == rebuilt
-    assert second["parsed_tool_calls"][0]["args"] == {"input": "fixed"}
-    assert "RAW_REJECTED_PAYLOAD" not in json.dumps(second["input_messages"])
+    assert second["parsed_tool_calls"][0]["args"] == {
+        "input": "fixed",
+        "untouched": "KEEP_OUTSIDE_REPAIR",
+    }
+    assert "RAW_REJECTED_PAYLOAD" in json.dumps(second["input_messages"])
+    assert "KEEP_OUTSIDE_REPAIR" not in json.dumps(second["input_messages"])
     assert second["available_tools"] == ["echo"]
     assert not any(rebuilt in event for event in events)
 
@@ -606,6 +626,10 @@ async def saved(path):
 
 @pytest.fixture
 def coder_setup(trace_setup, monkeypatch):
+    # These tests exercise local coder lifecycle/trace behavior. Optional web
+    # schemas have their own integration tests and must not depend on global
+    # registry discovery or the developer's saved tool preferences here.
+    monkeypatch.setattr(coder_web_tools, "get_tool_registry", ToolRegistry)
     # These protocol/lifecycle tests start after initial planning so their round
     # fixtures stay focused on implementation. Checkpoint integration tests
     # below restore the real initial phase explicitly.

@@ -34,12 +34,11 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-from app.services import excel_gen  # noqa: E402
+from app.services.artifacts import excel_gen  # noqa: E402
 from app import prompts as app_prompts  # noqa: E402
 
 # Importing the tools package registers every tool (including
 # ExcelGenTool) in the global registry at import time.
-import app.agent.tools  # noqa: E402,F401
 
 # ─────────────────────────────────────────────────────────────────────
 # 1. Cell / range helpers

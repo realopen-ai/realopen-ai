@@ -2,6 +2,28 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { quizzesApi } from "../src/api/quizzesClient.ts";
+import { quizSourceLinks } from "../src/lib/quizSources.ts";
+
+test("quiz web citations render only safe bounded external links", () => {
+  assert.deepEqual(quizSourceLinks(), []);
+  assert.deepEqual(
+    quizSourceLinks([
+      "javascript:alert(1)",
+      "data:text/html,bad",
+      "/relative",
+      "https://user:password@example.org",
+      "https://docs.example.org/api#shape",
+      "https://docs.example.org/api#shape",
+    ]),
+    [{ href: "https://docs.example.org/api#shape", label: "docs.example.org" }],
+  );
+  assert.equal(
+    quizSourceLinks(
+      Array.from({ length: 8 }, (_, i) => `https://docs.example.org/${i}`),
+    ).length,
+    3,
+  );
+});
 
 test("quiz client separates drafts, submission, and explicit answer-key editing", async () => {
   const original = globalThis.fetch;
@@ -68,14 +90,17 @@ test("routed utility pages hide chat without unmounting its runtime", () => {
   );
   assert.match(
     layout,
-    /showBrainPage \|\| showWorkspacePage \|\| \(showLearnPage && !showNotebook\)/,
+    /showBrainPage \|\|\s*showWorkspacePage \|\|\s*showStudioPage \|\|\s*showProjectsPage \|\|\s*showAutomationsPage \|\|\s*\(showLearnPage && !showNotebook\)/,
   );
   assert.match(layout, /hideChatPage \? "invisible"/);
   assert.match(layout, /mobileTab === "chat" && !hideChatPage/);
   assert.equal(
-    (layout.match(/absolute inset-0 z-30 overflow-y-auto bg-background/g) ?? [])
-      .length,
-    6,
+    (
+      layout.match(
+        /absolute inset-0 z-30(?: overflow-y-auto)? bg-background/g,
+      ) ?? []
+    ).length,
+    8, // Brain, Studio, Projects and Automations share overlays across layouts.
   );
   assert.equal((layout.match(/<ChatArea/g) ?? []).length, 2);
 });

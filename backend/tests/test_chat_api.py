@@ -209,6 +209,7 @@ def client():
 def db_override():
     session = MagicMock(name="request-scoped-db")
     session.commit = AsyncMock()
+    session.scalar = AsyncMock(return_value=None)
     app.dependency_overrides[get_db] = lambda: session
     yield session
     app.dependency_overrides.clear()
@@ -295,6 +296,9 @@ def env(monkeypatch, db_override):
                 "model": model,
                 "images": images,
                 "conversation_id": conversation_id,
+                "attachment_ids": kw.get("attachment_ids"),
+                "selected_source_ids": kw.get("selected_source_ids"),
+                "pinned_artifact": kw.get("pinned_artifact"),
             }
         )
         if e.agent_error is not None:
@@ -381,7 +385,8 @@ def env(monkeypatch, db_override):
     async def fake_idle(cid):
         e.marks.append(("idle", cid))
 
-    async def fake_start(conv_id, source):
+    async def fake_start(conv_id, source, *, replace_existing=True):
+        e.last_replace_existing = replace_existing
         e.start_stream_calls.append(conv_id)
         events = [chunk async for chunk in source]
         return FakeActiveStream(events)
@@ -783,6 +788,34 @@ async def test_stream_with_conversation_full_lifecycle(client, env):
 
 
 @pytest.mark.asyncio
+async def test_temporary_command_source_inventory_is_session_scoped(client):
+    from app.services.chat.temporary import Attachment, discard_session, get_session
+
+    session = get_session(uuid.uuid4())
+    other = get_session(uuid.uuid4())
+    session.attachments.extend(
+        [
+            Attachment(DOC_ID, "source.txt", b"text", False, 0, [], 1),
+            Attachment(uuid.uuid4(), "image.png", b"image", True, 0, [], 0),
+        ]
+    )
+    try:
+        response = await client.get(
+            f"/api/chat/{session.id}/command-sources?temporary=true"
+        )
+        assert response.json() == [
+            {"id": str(DOC_ID), "title": "source.txt", "document_id": str(DOC_ID)}
+        ]
+        response = await client.get(
+            f"/api/chat/{other.id}/command-sources?temporary=true"
+        )
+        assert response.json() == []
+    finally:
+        discard_session(session.id)
+        discard_session(other.id)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("multipart", [False, True])
 async def test_stream_persists_delegated_coder_round_before_reconnect_cursor(
     client, env, multipart
@@ -1083,13 +1116,16 @@ async def test_stream_persist_failure_is_survived(client, env):
 
 
 @pytest.mark.asyncio
-async def test_multipart_images_encoded_to_base64(client, env):
+@pytest.mark.parametrize("saved", [False, True])
+async def test_multipart_images_encoded_to_base64(client, env, saved, monkeypatch):
+    save = AsyncMock()
+    monkeypatch.setattr(chat_module, "save_images", save)
     image_bytes = b"PNGDATA-fake-image-bytes"
     r = await client.post(
         "/api/chat/stream/multipart",
         data={
             "messages": json.dumps([{"role": "user", "content": "see this"}]),
-            "conversation_id": str(CONV_ID),
+            **({"conversation_id": str(CONV_ID)} if saved else {}),
         },
         files={"images": ("photo.png", image_bytes, "image/png")},
     )
@@ -1097,6 +1133,12 @@ async def test_multipart_images_encoded_to_base64(client, env):
     expected_b64 = base64.b64encode(image_bytes).decode("utf-8")
     assert env.agent_calls[0]["images"] == [expected_b64]
 
+    if not saved:
+        save.assert_not_awaited()
+        assert not env.persists
+        return
+
+    save.assert_awaited_once_with(CONV_ID, MSG_ID, [("photo.png", image_bytes)])
     # eager user persist records image metadata
     user_calls = [c for c in env.persists if c["role"] == "user"]
     assert user_calls[0]["has_image"] is True
@@ -1134,6 +1176,7 @@ async def test_multipart_document_digestion_with_progress(client, env):
     done = [ev for ev in events if ev.get("event") == "document_digest_done"]
     assert done and done[0]["document_id"] == str(DOC_ID)
     assert done[0]["total_chunks"] == 3
+    assert env.agent_calls[0]["attachment_ids"] == [DOC_ID]
 
     # a system hint about the fresh document was appended for the agent
     agent_messages = env.agent_calls[0]["messages"]
@@ -1531,6 +1574,29 @@ async def test_get_conversation_with_messages(client, env):
 
 
 @pytest.mark.asyncio
+async def test_conversation_returns_saved_images_for_their_user_message(client, env):
+    env.get_result = env.conv
+    user = make_msg(has_image=True, image_count=2)
+    assistant = make_msg(role="assistant")
+    second_image = uuid.uuid4()
+    env.messages_result = [user, assistant]
+    env.request_db.execute = AsyncMock(
+        return_value=[(user.id, DOC_ID, "one.png"), (user.id, second_image, "two.jpg")]
+    )
+
+    response = await client.get(f"/api/conversations/{CONV_ID}")
+
+    assert response.status_code == 200
+    user_result, assistant_result = response.json()["messages"]
+    assert user_result["imageAttachments"] == [
+        {"id": str(DOC_ID), "filename": "one.png"},
+        {"id": str(second_image), "filename": "two.jpg"},
+    ]
+    assert "imageAttachments" not in assistant_result
+    env.request_db.execute.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_get_conversation_unknown_404(client, env):
     r = await client.get(f"/api/conversations/{uuid.uuid4()}")
     assert r.status_code == 404
@@ -1571,7 +1637,7 @@ async def test_patch_conversation_title_and_pin(client, env):
 @pytest.mark.asyncio
 async def test_search_past_conversations(client, env):
     # the endpoint imports search_past_messages lazily from the module
-    import app.services.session_search as session_search
+    import app.services.chat.session_search as session_search
 
     recorded = {}
 
@@ -1602,7 +1668,7 @@ async def test_search_past_conversations(client, env):
 
 @pytest.mark.asyncio
 async def test_search_past_conversations_error_500(client, env):
-    import app.services.session_search as session_search
+    import app.services.chat.session_search as session_search
 
     async def failing_search(db, query, limit=10, exclude_conversation_id=None):
         raise RuntimeError("search backend down")
@@ -1677,3 +1743,534 @@ def test_log_helper_falls_back_on_format_mismatch(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "[chat] bad %s %s ('onlyone',)" in out
     chat_module.logger.debug.assert_called_once_with("bad %s %s", "onlyone")
+
+
+@pytest.mark.asyncio
+async def test_temporary_stream_is_unlinked_and_can_be_discarded(
+    client, env, monkeypatch
+):
+    from app.services.chat import temporary as temporary_chats
+
+    ident = uuid.uuid4()
+    received = {}
+
+    async def agent(**kwargs):
+        received.update(kwargs)
+        yield 'data: {"event":"content","content":"private reply"}\n\n'
+
+    monkeypatch.setattr(chat_module, "run_agent_stream", agent)
+    response = await client.post(
+        "/api/chat/temporary/stream",
+        json={
+            "temporary_id": str(ident),
+            "messages": [{"role": "user", "content": "private request"}],
+        },
+    )
+    assert response.status_code == 200
+    assert "private reply" in response.text
+    assert received["temporary"] is True
+    assert received["temporary_chat"].id == ident
+    assert received["conversation_id"] is None
+    assert env.persists == []
+    assert env.title_calls == []
+    assert env.start_stream_calls == []
+    discarded = await client.post(f"/api/chat/temporary/{ident}/discard")
+    assert discarded.status_code == 204
+    assert temporary_chats.get_session(ident, create=False) is None
+
+
+@pytest.mark.asyncio
+async def test_save_temporary_chat_promotes_staged_output_once(
+    client, env, monkeypatch
+):
+    from app.db.models import Message
+    from app.services.chat import temporary as temporary_chats
+
+    ident = uuid.uuid4()
+    session = temporary_chats.get_session(ident)
+    persist = AsyncMock(
+        return_value={"type": "study_note", "note_id": str(uuid.uuid4())}
+    )
+    output_id = session.stage_output("Study note", persist)
+    env.request_db.scalar = AsyncMock(side_effect=[ident, None])
+    env.request_db.flush = AsyncMock()
+    env.request_db.rollback = AsyncMock()
+    rows = []
+
+    async def add_message(db, conversation_id, **values):
+        row = Message(id=uuid.uuid4(), conversation_id=conversation_id, **values)
+        rows.append(row)
+        return row
+
+    monkeypatch.setattr(chat_module.conv_service, "add_message", add_message)
+    monkeypatch.setattr(
+        chat_module.conv_service, "get_messages", AsyncMock(return_value=rows)
+    )
+    monkeypatch.setattr(
+        chat_module.conv_service,
+        "get_conversation",
+        AsyncMock(return_value=make_conv(id=ident)),
+    )
+    monkeypatch.setattr(
+        chat_module.conv_service,
+        "message_to_dict",
+        AsyncMock(side_effect=lambda row: {"blocks": row.blocks}),
+    )
+    body = {
+        "id": str(ident),
+        "title": "Study chat",
+        "messages": [
+            {
+                "role": "assistant",
+                "content": "I created a note.",
+                "blocks": [
+                    {
+                        "type": "tool_call",
+                        "tool_call": {
+                            "genResults": [
+                                {
+                                    "type": "temporary_output",
+                                    "temporary_output_id": output_id,
+                                }
+                            ]
+                        },
+                    }
+                ],
+            }
+        ],
+    }
+    for _ in range(2):
+        response = await client.post("/api/conversations/import-temporary", json=body)
+        assert response.status_code == 200, response.text
+        result = response.json()["messages"][0]["blocks"][0]["tool_call"]["genResults"][
+            0
+        ]
+        assert result == persist.return_value
+    persist.assert_awaited_once_with(env.request_db, ident)
+    assert len(rows) == 1
+    assert temporary_chats.get_session(ident, create=False) is None
+
+
+@pytest.mark.asyncio
+async def test_temporary_document_upload_streams_ingestion_progress(client, env):
+    ident = uuid.uuid4()
+    response = await client.post(
+        "/api/chat/temporary/stream/multipart",
+        data={
+            "temporary_id": str(ident),
+            "messages": json.dumps([{"role": "user", "content": "Read my file"}]),
+        },
+        files={"documents": ("friends.txt", b"Frye\nMorgan\n", "text/plain")},
+    )
+    try:
+        assert response.status_code == 200
+        events = sse_events(response.text)
+        start, done = events[:2]
+        assert start["event"] == "document_digest_progress"
+        assert start["filename"] == "friends.txt"
+        assert start["stage"] == "started"
+        assert done["event"] == "document_digest_done"
+        assert done["filename"] == start["filename"]
+        assert done["total_chunks"] > 0
+        assert env.agent_calls[0]["attachment_ids"] == [uuid.UUID(done["document_id"])]
+        assert not env.persists
+    finally:
+        await client.post(f"/api/chat/temporary/{ident}/discard")
+
+
+@pytest.mark.asyncio
+async def test_temporary_report_download_uses_session_file(client, env):
+    from app.services.chat import temporary as temporary_chats
+
+    session = temporary_chats.get_session(uuid.uuid4())
+    report_id = uuid.uuid4()
+    path = session.reports_dir() / "generated.pdf"
+    path.write_bytes(b"temporary report")
+    session.reports[str(report_id)] = {
+        "filename": "Report.pdf",
+        "file_path": "reports/generated.pdf",
+    }
+    url = f"/api/chat/temporary/{session.id}/reports/{report_id}"
+    try:
+        response = await client.get(url)
+        assert response.status_code == 200
+        assert response.content == b"temporary report"
+        assert response.headers["cache-control"] == "no-store"
+
+        path.unlink()
+        assert (await client.get(url)).status_code == 404
+    finally:
+        temporary_chats.discard_session(session.id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("multipart", [False, True])
+async def test_chat_forwards_and_persists_explicit_sources(
+    client, env, multipart, monkeypatch
+):
+    from app.services.chat import command_sources as chat_command_sources
+    from app.services.chat.conversations import message_to_dict
+
+    monkeypatch.setattr(
+        chat_command_sources,
+        "list_sources",
+        AsyncMock(return_value=[{"id": str(DOC_ID), "title": "Case Study.pptx"}]),
+    )
+    messages = [{"role": "user", "content": "/find FRYE"}]
+    path = "/api/chat/stream"
+    fields = {"conversation_id": str(CONV_ID), "selected_source_ids": [str(DOC_ID)]}
+    if multipart:
+        response = await client.post(
+            path + "/multipart",
+            data={**fields, "messages": json.dumps(messages)},
+        )
+    else:
+        response = await client.post(path, json={**fields, "messages": messages})
+    assert response.status_code == 200
+    assert env.agent_calls[0]["selected_source_ids"] == [DOC_ID]
+    message = await message_to_dict(make_msg(blocks=env.persists[0]["blocks"]))
+    assert message["selectedSourceIds"] == [str(DOC_ID)]
+    assert message["selectedSourceTitles"] == {str(DOC_ID): "Case Study.pptx"}
+    assert message["blocks"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("multipart", [False, True])
+async def test_chat_forwards_and_persists_versioned_preview_source(
+    client, env, multipart, monkeypatch
+):
+    from app.services.chat import command_sources as chat_command_sources
+    from app.services.chat.conversations import message_to_dict
+
+    title = "Case Study.pptx · v2 · Findings"
+    monkeypatch.setattr(
+        chat_command_sources, "list_sources", AsyncMock(return_value=[])
+    )
+    monkeypatch.setattr(
+        chat_command_sources,
+        "pinned_source",
+        AsyncMock(return_value={"id": str(DOC_ID), "title": title}),
+    )
+    source = {"artifact_id": str(DOC_ID), "version": 2, "section_id": "slide-4"}
+    messages = [{"role": "user", "content": "/find findings"}]
+    fields = {"conversation_id": str(CONV_ID), "selected_source_ids": [str(DOC_ID)]}
+    path = "/api/chat/stream"
+    if multipart:
+        response = await client.post(
+            path + "/multipart",
+            data={
+                **fields,
+                "messages": json.dumps(messages),
+                "pinned_artifact": json.dumps(source),
+            },
+        )
+    else:
+        response = await client.post(
+            path, json={**fields, "messages": messages, "pinned_artifact": source}
+        )
+    assert response.status_code == 200, response.text
+    assert env.agent_calls[0]["pinned_artifact"].model_dump(mode="json") == source
+    message = await message_to_dict(make_msg(blocks=env.persists[0]["blocks"]))
+    assert message["pinnedArtifact"] == source
+    assert message["selectedSourceTitles"] == {str(DOC_ID): title}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("command", ["/sources", "/find FRYE"])
+async def test_lookup_command_and_reply_are_saved_without_background_generation(
+    client, env, command
+):
+    content = "**Chat attachments**"
+    tool = {
+        "id": "sources",
+        "type": "file_read",
+        "toolName": "list_search_sources",
+        "status": "completed",
+        "output": json.dumps(
+            [{"id": str(DOC_ID), "kind": "document", "name": "report.txt"}]
+        ),
+    }
+    env.agent_events = [
+        {"event": "message", "message": {"role": "assistant", "content": content}},
+        {"event": "tool_call", "tool_call": tool},
+        {"event": "done"},
+    ]
+    response = await client.post(
+        "/api/chat/stream",
+        json={
+            "conversation_id": str(CONV_ID),
+            "messages": [{"role": "user", "content": command}],
+        },
+    )
+    assert response.status_code == 200
+    assert content in [
+        e["message"]["content"]
+        for e in sse_events(response.text)
+        if e.get("event") == "message"
+    ]
+    assert [(m["role"], m["content"]) for m in env.persists] == [
+        ("user", command),
+        ("assistant", content),
+    ]
+    assert env.persists[-1]["blocks"][-1]["tool_call"] == tool
+    assert env.title_calls == []
+    assert env.memory_calls == []
+
+
+@pytest.mark.asyncio
+async def test_temporary_document_thumbnail_stays_with_its_session(client, monkeypatch):
+    from app.services.chat.temporary import Attachment, discard_session, get_session
+
+    session = get_session(uuid.uuid4())
+    other = get_session(uuid.uuid4())
+    attachment = Attachment(uuid.uuid4(), "example.txt", b"example", False, 0, [], 1)
+    session.attachments.append(attachment)
+
+    async def render(path):
+        assert path.suffix == ".txt"
+        assert path.read_bytes() == b"example"
+        return b"jpeg preview"
+
+    preview = AsyncMock(side_effect=render)
+    monkeypatch.setattr(chat_module, "render_document_thumbnail", preview)
+    suffix = f"/documents/{attachment.id}/thumbnail"
+    try:
+        assert (
+            await client.get(f"/api/chat/temporary/{other.id}{suffix}")
+        ).status_code == 404
+        for _ in range(2):
+            response = await client.get(f"/api/chat/temporary/{session.id}{suffix}")
+            assert response.status_code == 200
+            assert response.content == b"jpeg preview"
+            assert response.headers["cache-control"] == "no-store"
+        preview.assert_awaited_once()
+    finally:
+        discard_session(session.id)
+        discard_session(other.id)
+
+
+@pytest.mark.asyncio
+async def test_regeneration_updates_existing_response_without_persisting_user(client, env, monkeypatch):
+    context = [{"role": "user", "content": "original question"}]
+    prepare = AsyncMock(return_value=(context, DOC_ID))
+    monkeypatch.setattr(chat_module.conv_service, "prepare_regeneration", prepare, raising=False)
+    session = AsyncMock()
+    session.execute.return_value = SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: []))
+    monkeypatch.setattr(chat_module, "async_session_factory", lambda: SessionCtx(session))
+    response = await client.post("/api/chat/stream", json={
+        "conversation_id": str(CONV_ID), "regenerate_message_id": str(MSG_ID),
+        "messages": [{"role": "user", "content": "untrusted context"}],
+    })
+    assert response.status_code == 200
+    assert env.persists == []
+    assert env.last_replace_existing is False
+    assert env.agent_calls[0]["messages"] == context
+    assert env.updates and all(item["message_id"] == MSG_ID for item in env.updates)
+    assert env.updates[-1]["completion_status"] == "completed"
+    prepare.assert_awaited_once_with(session, CONV_ID, MSG_ID)
+
+
+@pytest.mark.asyncio
+async def test_regeneration_requires_conversation(client, env):
+    response = await client.post("/api/chat/stream", json={
+        "messages": [], "regenerate_message_id": str(MSG_ID),
+    })
+    assert response.status_code == 400
+    assert not env.persists
+    assert not env.agent_calls
+
+
+@pytest.mark.asyncio
+async def test_response_version_selection_persists_and_validates_bounds(client, env, monkeypatch):
+    from app.services.chat.conversations import message_to_dict
+    monkeypatch.setattr(chat_module.conv_service, "message_to_dict", message_to_dict)
+    original = await chat_module.conv_service.message_to_dict(make_msg(role="assistant", content="first"))
+    message = make_msg(role="assistant", content="second", response_versions=[original], response_version_index=None)
+    env.request_db.scalar = AsyncMock(return_value=message)
+    env.request_db.flush = AsyncMock()
+    url = f"/api/conversations/{CONV_ID}/messages/{message.id}/version"
+    response = await client.patch(url, json={"index": 0})
+    assert response.status_code == 200
+    assert response.json()["content"] == "first"
+    assert message.response_version_index == 0
+    response = await client.patch(url, json={"index": 2})
+    assert response.status_code == 400
+    assert message.response_version_index == 0
+
+
+@pytest.mark.asyncio
+async def test_version_selection_rejects_a_response_being_regenerated(client, env):
+    message = make_msg(role="assistant", completion_status="streaming", response_versions=[], response_version_index=None)
+    env.request_db.scalar = AsyncMock(return_value=message)
+    response = await client.patch(f"/api/conversations/{CONV_ID}/messages/{message.id}/version", json={"index": 0})
+    assert response.status_code == 409
+    assert message.response_version_index is None
+
+
+@pytest.mark.asyncio
+async def test_regeneration_retains_original_image_input(client, env, monkeypatch, tmp_path):
+    context = [{"role": "user", "content": "describe"}]
+    monkeypatch.setattr(chat_module.conv_service, "prepare_regeneration", AsyncMock(return_value=(context, DOC_ID)), raising=False)
+    image = tmp_path / "source.png"
+    image.write_bytes(b"original-image")
+    document = SimpleNamespace(id=DOC_ID, file_path="documents/source.png")
+    session = AsyncMock()
+    session.execute.return_value = SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [document]))
+    monkeypatch.setattr(chat_module, "async_session_factory", lambda: SessionCtx(session))
+    monkeypatch.setattr(chat_module.rag_service, "get_document_dir", lambda ident: tmp_path)
+    response = await client.post("/api/chat/stream", json={
+        "conversation_id": str(CONV_ID), "regenerate_message_id": str(MSG_ID), "messages": context,
+    })
+    assert response.status_code == 200
+    assert env.agent_calls[0]["images"] == ["b3JpZ2luYWwtaW1hZ2U="]
+    assert env.persists == []
+
+
+@pytest.mark.asyncio
+async def test_edited_prompt_reply_reuses_user_turn_and_server_context(client, env, monkeypatch):
+    user = make_msg(role="user", content="edited prompt", id=MSG_ID)
+    env.messages_result = [user]
+    db = AsyncMock()
+    db.get.return_value = None
+    monkeypatch.setattr(chat_module, "async_session_factory", lambda: SessionCtx(db))
+    monkeypatch.setattr(
+        chat_module.chat_branches,
+        "lock_conversation",
+        AsyncMock(return_value=SimpleNamespace(active_leaf_message_id=MSG_ID)),
+    )
+    db.execute.return_value = SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: []))
+    response = await client.post(
+        "/api/chat/stream",
+        json={
+            "conversation_id": str(CONV_ID),
+            "reuse_user_message_id": str(MSG_ID),
+            "messages": [{"role": "user", "content": "stale branch"}],
+        },
+    )
+    assert response.status_code == 200
+    assert not [call for call in env.persists if call["role"] == "user"]
+    assert len([call for call in env.persists if call["role"] == "assistant"]) == 1
+    assert env.agent_calls[0]["messages"] == [{"role": "user", "content": "edited prompt"}]
+    assert env.last_replace_existing is False
+
+
+@pytest.mark.asyncio
+async def test_reply_to_stale_branch_fails_without_persistence(client, env, monkeypatch):
+    db = AsyncMock()
+    monkeypatch.setattr(chat_module, "async_session_factory", lambda: SessionCtx(db))
+    monkeypatch.setattr(
+        chat_module.chat_branches,
+        "lock_conversation",
+        AsyncMock(return_value=SimpleNamespace(active_leaf_message_id=uuid.uuid4())),
+    )
+    response = await client.post(
+        "/api/chat/stream",
+        json={
+            "conversation_id": str(CONV_ID),
+            "reuse_user_message_id": str(MSG_ID),
+            "messages": [],
+        },
+    )
+    assert response.status_code == 409
+    assert not env.persists and not env.agent_calls
+
+
+@pytest.mark.parametrize("action,method,payload", [
+    ("edit", "post", {"content": "edited"}),
+    ("branch", "patch", {"message_id": str(MSG_ID)}),
+])
+@pytest.mark.asyncio
+async def test_branch_change_is_committed_before_response(client, env, monkeypatch, action, method, payload):
+    handler = "edit_user_message" if action == "edit" else "select_user_branch"
+    mutation = AsyncMock()
+    monkeypatch.setattr(chat_module.chat_branches, handler, mutation)
+    env.messages_result = [make_msg(role="user", content="edited")]
+    response = await getattr(client, method)(
+        f"/api/conversations/{CONV_ID}/messages/{MSG_ID}/{action}", json=payload
+    )
+    assert response.status_code == 200
+    assert response.json()[0]["content"] == "edited"
+    mutation.assert_awaited_once()
+    env.request_db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["reuse_user_message_id", "regenerate_message_id"])
+async def test_temporary_branch_reply_uses_client_ids_without_persistence(client, env, mode):
+    from app.services.chat.temporary import discard_session
+
+    ident = uuid.uuid4()
+    try:
+        response = await client.post(
+            "/api/chat/temporary/stream",
+            json={
+                "temporary_id": str(ident),
+                "messages": [{"role": "user", "content": "edited temporary prompt"}],
+                mode: "msg-client-only",
+                "user_message_id": "msg-user",
+                "active_message_ids": ["msg-user"],
+            },
+        )
+        assert response.status_code == 200
+        assert not env.persists and not env.summ_sessions
+        env.request_db.commit.assert_not_awaited()
+        assert env.agent_calls[0]["messages"] == [
+            {"role": "user", "content": "edited temporary prompt"}
+        ]
+    finally:
+        discard_session(ident)
+
+
+@pytest.mark.asyncio
+async def test_temporary_edit_inherits_correct_image_when_branches_share_an_index(client, env):
+    from app.services.chat.temporary import get_session, discard_session, Attachment
+
+    ident = uuid.uuid4()
+    session = get_session(ident)
+    session.attachments = [
+        Attachment(uuid.uuid4(), "a.png", b"image-a", True, 0, [], 0, message_id="user-a"),
+        Attachment(uuid.uuid4(), "b.png", b"image-b", True, 0, [], 0, message_id="user-b"),
+    ]
+    try:
+        response = await client.post(
+            "/api/chat/temporary/stream",
+            json={
+                "temporary_id": str(ident),
+                "messages": [{"role": "user", "content": "edited b"}],
+                "reuse_user_message_id": "edited-b",
+                "user_message_id": "edited-b",
+                "attachment_source_message_id": "user-b",
+                "active_message_ids": ["user-b", "edited-b"],
+            },
+        )
+        assert response.status_code == 200
+        assert env.agent_calls[0]["images"] == ["aW1hZ2UtYg=="]
+        assert [item.filename for item in session.visible_attachments] == ["b.png"]
+        assert len(session.attachments) == 2
+        assert not env.persists
+    finally:
+        discard_session(ident)
+
+
+@pytest.mark.asyncio
+async def test_invalid_temporary_tree_save_never_starts_a_database_write(client, env):
+    response = await client.post(
+        "/api/conversations/import-temporary",
+        json={
+            "id": str(uuid.uuid4()),
+            "title": "Temporary",
+            "active_leaf_client_id": "u",
+            "messages": [
+                {
+                    "client_id": "u",
+                    "parent_client_id": "missing",
+                    "role": "user",
+                    "content": "private",
+                }
+            ],
+        },
+    )
+    assert response.status_code == 422
+    env.request_db.scalar.assert_not_called()
+    env.request_db.add.assert_not_called()
+    env.request_db.commit.assert_not_awaited()

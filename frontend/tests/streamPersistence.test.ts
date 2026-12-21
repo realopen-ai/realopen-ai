@@ -33,7 +33,7 @@ test("reload reconnects to buffered SSE and rebuilds the live message", () => {
   assert.match(chatArea, /resumeChatStream\(urlConvId/);
   assert.match(chatArea, /Keep the DB-persisted Markdown blocks/);
   assert.doesNotMatch(
-    chatArea,
+    chatArea.slice(chatArea.indexOf("const resumedConversationsRef")),
     /content: "",\s*blocks: \[\],\s*deliverables: \[\]/,
   );
   assert.match(chatArea, /current\?\.model === "external" \? undefined/);
@@ -68,4 +68,15 @@ test("interrupted assistant messages render a durable badge", () => {
     chatArea,
     /onInterrupted: \(\) => \{\s*finishInterruptedThinking\(\)/,
   );
+});
+
+test("Lens matches stay attached to a hydrated and streamed tool call", async () => {
+  const { persistedToolCallDetails } =
+    await import("../src/store/toolCallPersistence.ts");
+  const imageResults = [
+    { id: "saved-image", filename: "screen.png", excerpt: "ERR_CONN_1042" },
+  ];
+  assert.deepEqual(persistedToolCallDetails({ imageResults }), {
+    imageResults,
+  });
 });

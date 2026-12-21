@@ -7,7 +7,7 @@ from pathlib import Path
 # Optional voice runtimes live in a durable, platform/Python-keyed target.
 # Activate it before importing routers or the voice manager so a container
 # rebuild only needs to re-use the persisted packages, never reinstall them.
-from app.services.pip_persistence import activate_persistent_site_packages
+from app.services.dependencies.pip_persistence import activate_persistent_site_packages
 
 activate_persistent_site_packages()
 
@@ -21,12 +21,27 @@ from app.config import settings  # noqa: E402
 from app.core import metrics as app_metrics  # noqa: E402
 from app.agent.tracing import flush_traces  # noqa: E402
 from app.api.health import router as health_router  # noqa: E402
+from app.api.frontend import install_frontend  # noqa: E402
+from app.api.coder_tasks import router as coder_tasks_router  # noqa: E402
+from app.services.sandbox.coder_tasks import recover_interrupted_tasks  # noqa: E402
 from app.api.chat import router as chat_router  # noqa: E402
+from app.api.images import router as images_router  # noqa: E402
+from app.api.video import router as video_router  # noqa: E402
+from app.api.transcription import router as transcription_router  # noqa: E402
+from app.api.audio_enhancement import router as audio_enhancement_router  # noqa: E402
+from app.api.converter import router as converter_router  # noqa: E402
+from app.api.lens import router as lens_router  # noqa: E402
+from app.services.lens import index as lens_index  # noqa: E402
+from app.api.model_manager import router as model_manager_router  # noqa: E402
 from app.api.models import router as models_router  # noqa: E402
 from app.api.modules import router as modules_router  # noqa: E402
 from app.api.setup import router as setup_router  # noqa: E402
 from app.api.memory import router as memory_router  # noqa: E402
 from app.api.documents import router as documents_router  # noqa: E402
+from app.api.projects import router as projects_router  # noqa: E402
+from app.api.automations import router as automations_router  # noqa: E402
+from app.services.automations import worker as automation_worker  # noqa: E402
+from app.api.global_search import router as global_search_router  # noqa: E402
 from app.api.reports import router as reports_router  # noqa: E402
 from app.api.workspace import router as workspace_router  # noqa: E402
 from app.api.flashcards import router as flashcards_router  # noqa: E402
@@ -41,8 +56,11 @@ from app.api.skills import router as skills_router  # noqa: E402
 from app.api.voice import router as voice_router  # noqa: E402
 from app.api.sandboxes import router as sandboxes_router, terminal_proxy  # noqa: E402
 from app.core.logger import is_debug  # noqa: E402
-from app.services import agent_settings, coder_settings, search_services  # noqa: E402
-from app.services import skills as skill_store  # noqa: E402
+from app.services.agent_runtime import settings as agent_settings  # noqa: E402
+from app.services.sandbox import coder_settings  # noqa: E402
+from app.services.web import search_services  # noqa: E402
+from app.services.skills import store as skill_store  # noqa: E402
+from app.services.chat.temporary import discard_session  # noqa: E402
 from app.db.session import async_session_factory  # noqa: E402
 from app.core.middleware import DebugLoggingMiddleware  # noqa: E402
 
@@ -55,32 +73,13 @@ logger = logging.getLogger(__name__)
 try:
     from app.voice.manager import voice_manager
 except Exception as _voice_import_error:  # noqa: BLE001 — voice is optional
-    logger.warning(
-        "Voice package unavailable — /ws/voice disabled: %s", _voice_import_error
-    )
+    logger.warning("Voice package unavailable — /ws/voice disabled: %s", _voice_import_error)
     voice_manager = None
 
 
 def _get_data_dir() -> Path:
-    """Get the data directory for persistent files.
-
-    In Docker: /app/data (mounted volume)
-    In dev: backend/../data
-    """
-    candidates = [
-        Path("/app/data"),
-        Path(__file__).parent.parent.parent / "data",
-    ]
-    for d in candidates:
-        try:
-            d.mkdir(parents=True, exist_ok=True)
-            return d
-        except OSError:
-            continue
-    # Fallback
-    fallback = Path("/app/data")
-    fallback.mkdir(parents=True, exist_ok=True)
-    return fallback
+    """Resolve persistent storage through the central application settings."""
+    return settings.get_data_dir()
 
 
 def _detect_setup_mode() -> bool:
@@ -195,11 +194,9 @@ async def _seed_default_templates():
                 # Auto-generate schematic thumbnail
                 thumbnail_b64 = None
                 try:
-                    from app.services.thumbnail_gen import generate_schematic_thumbnail
+                    from app.services.artifacts.pptx_thumbnails import generate_schematic_thumbnail
 
-                    thumbnail_b64 = generate_schematic_thumbnail(
-                        pptx_path, meta["display_name"]
-                    )
+                    thumbnail_b64 = generate_schematic_thumbnail(pptx_path, meta["display_name"])
                 except Exception as e:
                     logger.warning("Thumbnail generation failed for %s: %s", slug, e)
 
@@ -231,6 +228,11 @@ async def lifespan(app: FastAPI):
             "outputs are stored locally. Review traces before sharing."
         )
 
+    try:
+        await recover_interrupted_tasks()
+    except Exception:
+        logger.exception("Could not recover interrupted coding tasks")
+
     # Detect setup mode
     setup_mode = _detect_setup_mode()
     if setup_mode:
@@ -240,8 +242,10 @@ async def lifespan(app: FastAPI):
     else:
         logger.info("✅ Setup complete — running normally")
 
-    # Import tools to register them in the global registry
-    import app.agent.tools  # noqa: F401 — registers all tools
+    # Populate tool/configuration registries before applying runtime module toggles.
+    from app.agent.bootstrap import register_tools
+
+    register_tools()
 
     if is_debug():
         from app.agent.base import get_tool_registry
@@ -335,7 +339,7 @@ async def lifespan(app: FastAPI):
     # --no-download to reinstall from cached .debs.
     # Debian handles dependency resolution, triggers, ldconfig, etc.
     try:
-        from app.services.deps_manager import verify_deps_on_startup
+        from app.services.dependencies.manager import verify_deps_on_startup
 
         await verify_deps_on_startup()
     except Exception as e:
@@ -351,7 +355,7 @@ async def lifespan(app: FastAPI):
         from sqlalchemy import select
         from app.db.models import Sandbox, SandboxTask
         from app.db.session import async_session_factory
-        from app.services import sandbox_host
+        from app.services.sandbox import host as sandbox_host
 
         while True:
             await asyncio.sleep(30)
@@ -393,16 +397,29 @@ async def lifespan(app: FastAPI):
 
     sandbox_monitor = asyncio.create_task(idle_sandbox_monitor())
     search_monitor = asyncio.create_task(search_services.monitor())
+    lens_monitor = asyncio.create_task(lens_index.monitor())
+    automation_monitor = asyncio.create_task(automation_worker.monitor())
     try:
         yield
     finally:
         # Shutdown: flush the optional local trace writer after active requests stop.
         sandbox_monitor.cancel()
         search_monitor.cancel()
+        lens_monitor.cancel()
+        automation_monitor.cancel()
+        with suppress(asyncio.CancelledError):
+            await automation_monitor
+        with suppress(asyncio.CancelledError):
+            await lens_monitor
         with suppress(asyncio.CancelledError):
             await search_monitor
         with suppress(asyncio.CancelledError):
             await sandbox_monitor
+        from app.services.video import jobs as video_jobs
+        from app.services.media import studio_transcription
+
+        await studio_transcription.shutdown()
+        await video_jobs.shutdown()
         await flush_traces()
 
 
@@ -445,7 +462,19 @@ app.mount("/metrics", metrics_app)
 # Routes
 app.include_router(health_router, prefix="/api", tags=["health"])
 app.include_router(chat_router, prefix="/api", tags=["chat"])
+app.include_router(projects_router, prefix="/api")
+app.include_router(automations_router, prefix="/api")
+app.include_router(global_search_router, prefix="/api")
+app.include_router(coder_tasks_router, prefix="/api")
 app.include_router(models_router, prefix="/api", tags=["models"])
+app.include_router(model_manager_router, prefix="/api", tags=["model-manager"])
+app.include_router(lens_router, prefix="/api")
+app.include_router(images_router, prefix="/api")
+app.include_router(audio_enhancement_router, prefix="/api")
+app.include_router(converter_router, prefix="/api")
+app.include_router(video_router, prefix="/api")
+app.include_router(transcription_router, prefix="/api")
+
 app.include_router(modules_router, prefix="/api", tags=["modules"])
 app.include_router(setup_router, prefix="/api", tags=["setup"])
 app.include_router(memory_router, prefix="/api", tags=["memory"])
@@ -477,7 +506,11 @@ async def sandbox_terminal_socket(websocket: WebSocket, sandbox_id: str):
 if voice_manager is not None:
 
     @app.websocket("/ws/voice")
-    async def voice_ws(websocket: WebSocket, conversation_id: str = Query(...)) -> None:
+    async def voice_ws(
+        websocket: WebSocket,
+        conversation_id: str = Query(...),
+        temporary: bool = Query(False),
+    ) -> None:
         """Real-time voice session for one conversation.
 
         The URL carries the conversation id (the registry key for the
@@ -485,12 +518,36 @@ if voice_manager is not None:
         re-validates it. See app/voice/session.py for the frame contract.
         """
         await websocket.accept()
-        session = await voice_manager.get_or_create(conversation_id, websocket)
+        session = await voice_manager.get_or_create(
+            conversation_id, websocket, **({"temporary": True} if temporary else {})
+        )
         if session is None:
             # Rejected (session_exists / invalid id) — the error frame and
             # close were sent by the manager.
             return
         try:
-            await session.handle(websocket)
+            if temporary:
+                if session.temporary_chat.discarded or session.temporary_chat.lock.locked():
+                    await websocket.send_json(
+                        {
+                            "type": "error",
+                            "code": "temporary_chat_busy",
+                            "message": "This temporary chat is busy.",
+                            "fatal": True,
+                        }
+                    )
+                    await websocket.close(code=1008)
+                    return
+                async with session.temporary_chat.lock:
+                    try:
+                        await session.handle(websocket)
+                    finally:
+                        if session.temporary_chat.discarded:
+                            discard_session(session.temporary_chat.id)
+            else:
+                await session.handle(websocket)
         finally:
             voice_manager.remove(conversation_id)
+
+
+install_frontend(app, settings.STATIC_FRONTEND_DIR)

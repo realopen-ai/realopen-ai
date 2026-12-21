@@ -1,4 +1,4 @@
-"""Tests for app/services/memory_extractor.py.
+"""Tests for app/services/memory/extractor.py.
 
 What is tested:
   - LLM output cleaning: _strip_think_tags, _extract_json_list (plain JSON,
@@ -23,10 +23,10 @@ What is tested:
 What is mocked:
   - httpx.AsyncClient is replaced by a fake client class — no request ever
     reaches OLLAMA_BASE_URL (http://localhost:11434 is NOT running here).
-  - app.services.memory_extractor.async_session_factory is patched to hand
+  - app.services.memory.extractor.async_session_factory is patched to hand
     out FakeDB sessions (no real Postgres).
-  - app.services.memory.get_embedding is patched (AsyncMock → None) so the
-    vector dedup tier is inert; app.services.embeddings.get_embedding is
+  - app.services.memory.store.get_embedding is patched (AsyncMock → None) so the
+    vector dedup tier is inert; app.services.retrieval.embeddings.get_embedding is
     patched for the audit rewrite path.
   - settings.resolve_model / interval / audit interval via monkeypatch.
 """
@@ -41,11 +41,11 @@ import httpx
 import pytest
 from sqlalchemy import Select, TextClause
 
-import app.services.memory as memory_service
-import app.services.memory_extractor as me
+import app.services.memory.store as memory_service
+import app.services.memory.extractor as me
 from app.config import settings
 from app.db.models import Conversation, Memory, Message
-from app.services.memory_extractor import (
+from app.services.memory.extractor import (
     _clean_memory_value,
     _extract_json_list,
     _fallback_memory_candidates,
@@ -860,7 +860,7 @@ async def test_audit_consolidates_and_deletes(some_model, fake_llm):
     ]
     with (
         patch.object(me, "async_session_factory", factory),
-        patch("app.services.embeddings.get_embedding", new=AsyncMock(return_value=None)),
+        patch("app.services.retrieval.embeddings.get_embedding", new=AsyncMock(return_value=None)),
     ):
         result = await audit_memories()
     assert result == {"before": 2, "after": 1}
@@ -886,7 +886,7 @@ async def test_audit_rewrites_text_and_regenerates_embedding(some_model, fake_ll
     with (
         patch.object(me, "async_session_factory", factory),
         patch(
-            "app.services.embeddings.get_embedding",
+            "app.services.retrieval.embeddings.get_embedding",
             new=AsyncMock(return_value=[0.5]),
         ) as embed_mock,
     ):
@@ -948,7 +948,7 @@ async def test_audit_skips_items_with_empty_text(some_model, fake_llm):
         # patch the embedding call made by the rewrite path — otherwise a
         # real httpx request to OLLAMA_BASE_URL would be attempted
         patch(
-            "app.services.embeddings.get_embedding",
+            "app.services.retrieval.embeddings.get_embedding",
             new=AsyncMock(return_value=[0.4]),
         ),
     ):
@@ -1089,7 +1089,7 @@ async def test_notebook_material_does_not_become_global_memory(monkeypatch):
     db = FakeDB(get_map={(Conversation, conv.id): conv})
     with (
         patch.object(me, "async_session_factory", _fake_session_factory([db])),
-        patch("app.services.background_queue.enqueue_extraction_job") as enqueue,
+        patch("app.services.memory.background.enqueue_extraction_job") as enqueue,
     ):
         assert await maybe_run_memory_extraction(conv.id, "source material", []) == (
             0,
@@ -1126,7 +1126,7 @@ async def test_maybe_run_due_enqueues_job(monkeypatch):
     with (
         patch.object(me, "async_session_factory", factory),
         patch(
-            "app.services.background_queue.enqueue_extraction_job", enqueue_mock
+            "app.services.memory.background.enqueue_extraction_job", enqueue_mock
         ),
     ):
         result = await maybe_run_memory_extraction(
@@ -1159,7 +1159,7 @@ async def test_maybe_run_context_window_slicing(monkeypatch):
     with (
         patch.object(me, "async_session_factory", factory),
         patch(
-            "app.services.background_queue.enqueue_extraction_job", enqueue_mock
+            "app.services.memory.background.enqueue_extraction_job", enqueue_mock
         ),
     ):
         await maybe_run_memory_extraction(conv.id, "answer", request_messages)
@@ -1211,7 +1211,7 @@ async def test_maybe_run_watermark_failure_still_enqueues(monkeypatch):
     enqueue_mock = MagicMock()
     with (
         patch.object(me, "async_session_factory", _FlakyFactory()),
-        patch("app.services.background_queue.enqueue_extraction_job", enqueue_mock),
+        patch("app.services.memory.background.enqueue_extraction_job", enqueue_mock),
     ):
         result = await maybe_run_memory_extraction(
             conv.id, "the answer", [_msg("user", "question")]

@@ -37,7 +37,10 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.api import reports  # noqa: E402
-from app.services.integrations import libreoffice  # noqa: E402
+from app.services.documents import libreoffice  # noqa: E402
+from app.services.documents import previews as document_previews  # noqa: E402
+from app.services.documents import rendering as document_rendering  # noqa: E402
+from app.services.documents import preview_cache as document_cache  # noqa: E402
 
 fitz = pytest.importorskip("fitz", reason="PyMuPDF required for viewer tests")
 
@@ -151,7 +154,7 @@ class _SyncASGIClient:
 
 def _fake_manifest(count: int = 2) -> dict:
     return {
-        "version": libreoffice.SLIDES_MANIFEST_VERSION,
+        "version": document_cache.SLIDES_MANIFEST_VERSION,
         "count": count,
         "width": 1200,
         "height": 1600,
@@ -168,20 +171,20 @@ def _fake_manifest(count: int = 2) -> dict:
 
 
 def test_viewer_format_of():
-    assert libreoffice.viewer_format_of(Path("/x/a.pptx")) == "pptx"
-    assert libreoffice.viewer_format_of(Path("/x/a.pdf")) == "pdf"
-    assert libreoffice.viewer_format_of(Path("/x/a.docx")) == "docx"
-    assert libreoffice.viewer_format_of(Path("/x/a.xlsx")) == "xlsx"
-    assert libreoffice.viewer_format_of(Path("/x/a.PDF")) == "pdf"
-    assert libreoffice.viewer_format_of(Path("/x/a.Docx")) == "docx"
-    assert libreoffice.viewer_format_of(Path("/x/a.XLSX")) == "xlsx"
-    assert libreoffice.viewer_format_of(Path("/x/a.txt")) is None
-    assert libreoffice.viewer_format_of(Path("/x/a.xls")) is None  # legacy, unsupported
-    assert libreoffice.viewer_format_of(Path("/x/a")) is None
+    assert document_cache.viewer_format_of(Path("/x/a.pptx")) == "pptx"
+    assert document_cache.viewer_format_of(Path("/x/a.pdf")) == "pdf"
+    assert document_cache.viewer_format_of(Path("/x/a.docx")) == "docx"
+    assert document_cache.viewer_format_of(Path("/x/a.xlsx")) == "xlsx"
+    assert document_cache.viewer_format_of(Path("/x/a.PDF")) == "pdf"
+    assert document_cache.viewer_format_of(Path("/x/a.Docx")) == "docx"
+    assert document_cache.viewer_format_of(Path("/x/a.XLSX")) == "xlsx"
+    assert document_cache.viewer_format_of(Path("/x/a.txt")) is None
+    assert document_cache.viewer_format_of(Path("/x/a.xls")) is None  # legacy, unsupported
+    assert document_cache.viewer_format_of(Path("/x/a")) is None
 
 
 def test_viewer_supported_formats_constant():
-    assert set(libreoffice.VIEWER_SUPPORTED_FORMATS) == {
+    assert set(document_cache.VIEWER_SUPPORTED_FORMATS) == {
         "pptx",
         "pdf",
         "docx",
@@ -192,24 +195,24 @@ def test_viewer_supported_formats_constant():
 def test_viewer_cache_dir_matches_slides_convention(tmp_path):
     for name in ("abc.pptx", "abc.pdf", "abc.docx", "abc.xlsx"):
         src = tmp_path / "reports" / name
-        assert libreoffice.viewer_cache_dir(src) == tmp_path / "reports" / "abc_slides"
+        assert document_cache.viewer_cache_dir(src) == tmp_path / "reports" / "abc_slides"
 
 
 def test_can_rasterize_pdf_returns_bool():
-    assert isinstance(libreoffice.can_rasterize_pdf(), bool)
+    assert isinstance(document_rendering.can_rasterize_pdf(), bool)
     # fitz is importable in this suite (importorskip) → must be True.
-    assert libreoffice.can_rasterize_pdf() is True
+    assert document_rendering.can_rasterize_pdf() is True
 
 
 def test_convert_unsupported_format_returns_none(tmp_path):
     src = tmp_path / "a.txt"
     src.write_text("hello")
-    assert asyncio.run(libreoffice.convert_document_to_page_images(src)) is None
+    assert asyncio.run(document_previews.convert_document_to_page_images(src)) is None
 
 
 def test_convert_missing_source_returns_none(tmp_path):
     assert (
-        asyncio.run(libreoffice.convert_document_to_page_images(tmp_path / "nope.pdf"))
+        asyncio.run(document_previews.convert_document_to_page_images(tmp_path / "nope.pdf"))
         is None
     )
 
@@ -221,16 +224,16 @@ def test_pdf_renders_without_libreoffice(tmp_path, monkeypatch):
 
     monkeypatch.setattr(libreoffice, "is_available", lambda: False)
 
-    manifest = asyncio.run(libreoffice.convert_document_to_page_images(pdf))
+    manifest = asyncio.run(document_previews.convert_document_to_page_images(pdf))
     assert manifest is not None
     assert manifest["count"] == 3
     # Notes are PPTX-only → all empty strings for a PDF.
     assert manifest["notes"] == ["", "", ""]
 
-    cache = libreoffice.viewer_cache_dir(pdf)
+    cache = document_cache.viewer_cache_dir(pdf)
     for i in range(1, 4):
-        assert (cache / libreoffice.slide_image_name(i)).is_file()
-        assert (cache / libreoffice.slide_image_name(i, thumb=True)).is_file()
+        assert (cache / document_cache.slide_image_name(i)).is_file()
+        assert (cache / document_cache.slide_image_name(i, thumb=True)).is_file()
 
 
 def test_pdf_cache_short_circuit(tmp_path, monkeypatch):
@@ -238,16 +241,16 @@ def test_pdf_cache_short_circuit(tmp_path, monkeypatch):
     reports_dir = tmp_path / "reports"
     pdf = _make_pdf(reports_dir / "doc2.pdf")
 
-    m1 = asyncio.run(libreoffice.convert_document_to_page_images(pdf))
+    m1 = asyncio.run(document_previews.convert_document_to_page_images(pdf))
     assert m1 is not None
 
     def boom(*a, **kw):
         raise AssertionError("renderer must not run on a fresh cache")
 
-    monkeypatch.setattr(libreoffice, "_render_pdf_pages_with_fitz", boom)
-    monkeypatch.setattr(libreoffice, "_render_pdf_pages_with_pdftoppm", boom)
+    monkeypatch.setattr(document_rendering, "_render_pdf_pages_with_fitz", boom)
+    monkeypatch.setattr(document_rendering, "_render_pdf_pages_with_pdftoppm", boom)
 
-    m2 = asyncio.run(libreoffice.convert_document_to_page_images(pdf))
+    m2 = asyncio.run(document_previews.convert_document_to_page_images(pdf))
     assert m2 == m1
 
 
@@ -255,13 +258,13 @@ def test_pdf_cache_invalidated_on_source_change(tmp_path):
     reports_dir = tmp_path / "reports"
     pdf = _make_pdf(reports_dir / "doc3.pdf", page_labels=("Only page",))
 
-    m1 = asyncio.run(libreoffice.convert_document_to_page_images(pdf))
+    m1 = asyncio.run(document_previews.convert_document_to_page_images(pdf))
     assert m1["count"] == 1
 
     # Regenerate the source with 2 pages (different mtime + size).
     _make_pdf(pdf, page_labels=("Page 1", "Page 2"))
 
-    m2 = asyncio.run(libreoffice.convert_document_to_page_images(pdf))
+    m2 = asyncio.run(document_previews.convert_document_to_page_images(pdf))
     assert m2["count"] == 2
 
 
@@ -271,7 +274,7 @@ def test_docx_requires_libreoffice(tmp_path, monkeypatch):
 
     monkeypatch.setattr(libreoffice, "is_available", lambda: False)
 
-    assert asyncio.run(libreoffice.convert_document_to_page_images(docx)) is None
+    assert asyncio.run(document_previews.convert_document_to_page_images(docx)) is None
 
 
 def test_docx_conversion_failure_returns_none(tmp_path, monkeypatch):
@@ -285,7 +288,7 @@ def test_docx_conversion_failure_returns_none(tmp_path, monkeypatch):
 
     monkeypatch.setattr(libreoffice, "_run_soffice", failing_soffice)
 
-    assert asyncio.run(libreoffice.convert_document_to_page_images(docx)) is None
+    assert asyncio.run(document_previews.convert_document_to_page_images(docx)) is None
 
 
 def test_xlsx_requires_libreoffice(tmp_path, monkeypatch):
@@ -295,7 +298,7 @@ def test_xlsx_requires_libreoffice(tmp_path, monkeypatch):
 
     monkeypatch.setattr(libreoffice, "is_available", lambda: False)
 
-    assert asyncio.run(libreoffice.convert_document_to_page_images(xlsx)) is None
+    assert asyncio.run(document_previews.convert_document_to_page_images(xlsx)) is None
 
 
 def test_xlsx_conversion_failure_returns_none(tmp_path, monkeypatch):
@@ -309,7 +312,7 @@ def test_xlsx_conversion_failure_returns_none(tmp_path, monkeypatch):
 
     monkeypatch.setattr(libreoffice, "_run_soffice", failing_soffice)
 
-    assert asyncio.run(libreoffice.convert_document_to_page_images(xlsx)) is None
+    assert asyncio.run(document_previews.convert_document_to_page_images(xlsx)) is None
 
 
 def test_pptx_delegates_to_pptx_pipeline(tmp_path, monkeypatch):
@@ -325,9 +328,9 @@ def test_pptx_delegates_to_pptx_pipeline(tmp_path, monkeypatch):
         calls.append(path)
         return _fake_manifest(4)
 
-    monkeypatch.setattr(libreoffice, "convert_pptx_to_slide_images", fake_pptx_pipeline)
+    monkeypatch.setattr(document_previews, "convert_pptx_to_slide_images", fake_pptx_pipeline)
 
-    manifest = asyncio.run(libreoffice.convert_document_to_page_images(pptx))
+    manifest = asyncio.run(document_previews.convert_document_to_page_images(pptx))
     assert manifest is not None
     assert manifest["count"] == 4
     assert calls == [pptx]
@@ -363,7 +366,7 @@ def test_slides_endpoint_pdf_no_rasterizer(tmp_path, monkeypatch):
     reports_dir = tmp_path / "reports"
     _make_pdf(reports_dir / "pdfdoc.pdf")
 
-    monkeypatch.setattr(libreoffice, "can_rasterize_pdf", lambda: False)
+    monkeypatch.setattr(document_rendering, "can_rasterize_pdf", lambda: False)
 
     with _make_client(tmp_path, monkeypatch) as c:
         r = c.get("/api/reports/pdfdoc/slides?format=pdf")
@@ -376,7 +379,7 @@ def test_slides_endpoint_docx_missing_libreoffice(tmp_path, monkeypatch):
     _make_docx(reports_dir / "worddoc.docx")
 
     monkeypatch.setattr(libreoffice, "is_available", lambda: False)
-    monkeypatch.setattr(libreoffice, "can_rasterize_pdf", lambda: True)
+    monkeypatch.setattr(document_rendering, "can_rasterize_pdf", lambda: True)
 
     with _make_client(tmp_path, monkeypatch) as c:
         r = c.get("/api/reports/worddoc/slides?format=docx")
@@ -390,7 +393,7 @@ def test_slides_endpoint_xlsx_missing_libreoffice(tmp_path, monkeypatch):
     _make_xlsx(reports_dir / "sheetdoc.xlsx")
 
     monkeypatch.setattr(libreoffice, "is_available", lambda: False)
-    monkeypatch.setattr(libreoffice, "can_rasterize_pdf", lambda: True)
+    monkeypatch.setattr(document_rendering, "can_rasterize_pdf", lambda: True)
 
     with _make_client(tmp_path, monkeypatch) as c:
         r = c.get("/api/reports/sheetdoc/slides?format=xlsx")
@@ -409,7 +412,7 @@ def test_slides_endpoint_docx_manifest(tmp_path, monkeypatch):
         assert source_path == docx
         return _fake_manifest(2)
 
-    monkeypatch.setattr(libreoffice, "convert_document_to_page_images", fake_convert)
+    monkeypatch.setattr(document_previews, "convert_document_to_page_images", fake_convert)
 
     with _make_client(tmp_path, monkeypatch) as c:
         r = c.get("/api/reports/worddoc/slides?format=docx")
@@ -433,7 +436,7 @@ def test_slides_endpoint_xlsx_manifest(tmp_path, monkeypatch):
         assert source_path == xlsx
         return _fake_manifest(3)
 
-    monkeypatch.setattr(libreoffice, "convert_document_to_page_images", fake_convert)
+    monkeypatch.setattr(document_previews, "convert_document_to_page_images", fake_convert)
 
     with _make_client(tmp_path, monkeypatch) as c:
         r = c.get("/api/reports/sheetdoc/slides?format=xlsx")
@@ -500,7 +503,7 @@ def test_slides_endpoint_pdf_cache_short_circuit(tmp_path, monkeypatch):
         async def boom(*a, **kw):
             raise AssertionError("convert must not run on a fresh cache")
 
-        monkeypatch.setattr(libreoffice, "convert_document_to_page_images", boom)
+        monkeypatch.setattr(document_previews, "convert_document_to_page_images", boom)
 
         r2 = c.get("/api/reports/pdfdoc/slides?format=pdf")
         assert r2.status_code == 200
@@ -590,12 +593,12 @@ def test_docx_pdf_lands_in_cache_not_reports_dir(tmp_path):
     reports_dir = tmp_path / "reports"
     docx = _make_docx(reports_dir / "real.docx")
 
-    manifest = asyncio.run(libreoffice.convert_document_to_page_images(docx))
+    manifest = asyncio.run(document_previews.convert_document_to_page_images(docx))
     assert manifest is not None
     assert manifest["count"] >= 1
     assert manifest["notes"] == [""] * manifest["count"]
 
-    cache = libreoffice.viewer_cache_dir(docx)
+    cache = document_cache.viewer_cache_dir(docx)
     assert (cache / f"{docx.stem}.pdf").is_file()  # inside the cache
     assert not (reports_dir / f"{docx.stem}.pdf").exists()  # NOT in reports/
 
@@ -612,13 +615,13 @@ def test_docx_renders_non_blank_pages(tmp_path):
         ),
     )
 
-    manifest = asyncio.run(libreoffice.convert_document_to_page_images(docx))
+    manifest = asyncio.run(document_previews.convert_document_to_page_images(docx))
     assert manifest is not None
 
     from PIL import Image
 
     img = Image.open(
-        libreoffice.viewer_cache_dir(docx) / libreoffice.slide_image_name(1)
+        document_cache.viewer_cache_dir(docx) / document_cache.slide_image_name(1)
     )
     assert img.size[0] > 0
     # Non-blank check: pixel standard deviation must be meaningful.
@@ -674,12 +677,12 @@ def test_xlsx_pdf_lands_in_cache_not_reports_dir(tmp_path):
     reports_dir = tmp_path / "reports"
     xlsx = _make_xlsx(reports_dir / "real.xlsx")
 
-    manifest = asyncio.run(libreoffice.convert_document_to_page_images(xlsx))
+    manifest = asyncio.run(document_previews.convert_document_to_page_images(xlsx))
     assert manifest is not None
     assert manifest["count"] >= 1
     assert manifest["notes"] == [""] * manifest["count"]
 
-    cache = libreoffice.viewer_cache_dir(xlsx)
+    cache = document_cache.viewer_cache_dir(xlsx)
     assert (cache / f"{xlsx.stem}.pdf").is_file()  # inside the cache
     assert not (reports_dir / f"{xlsx.stem}.pdf").exists()  # NOT in reports/
 
@@ -693,7 +696,7 @@ def test_xlsx_renders_non_blank_pages(tmp_path):
     reports_dir = tmp_path / "reports"
     xlsx = _make_xlsx(reports_dir / "real2.xlsx", rows=40)
 
-    manifest = asyncio.run(libreoffice.convert_document_to_page_images(xlsx))
+    manifest = asyncio.run(document_previews.convert_document_to_page_images(xlsx))
     assert manifest is not None
     assert manifest["count"] >= 1
 
@@ -701,7 +704,7 @@ def test_xlsx_renders_non_blank_pages(tmp_path):
     import statistics
 
     img = Image.open(
-        libreoffice.viewer_cache_dir(xlsx) / libreoffice.slide_image_name(1)
+        document_cache.viewer_cache_dir(xlsx) / document_cache.slide_image_name(1)
     )
     assert img.size[0] > 0
     # Non-blank check: pixel standard deviation must be meaningful.
@@ -714,7 +717,7 @@ def test_xlsx_renders_non_blank_pages(tmp_path):
     # print setup was ignored and columns got sliced off.
     for i in range(1, manifest["count"] + 1):
         page = Image.open(
-            libreoffice.viewer_cache_dir(xlsx) / libreoffice.slide_image_name(i)
+            document_cache.viewer_cache_dir(xlsx) / document_cache.slide_image_name(i)
         )
         assert (
             page.size[0] > page.size[1]
@@ -757,13 +760,13 @@ def test_xlsx_multi_page_table_repeats_headers(tmp_path):
     reports_dir = tmp_path / "reports"
     xlsx = _make_xlsx(reports_dir / "long.xlsx", rows=120)
 
-    manifest = asyncio.run(libreoffice.convert_document_to_page_images(xlsx))
+    manifest = asyncio.run(document_previews.convert_document_to_page_images(xlsx))
     assert manifest is not None
     assert manifest["count"] >= 2, "120 rows should paginate into 2+ pages"
 
     # Inspect the intermediate PDF (inside the cache dir) — cheap and
     # more precise than OCR on the JPEGs.
-    pdf_path = libreoffice.viewer_cache_dir(xlsx) / f"{xlsx.stem}.pdf"
+    pdf_path = document_cache.viewer_cache_dir(xlsx) / f"{xlsx.stem}.pdf"
     doc = pymupdf.open(str(pdf_path))
     with doc:
         page2_text = doc[1].get_text()

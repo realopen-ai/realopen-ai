@@ -2,9 +2,10 @@ from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 
 from app.config import settings
-from app.services import model_prefs
-from app.services import providers
-from app.services import agent_settings, coder_settings
+from app.services.inference import model_prefs
+from app.services.inference import providers
+from app.services.agent_runtime import settings as agent_settings
+from app.services.sandbox import coder_settings
 from app.db.session import get_db
 
 router = APIRouter()
@@ -49,12 +50,18 @@ async def get_profile_models():
     The frontend uses this to populate the model selector dropdown.
     """
     profile = settings.get_current_profile()
+    models = settings.get_available_models()
+    known = {model["id"] for model in models}
+    for installed in await providers._fetch_ollama_tags():
+        if installed["id"] not in known:
+            models.append({**installed, "role": ""})
+            known.add(installed["id"])
     return {
         "profile": settings.HARDWARE_PROFILE,
         "label": profile.label,
         "engine": profile.engine,
         "description": profile.description,
-        "models": settings.get_available_models(),
+        "models": models,
     }
 
 
@@ -99,6 +106,24 @@ async def get_available_models():
     current selections and their setup defaults.
     """
     listing = await providers.list_available_models()
+    from app.services.images import generation as image_gen
+
+    by_id = {entry["id"]: entry for entry in listing["models"]}
+    for entry in await image_gen.catalogue():
+        mapped = {
+            "id": entry["id"],
+            "description": entry["title"],
+            "provider": "mflux" if entry["backend"] == "mlx" else entry["backend"],
+            "type": "image",
+            "installed": entry["installed"],
+            "available": entry["available"],
+            "unavailable_reason": entry.get("unavailable_reason"),
+            "size": "",
+        }
+        if entry["id"] in by_id:
+            by_id[entry["id"]].update(mapped)
+        else:
+            listing["models"].append(mapped)
     tasks = await model_prefs.task_overview()
     return {**listing, "tasks": tasks}
 

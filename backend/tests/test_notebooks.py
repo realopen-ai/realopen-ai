@@ -14,6 +14,8 @@ from app.api.notebooks import router
 from app.db.session import get_db
 from app.db.models import (
     Conversation,
+    Project,
+    ProjectDocument,
     Document,
     Artifact,
     ArtifactVersion,
@@ -27,7 +29,9 @@ from app.learn import notebooks
 from app.learn.notes import NoteInput, create_note
 from app.learn.schemas import DeckInput
 from app.learn.service import create_deck
-from app.services import artifacts, rag, conversations
+from app.services.artifacts import store as artifacts
+from app.services.retrieval import rag
+from app.services.chat import conversations
 from app.agent import service as agent_service
 from test_flashcards import AsyncAdapter
 
@@ -46,8 +50,10 @@ def database():
         for table in ("messages", "sandboxes", "document_chunks"):
             connection.execute(text(f"CREATE TABLE {table} (id UUID PRIMARY KEY)"))
     for model in (
+        Project,
         Conversation,
         Document,
+        ProjectDocument,
         StudyNote,
         FlashcardDeck,
         Artifact,

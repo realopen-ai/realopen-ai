@@ -10,7 +10,7 @@ from app.agent.artifact_edit_state import ArtifactEditState
 from app.agent.base import ToolRegistry, ToolResult
 from app.agent.tools.artifacts import ReadArtifactTool, UpdateArtifactTool
 from app.agent.tools import config_store
-from app.services.blocks import BlockBuilder
+from app.services.chat.blocks import BlockBuilder
 from test_agent_protocol import agent as agent_fixture, script, call, run
 
 ARTIFACT = "42555820-22d0-4827-beaf-f0792cf8a81b"

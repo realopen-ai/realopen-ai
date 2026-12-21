@@ -19,7 +19,7 @@ from pathlib import Path
 import httpx
 
 from app.config import settings
-from app.services import coder_settings
+from app.services.sandbox import coder_settings
 
 try:
     import fcntl
@@ -138,7 +138,13 @@ class Trace:
         )
         self.limit = max(1024, settings.AGENT_TRACE_MAX_TEXT_CHARS)
         self.result_limit = max(1, settings.AGENT_TRACE_MAX_TOOL_RESULT_CHARS)
-        self.directory = str(Path(settings.AGENT_TRACE_DIR).resolve())
+        self.directory = str(
+            (
+                Path(settings.AGENT_TRACE_DIR)
+                if settings.AGENT_TRACE_DIR
+                else settings.get_data_dir() / "agent_traces"
+            ).resolve()
+        )
         self.data = {
             "schema_version": SCHEMA_VERSION,
             "capture_policy": {
@@ -183,6 +189,15 @@ class Trace:
                     )
                 ),
                 "image_count": len(request.get("images") or []),
+                **(
+                    {
+                        "selected_source_ids": [
+                            str(ident) for ident in request["selected_source_ids"]
+                        ]
+                    }
+                    if request.get("selected_source_ids")
+                    else {}
+                ),
                 "interaction_mode": request.get("interaction_mode", "text"),
             },
             "rounds": [],
@@ -820,7 +835,7 @@ def traced_execution(function):
 
     @functools.wraps(function)
     async def wrapper(*args, **kwargs):
-        if not settings.AGENT_TRACE_ENABLED:
+        if not settings.AGENT_TRACE_ENABLED or kwargs.get("temporary"):
             stream = function(*args, **kwargs)
             try:
                 async for item in stream:

@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from app.services import sandbox_host
+from app.services.sandbox import host as sandbox_host
 from app.agent.coder.styling import DEFAULT_STYLING, apply_styling, validate_styling
 from app.agent.coder.handoff import project_handoff
 

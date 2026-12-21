@@ -3,7 +3,7 @@
 import json
 import re
 
-from app.services import sandbox_host
+from app.services.sandbox import host as sandbox_host
 from app.agent.coder.project import configuration_changed, project_snapshot
 from app.agent.coder.tools import workspace
 

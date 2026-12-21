@@ -1,0 +1,69 @@
+{
+  "title": "Klein multi-reference adherence",
+  "cases": [
+    {
+      "id": "bottle-only",
+      "title": "One reference: bottle",
+      "references": [
+        "bottle"
+      ],
+      "prompt": "A photograph of the perfume bottle from image 1 standing upright on a plain cafe table. Preserve its rectangular transparent glass body, amber perfume and cylindrical gold cap. The complete bottle is clearly visible. Soft natural daylight.",
+      "check": "Is the same bottle visibly present and recognisable?"
+    },
+    {
+      "id": "woman-bottle",
+      "title": "Two references: woman and bottle",
+      "references": [
+        "woman",
+        "bottle"
+      ],
+      "prompt": "A candid photograph of the woman from image 1 sitting at an outdoor cafe table. She holds the perfume bottle from image 2 in her right hand, clearly visible above the table. Preserve her identity and the perfume bottle shape. Soft natural daylight.",
+      "check": "Are both the woman and the bottle recognisable? Is she holding it?"
+    },
+    {
+      "id": "three-original",
+      "title": "Three references: original failing request",
+      "references": [
+        "scene",
+        "woman",
+        "bottle"
+      ],
+      "prompt": "A candid photograph of the woman from image 2 sitting beside the man in the red jacket from image 1 at an outdoor cafe table. She holds the perfume bottle from image 3 in her right hand. Preserve their identities and the perfume bottle shape. Soft natural daylight.",
+      "check": "Is the bottle present instead of the yellow book? Are the intended people retained?"
+    },
+    {
+      "id": "three-reordered",
+      "title": "Same three references: bottle first",
+      "references": [
+        "bottle",
+        "scene",
+        "woman"
+      ],
+      "prompt": "A candid photograph of the woman from image 3 sitting beside the man in the red jacket from image 2 at an outdoor cafe table. She holds the perfume bottle from image 1 in her right hand. Preserve their identities and the perfume bottle shape. Soft natural daylight.",
+      "check": "Does moving the bottle to image 1 change adherence? Image numbers are updated."
+    },
+    {
+      "id": "three-cropped",
+      "title": "Same request: bottle tightly cropped",
+      "references": [
+        "scene",
+        "woman",
+        "bottle-crop"
+      ],
+      "prompt": "A candid photograph of the woman from image 2 sitting beside the man in the red jacket from image 1 at an outdoor cafe table. She holds the perfume bottle from image 3 in her right hand. Preserve their identities and the perfume bottle shape. Soft natural daylight.",
+      "check": "Does removing the orange/background and enlarging the bottle help? Crop also changes the reference token count."
+    },
+    {
+      "id": "three-native-loop",
+      "title": "Native MFLUX loop: same failing request",
+      "references": [
+        "scene",
+        "woman",
+        "bottle"
+      ],
+      "prompt": "A candid photograph of the woman from image 2 sitting beside the man in the red jacket from image 1 at an outdoor cafe table. She holds the perfume bottle from image 3 in her right hand. Preserve their identities and the perfume bottle shape. Soft natural daylight.",
+      "engine": "native-loop",
+      "check": "Compare against three-original. Same packed weights, importer, normalized references, prompt template, seed, Euler scheduler and cache setting; native MFLUX class/loop and encoder lifecycle. This is not an independent checkpoint-import test."
+    }
+  ]
+}

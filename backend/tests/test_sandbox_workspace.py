@@ -22,6 +22,36 @@ MODULE = importlib.util.module_from_spec(SPEC)
 sys.modules["sandbox_runtime"] = MODULE
 SPEC.loader.exec_module(MODULE)
 
+
+def test_create_keeps_legacy_workspace_instead_of_hiding_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(MODULE, "WORKSPACES", tmp_path / "sandboxes")
+    runtime = object.__new__(MODULE.SandboxRuntime)
+    runtime.client = SimpleNamespace(
+        volumes=SimpleNamespace(get=lambda _name: object())
+    )
+    runtime.start = lambda spec: {"mount": runtime._workspace_mount(spec)}
+    spec = MODULE.SandboxSpec("legacy", "old-volume", "container", "image", 1, 256)
+    assert runtime.create(spec)["mount"] == "old-volume"
+    assert not (tmp_path / "sandboxes/old-volume").exists()
+
+
+def test_new_workspace_uses_confined_host_directory(tmp_path, monkeypatch):
+    monkeypatch.setattr(MODULE, "WORKSPACES", tmp_path / "sandboxes")
+    runtime = object.__new__(MODULE.SandboxRuntime)
+
+    def missing(_name):
+        raise MODULE.NotFound("Missing test volume")
+
+    runtime.client = SimpleNamespace(volumes=SimpleNamespace(get=missing))
+    runtime.start = lambda spec: {"mount": runtime._workspace_mount(spec)}
+    spec = MODULE.SandboxSpec("new", "new-workspace", "container", "image", 1, 256)
+    assert runtime.create(spec)["mount"] == str(tmp_path / "sandboxes/new-workspace")
+    assert (tmp_path / "sandboxes/new-workspace").is_dir()
+    spec.volume_name = "../escape"
+    with pytest.raises(ValueError, match="storage name"):
+        runtime.create(spec)
+
+
 TREE_LOADER = importlib.machinery.SourceFileLoader(
     "roai_tree", str(ROOT / "sandbox" / "helpers" / "roai-tree")
 )
@@ -338,7 +368,7 @@ async def test_api_replacement_quota_charges_only_size_delta(monkeypatch):
 
 
 def test_host_payload_contains_only_runtime_fields():
-    from app.services.sandbox_host import payload
+    from app.services.sandbox.host import payload
 
     sandbox = SimpleNamespace(
         id="abc",
@@ -360,7 +390,7 @@ def test_host_payload_contains_only_runtime_fields():
 
 
 def test_host_payload_includes_persistent_preview_commands():
-    from app.services.sandbox_host import payload
+    from app.services.sandbox.host import payload
 
     sandbox = SimpleNamespace(
         id="abc",
@@ -445,7 +475,7 @@ def test_start_restores_previews_only_when_container_transitions_to_running():
 
 @pytest.mark.asyncio
 async def test_preview_command_is_saved_per_port(monkeypatch):
-    from app.services import sandbox_manager
+    from app.services.sandbox import manager as sandbox_manager
 
     record = SimpleNamespace(id="sandbox-id", preview_commands={"6969": "old backend"})
 
@@ -478,7 +508,7 @@ async def test_preview_command_is_saved_per_port(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_preview_query_cannot_override_sandbox_identity(monkeypatch):
-    from app.services import sandbox_host
+    from app.services.sandbox import host as sandbox_host
 
     captured = {}
 
@@ -517,7 +547,7 @@ async def test_preview_query_cannot_override_sandbox_identity(monkeypatch):
 
 
 def test_coder_model_slot_uses_dedicated_role():
-    from app.services.model_prefs import TASK_SLOTS
+    from app.services.inference.model_prefs import TASK_SLOTS
 
     assert TASK_SLOTS["coder"]["fallback_role"] == "default_coder"
 
@@ -532,7 +562,7 @@ def test_coder_tool_is_registered():
 
 
 def test_sandbox_exec_envelope_splits_stdout_and_stderr():
-    from app.services.sandbox_commands import split_command_output
+    from app.services.sandbox.commands import split_command_output
 
     stdout, stderr = split_command_output(
         json.dumps({"stdout": "ok\n", "stderr": "warning\n", "exit_code": 0}),
@@ -543,7 +573,7 @@ def test_sandbox_exec_envelope_splits_stdout_and_stderr():
 
 
 def test_failed_plain_command_output_is_stderr():
-    from app.services.sandbox_commands import split_command_output
+    from app.services.sandbox.commands import split_command_output
 
     assert split_command_output("command refused", 2) == ("", "command refused")
 
@@ -1106,7 +1136,7 @@ def test_exec_route_is_not_shadowed_by_generic_lifecycle_action():
 async def test_agent_stream_forwards_nested_coder_events(monkeypatch):
     from app.agent import service
     from app.agent.base import ToolCall, ToolResult, ToolType, get_tool_registry
-    from app.services import providers
+    from app.services.inference import providers
 
     provider_round = 0
     execution_count = 0

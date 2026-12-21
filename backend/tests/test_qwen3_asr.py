@@ -1212,8 +1212,15 @@ class TestLoadModelSync:
         engine._load_model_sync()
         assert captured["source"] == MODEL_ID
 
-    def test_runs_with_hub_offline(self, monkeypatch, tmp_path):
-        """The load must happen inside offline_hub() — no network."""
+    @pytest.mark.parametrize("previous_offline", [None, "0", "1"])
+    def test_runs_with_hub_offline(self, monkeypatch, tmp_path, previous_offline):
+        """Loading is offline and restores the exact environment state it inherited."""
+        import os
+
+        if previous_offline is None:
+            monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)
+        else:
+            monkeypatch.setenv("HF_HUB_OFFLINE", previous_offline)
         monkeypatch.setattr(hf_cache, "_HF_HOME_OVERRIDE", str(tmp_path / "hf"))
         monkeypatch.setattr(models_store, "MODELS_DIR", tmp_path / "models")
         engine = Qwen3AsrEngine(make_spec())
@@ -1229,6 +1236,5 @@ class TestLoadModelSync:
         monkeypatch.setattr(qw, "_local_snapshot_dir", lambda mid: None)
         engine._load_model_sync()
         assert seen["offline"] == "1"
-        import os
 
-        assert os.environ.get("HF_HUB_OFFLINE") is None  # restored
+        assert os.environ.get("HF_HUB_OFFLINE") == previous_offline  # restored

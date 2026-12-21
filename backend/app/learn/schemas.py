@@ -4,7 +4,7 @@ from difflib import SequenceMatcher
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from app.services.artifact_refs import ArtifactReference
+from app.services.artifacts.refs import ArtifactReference
 
 
 def normalized(value: str) -> str:

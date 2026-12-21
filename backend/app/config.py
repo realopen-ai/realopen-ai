@@ -37,6 +37,7 @@ class ModelConfig:
         self.role: str = data.get("role", "")
         self.description: str = data.get("description", "")
         self.size: str = data.get("size", "")
+        self.generation: dict = data.get("generation", {})
 
     def to_dict(self) -> dict:
         return {
@@ -59,9 +60,7 @@ class ProfileConfig:
         self.description: str = data.get("description", "")
         self.label: str = data.get("label", name)
         self.engine: str = data.get("engine", "ollama")
-        self.models: List[ModelConfig] = [
-            ModelConfig(m) for m in data.get("models", [])
-        ]
+        self.models: List[ModelConfig] = [ModelConfig(m) for m in data.get("models", [])]
 
     def get_model_by_role(self, role: str) -> Optional[ModelConfig]:
         """Find a model by its role (e.g. 'default', 'default_vision')."""
@@ -88,8 +87,7 @@ def load_profiles(profiles_path: Optional[str] = None) -> Dict[str, ProfileConfi
         # But in Docker, profiles.yml is copied to /app/profiles.yml
         candidates = [
             Path("/app/profiles.yml"),  # Inside Docker container
-            Path(__file__).parent.parent.parent
-            / "profiles.yml",  # Dev: backend/../profiles.yml
+            Path(__file__).parent.parent.parent / "profiles.yml",  # Dev: backend/../profiles.yml
         ]
         for p in candidates:
             if p.exists():
@@ -132,8 +130,7 @@ def _find_profiles_yaml() -> Optional[Path]:
     """Locate profiles.yml using the same candidates as load_profiles()."""
     candidates = [
         Path("/app/profiles.yml"),  # Inside Docker container
-        Path(__file__).parent.parent.parent
-        / "profiles.yml",  # Dev: backend/../profiles.yml
+        Path(__file__).parent.parent.parent / "profiles.yml",  # Dev: backend/../profiles.yml
     ]
     for p in candidates:
         if p.exists():
@@ -218,18 +215,14 @@ class VoiceModelConfig:
 class VoiceConfig:
     """Resolved voice configuration (ASR + TTS) for one profile."""
 
-    def __init__(
-        self, asr: Optional[VoiceModelConfig], tts: Optional[VoiceModelConfig]
-    ):
+    def __init__(self, asr: Optional[VoiceModelConfig], tts: Optional[VoiceModelConfig]):
         self.asr = asr
         self.tts = tts
 
     @property
     def configured(self) -> bool:
         """True when BOTH providers are configured in profiles.yml."""
-        return bool(self.asr and self.asr.provider) and bool(
-            self.tts and self.tts.provider
-        )
+        return bool(self.asr and self.asr.provider) and bool(self.tts and self.tts.provider)
 
     def to_dict(self) -> dict:
         return {
@@ -238,9 +231,7 @@ class VoiceConfig:
         }
 
 
-def _merge_voice_model(
-    base: Optional[dict], override: Optional[dict]
-) -> Optional[dict]:
+def _merge_voice_model(base: Optional[dict], override: Optional[dict]) -> Optional[dict]:
     """Deep per-field merge of a voice model entry: profile value beats
     top-level default. Returns None when neither is a dict."""
     if not isinstance(base, dict) and not isinstance(override, dict):
@@ -301,9 +292,7 @@ class ModuleConfig:
         self.description: str = data.get("description", "")
         self.icon: str = data.get("icon", "puzzle")
         self.tools: List[str] = data.get("tools", [])
-        self.minimum_requirements: Optional[dict] = (
-            data.get("minimum_requirements") or None
-        )
+        self.minimum_requirements: Optional[dict] = data.get("minimum_requirements") or None
         self.estimated_size: str = data.get("estimated_size", "")
 
         # Store raw models data for deferred resolution
@@ -332,10 +321,7 @@ class ModuleConfig:
 
         # If models is a dict, check for the profile
         if isinstance(self._models_data, dict):
-            return (
-                profile_name in self._models_data
-                and self._models_data[profile_name] is not None
-            )
+            return profile_name in self._models_data and self._models_data[profile_name] is not None
 
         return False
 
@@ -402,6 +388,14 @@ class ModuleConfig:
         """
         import httpx
 
+        if model_id.startswith("ltx:"):
+            from app.services.video.runtime import MODELS, status
+
+            return model_id in MODELS and (await status(model_id))["installed"]
+        if model_id.startswith(("diffusers:", "mflux:")):
+            from app.services.images.diffusion import is_installed
+
+            return await is_installed(model_id)
         try:
             async with httpx.AsyncClient(timeout=10.0) as client:
                 response = await client.get(f"{settings.OLLAMA_BASE_URL}/api/tags")
@@ -416,9 +410,7 @@ class ModuleConfig:
             pass
         return False
 
-    def to_dict(
-        self, profile_name: str, enabled: bool, models_downloaded: bool = False
-    ) -> dict:
+    def to_dict(self, profile_name: str, enabled: bool, models_downloaded: bool = False) -> dict:
         """Serialize module info for API responses."""
         result = {
             "name": self.name,
@@ -435,9 +427,7 @@ class ModuleConfig:
             if self.minimum_requirements:
                 result["minimum_requirements"] = self.minimum_requirements
             result["estimated_size"] = self.estimated_size
-            result["models"] = [
-                m.to_dict() for m in self.get_models_for_profile(profile_name)
-            ]
+            result["models"] = [m.to_dict() for m in self.get_models_for_profile(profile_name)]
         else:
             # For required modules, list the model roles
             result["model_roles"] = self.get_model_roles()
@@ -450,8 +440,7 @@ def load_modules(modules_path: Optional[str] = None) -> Dict[str, ModuleConfig]:
     if modules_path is None:
         candidates = [
             Path("/app/modules.yml"),  # Inside Docker container
-            Path(__file__).parent.parent.parent
-            / "modules.yml",  # Dev: backend/../modules.yml
+            Path(__file__).parent.parent.parent / "modules.yml",  # Dev: backend/../modules.yml
         ]
         for p in candidates:
             if p.exists():
@@ -526,6 +515,15 @@ class Settings(BaseSettings):
     APP_NAME: str = "RealOpen-AI"
     DEBUG: bool = False
     LOG_LEVEL: str = "INFO"
+    REALOPEN_RUNTIME: str = "docker"
+    REALOPEN_DATA_DIR: str = ""
+    REALOPEN_STATE_DIR: str = ""
+    NATIVE_MANAGED_SEARXNG: bool = False
+    NATIVE_MANAGED_DEGOOG: bool = False
+    HOST_RUNTIME_PORT: int = 8766
+    MODEL_RUNTIME_URL: str = ""  # Empty shares the existing host runtime endpoint.
+    MODEL_IMPORT_MAX_BYTES: int = 128 * 1024**3  # Browser-upload staging limit.
+    STATIC_FRONTEND_DIR: str = ""
 
     # Database
     DATABASE_URL: str = "postgresql+asyncpg://realopen:realopen@postgres:5432/realopen"
@@ -550,9 +548,7 @@ class Settings(BaseSettings):
     # Hardware Profile (set by setup.sh from profiles.yml)
     # Must be one of the valid profile names — invalid values are rejected
     HARDWARE_PROFILE: str = "cpu_small"
-    DEFAULT_MODEL: str = (
-        "qwen3:4b"  # Fallback only; resolved from profiles.yml at runtime
-    )
+    DEFAULT_MODEL: str = "qwen3:4b"  # Fallback only; resolved from profiles.yml at runtime
 
     # Modules — comma-separated list of enabled optional module names.
     # Required modules are always enabled regardless of this setting.
@@ -568,14 +564,7 @@ class Settings(BaseSettings):
 
     # Opt-in local traces contain conversation content and tool outputs.
     AGENT_TRACE_ENABLED: bool = False
-    AGENT_TRACE_DIR: str = str(
-        (
-            Path("/app/data")
-            if Path("/app/data").is_dir()
-            else Path(__file__).resolve().parents[2] / "data"
-        )
-        / "agent_traces"
-    )
+    AGENT_TRACE_DIR: str = ""  # Empty uses the shared data root / agent_traces.
     AGENT_TRACE_MAX_TOOL_RESULT_CHARS: int = 16000
     AGENT_TRACE_MAX_TEXT_CHARS: int = 256000
     AGENT_TRACE_QUEUE_SIZE: int = 64
@@ -630,7 +619,7 @@ class Settings(BaseSettings):
     # When the first user message lands in a conversation still titled
     # "New Chat", a short 2-3 word title is generated with the utility
     # model and streamed to the frontend as a `conversation_title` SSE
-    # event. See services/title_generator.py.
+    # event. See services/chat/titles.py.
     TITLE_GENERATION_ENABLED: bool = True
     # Model role used for title generation — same default as the memory
     # extractor, so profiles.yml's `default_utility` (smaller model) is
@@ -661,9 +650,7 @@ class Settings(BaseSettings):
     AGENT_TOOL_ROUTING_MAX_TOOLS: int = 4
     AGENT_MAX_ROUNDS: int = 15
     AGENT_TOOL_RESULT_MAX_CHARS: int = 6000
-    AGENT_TOOL_VALIDATION_MAX_FAILURES: int = (
-        3  # Initial attempt + two repairs, per tool/request.
-    )
+    AGENT_TOOL_VALIDATION_MAX_FAILURES: int = 3  # Initial attempt + two repairs, per tool/request.
 
     # ── Excel generation (use_excel_gen tool) ──────────────────────────
     # The specialized Excel AI call emits a strict JSON workbook spec
@@ -852,6 +839,28 @@ class Settings(BaseSettings):
         """Initialize non-picklable private attributes after Pydantic init."""
         self._toggle_lock = threading.Lock()
 
+    def get_data_dir(self) -> Path:
+        """One storage root for native services and Docker-backed application data."""
+        if self.REALOPEN_DATA_DIR:
+            directory = Path(self.REALOPEN_DATA_DIR)
+            directory.mkdir(parents=True, exist_ok=True)
+            return directory
+        native_directory = Path(__file__).resolve().parents[2] / "data"
+        candidates = (
+            [native_directory]
+            if self.REALOPEN_RUNTIME == "native"
+            else [Path("/app/data"), native_directory]
+        )
+        for directory in candidates:
+            try:
+                directory.mkdir(parents=True, exist_ok=True)
+                return directory
+            except OSError:
+                continue
+        directory = candidates[0]
+        directory.mkdir(parents=True, exist_ok=True)
+        return directory
+
     def get_profiles(self) -> Dict[str, ProfileConfig]:
         """Load profiles.yml once and cache it."""
         if self._profiles is None:
@@ -996,30 +1005,14 @@ class Settings(BaseSettings):
         return True
 
     def _get_state_dir(self) -> Path:
-        """Get the directory for persistent runtime state files.
-
-        In Docker: /app/state (mounted volume)
-        In dev: backend/../state
-        """
-        candidates = [
-            Path("/app/state"),
-            Path(__file__).parent.parent.parent / "state",
-        ]
-        for d in candidates:
-            try:
-                d.mkdir(parents=True, exist_ok=True)
-                # Test write access
-                test_file = d / ".write_test"
-                test_file.write_text("ok", encoding="utf-8")
-                test_file.unlink()
-                return d
-            except OSError:
-                continue
-
-        # Fallback: /tmp (won't persist across restarts but better than nothing)
-        fallback = Path("/tmp/realopen-state")
-        fallback.mkdir(parents=True, exist_ok=True)
-        return fallback
+        """Persistent state, shared with Docker's data/state bind mount."""
+        directory = (
+            Path(self.REALOPEN_STATE_DIR)
+            if self.REALOPEN_STATE_DIR
+            else self.get_data_dir() / "state"
+        )
+        directory.mkdir(parents=True, exist_ok=True)
+        return directory
 
     def _persist_module_state(self) -> None:
         """Persist the enabled modules set to a JSON state file.
@@ -1176,7 +1169,8 @@ class Settings(BaseSettings):
         for name, module in self.get_modules().items():
             if self.is_module_enabled(name) and not module.required:
                 module_models = module.get_models_for_profile(self.HARDWARE_PROFILE)
-                models.extend(m.to_dict() for m in module_models)
+                # Video models belong to the module catalogue, not assistant task selectors.
+                models.extend(m.to_dict() for m in module_models if m.type != "video")
 
         return models
 

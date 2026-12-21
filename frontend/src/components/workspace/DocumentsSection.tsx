@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/lib/appDialogs";
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getDocument } from "@/api/documentsClient";
@@ -822,9 +823,9 @@ export function DocumentsSection() {
   // ── Delete / scope toggle ─────────────────────────────────────────
   const handleDelete = async (doc: DocumentDTO) => {
     if (
-      !confirm(
+      !(await confirmDialog(
         t("workspace.documents.deleteConfirm", { filename: doc.filename }),
-      )
+      ))
     )
       return;
     setBusyId(doc.id);

@@ -1,3 +1,7 @@
+import { AutomationsPage } from "@/components/automations/AutomationsPage";
+import { ProjectsPage } from "@/components/projects/ProjectsPage";
+import { loadAutomationNotifications } from "@/lib/automationNotifications";
+import { sideTabRouteKey } from "@/lib/rightPanelTabs";
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import {
   Panel,
@@ -11,19 +15,37 @@ import { RightPanel, RightPanelToggle } from "@/components/layout/RightPanel";
 import { ChatArea } from "@/components/chat/ChatArea";
 import { BrainPage } from "@/components/brain/BrainPage";
 import { WorkspacePage } from "@/components/workspace/WorkspacePage";
+import { StudioPage } from "@/components/studio/StudioPage";
 import { LearnPage } from "@/components/learn/LearnPage";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { FileExplorer } from "@/components/file-explorer/FileExplorer";
+import { connectModelManagerEvents } from "@/store/modelManagerStore";
 import { useUIStore } from "@/store/uiStore";
 import { useSandboxStore } from "@/store/sandboxStore";
 import { useChatStore } from "@/store/chatStore";
 import { useT } from "@/store/settingsStore";
-import { useLearnStore } from "@/store/learnStore";
 import { useLocation, useParams } from "react-router-dom";
 import { NotebookWorkspace } from "@/components/learn/NotebookWorkspace";
 import { useNotebookStore } from "@/store/notebookStore";
-import { isBrainRoute, isWorkspaceRoute, isLearnRoute } from "@/lib/appRoutes";
+import {
+  isBrainRoute,
+  isWorkspaceRoute,
+  isProjectsRoute,
+  isAutomationsRoute,
+  isLearnRoute,
+  isStudioRoute,
+} from "@/lib/appRoutes";
 import { rightPanelVisibilityAfterResize } from "@/lib/panelLayout";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { LensImagePreview } from "@/components/workspace/LensImagePreview";
+import { LensImageResults } from "@/components/workspace/LensImageResults";
+import { ImageViewer } from "@/components/chat/ImageViewer";
+import { CitationPreviewDialog } from "@/components/learn/CitationPreview";
 
 const TerminalPane = lazy(() =>
   import("@/components/terminal/TerminalPane").then((m) => ({
@@ -43,12 +65,36 @@ function TerminalLoader() {
 }
 
 export function AppLayout() {
+  useEffect(connectModelManagerEvents, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    const events = new EventSource("/api/automations/events");
+    events.onmessage = () => {
+      void useChatStore.getState().loadConversations();
+      void loadAutomationNotifications(controller.signal);
+      window.dispatchEvent(new Event("realopen-automation-chats"));
+    };
+    return () => {
+      controller.abort();
+      events.close();
+    };
+  }, []);
   const rightPanelOpen = useUIStore((s) => s.rightPanelOpen);
   const setRightPanelOpen = useUIStore((s) => s.setRightPanelOpen);
   const mobileTab = useUIStore((s) => s.mobileTab);
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
+  const routeKey = sideTabRouteKey(location);
   const { notebookId } = useParams();
   const showNotebook = !!notebookId && pathname.startsWith("/learn/notebooks/");
+  const sideTabs = useUIStore((s) => s.sideTabs);
+  const activeSideTab = useUIStore((s) => s.activeSideTab);
+  const clearSideTabs = useUIStore((s) => s.clearSideTabs);
+  const closeSideTab = useUIStore((s) => s.closeSideTab);
+  const mobileActivity = sideTabs.find(
+    (tab) => tab.routeKey === routeKey && tab.key === activeSideTab,
+  );
+  useEffect(() => clearSideTabs(routeKey), [clearSideTabs, routeKey]);
   const notebook = useNotebookStore((s) => s.notebook);
   const notebookConversationId =
     notebook && notebook.id === notebookId
@@ -64,9 +110,17 @@ export function AppLayout() {
     query.addEventListener("change", listener);
     return () => query.removeEventListener("change", listener);
   }, []);
+  const showBrainPage = isBrainRoute(pathname);
+  const showWorkspacePage = isWorkspaceRoute(pathname);
+  const showStudioPage = isStudioRoute(pathname);
+  const showProjectsPage = isProjectsRoute(pathname);
+  const showAutomationsPage = isAutomationsRoute(pathname);
+  const showLearnPage = isLearnRoute(pathname);
+  const fullWidthPage =
+    showNotebook || showStudioPage || showProjectsPage || showAutomationsPage;
   const previousRightPanel = useRef<boolean | null>(null);
   useEffect(() => {
-    if (showNotebook) {
+    if (fullWidthPage) {
       if (previousRightPanel.current === null)
         previousRightPanel.current = useUIStore.getState().rightPanelOpen;
       setRightPanelOpen(false);
@@ -74,12 +128,14 @@ export function AppLayout() {
       setRightPanelOpen(previousRightPanel.current);
       previousRightPanel.current = null;
     }
-  }, [showNotebook, setRightPanelOpen]);
-  const showBrainPage = isBrainRoute(pathname);
-  const showWorkspacePage = isWorkspaceRoute(pathname);
-  const showLearnPage = isLearnRoute(pathname);
+  }, [fullWidthPage, setRightPanelOpen]);
   const hideChatPage =
-    showBrainPage || showWorkspacePage || (showLearnPage && !showNotebook);
+    showBrainPage ||
+    showWorkspacePage ||
+    showStudioPage ||
+    showProjectsPage ||
+    showAutomationsPage ||
+    (showLearnPage && !showNotebook);
   const [desktop, setDesktop] = useState(
     () => window.matchMedia("(min-width: 768px)").matches,
   );
@@ -89,10 +145,6 @@ export function AppLayout() {
     query.addEventListener("change", listener);
     return () => query.removeEventListener("change", listener);
   }, []);
-  useEffect(() => {
-    if (showLearnPage || !rightPanelOpen || !desktop)
-      useLearnStore.getState().setStudyDeck(null);
-  }, [showLearnPage, rightPanelOpen, desktop]);
   const fetchFileTree = useSandboxStore((s) => s.fetchFileTree);
   const t = useT();
 
@@ -101,7 +153,6 @@ export function AppLayout() {
     id: "main-layout",
     panelIds: ["main-content", "main-workspace"],
   });
-  const initialSyncDone = useRef(false);
 
   // Track whether the user is actively dragging the resize handle.
   // When NOT dragging, apply CSS transition for smooth expand/collapse.
@@ -141,46 +192,70 @@ export function AppLayout() {
   }, [fetchFileTree]);
 
   // Sync right panel open/close with imperative handle
+  const panelOpen = rightPanelOpen;
   useEffect(() => {
     const panel = rightPanelRef.current;
     if (!panel) return;
 
-    // Notebooks have their own Studio column. Saved pane sizes and mount-time
-    // onExpand callbacks must not reopen the ordinary workspace beside it.
-    if (showNotebook) {
+    // Notebooks have their own Studio column, and the image Studio needs the
+    // full width for its compact two-column view. Saved pane sizes and
+    // mount-time onExpand callbacks must not reopen the ordinary workspace.
+    if (fullWidthPage) {
       if (!panel.isCollapsed()) panel.collapse();
       return;
     }
 
-    if (!initialSyncDone.current) {
-      initialSyncDone.current = true;
-      // On initial mount, sync without animation
-      if (!rightPanelOpen && !panel.isCollapsed()) {
-        panel.collapse();
-      } else if (rightPanelOpen && panel.isCollapsed()) {
-        panel.expand();
-      }
-      return;
-    }
-
-    if (rightPanelOpen && panel.isCollapsed()) {
-      panel.expand();
-    } else if (!rightPanelOpen && !panel.isCollapsed()) {
+    const { rightPanelWidth, setRightPanelWidth } = useUIStore.getState();
+    if (panelOpen && panel.isCollapsed()) {
+      panel.resize(`${rightPanelWidth ?? 40}%`);
+    } else if (!panelOpen && !panel.isCollapsed()) {
+      if (rightPanelWidth === null)
+        setRightPanelWidth(panel.getSize().asPercentage);
       panel.collapse();
     }
-  }, [rightPanelOpen, showNotebook]);
+  }, [panelOpen, fullWidthPage]);
 
   return (
     <div className="flex h-full w-full overflow-hidden bg-background">
       <Sidebar />
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="relative flex-1 flex flex-col min-w-0">
+        {/* Keep model installs and readiness consistent when resizing Brain. */}
+        {showBrainPage && (
+          <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
+            <BrainPage />
+          </div>
+        )}
+        {/* A single Studio stays mounted across responsive layout changes. */}
+        {showStudioPage && (
+          <div className="absolute inset-0 z-30 bg-background">
+            <StudioPage />
+          </div>
+        )}
+        {showProjectsPage && (
+          <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
+            <ProjectsPage />
+          </div>
+        )}
+        {showAutomationsPage && (
+          <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
+            <AutomationsPage />
+          </div>
+        )}
         {/* Desktop: resizable panes */}
         <div className="hidden md:flex flex-1 min-h-0">
           <Group
             orientation="horizontal"
             data-animate-panels={!isResizing}
             {...mainLayout}
+            onLayoutChanged={(layout, meta) => {
+              mainLayout.onLayoutChanged(layout, meta);
+              if (meta.isUserInteraction && !showNotebook) {
+                useUIStore
+                  .getState()
+                  .setRightPanelWidth(layout["main-workspace"]);
+              }
+            }}
           >
             <Panel id="main-content" defaultSize="60%" minSize="35%">
               <div className="relative h-full overflow-hidden">
@@ -225,17 +300,12 @@ export function AppLayout() {
                     <WorkspacePage />
                   </div>
                 )}
-                {showBrainPage && (
-                  <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
-                    <BrainPage />
-                  </div>
-                )}
               </div>
             </Panel>
 
             <Separator
               className={
-                showNotebook
+                fullWidthPage
                   ? "hidden"
                   : "w-px bg-border/50 transition-colors hover:bg-primary/50 active:bg-primary/70"
               }
@@ -254,21 +324,24 @@ export function AppLayout() {
                 const open = rightPanelVisibilityAfterResize(
                   size.asPercentage,
                   previousSize?.asPercentage,
-                  showNotebook,
+                  fullWidthPage,
                 );
                 if (open !== null) setRightPanelOpen(open);
               }}
             >
               <div
-                className={showNotebook ? "hidden" : "h-full overflow-hidden"}
-                inert={showNotebook}
+                className={fullWidthPage ? "hidden" : "h-full overflow-hidden"}
+                inert={fullWidthPage}
               >
-                <RightPanel />
+                <RightPanel
+                  routeKey={routeKey}
+                  visible={desktop && rightPanelOpen && !fullWidthPage}
+                />
               </div>
             </Panel>
           </Group>
 
-          {!rightPanelOpen && !showNotebook && (
+          {!panelOpen && !fullWidthPage && (
             <div className="flex shrink-0 items-start justify-center pt-2 pr-1 pl-0.5">
               <RightPanelToggle />
             </div>
@@ -305,6 +378,9 @@ export function AppLayout() {
 
           {!showLearnPage &&
             !showWorkspacePage &&
+            !showStudioPage &&
+            !showProjectsPage &&
+            !showAutomationsPage &&
             !showBrainPage &&
             mobileTab === "files" && (
               <div className="flex-1 flex flex-col bg-card">
@@ -321,6 +397,9 @@ export function AppLayout() {
             )}
           {!showLearnPage &&
             !showWorkspacePage &&
+            !showStudioPage &&
+            !showProjectsPage &&
+            !showAutomationsPage &&
             !showBrainPage &&
             mobileTab === "terminal" && (
               <div className="flex-1 flex flex-col bg-card">
@@ -343,21 +422,51 @@ export function AppLayout() {
               <WorkspacePage />
             </div>
           )}
-          {showBrainPage && (
-            <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
-              <BrainPage />
-            </div>
-          )}
           {showNotebook && !desktop && <NotebookWorkspace id={notebookId!} />}
           {showLearnPage && !showNotebook && !desktop && (
             <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
               <LearnPage />
             </div>
           )}
-          {!showLearnPage && !showWorkspacePage && !showBrainPage && (
-            <MobileTabBar />
-          )}
+          {!showLearnPage &&
+            !showWorkspacePage &&
+            !showStudioPage &&
+            !showProjectsPage &&
+            !showAutomationsPage &&
+            !showBrainPage && <MobileTabBar />}
         </div>
+        <ImageViewer />
+        {!desktop &&
+          (mobileActivity?.activity.kind === "lens-image" ||
+            mobileActivity?.activity.kind === "lens-results") && (
+            <Dialog
+              open
+              onOpenChange={(open) => !open && closeSideTab(mobileActivity.key)}
+            >
+              <DialogContent className="max-h-[90dvh] overflow-y-auto p-0">
+                <DialogTitle className="sr-only">
+                  {mobileActivity.activity.title}
+                </DialogTitle>
+                <DialogDescription className="sr-only">
+                  {t("lens.preview")}
+                </DialogDescription>
+                {mobileActivity.activity.kind === "lens-results" ? (
+                  <LensImageResults images={mobileActivity.activity.images} />
+                ) : (
+                  <LensImagePreview id={mobileActivity.activity.id} />
+                )}
+              </DialogContent>
+            </Dialog>
+          )}
+        {!desktop &&
+          !showNotebook &&
+          mobileActivity?.activity.kind === "citation" && (
+            <CitationPreviewDialog
+              key={mobileActivity.key}
+              source={mobileActivity.activity.source}
+              onClose={() => closeSideTab(mobileActivity.key)}
+            />
+          )}
       </div>
     </div>
   );

@@ -11,7 +11,7 @@ from app.agent.tools.quizzes import CreateQuizTool
 from app.learn.quizzes import Question
 from app.learn.quiz_generation import GenerateQuiz, from_note
 from app.prompts import format_prompt
-from app.services import model_prefs, providers
+from app.services.inference import model_prefs, providers
 
 
 @pytest.mark.parametrize(

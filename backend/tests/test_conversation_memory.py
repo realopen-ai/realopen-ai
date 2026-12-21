@@ -1,4 +1,4 @@
-"""Tests for app/services/conversation_memory.py.
+"""Tests for app/services/memory/conversation.py.
 
 What is tested:
   - _store_summary: missing conversation, summary + embedding persisted,
@@ -19,7 +19,7 @@ What is tested:
 What is mocked:
   - The AsyncSession is replaced by FakeDB (select() results + raw SQL
     rows) — no real Postgres connection.
-  - app.services.conversation_memory.get_embedding is patched so nothing
+  - app.services.memory.conversation.get_embedding is patched so nothing
     reaches Ollama; summarize_conversation and the module-internal search
     helpers are patched where the unit under test is the orchestrator.
 """
@@ -31,10 +31,10 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from sqlalchemy import Select, TextClause
 
-import app.services.conversation_memory as cm
+import app.services.memory.conversation as cm
 from app.config import settings
 from app.db.models import Conversation, Message
-from app.services.conversation_memory import (
+from app.services.memory.conversation import (
     _keyword_summary_search,
     _log,
     _store_summary,

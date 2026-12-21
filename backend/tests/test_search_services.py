@@ -14,7 +14,7 @@ import yaml
 
 from app.agent.tools import config_store
 from app.agent.tools.web_search import WEB_SEARCH_CONFIG
-from app.services import search_services
+from app.services.web import search_services
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(

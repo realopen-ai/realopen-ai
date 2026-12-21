@@ -14,9 +14,12 @@ import re
 import time
 import uuid
 from copy import deepcopy
+from datetime import UTC
 from typing import Any, AsyncGenerator, Dict, List, Optional, Set
 
 import httpx
+from fastapi import HTTPException
+from sqlalchemy import select
 
 from app.agent.base import ToolCall, ToolType, get_tool_registry
 from app.agent.protocol import (
@@ -27,7 +30,11 @@ from app.agent.protocol import (
 )
 from app.agent.tracing import observe, traced_execution, timestamp
 from app.agent.execution_state import ExecutionState
-from app.agent.validation import argument_errors, normalize_structured_arguments
+from app.agent.validation import (
+    argument_errors,
+    argument_issues,
+    normalize_structured_arguments,
+)
 from app.agent.argument_repair import (
     field_repair,
     rebuild_view,
@@ -37,34 +44,55 @@ from app.agent.argument_repair import (
     without_rejected_calls,
 )
 from app.agent.tools import config_store
+from app.agent.tools.rag_search import configured_retrieval
+from app.agent.tools.search_images import classify_library_search
 from app.agent.tools.report_gen import generation_key as report_generation_key
 from app.agent.artifact_edit_state import ArtifactEditState
 from app.agent import routing
 from app.agent.results import compact_result
 from app.agent.base import ToolArgumentError
-from app.services.agent_activity import activity_events
+from app.services.agent_runtime.activity import activity_events
 from app.config import settings
 from app.core.logger import is_debug
 from app.core.prompt_security import untrusted_context_message
+from app.services.chat import projects as project_service
 from app.prompts import format_prompt
-from app.services.memory import get_relevant_memories
-from app.services.context_relevance import relevant_context
-from app.services import tool_capabilities, structured_outputs, agent_settings
-from app.services.context_compactor import (
+from app.services.memory.store import get_relevant_memories
+from app.services.memory.relevance import relevant_context
+from app.services.agent_runtime import settings as agent_settings, tool_capabilities
+from app.services.agent_runtime import structured_outputs
+from app.services.agent_runtime.context_compactor import (
     compact_conversation,
     context_budget,
 )
-from app.services import model_prefs
-from app.services import providers
-from app.services.report_evidence import evidence_records
-from app.services import skills as skill_store
-from app.services.conversation_memory import build_cross_session_context
+from app.services.inference import model_prefs
+from app.services.documents import ocr
+from app.services.inference import providers
+from app.services.chat.temporary import (
+    READ_TOOLS,
+    STAGED_TOOLS,
+    TemporaryChat,
+    report_output_directory,
+)
+from app.services.artifacts.report_evidence import evidence_records
+from app.services.skills import store as skill_store
+from app.services.memory.conversation import build_cross_session_context
 from app.core import metrics as app_metrics
 from app.db.session import async_session_factory
-from app.services.artifacts import catalog, register_generated
-from app.learn.notebooks import for_conversation
+from app.db.models import Document
+from app.services.artifacts.store import catalog, register_generated
+from app.services.chat.command_sources import (
+    COMMANDS,
+    PinnedArtifact,
+    find_artifact_text,
+    list_sources,
+    pinned_source,
+    restrict_citations,
+)
+from app.learn.notebooks import for_conversation, selected_document_ids, source_catalog
 
 logger = logging.getLogger(__name__)
+MAX_ATTACHMENT_OCR_CHARS = 3000
 
 
 def _dbg(msg: str, *args) -> None:
@@ -147,9 +175,7 @@ def _tool_protocol(native_tools: bool, tool_schemas: List[Dict]) -> str:
         return format_prompt("agent_native_tools")
     return format_prompt(
         "agent_text_tools",
-        tool_schemas=json.dumps(
-            tool_schemas, ensure_ascii=False, separators=(",", ":")
-        ),
+        tool_schemas=json.dumps(tool_schemas, ensure_ascii=False, separators=(",", ":")),
     )
 
 
@@ -181,6 +207,7 @@ _TOOL_TAGS = {
     "use_vision",
     "rag_search",
     "use_image_gen",
+    "use_video_gen",
     "use_report_gen",
     "use_pptx_gen",
     "use_excel_gen",
@@ -266,7 +293,12 @@ def _fenced_args_to_call(tag: str, content: str) -> Dict:
     lines = content.strip().split("\n")
     tag_lower = tag.lower()
 
-    if tag_lower in ("use_websearch", "rag_search", "search_past_conversations"):
+    if tag_lower in (
+        "use_websearch",
+        "rag_search",
+        "search_past_conversations",
+        "search_images",
+    ):
         args["query"] = lines[0]
     elif tag_lower == "use_webfetch":
         args["url"] = lines[0]
@@ -364,6 +396,10 @@ def _tool_call_to_dict(tc: ToolCall) -> dict:
         d["query"] = tc.query
     if tc.web_results:
         d["webResults"] = tc.web_results
+    if tc.image_scope is not None:
+        d["imageScope"] = tc.image_scope
+    if tc.image_results is not None:
+        d["imageResults"] = tc.image_results
     if tc.gen_results:
         d["genResults"] = tc.gen_results
     if tc.language:
@@ -380,6 +416,8 @@ def _tool_call_to_dict(tc: ToolCall) -> dict:
         d["skillResource"] = tc.skill_resource
     if tc.image_description:
         d["imageDescription"] = tc.image_description
+    if tc.ocr_text:
+        d["ocrText"] = tc.ocr_text
     if tc.error:
         d["error"] = tc.error
     return d
@@ -393,6 +431,12 @@ def _tool_call_to_update_dict(tc: ToolCall) -> dict:
         d["completedAt"] = int(tc.completed_at * 1000)
     if tc.web_results:
         d["webResults"] = tc.web_results
+    if tc.image_scope is not None:
+        d["imageScope"] = tc.image_scope
+    if tc.image_results is not None:
+        d["imageResults"] = tc.image_results
+    if tc.query:
+        d["query"] = tc.query
     if tc.gen_results:
         d["genResults"] = tc.gen_results
     if tc.output:
@@ -405,9 +449,202 @@ def _tool_call_to_update_dict(tc: ToolCall) -> dict:
         d["skillResource"] = tc.skill_resource
     if tc.image_description:
         d["imageDescription"] = tc.image_description
+    if tc.ocr_text:
+        d["ocrText"] = tc.ocr_text
     if tc.error:
         d["error"] = tc.error
     return d
+
+
+async def _list_search_sources(
+    conversation_id, notebook, document_scope, temporary_chat, *, project=False
+):
+    documents = []
+    sources = []
+    if notebook is not None:
+        heading = "Selected notebook sources"
+        async with async_session_factory() as db:
+            page = await source_catalog(db, conversation_id, limit=50)
+            items = page["items"] if page else []
+            document_ids = {uuid.UUID(item["document_id"]) for item in items if item["document_id"]}
+            if document_ids:
+                documents = (
+                    await db.scalars(select(Document).where(Document.id.in_(document_ids)))
+                ).all()
+        sources = [
+            {"id": item["id"], "name": item["title"], "kind": "artifact"}
+            for item in items
+            if not item["document_id"]
+        ]
+        has_more = bool(page and page["next_offset"] is not None)
+    elif document_scope is not None and temporary_chat:
+        heading = "Chat attachments"
+        sources = [
+            {
+                "id": str(item.id),
+                "name": item.filename,
+                "kind": "document",
+                "size": len(item.data),
+                "pages": item.pages,
+                "chunks": len(item.chunks),
+                "createdAt": int(item.created_at.replace(tzinfo=UTC).timestamp() * 1000),
+            }
+            for item in temporary_chat.visible_attachments
+            if item.id in document_scope
+        ]
+        has_more = False
+    else:
+        heading = "Document library"
+        query = select(Document).where(Document.digestion_status == "ready")
+        if document_scope is not None:
+            heading = "Project documents and chat attachments" if project else "Chat attachments"
+            query = query.where(Document.id.in_(document_scope))
+        else:
+            query = query.where(Document.scope == "public")
+        async with async_session_factory() as db:
+            documents = (
+                await db.scalars(query.order_by(Document.created_at.desc(), Document.id).limit(51))
+            ).all()
+        has_more = len(documents) > 50
+
+    sources.extend(
+        {
+            "id": str(doc.id),
+            "name": doc.filename,
+            "kind": "document",
+            "size": doc.file_size_bytes,
+            "pages": doc.total_pages,
+            "chunks": doc.total_chunks,
+            "createdAt": (
+                int(doc.created_at.replace(tzinfo=UTC).timestamp() * 1000)
+                if doc.created_at
+                else None
+            ),
+        }
+        for doc in documents[:50]
+    )
+    return heading, sources, has_more
+
+
+async def _find_attachment_text(
+    tool,
+    query,
+    conversation_id,
+    notebook,
+    temporary_chat,
+    attachment_ids,
+    artifact_ids=(),
+    *,
+    pinned=None,
+):
+    if notebook is not None and attachment_ids is None:
+        async with async_session_factory() as db:
+            attachment_ids = await selected_document_ids(db, conversation_id)
+    elif attachment_ids is None and temporary_chat:
+        attachment_ids = [item.id for item in temporary_chat.visible_attachments if not item.image]
+    elif attachment_ids is None and conversation_id:
+        async with async_session_factory() as db:
+            attachment_ids = (
+                await db.scalars(
+                    select(Document.id).where(
+                        Document.conversation_id == uuid.UUID(str(conversation_id))
+                    )
+                )
+            ).all()
+
+    if not attachment_ids and not artifact_ids:
+        content = (
+            "No documents are selected in this notebook."
+            if notebook is not None
+            else "Attach a document to use /find."
+        )
+    else:
+        call_id = str(uuid.uuid4())
+        call = {
+            "id": call_id,
+            "type": tool.tool_type.value,
+            "toolName": "find_attachment_text",
+            "title": "Finding exact text",
+            "query": query,
+            "status": "running",
+            "startedAt": int(time.time() * 1000),
+        }
+        yield _sse_event("tool_call", {"tool_call": call})
+        observe("begin_tool", tool.name, {"query": query, "exact_text": query})
+        observe("tool_identity", call_id)
+        sources = []
+        error = None
+        output = None
+        if attachment_ids:
+            result = await tool.execute(
+                query=query,
+                exact_text=query,
+                conversation_id=conversation_id,
+                _attachment_ids=attachment_ids,
+                _temporary_chat=temporary_chat,
+            )
+            if result.tool_call:
+                call.update(_tool_call_to_update_dict(result.tool_call))
+                sources.extend(getattr(result.tool_call, "rag_sources", None) or [])
+            output = result.output
+            if not result.success:
+                error = result.output
+        if artifact_ids and error is None:
+            _, limit, _ = configured_retrieval()
+            try:
+                if temporary_chat is not None:
+                    matches = await find_artifact_text(
+                        None, None, temporary_chat, artifact_ids, query, limit
+                    )
+                else:
+                    async with async_session_factory() as db:
+                        matches = await find_artifact_text(
+                            db,
+                            conversation_id,
+                            None,
+                            artifact_ids,
+                            query,
+                            limit,
+                            **({"pinned": pinned} if pinned else {}),
+                        )
+                        await db.commit()
+                sources.extend(matches)
+                output = sources
+            except HTTPException as exc:
+                error = str(exc.detail)
+        observe(
+            "end_tool",
+            "failed" if error else "completed",
+            output,
+            error,
+        )
+        if error:
+            call.update(status="error", error=error)
+            yield _sse_event("tool_call", {"tool_call": call})
+            observe("finish", "failed", "exact text search failed")
+            yield _sse_event("error", {"error": error})
+            yield _sse_event("done", {})
+            return
+
+        call.update(status="completed", completedAt=int(time.time() * 1000))
+        yield _sse_event("tool_call", {"tool_call": call})
+        if sources:
+            yield _sse_event("rag_sources", {"sources": sources, "tool_call_id": call_id})
+            content = "Exact text found in the excerpts above."
+        else:
+            content = "No exact match found in the extracted text."
+
+    yield _sse_event("message", {"message": {"role": "assistant", "content": content}})
+    observe("finish", "completed", "exact text search", content)
+    yield _sse_event("done", {})
+
+
+# Tools suitable for a scheduled research or document-creation run.
+AUTOMATION_TOOLS = frozenset({
+    "use_websearch", "use_webfetch", "rag_search", "list_artifacts", "read_artifact",
+    "summarize_artifact", "use_report_gen", "use_pptx_gen", "use_excel_gen",
+    "discover_tools", "read_tool_result",
+})
 
 
 # ── Main agent loop ──
@@ -425,19 +662,55 @@ async def run_agent_stream(
     interaction_mode: str = "text",
     interaction_instructions: str = "",
     trace_user_message: Optional[str] = None,
+    temporary: bool = False,
+    temporary_chat: TemporaryChat | None = None,
+    attachment_ids: list[uuid.UUID] | None = None,
+    selected_source_ids: list[uuid.UUID] | None = None,
+    pinned_artifact: PinnedArtifact | None = None,
+    automation_project_id: uuid.UUID | None = None,
+    automation_new_findings: bool = False,
 ) -> AsyncGenerator[str, None]:
     """Streaming agent loop with native tool calling and multi-format fallback."""
 
     resolved_model = await model_prefs.resolve_chat_request_model(model)
+    original_user_message = (
+        trace_user_message
+        if trace_user_message is not None
+        else next(
+            (m.get("content", "") for m in reversed(messages) if m.get("role") == "user"),
+            "",
+        )
+    )
+    if original_user_message.casefold().split(maxsplit=1)[:1] == ["/nothink"]:
+        think = False
     messages = [dict(m) for m in messages]
+    for message in messages:
+        if message.get("role") == "user" and isinstance(message.get("content"), str):
+            message["content"] = routing.user_message_content(message["content"])
     use_native_tools = _model_supports_native_tools(resolved_model)
     transient_text_models = set()
     observe("resolved_model", resolved_model)
     registry = get_tool_registry()
     configs_snapshot = deepcopy(config_store.get_all_tool_configs())
     available_tools = routing.enabled_tools(registry, configs_snapshot)
+    automated = interaction_mode == "automation"
+    if automated:
+        available_tools = {
+            name: tool for name, tool in available_tools.items() if name in AUTOMATION_TOOLS
+        }
+    if temporary:
+        available_tools = {
+            name: tool
+            for name, tool in available_tools.items()
+            if name in READ_TOOLS or (temporary_chat and name in STAGED_TOOLS)
+        }
+        conversation_id = None
     result_store = {}
     result_metadata_store = {}
+    lens_matches = set()
+    generated_images = {}
+    image_library_checked = False
+    image_library_intent = None
     research_evidence = []
     generated_reports = {}
     inspected_reports = set()
@@ -446,18 +719,16 @@ async def run_agent_stream(
     resource_context_loaded = set()
 
     # ── Select relevant tools ──
-    user_msgs = [m for m in messages if m.get("role") == "user"]
-    last_user = (
-        trace_user_message
-        if trace_user_message is not None
-        else (user_msgs[-1].get("content", "") if user_msgs else "")
-    )
+    last_user = routing.user_message_content(original_user_message)
+    command_parts = last_user.strip().split(maxsplit=1)
+    command = command_parts[0].casefold() if command_parts else ""
+    command_text = command_parts[1] if len(command_parts) == 2 else ""
+    explicit_sources = bool(selected_source_ids) and command in COMMANDS
     request_index = next(
         (
             i
             for i in range(len(messages) - 1, -1, -1)
-            if messages[i].get("role") == "user"
-            and messages[i].get("content") == last_user
+            if messages[i].get("role") == "user" and messages[i].get("content") == last_user
         ),
         None,
     )
@@ -473,10 +744,30 @@ async def run_agent_stream(
                     **(message.get("metadata") or {}),
                     "agent_context": True,
                 }
-    selected_tools = _select_tools(last_user)
+    # Use the chat transcript before adding application context and tool results.
+    image_search_history = [
+        {"role": message["role"], "content": message["content"][:600]}
+        for message in messages[: request_index or 0]
+        if message.get("role") in {"user", "assistant"}
+        and isinstance(message.get("content"), str)
+        and not (message.get("metadata") or {}).get("agent_context")
+    ][-8:]
+    selected_tools = set(available_tools) if automated else _select_tools(last_user)
+    if original_user_message.strip().split(maxsplit=1)[:1] == ["/imagine"]:
+        selected_tools.add("use_image_gen")
+        messages.append(
+            {
+                "role": "system",
+                "content": (
+                    "The user invoked /imagine to generate an image. Use use_image_gen for the "
+                    "requested description when available. If it is unavailable, explain how "
+                    "to enable Image Generation. Do not claim an image was created without a successful tool result."
+                ),
+            }
+        )
     selected_tools.intersection_update(available_tools)
     skill_role = "voice" if interaction_mode == "voice" else "general"
-    skill_catalog = skill_store.routing_catalog(skill_role)
+    skill_catalog = "" if temporary or automated else skill_store.routing_catalog(skill_role)
     if skill_catalog and "load_skill" in available_tools:
         selected_tools.add("load_skill")
     _dbg("Selected tools: %s", sorted(selected_tools))
@@ -493,83 +784,122 @@ async def run_agent_stream(
     notebook_instructions = ""
     # Only short metadata; never inject complete documents into the prompt.
     attachments = {"items": []}
-    try:
-        async with async_session_factory() as db:
-            attachments = await catalog(
-                db, conversation_id, scoped=True, limit=8, include_public=False
-            )
-            await db.commit()
-        attachments["items"] = [
-            {
-                key: (value[:120] if key == "title" else value)
-                for key, value in item.items()
-                if key
-                in {
-                    "id",
-                    "title",
-                    "kind",
-                    "version",
-                    "editable",
-                    "export_formats",
-                    "document_id",
-                }
-            }
-            for item in attachments["items"]
-        ]
-        if attachments["items"]:
-            reference_words = {
-                "uploaded",
-                "attached",
-                "chapter",
-                "page",
-                "this",
-                "that",
-                "it",
-                "selected",
-                "source",
-                "joint",
-                "ce",
-                "cette",
-                "chapitre",
-                "هذا",
-                "الفصل",
-                "المرفق",
-            }
-            source_requested = (
-                bool(set(routing.words(last_user)) & reference_words)
-                or any(
-                    item["id"] in last_user
-                    or routing.matches(item.get("title", ""), last_user)
-                    for item in attachments["items"]
+    if not temporary and not explicit_sources and not routing.is_find_command(last_user):
+        try:
+            async with async_session_factory() as db:
+                attachments = await catalog(
+                    db, conversation_id, scoped=True, limit=8, include_public=False
                 )
-                or bool(
-                    any(
-                        (m.get("metadata") or {}).get("agent_context") for m in messages
+                await db.commit()
+            attachments["items"] = [
+                {
+                    key: (value[:120] if key == "title" else value)
+                    for key, value in item.items()
+                    if key
+                    in {
+                        "id",
+                        "title",
+                        "kind",
+                        "version",
+                        "editable",
+                        "export_formats",
+                        "document_id",
+                    }
+                }
+                for item in attachments["items"]
+            ]
+            if attachments["items"]:
+                reference_words = {
+                    "uploaded",
+                    "attached",
+                    "chapter",
+                    "page",
+                    "this",
+                    "that",
+                    "it",
+                    "selected",
+                    "source",
+                    "joint",
+                    "ce",
+                    "cette",
+                    "chapitre",
+                    "هذا",
+                    "الفصل",
+                    "المرفق",
+                }
+                source_requested = (
+                    bool(set(routing.words(last_user)) & reference_words)
+                    or any(
+                        item["id"] in last_user or routing.matches(item.get("title", ""), last_user)
+                        for item in attachments["items"]
+                    )
+                    or bool(any((m.get("metadata") or {}).get("agent_context") for m in messages))
+                )
+                if source_requested:
+                    selected_tools.update({"rag_search", "read_artifact"} & available_tools.keys())
+                context_messages.append(
+                    untrusted_context_message(
+                        "accessible file metadata",
+                        json.dumps(attachments, ensure_ascii=False),
                     )
                 )
-            )
-            if source_requested:
-                selected_tools.update(
-                    {"rag_search", "read_artifact"} & available_tools.keys()
-                )
-            context_messages.append(
-                untrusted_context_message(
-                    "accessible file metadata",
-                    json.dumps(attachments, ensure_ascii=False),
-                )
-            )
-    except Exception:
-        logger.exception("Could not load artifact metadata")
+        except Exception:
+            logger.exception("Could not load artifact metadata")
 
     notebook = None
+    project = None
+    project_document_ids = []
+    project_attachment_scope = None
     if conversation_id:
         async with async_session_factory() as db:
             notebook = await for_conversation(db, conversation_id)
+            if notebook is None:
+                project = await project_service.project_for_conversation(db, conversation_id)
+                if automated and automation_project_id != (project.id if project else None):
+                    yield _sse_event("error", {"error": "The automation project is unavailable."})
+                    return
+                if project is not None:
+                    documents = await project_service.project_documents(db, project.id)
+                    ready = [doc for doc in documents if doc.digestion_status == "ready"]
+                    project_document_ids = [doc.id for doc in ready]
+                    if ready and not explicit_sources:
+                        context_messages.append(
+                            untrusted_context_message(
+                                "project document metadata",
+                                json.dumps(
+                                    {
+                                        "total": len(ready),
+                                        "documents": [
+                                            {
+                                                "id": str(doc.id),
+                                                "filename": doc.original_filename[:160],
+                                            }
+                                            for doc in ready[:20]
+                                        ],
+                                    },
+                                    ensure_ascii=False,
+                                ),
+                            )
+                        )
+                    chat_documents = attachment_ids
+                    if chat_documents is None:
+                        chat_documents = list(
+                            await db.scalars(
+                                select(Document.id).where(
+                                    Document.conversation_id == uuid.UUID(str(conversation_id)),
+                                    Document.digestion_status == "ready",
+                                )
+                            )
+                        )
+                    project_attachment_scope = list(
+                        dict.fromkeys([*chat_documents, *project_document_ids])
+                    )
+    if automated and notebook is not None:
+        yield _sse_event("error", {"error": "The automation chat is no longer available."})
+        return
     if notebook is not None:
         skill_catalog = ""
-        available_tools = routing.enabled_tools(
-            registry, configs_snapshot, notebook=True
-        )
+        available_tools = routing.enabled_tools(registry, configs_snapshot, notebook=True)
         selected_tools.intersection_update(available_tools)
         selected_tools.update({"rag_search", "read_artifact"} & available_tools.keys())
         notebook_instructions = (
@@ -586,26 +916,322 @@ async def run_agent_stream(
             )
         ]
 
+    if temporary_chat and temporary_chat.visible_attachments and not explicit_sources:
+        context_messages.append(
+            untrusted_context_message(
+                "temporary attachment metadata",
+                json.dumps(
+                    [
+                        {
+                            "id": str(item.id),
+                            "filename": item.filename,
+                            "image": item.image,
+                        }
+                        for item in temporary_chat.visible_attachments
+                    ]
+                ),
+            )
+        )
+        if "rag_search" in available_tools:
+            selected_tools.add("rag_search")
+
+    learn_tool = {
+        "/note": "create_study_note",
+        "/flashcards": "create_flashcard_deck",
+        "/quiz": "create_quiz",
+    }.get(command)
+    library_query = None
+    coder_task = None
+    initial_tool = None
+    error = None
+    source_artifacts = set()
+    source_documents = set()
+    if pinned_artifact and (
+        temporary
+        or not explicit_sources
+        or set(map(str, selected_source_ids)) != {str(pinned_artifact.artifact_id)}
+    ):
+        error = "Choose a single artifact from its preview to use this version in chat."
+    if explicit_sources and not error:
+        if temporary:
+            inventory = await list_sources(None, None, temporary_chat)
+        else:
+            async with async_session_factory() as db:
+                if pinned_artifact:
+                    try:
+                        inventory = [await pinned_source(db, conversation_id, pinned_artifact)]
+                        await db.commit()
+                    except HTTPException:
+                        inventory = []
+                else:
+                    inventory = await list_sources(db, conversation_id)
+        by_id = {item["id"]: item for item in inventory}
+        source_artifacts = {str(ident) for ident in selected_source_ids}
+        if source_artifacts - by_id.keys():
+            error = (
+                "A selected source is no longer available in this chat. Select the sources again."
+            )
+        elif command == "/summarize" and len(source_artifacts) != 1:
+            error = "Select one file for /summarize."
+        else:
+            chosen = [by_id[ident] for ident in dict.fromkeys(map(str, selected_source_ids))]
+            source_documents = {
+                item["document_id"]
+                for item in chosen
+                if item["document_id"] and pinned_artifact is None
+            }
+            available_tools = {
+                name: tool
+                for name, tool in available_tools.items()
+                if name
+                in {
+                    learn_tool,
+                    "rag_search",
+                    "read_artifact",
+                    "summarize_artifact",
+                    "read_tool_result",
+                }
+                and (name != "rag_search" or source_documents or command == "/find")
+            }
+            selected_tools.intersection_update(available_tools)
+            context_messages = [
+                untrusted_context_message(
+                    "user-selected files", json.dumps(chosen, ensure_ascii=False)
+                )
+            ]
+
+    if error:
+        observe("finish", "failed", error)
+        yield _sse_event("error", {"error": error})
+        yield _sse_event("done", {})
+        return
+    if command == "/library":
+        if notebook is not None or "rag_search" not in available_tools or len(command_parts) == 1:
+            if notebook is not None:
+                error = "Library search is unavailable in notebooks. Use the notebook's selected sources."
+            elif "rag_search" not in available_tools:
+                error = "Document Search is disabled. Enable it in Brain → Tools to use /library."
+            else:
+                error = "Enter a search query after /library."
+        else:
+            library_query = command_parts[1]
+            initial_tool = {"name": "rag_search", "arguments": {"query": library_query}}
+    elif command == "/web":
+        if notebook is not None:
+            error = "Web Search is unavailable in notebooks. Use the notebook's selected sources."
+        elif "use_websearch" not in available_tools:
+            error = "Web Search is disabled. Enable it in Brain → Tools to use /web."
+        elif len(command_parts) == 1:
+            error = "Enter a search query after /web."
+        else:
+            initial_tool = {
+                "name": "use_websearch",
+                "arguments": {"query": command_parts[1]},
+            }
+            selected_tools.add("use_websearch")
+    elif command == "/coder":
+        if temporary or not conversation_id:
+            error = "Save this chat before using /coder."
+        elif notebook is not None:
+            error = "Use /coder in a regular saved chat. Coder is unavailable in notebooks."
+        elif "delegate_to_coder" not in available_tools:
+            error = "Coder is unavailable. Check Brain → Tools to use /coder."
+        elif len(command_parts) == 1:
+            error = "Enter a task after /coder."
+        else:
+            coder_task = command_parts[1]
+            initial_tool = {
+                "name": "delegate_to_coder",
+                "arguments": {"task": coder_task},
+            }
+            selected_tools.add("delegate_to_coder")
+    elif command == "/find":
+        if "rag_search" not in available_tools:
+            error = "Document Search is disabled. Enable it in Brain → Tools to use /find."
+        elif not command_text or len(command_text) > 300:
+            error = "Enter between 1 and 300 characters of exact text after /find."
+    elif learn_tool:
+        if learn_tool not in available_tools:
+            error = f"{command} is unavailable. Check Brain → Tools."
+        elif command == "/quiz" and not command_text and not pinned_artifact:
+            error = "Enter a topic or instructions after /quiz."
+        else:
+            readers = {"rag_search", "read_artifact"} & available_tools.keys()
+            if explicit_sources and source_artifacts - source_documents:
+                readers.update({"summarize_artifact"} & available_tools.keys())
+            if explicit_sources and not readers:
+                error = "Enable a source reading tool in Brain → Tools to use the selected files."
+            selected_tools.update({learn_tool} | readers)
+            if pinned_artifact and pinned_artifact.section_id and "read_artifact" in readers:
+                initial_tool = {
+                    "name": "read_artifact",
+                    "arguments": pinned_artifact.model_dump(mode="json"),
+                }
+    elif command == "/summarize":
+        if "summarize_artifact" not in available_tools:
+            error = "Summarize Artifact is unavailable. Check Brain → Tools."
+        elif len(command_text) > 1000:
+            error = "Summary instructions must be 1,000 characters or fewer."
+        elif explicit_sources:
+            initial_tool = {
+                "name": "summarize_artifact",
+                "arguments": {
+                    "artifact_id": next(iter(source_artifacts)),
+                    **({"question": command_text} if command_text else {}),
+                },
+            }
+            selected_tools.add("summarize_artifact")
+        else:
+            if temporary_chat:
+                candidates = temporary_chat.artifact_catalog(0)
+                items, more = candidates["artifacts"], candidates["next_offset"]
+            else:
+                items, more = attachments["items"], attachments.get("next_offset")
+            if attachment_ids is not None and notebook is None:
+                if attachment_ids:
+                    context_messages.append(
+                        untrusted_context_message(
+                            "documents attached to the current request",
+                            json.dumps([str(ident) for ident in attachment_ids]),
+                        )
+                    )
+                items = [{"id": str(ident)} for ident in attachment_ids]
+                more = None
+            # A bare command can select the sole in-scope file. A request
+            # with text may name a different file or include summary guidance.
+            if len(items) == 1 and more is None and not command_text:
+                initial_tool = {
+                    "name": "summarize_artifact",
+                    "arguments": {"artifact_id": items[0]["id"]},
+                }
+            elif not command_text:
+                error = (
+                    "Specify which file to summarize after /summarize."
+                    if items or more is not None
+                    else "Attach a document or specify an artifact after /summarize."
+                )
+            selected_tools.update(
+                {"summarize_artifact", "list_artifacts", "read_artifact"} & available_tools.keys()
+            )
+
+    if error:
+        observe("finish", "failed", error)
+        yield _sse_event("error", {"error": error})
+        yield _sse_event("done", {})
+        return
+
+    if command == "/find":
+        find_scope = project_attachment_scope if project is not None else attachment_ids
+        async for event in _find_attachment_text(
+            available_tools["rag_search"],
+            command_text,
+            conversation_id,
+            notebook,
+            temporary_chat,
+            (
+                [uuid.UUID(ident) for ident in source_documents]
+                if explicit_sources
+                else None
+                if notebook is not None
+                else find_scope
+            ),
+            (
+                [
+                    uuid.UUID(item["id"])
+                    for item in chosen
+                    if pinned_artifact or not item["document_id"]
+                ]
+                if explicit_sources
+                else ()
+            ),
+            **({"pinned": pinned_artifact} if pinned_artifact else {}),
+        ):
+            yield event
+        return
+
+    document_scope = None
+    if explicit_sources:
+        document_scope = sorted(map(uuid.UUID, source_documents))
+    elif notebook is None:
+        if project is not None:
+            document_scope = project_attachment_scope
+        elif attachment_ids is not None:
+            document_scope = attachment_ids
+        elif temporary_chat:
+            document_scope = [
+                item.id for item in temporary_chat.visible_attachments if not item.image
+            ]
+            document_scope = document_scope or None
+        else:
+            document_scope = [
+                uuid.UUID(item["document_id"])
+                for item in attachments["items"]
+                if item.get("kind") == "upload" and item.get("document_id")
+            ] or None
+        library_requested = library_query is not None or routing.requests_library_search(last_user)
+        if library_requested:
+            document_scope = project_document_ids if project is not None else None
+        if document_scope is not None or library_requested:
+            selected_tools.update({"rag_search"} & available_tools.keys())
+
+    if routing.is_sources_command(original_user_message):
+        heading, sources, has_more = await _list_search_sources(
+            conversation_id, notebook, document_scope, temporary_chat, project=project is not None
+        )
+        content = f"**{heading}**"
+        if not sources:
+            content += "\n\nNo sources are available."
+        else:
+            names = [
+                re.sub(r"([\\`*_\[\]<>~|])", r"\\\1", " ".join(source["name"].split()))
+                for source in sources
+            ]
+            content += "\n\n- " + "\n- ".join(names)
+            if has_more:
+                content += "\n\nShowing the first 50 sources."
+        yield _sse_event("message", {"message": {"role": "assistant", "content": content}})
+        if sources:
+            now = int(time.time() * 1000)
+            yield _sse_event(
+                "tool_call",
+                {
+                    "tool_call": {
+                        "id": str(uuid.uuid4()),
+                        "type": ToolType.FILE_READ.value,
+                        "toolName": "list_search_sources",
+                        "title": heading,
+                        "status": "completed",
+                        "startedAt": now,
+                        "completedAt": now,
+                        "output": json.dumps(
+                            {"sources": sources, "hasMore": has_more},
+                            ensure_ascii=False,
+                        ),
+                    }
+                },
+            )
+        observe("finish", "completed", "listed document sources", content)
+        yield _sse_event("done", {})
+        return
+
     # Memory injection — wrapped as untrusted data (memories are
     # auto-extracted from past conversations and could contain injected
     # content from a malicious document).
     try:
-        if notebook is None and last_user.strip():
+        if notebook is None and project is None and not automated and not explicit_sources and last_user.strip():
             async with async_session_factory() as db:
                 relevant = await get_relevant_memories(
                     db, last_user, top_k=settings.MEMORY_INJECTION_TOP_K
                 )
+                if temporary_chat:
+                    relevant = temporary_chat.merge_memories(relevant)
                 if relevant:
                     pinned = [m for m in relevant if m.pinned]
                     extended = [
-                        m
-                        for m in relevant
-                        if not m.pinned and relevant_context(last_user, m.text)
+                        m for m in relevant if not m.pinned and relevant_context(last_user, m.text)
                     ]
                     if pinned:
-                        pinned_text = "\n".join(
-                            f"- {m.text} [{m.category}]" for m in pinned
-                        )
+                        pinned_text = "\n".join(f"- {m.text} [{m.category}]" for m in pinned)
                         context_messages.append(
                             untrusted_context_message(
                                 "saved memory: pinned user facts",
@@ -613,9 +1239,7 @@ async def run_agent_stream(
                             )
                         )
                     if extended:
-                        ext_text = "\n".join(
-                            f"- {m.text} [{m.category}]" for m in extended
-                        )
+                        ext_text = "\n".join(f"- {m.text} [{m.category}]" for m in extended)
                         context_messages.append(
                             untrusted_context_message(
                                 "saved memory: retrieved context",
@@ -635,7 +1259,14 @@ async def run_agent_stream(
 
     # Cross-session context from past conversations.
     try:
-        if notebook is None and last_user.strip() and conversation_id:
+        if (
+            notebook is None
+            and project is None
+            and not automated
+            and not explicit_sources
+            and last_user.strip()
+            and conversation_id
+        ):
             async with async_session_factory() as db:
                 cross_ctx = await build_cross_session_context(
                     db,
@@ -645,9 +1276,7 @@ async def run_agent_stream(
                 )
                 if cross_ctx:
                     context_messages.append(
-                        untrusted_context_message(
-                            "past conversation summaries", cross_ctx
-                        )
+                        untrusted_context_message("past conversation summaries", cross_ctx)
                     )
                     _dbg(
                         "Injected cross-session context (%d chars)",
@@ -671,11 +1300,23 @@ async def run_agent_stream(
         }
     )
 
+    attachment_context: List[Dict[str, Any]] = []
     # ── Auto-vision for image attachments ──
-    if images and notebook is None and "use_vision" in available_tools:
+    if images and not explicit_sources and notebook is None and "use_vision" in available_tools:
         vision_tool = registry.get("use_vision")
         if vision_tool:
+            vision_request = last_user.strip() or format_prompt("vision_default").strip()
+            vision_model = await config_store.resolve_tool_model(
+                "use_vision", fallback_role="default_vision"
+            )
+            ocr_language = None
             for i, img_b64 in enumerate(images):
+                prompt = format_prompt(
+                    "vision_attachment",
+                    image_number=i + 1,
+                    image_count=len(images),
+                    request=vision_request,
+                )
                 tc = ToolCall(
                     id=f"tc-vision-{int(time.time() * 1000)}-{i}",
                     type=vision_tool.tool_type,
@@ -685,23 +1326,36 @@ async def run_agent_stream(
                     started_at=time.time(),
                 )
 
-                observe(
-                    "begin_tool",
-                    "use_vision",
-                    {"image_index": i, "prompt": format_prompt("vision_default")},
-                )
                 if on_tool_call_start:
                     on_tool_call_start(_tool_call_to_dict(tc))
                 yield _sse_event("tool_call", {"tool_call": _tool_call_to_dict(tc)})
 
+                ocr_text = ""
+                try:
+                    if ocr_language is None:
+                        ocr_language = await asyncio.to_thread(ocr.default_language)
+                    extracted = await ocr.recognize_attachment(img_b64, ocr_language)
+                    ocr_text = extracted.text.strip()
+                except Exception as exc:
+                    logger.debug("Attachment OCR skipped (%s)", type(exc).__name__)
+                if len(ocr_text) > MAX_ATTACHMENT_OCR_CHARS:
+                    ocr_text = ocr_text[: MAX_ATTACHMENT_OCR_CHARS - 1] + "…"
+                if ocr_text:
+                    evidence = untrusted_context_message(
+                        f"image {i + 1} of {len(images)} OCR text", ocr_text
+                    )
+                    attachment_context.append(evidence)
+                    prompt += "\n\n" + evidence["content"]
+
+                observe(
+                    "begin_tool",
+                    "use_vision",
+                    {"image_index": i, "prompt": prompt},
+                )
                 result = await vision_tool.execute(
                     image_base64=img_b64,
-                    prompt=format_prompt("vision_default"),
-                    # Vision model: tool-level override (Brain ▸ Tools)
-                    # when set, else the profile default role.
-                    model=await config_store.resolve_tool_model(
-                        "use_vision", fallback_role="default_vision"
-                    ),
+                    prompt=prompt,
+                    model=vision_model,
                 )
                 observe(
                     "end_tool",
@@ -712,6 +1366,8 @@ async def run_agent_stream(
 
                 if result.tool_call:
                     result.tool_call.id = tc.id
+                    result.tool_call.started_at = tc.started_at
+                    result.tool_call.ocr_text = ocr_text or None
                     if on_tool_call_update:
                         on_tool_call_update(
                             result.tool_call.id,
@@ -729,8 +1385,10 @@ async def run_agent_stream(
                         {"tool_call": _tool_call_to_dict(result.tool_call)},
                     )
 
-                    context_messages.append(
-                        untrusted_context_message("image analysis", result.output)
+                    attachment_context.append(
+                        untrusted_context_message(
+                            f"image {i + 1} of {len(images)} analysis", result.output
+                        )
                     )
 
     if skill_catalog:
@@ -764,9 +1422,7 @@ async def run_agent_stream(
                         )
                     )
                 except Exception:
-                    logger.debug(
-                        "Could not load resource metadata for %s", name, exc_info=True
-                    )
+                    logger.debug("Could not load resource metadata for %s", name, exc_info=True)
 
     await add_resource_context(selected_tools)
     context_messages.extend(pending_tool_contexts)
@@ -781,7 +1437,43 @@ async def run_agent_stream(
         native_tools=use_native_tools,
         tool_schemas=ollama_tools,
     )
-    system_prompt += notebook_instructions
+    system_prompt += notebook_instructions + project_service.shared_instructions(project)
+    if automated:
+        system_prompt += "\n\n" + format_prompt("automation_mode")
+        if automation_new_findings:
+            system_prompt += "\n\n" + format_prompt("automation_findings_mode")
+    if library_query:
+        system_prompt += (
+            "\nFor the /library command, answer using the Document Search result. "
+            "Cite matching excerpts or say that the search returned no relevant documents."
+        )
+    elif coder_task:
+        system_prompt += (
+            "\nFor /coder, report the delegated workspace task result and its verified checks."
+        )
+    elif command == "/web":
+        system_prompt += "\n" + format_prompt("agent_web_command")
+    elif learn_tool:
+        system_prompt += "\n" + format_prompt("agent_learn_command", tool=learn_tool)
+    elif command == "/summarize":
+        system_prompt += "\n" + format_prompt("agent_summarize_command")
+    if explicit_sources:
+        system_prompt += "\n" + format_prompt("agent_selected_sources")
+    elif document_scope is not None:
+        sources_label = (
+            "this project's documents and this chat's attachments"
+            if project is not None
+            else "this chat's attachments for this turn"
+        )
+        system_prompt += (
+            f"\nDocument Search is scoped to {sources_label}. "
+            "Use Document Search before answering questions about these files. "
+            "Ground answers about the uploaded files in that scope. If there is no "
+            "supporting result, report that instead of substituting other sources. For a specific name or "
+            "phrase, pass only that name or phrase as exact_text and quote a matching "
+            "line with its source. Use attachment_id if the user names a specific "
+            "file and its ID is in the attachment metadata."
+        )
     _dbg("Native tools: %s, count=%d", use_native_tools, len(ollama_tools or []))
 
     request_tools = ollama_tools
@@ -892,35 +1584,26 @@ async def run_agent_stream(
         if not retryable:
             exhausted_tool = call["tool"]
             selected_tools.discard(call["tool"])
-            ollama_tools = [
-                s for s in ollama_tools if s["function"]["name"] != call["tool"]
-            ]
+            ollama_tools = [s for s in ollama_tools if s["function"]["name"] != call["tool"]]
             _refresh_protocol()
         return format_prompt(
             "agent_argument_repair", errors=error, retryable=str(retryable).lower()
         )
 
-    for round_number in range(max_rounds):
-        if round_number == max_rounds - 1:
-            app_metrics.record_agent_rounds(round_number + 1)
+    # The command's initial tool call is application-driven and costs no model round.
+    total_rounds = max_rounds + int(initial_tool is not None)
+    for round_number in range(total_rounds):
+        if round_number == total_rounds - 1:
+            app_metrics.record_agent_rounds(max_rounds)
         # Build Ollama request messages: stable system prefix + conversation
         # turns + dynamic context messages (memories/cross-session/datetime).
         # Inject once before the current task; later rounds extend this same
         # working transcript, including any compaction summaries.
         if round_number == 0:
-            injected = [
-                {**cm, "metadata": {**cm.get("metadata", {}), "agent_context": True}}
-                for cm in context_messages
-            ]
             appended_context = [
                 m for m in messages if (m.get("metadata") or {}).get("agent_context")
             ]
-            messages = [
-                m
-                for m in messages
-                if not (m.get("metadata") or {}).get("agent_context")
-            ]
-            injected.extend(appended_context)
+            messages = [m for m in messages if not (m.get("metadata") or {}).get("agent_context")]
             insertion = next(
                 (
                     i
@@ -929,6 +1612,27 @@ async def run_agent_stream(
                 ),
                 len(messages),
             )
+            injected_context = [*context_messages, *appended_context]
+            if attachment_context:
+                if insertion < len(messages):
+                    # Some models interpret preceding user messages as history.
+                    evidence = "\n\n".join(item["content"] for item in attachment_context)
+                    messages[insertion]["content"] = (
+                        "The evidence below describes the images attached to this "
+                        "request. Unless the user names a different source, "
+                        "references such as 'this diagram' or 'this schema' refer "
+                        "to what the attached images depict. Answer the request "
+                        "using the image evidence even if the user calls it "
+                        "something different.\n\n"
+                        f"{evidence}\n\n"
+                        f"User request:\n{vision_request}"
+                    )
+                else:
+                    injected_context.extend(attachment_context)
+            injected = [
+                {**cm, "metadata": {**cm.get("metadata", {}), "agent_context": True}}
+                for cm in injected_context
+            ]
             messages[insertion:insertion] = injected
             messages.insert(0, {"role": "system", "content": system_prompt})
         if pending_tool_contexts:
@@ -949,22 +1653,16 @@ async def run_agent_stream(
             if failure["kind"] == "validation" and name in selected_tools
         }
         request_tools = [
-            s
-            for s in ollama_tools
-            if not repair_names or s["function"]["name"] in repair_names
+            s for s in ollama_tools if not repair_names or s["function"]["name"] in repair_names
         ]
         repair_schema = None
         repair_plan = None
         if repair_names:
             repair_name = next(
-                name
-                for name in reversed(execution_state.failures)
-                if name in repair_names
+                name for name in reversed(execution_state.failures) if name in repair_names
             )
             repair_schema = next(
-                schema
-                for schema in request_tools
-                if schema["function"]["name"] == repair_name
+                schema for schema in request_tools if schema["function"]["name"] == repair_name
             )
             request_tools = [repair_schema]
             repair_plan = repair_plans.get(repair_name)
@@ -977,16 +1675,12 @@ async def run_agent_stream(
             _refresh_protocol()
         # Rebuild from application records, never from a generated summary.
         messages = [
-            m
-            for m in messages
-            if not (m.get("metadata") or {}).get("agent_execution_state")
+            m for m in messages if not (m.get("metadata") or {}).get("agent_execution_state")
         ]
         ledger = execution_state.message()
         if ledger:
             messages.append(ledger)
-        inference_messages = without_rejected_calls(
-            messages, execution_state.rejected_call_ids
-        )
+        inference_messages = without_rejected_calls(messages, execution_state.rejected_call_ids)
         if repair_schema:
             inference_messages = rebuild_view(
                 messages,
@@ -995,9 +1689,7 @@ async def run_agent_stream(
                 execution_state.failures[repair_name]["error"],
                 repair=repair_plan,
             )
-        inference_tools = (
-            request_tools if use_native_tools and not repair_schema else None
-        )
+        inference_tools = request_tools if use_native_tools and not repair_schema else None
         generation_start = None
         native_parser_failures = 0
         retry_context = []
@@ -1005,9 +1697,7 @@ async def run_agent_stream(
         # At most two native attempts plus one execution-only text attempt.
         # Tool execution starts only after a complete successful generation.
         for protocol_attempt in range(3):
-            inference_tools = (
-                request_tools if use_native_tools and not repair_schema else None
-            )
+            inference_tools = request_tools if use_native_tools and not repair_schema else None
             if not repair_schema:
                 inference_messages = without_rejected_calls(
                     messages, execution_state.rejected_call_ids
@@ -1048,9 +1738,7 @@ async def run_agent_stream(
                     )
             except Exception as e:
                 observe("finish", "failed", "context budget: " + str(e))
-                yield _sse_event(
-                    "error", {"error": f"Cannot prepare a safe context budget: {e}"}
-                )
+                yield _sse_event("error", {"error": f"Cannot prepare a safe context budget: {e}"})
                 return
             ollama_messages = model_messages(
                 inference_messages,
@@ -1074,7 +1762,7 @@ async def run_agent_stream(
                     ollama_messages,
                     inference_tools,
                     {repair_name} if repair_schema else selected_tools,
-                    context_messages,
+                    [*context_messages, *attachment_context],
                     {
                         "think": False if repair_schema else think,
                         "max_output_tokens": budget.output,
@@ -1083,6 +1771,15 @@ async def run_agent_stream(
                         "native_tools": bool(use_native_tools and not repair_schema),
                     },
                 )
+
+            if initial_tool and round_number == 0:
+                native_tool_calls = [
+                    {
+                        "id": str(uuid.uuid4()),
+                        "function": initial_tool,
+                    }
+                ]
+                break
 
             try:
                 # Provider-routed streaming;
@@ -1104,9 +1801,7 @@ async def run_agent_stream(
                 if repair_schema:
                     latency_options["think"] = False
                     if structured_outputs.should_try_schema(resolved_model):
-                        latency_options["format"] = response_schema(
-                            repair_schema, repair_plan
-                        )
+                        latency_options["format"] = response_schema(repair_schema, repair_plan)
                 if not providers.is_groq_model(resolved_model):
                     latency_options["options"]["num_ctx"] = budget.window
                 async for chunk in providers.stream_chat(
@@ -1131,9 +1826,7 @@ async def run_agent_stream(
                     if token:
                         if thinking_start is not None:
                             elapsed = round(time.monotonic() - thinking_start, 3)
-                            yield _sse_event(
-                                "thinking_done", {"thinkingDuration": elapsed}
-                            )
+                            yield _sse_event("thinking_done", {"thinkingDuration": elapsed})
                             thinking_start = None
                         full_response += token
                         # Buffer retry prose until parsing finishes. The first
@@ -1154,9 +1847,7 @@ async def run_agent_stream(
 
             except httpx.ConnectError:
                 observe("finish", "failed", "provider connection error")
-                logger.error(
-                    "Cannot connect to the model provider for %s", resolved_model
-                )
+                logger.error("Cannot connect to the model provider for %s", resolved_model)
                 _dbg("🤖 ❌ Cannot connect to the provider for %s", resolved_model)
                 yield _sse_event(
                     "error",
@@ -1183,9 +1874,7 @@ async def run_agent_stream(
                             "tool_calls": native_tool_calls,
                         }
                     },
-                    recovery=bool(
-                        protocol_attempt or repair_schema or not use_native_tools
-                    ),
+                    recovery=bool(protocol_attempt or repair_schema or not use_native_tools),
                     started_at=attempt_started_at,
                     duration_ms=(time.monotonic() - attempt_started) * 1000,
                 )
@@ -1212,11 +1901,7 @@ async def run_agent_stream(
                     if thinking_start is not None:
                         yield _sse_event(
                             "thinking_done",
-                            {
-                                "thinkingDuration": round(
-                                    time.monotonic() - thinking_start, 3
-                                )
-                            },
+                            {"thinkingDuration": round(time.monotonic() - thinking_start, 3)},
                         )
                         thinking_start = None
                     if protocol_attempt == 0:
@@ -1328,9 +2013,7 @@ async def run_agent_stream(
                 match = re.search(r'"tool"\s*:\s*"([^"\n]+)"', full_response)
                 rejected_name = match.group(1) if match else ""
                 rejected_tool = (
-                    registry.get(rejected_name)
-                    if rejected_name in selected_tools
-                    else None
+                    registry.get(rejected_name) if rejected_name in selected_tools else None
                 )
                 now = int(time.time() * 1000)
                 yield _sse_event(
@@ -1369,16 +2052,12 @@ async def run_agent_stream(
                     observe("end_tool", "failed", error=str(exc), validation_error=True)
                     messages.extend(
                         [
-                            assistant_call_message(
-                                "", [rejected_call], thinking_content
-                            ),
+                            assistant_call_message("", [rejected_call], thinking_content),
                             tool_result_message(rejected_call, feedback),
                         ]
                     )
                     if exhausted_tool:
-                        observe(
-                            "finish", "failed", "tool validation retry limit exhausted"
-                        )
+                        observe("finish", "failed", "tool validation retry limit exhausted")
                         yield _sse_event(
                             "error",
                             {
@@ -1403,9 +2082,7 @@ async def run_agent_stream(
                         {"role": "assistant", "content": full_response},
                         {
                             "role": "user",
-                            "content": format_prompt(
-                                "agent_tool_call_repair", error=str(exc)
-                            ),
+                            "content": format_prompt("agent_tool_call_repair", error=str(exc)),
                         },
                     ]
                 )
@@ -1418,13 +2095,10 @@ async def run_agent_stream(
             paragraph_break = bool(streamed_before_retry)
             if not tool_calls:
                 replays_prefix = bool(
-                    streamed_before_retry
-                    and full_response.startswith(streamed_before_retry)
+                    streamed_before_retry and full_response.startswith(streamed_before_retry)
                 )
                 continuation = (
-                    full_response[len(streamed_before_retry) :]
-                    if replays_prefix
-                    else full_response
+                    full_response[len(streamed_before_retry) :] if replays_prefix else full_response
                 )
                 paragraph_break = paragraph_break and not replays_prefix
             elif not streamed_before_retry:
@@ -1442,8 +2116,7 @@ async def run_agent_stream(
                     {
                         "message": {
                             "role": "assistant",
-                            "content": ("\n\n" if paragraph_break else "")
-                            + continuation,
+                            "content": ("\n\n" if paragraph_break else "") + continuation,
                         }
                     },
                 )
@@ -1491,9 +2164,7 @@ async def run_agent_stream(
                     {
                         "tool_call": {
                             "id": call["id"],
-                            "type": (
-                                available.tool_type.value if available else "code_exec"
-                            ),
+                            "type": (available.tool_type.value if available else "code_exec"),
                             "status": "error",
                             "title": f"Invalid arguments for {tool_name}",
                             "error": call["parse_error"],
@@ -1523,9 +2194,26 @@ async def run_agent_stream(
                     )
                     continue
             tool_args = call.get("args", {})
-            _dbg("🤖 Tool call: name=%s  args=%s", tool_name, str(tool_args)[:200])
+            if not temporary:
+                _dbg("🤖 Tool call: name=%s  args=%s", tool_name, str(tool_args)[:200])
+
+            if (
+                tool_name == learn_tool
+                or (
+                    explicit_sources
+                    and command == "/summarize"
+                    and tool_name == "summarize_artifact"
+                )
+            ) and any(item["tool"] == tool_name for item in execution_state.successes):
+                reason = "The requested action already completed in this turn."
+                execution_state.record_skipped(call, reason)
+                observe("end_tool", "skipped", error=reason)
+                messages.append(tool_result_message(call, reason, application_feedback=True))
+                continue
 
             tool = registry.get(tool_name)
+            if automated and tool_name not in available_tools:
+                tool = None
             if (config_store.get_tool_config(tool_name) or {}).get("enabled") is False:
                 tool = None
             if (
@@ -1541,9 +2229,7 @@ async def run_agent_stream(
                 schema_clock = time.monotonic()
                 await load_tools([tool_name])
                 execution_state.record_deferred(call)
-                observe(
-                    "end_tool", "deferred", error="schema loaded; call was not executed"
-                )
+                observe("end_tool", "deferred", error="schema loaded; call was not executed")
                 now = int(time.time() * 1000)
                 access_events = [
                     {
@@ -1579,9 +2265,7 @@ async def run_agent_stream(
                         ),
                         "startedAt": int(schema_started * 1000),
                         "completedAt": now,
-                        "durationMs": round(
-                            (time.monotonic() - schema_clock) * 1000, 1
-                        ),
+                        "durationMs": round((time.monotonic() - schema_clock) * 1000, 1),
                     },
                 ]
                 for access_event in access_events:
@@ -1643,6 +2327,39 @@ async def run_agent_stream(
             tool_args = tool.normalize_arguments(tool_args)
             repair_arguments = deepcopy(tool_args)
 
+            if explicit_sources and tool_name in {
+                "read_artifact",
+                "summarize_artifact",
+            }:
+                if str(tool_args.get("artifact_id")) not in source_artifacts:
+                    reason = "Choose an artifact ID from the user-selected files."
+                    observe("end_tool", "failed", error=reason, validation_error=True)
+                    messages.append(tool_result_message(call, reason, application_feedback=True))
+                    continue
+                if pinned_artifact:
+                    tool_args["version"] = pinned_artifact.version
+                    if pinned_artifact.section_id:
+                        tool_args["section_id"] = pinned_artifact.section_id
+
+            if (
+                explicit_sources
+                and tool_name == learn_tool
+                and not any(
+                    record["metadata"].get("chunk_id")
+                    or (
+                        record["request"].get("section_id")
+                        and record.get("evidence_kind") != "outline_only"
+                    )
+                    or record["tool"] == "summarize_artifact"
+                    for record in research_evidence
+                )
+            ):
+                reason = "Retrieve content from the selected files before creating the Learn item."
+                execution_state.record_skipped(call, reason)
+                observe("end_tool", "skipped", error=reason)
+                messages.append(tool_result_message(call, reason, application_feedback=True))
+                continue
+
             if tool_name == "update_artifact":
                 reason = artifact_edits.missing_read(tool_args)
                 if reason:
@@ -1651,21 +2368,13 @@ async def run_agent_stream(
                         and "read_artifact" not in selected_tools
                         and execution_state.validation_failures.get("read_artifact", 0)
                         < agent_settings.effective().repair_attempts + 1
-                        and (config_store.get_tool_config("read_artifact") or {}).get(
-                            "enabled"
-                        )
+                        and (config_store.get_tool_config("read_artifact") or {}).get("enabled")
                         is not False
                     ):
                         await load_tools(["read_artifact"])
-                    feedback = format_prompt(
-                        "agent_artifact_read_required", reason=reason
-                    )
-                    execution_state.record_skipped(
-                        call, "artifact read prerequisite unmet"
-                    )
-                    observe(
-                        "end_tool", "skipped", error="artifact read prerequisite unmet"
-                    )
+                    feedback = format_prompt("agent_artifact_read_required", reason=reason)
+                    execution_state.record_skipped(call, "artifact read prerequisite unmet")
+                    observe("end_tool", "skipped", error="artifact read prerequisite unmet")
                     now = int(time.time() * 1000)
                     warning = {
                         "id": call["id"],
@@ -1687,9 +2396,7 @@ async def run_agent_stream(
                     if on_tool_call_update:
                         on_tool_call_update(call["id"], warning)
                     yield _sse_event("tool_call", {"tool_call": warning})
-                    messages.append(
-                        tool_result_message(call, feedback, application_feedback=True)
-                    )
+                    messages.append(tool_result_message(call, feedback, application_feedback=True))
                     continue
 
             if tool_name == "delegate_to_coder":
@@ -1711,10 +2418,13 @@ async def run_agent_stream(
             # trusted execution-only kwargs. Aliases keep legacy tools usable.
             errors = argument_errors(tool_args, schema)
             if errors:
-                feedback = validation_feedback(call, errors)
-                observe(
-                    "end_tool", "failed", error="; ".join(errors), validation_error=True
+                feedback = validation_feedback(
+                    call,
+                    errors,
+                    arguments=tool_args,
+                    issues=argument_issues(tool_args, schema),
                 )
+                observe("end_tool", "failed", error="; ".join(errors), validation_error=True)
                 now = int(time.time() * 1000)
                 yield _sse_event(
                     "tool_call",
@@ -1737,9 +2447,10 @@ async def run_agent_stream(
             if tool_name == "delegate_to_coder":
                 coder_attempted = True
 
+            if tool_name in {"use_report_gen", "create_quiz"}:
+                tool_args.pop("_evidence", None)
             if tool_name == "use_report_gen":
                 # These fields belong to the application, not the tool schema.
-                tool_args.pop("_evidence", None)
                 tool_args.pop("_user_request", None)
                 tool_args.pop("_draft", None)
                 tool_args.pop("_previous_report", None)
@@ -1749,9 +2460,7 @@ async def run_agent_stream(
                     feedback = format_prompt(
                         "agent_report_inspection", report_reference=json.dumps(previous)
                     )
-                    execution_state.record_skipped(
-                        call, "generated output inspection required"
-                    )
+                    execution_state.record_skipped(call, "generated output inspection required")
                     observe(
                         "end_tool",
                         "skipped",
@@ -1771,9 +2480,7 @@ async def run_agent_stream(
                     if on_tool_call_update:
                         on_tool_call_update(call["id"], warning)
                     yield _sse_event("tool_call", {"tool_call": warning})
-                    messages.append(
-                        tool_result_message(call, feedback, application_feedback=True)
-                    )
+                    messages.append(tool_result_message(call, feedback, application_feedback=True))
                     continue
 
             # RAG: inject conversation_id
@@ -1789,17 +2496,10 @@ async def run_agent_stream(
             }:
                 # Trusted context, never a model-supplied conversation identity.
                 tool_args["conversation_id"] = conversation_id
-            if tool_name == "rag_search" and conversation_id:
-                tool_args.setdefault("conversation_id", conversation_id)
-                _dbg(
-                    "   🔎 rag_search: injected conversation_id=%s",
-                    conversation_id,
-                )
-
             # search_past_conversations: inject conversation_id so the
             # tool excludes the current conversation from its results.
-            if tool_name == "search_past_conversations" and conversation_id:
-                tool_args.setdefault("conversation_id", conversation_id)
+            if tool_name == "search_past_conversations":
+                tool_args["conversation_id"] = conversation_id
                 _dbg(
                     "   🔎 search_past_conversations: injected conversation_id=%s",
                     conversation_id,
@@ -1811,6 +2511,21 @@ async def run_agent_stream(
             if tool_name == "use_code_exec" and conversation_id:
                 tool_args.setdefault("conversation_id", conversation_id)
 
+            if tool_name == "search_images":
+                if not image_library_checked:
+                    image_library_intent = await classify_library_search(
+                        last_user, resolved_model, image_search_history
+                    )
+                    image_library_checked = True
+                if image_library_intent is not None:
+                    tool_args["scope"] = image_library_intent.scope
+                    if tool_args.get("reference_image") is None and image_library_intent.query:
+                        tool_args["query"] = image_library_intent.query
+                else:
+                    tool_args.setdefault("scope", "library")
+                # Record the resolved scope rather than the model's guess.
+                call = {**call, "args": dict(tool_args)}
+
             # Generate a tool call ID for tracking across start/update events
             tool_started_at = time.time()
             tool_started_monotonic = time.monotonic()
@@ -1819,6 +2534,8 @@ async def run_agent_stream(
             observe("tool_identity", tc_id)
 
             ui_args = dict(tool_args)
+            if tool_name == "search_images":
+                ui_args["imageScope"] = tool_args["scope"]
             if tool_name == "load_skill":
                 ui_args.update(
                     {
@@ -1862,9 +2579,46 @@ async def run_agent_stream(
             # applied to the agent loop so the model that processes this
             # tool's results is the overridden one.
             exec_args = dict(tool_args)
+            if explicit_sources and tool_name == learn_tool:
+                exec_args = deepcopy(exec_args)
+                restrict_citations(
+                    exec_args,
+                    source_documents,
+                    source_artifacts,
+                    research_evidence,
+                    pinned_artifact,
+                )
+            if temporary:
+                exec_args.pop("conversation_id", None)
+                exec_args["_temporary_chat"] = temporary_chat
+            if tool_name == "rag_search":
+                exec_args["conversation_id"] = conversation_id
+                exec_args["_attachment_ids"] = document_scope
+            elif tool_name == "search_past_conversations":
+                exec_args["_project_id"] = project.id if project is not None else None
+            elif tool_name == "search_images":
+                if image_library_intent is not None:
+                    exec_args["_library_query"] = image_library_intent.english_query
+                exec_args["_conversation_id"] = conversation_id
+                exec_args["_images"] = images or ()
+            elif tool_name == "use_video_gen":
+                exec_args["_chat_model"] = resolved_model
+                exec_args["_images"] = images or ()
+                exec_args["_generated_images"] = generated_images
+            elif tool_name == "use_image_gen":
+                exec_args["_chat_model"] = resolved_model
+                exec_args["_images"] = images or ()
+                exec_args["_lens_matches"] = lens_matches
+            elif tool_name == "use_vision":
+                exec_args["_lens_matches"] = lens_matches
+
             if tool_name == "delegate_to_coder":
                 # Original wording is application-owned, never a model rewrite.
-                exec_args["_user_request"] = last_user
+                exec_args["_user_request"] = coder_task or last_user
+            elif tool_name == "create_quiz":
+                # Only application-owned successful source receipts can support
+                # web citations. Never accept model-supplied evidence.
+                exec_args["_evidence"] = list(research_evidence)
             elif tool_name == "use_report_gen":
                 # Execution-only handoff: raw evidence is not repeated in SSE
                 # or supplied by the model. The writer bounds its own context.
@@ -1885,12 +2639,21 @@ async def run_agent_stream(
                 model_override = None
             if model_override:
                 exec_args.setdefault("model", model_override)
+            report_token = None
+            if temporary_chat and tool_name in {
+                "use_report_gen",
+                "use_pptx_gen",
+                "use_excel_gen",
+            }:
+                report_token = report_output_directory.set(temporary_chat.reports_dir())
             try:
                 with app_metrics.track_tool_call(tool_name):
                     if tool_name in {
                         "delegate_to_coder",
                         "summarize_artifact",
                         "use_report_gen",
+                        "use_image_gen",
+                        "use_video_gen",
                     }:
                         event_queue: asyncio.Queue = asyncio.Queue()
                         exec_args["_event_queue"] = event_queue
@@ -1907,35 +2670,31 @@ async def run_agent_stream(
                                         continue
                                     if (
                                         tool_name == "delegate_to_coder"
-                                        and nested_event.get("event")
-                                        == "persistence_checkpoint"
+                                        and nested_event.get("event") == "persistence_checkpoint"
                                     ):
-                                        yield _sse_event(
-                                            "persistence_checkpoint", nested_event
-                                        )
+                                        yield _sse_event("persistence_checkpoint", nested_event)
                                         continue
-                                    if (
-                                        tool_name == "delegate_to_coder"
-                                        and nested_event.get("event")
-                                        in {
-                                            "thinking_start",
-                                            "thinking",
-                                            "thinking_done",
-                                        }
-                                    ):
-                                        yield _sse_event(
-                                            nested_event["event"], nested_event
-                                        )
+                                    if tool_name == "delegate_to_coder" and nested_event.get(
+                                        "event"
+                                    ) in {
+                                        "thinking_start",
+                                        "thinking",
+                                        "thinking_done",
+                                    }:
+                                        yield _sse_event(nested_event["event"], nested_event)
                                         continue
                                     if (
                                         tool_name
-                                        in {"summarize_artifact", "use_report_gen"}
+                                        in {
+                                            "summarize_artifact",
+                                            "use_report_gen",
+                                            "use_image_gen",
+                                            "use_video_gen",
+                                        }
                                         and on_tool_call_update
                                     ):
                                         on_tool_call_update(tc_id, nested_event)
-                                    yield _sse_event(
-                                        "tool_call", {"tool_call": nested_event}
-                                    )
+                                    yield _sse_event("tool_call", {"tool_call": nested_event})
                                 except asyncio.TimeoutError:
                                     continue
                             result = await execution
@@ -1945,7 +2704,7 @@ async def run_agent_stream(
                                 await asyncio.gather(execution, return_exceptions=True)
                     else:
                         result = await tool.execute(**exec_args)
-                if model_override:
+                if model_override and tool_name not in {"use_image_gen", "use_video_gen"}:
                     await _switch_model(model_override)
             except Exception as e:
                 execution_state.record(call, False, type(e).__name__ + ": " + str(e))
@@ -1957,9 +2716,7 @@ async def run_agent_stream(
                 )
                 logger.exception("Tool %s failed: %s", tool_name, e)
                 tool_completed_at_ms = int(time.time() * 1000)
-                tool_duration_ms = round(
-                    (time.monotonic() - tool_started_monotonic) * 1000, 1
-                )
+                tool_duration_ms = round((time.monotonic() - tool_started_monotonic) * 1000, 1)
                 yield _sse_event(
                     "tool_call",
                     {
@@ -1982,6 +2739,10 @@ async def run_agent_stream(
                 )
                 continue
 
+            finally:
+                if report_token is not None:
+                    report_output_directory.reset(report_token)
+
             # Raw results remain in UI/DB/traces. Only the subsequent model
             # transcript receives a loss-aware view, with exact paging access.
             if result.tool_call is None:
@@ -1999,24 +2760,35 @@ async def run_agent_stream(
             if (
                 result.success
                 and result.tool_call
-                and any(
-                    item.get("report_id")
-                    for item in (result.tool_call.gen_results or [])
-                )
+                and any(item.get("report_id") for item in (result.tool_call.gen_results or []))
             ):
                 try:
                     registered = []
-                    async with async_session_factory() as db:
+                    if temporary_chat:
                         for generated in result.tool_call.gen_results:
-                            if generated.get("report_id") and not generated.get(
-                                "artifact_id"
-                            ):
-                                artifact_meta = await register_generated(
-                                    db, generated, conversation_id
+                            if generated.get("report_id"):
+                                ident = generated["report_id"]
+                                if ident not in temporary_chat.reports:
+                                    await temporary_chat.register_report(generated)
+                                generated["download_url"] = (
+                                    f"/api/chat/temporary/{temporary_chat.id}/reports/{ident}"
                                 )
-                                if artifact_meta:
-                                    registered.append((generated, artifact_meta))
-                        await db.commit()
+                                generated.pop("thumbnail_url", None)
+                        for ident in temporary_chat.reports:
+                            result.output = result.output.replace(
+                                f"/api/reports/{ident}/download",
+                                f"/api/chat/temporary/{temporary_chat.id}/reports/{ident}",
+                            )
+                    else:
+                        async with async_session_factory() as db:
+                            for generated in result.tool_call.gen_results:
+                                if generated.get("report_id") and not generated.get("artifact_id"):
+                                    artifact_meta = await register_generated(
+                                        db, generated, conversation_id
+                                    )
+                                    if artifact_meta:
+                                        registered.append((generated, artifact_meta))
+                            await db.commit()
                     for generated, artifact_meta in registered:
                         generated["artifact_id"] = artifact_meta["id"]
                         generated["version"] = artifact_meta["version"]
@@ -2027,7 +2799,9 @@ async def run_agent_stream(
                     logger.exception(
                         "Could not register generated artifact; output remains available"
                     )
-                    result.output += "\nArtifact registration failed; the generated download is still available."
+                    result.output += (
+                        "\nArtifact registration failed; the generated download is still available."
+                    )
             observe(
                 "end_tool",
                 "completed" if result.success else "failed",
@@ -2042,6 +2816,17 @@ async def run_agent_stream(
             )
             if result.tool_call.output is None:
                 result.tool_call.output = result.output
+            if result.success and tool_name == "use_image_gen":
+                for item in result.tool_call.gen_results or []:
+                    if item.get("type") == "image" and item.get("id") and item.get("data"):
+                        generated_images[item["id"]] = item["data"]
+            if result.success and tool_name == "search_images" and result.tool_call.image_results:
+                lens_matches.update(item["id"] for item in result.tool_call.image_results)
+                if "use_vision" in available_tools and "use_vision" not in selected_tools:
+                    try:
+                        await load_tools(["use_vision"])
+                    except ToolArgumentError:
+                        pass
             result_ref = call["id"]
             if result_ref in result_store:
                 result_ref += "-" + uuid.uuid4().hex
@@ -2050,9 +2835,7 @@ async def run_agent_stream(
                 "source_tool": tool_name,
                 "source_title": tool.get_display_name(),
             }
-            research_evidence.extend(
-                evidence_records(result_ref, tool, tool_args, result)
-            )
+            research_evidence.extend(evidence_records(result_ref, tool, tool_args, result))
             if result.success and tool_name == "read_artifact":
                 inspected_reports.add(tool_args.get("artifact_id"))
                 artifact_edits.record_read(result.output)
@@ -2068,9 +2851,7 @@ async def run_agent_stream(
             can_page = (
                 "read_tool_result" in available_tools
                 and registry.get("read_tool_result")
-                and (config_store.get_tool_config("read_tool_result") or {}).get(
-                    "enabled"
-                )
+                and (config_store.get_tool_config("read_tool_result") or {}).get("enabled")
                 is not False
             )
             view = compact_result(
@@ -2079,7 +2860,10 @@ async def run_agent_stream(
                 result.tool_call,
                 success=result.success,
                 result_ref=result_ref if can_page else None,
-                limit=settings.AGENT_TOOL_RESULT_MAX_CHARS,
+                limit=min(
+                    settings.AGENT_TOOL_RESULT_MAX_CHARS,
+                    result.model_output_limit or settings.AGENT_TOOL_RESULT_MAX_CHARS,
+                ),
             )
             if view.shortened and can_page and "read_tool_result" not in selected_tools:
                 await load_tools(["read_tool_result"])
@@ -2126,9 +2910,7 @@ async def run_agent_stream(
                                     "report_id": gr.get("report_id", ""),
                                     "artifact_id": gr.get("artifact_id"),
                                     "version": gr.get("version"),
-                                    "created_at": gr.get(
-                                        "created_at", int(time.time())
-                                    ),
+                                    "created_at": gr.get("created_at", int(time.time())),
                                 }
                             )
                     if deliverables:
@@ -2171,9 +2953,7 @@ async def run_agent_stream(
                     call,
                     result.success,
                     result.output,
-                    generated=(
-                        result.tool_call.gen_results if result.tool_call else None
-                    ),
+                    generated=(result.tool_call.gen_results if result.tool_call else None),
                 )
             if tool_name == "delegate_to_coder" and not result.success and ollama_tools:
                 # A failed coding run is expensive and may have partially
@@ -2228,12 +3008,8 @@ async def run_agent_stream(
     )
     returned_tools = sorted({item["tool"] for item in execution_state.successes})
     if returned_tools:
-        limit_message += (
-            "\n\nTools that returned results: " + ", ".join(returned_tools) + "."
-        )
-    observe(
-        "finish", "max_rounds_reached", "agent round limit exhausted", limit_message
-    )
+        limit_message += "\n\nTools that returned results: " + ", ".join(returned_tools) + "."
+    observe("finish", "max_rounds_reached", "agent round limit exhausted", limit_message)
     yield _sse_event(
         "message",
         {"message": {"role": "assistant", "content": limit_message}},

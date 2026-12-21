@@ -39,7 +39,8 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from app.api import setup as setup_api  # noqa: E402
 from app.config import settings  # noqa: E402
-from app.services import voice_model_installer as vmi  # noqa: E402
+from app.services.voice import model_installer as vmi  # noqa: E402
+from app.services.lens import install as lens_install  # noqa: E402
 from app.voice import models_store as voice_models_store  # noqa: E402
 
 app = FastAPI()
@@ -78,12 +79,8 @@ def settings_guard():
 def no_persist(monkeypatch):
     """Neutralize settings persistence (.env / state file) and record calls."""
     calls: list = []
-    monkeypatch.setattr(
-        settings, "_update_env_file", lambda key, value: calls.append((key, value))
-    )
-    monkeypatch.setattr(
-        settings, "_persist_module_state", lambda: calls.append(("persist", None))
-    )
+    monkeypatch.setattr(settings, "_update_env_file", lambda key, value: calls.append((key, value)))
+    monkeypatch.setattr(settings, "_persist_module_state", lambda: calls.append(("persist", None)))
     return calls
 
 
@@ -306,6 +303,8 @@ async def test_profiles_lists_all_valid_profiles(client):
         assert profile["label"]
         assert profile["engine"]
         assert isinstance(profile["models"], list)
+        assert len(profile["lens_models"]) == 2
+        assert all(item["size"] > 0 for item in profile["lens_models"])
         for model in profile["models"]:
             assert {"id", "type", "role", "description", "size"} <= set(model)
 
@@ -381,7 +380,9 @@ async def test_apply_pipeline_response_contract(client, data_dir, monkeypatch):
         lambda profile, modules: applied.update(profile=profile, modules=modules),
     )
     monkeypatch.setattr(
-        setup_api, "_apply_module_tools_for_setup", lambda mods: tools_modules.append(mods)
+        setup_api,
+        "_apply_module_tools_for_setup",
+        lambda mods: tools_modules.append(mods),
     )
     monkeypatch.setattr(
         setup_api,
@@ -435,24 +436,18 @@ async def test_apply_wraps_value_error_from_pipeline_in_400(client, data_dir, mo
         raise ValueError("profiles.yml vanished mid-apply")
 
     monkeypatch.setattr(setup_api, "_apply_profile_and_modules", _raise)
-    r = await client.post(
-        "/api/setup/apply", json={"profile": "cpu_small", "enabled_modules": []}
-    )
+    r = await client.post("/api/setup/apply", json={"profile": "cpu_small", "enabled_modules": []})
     assert r.status_code == 400
     assert "profiles.yml vanished mid-apply" in r.json()["detail"]
 
 
 @pytest.mark.asyncio
-async def test_apply_wraps_unexpected_error_in_500(
-    client, data_dir, settings_guard, monkeypatch
-):
+async def test_apply_wraps_unexpected_error_in_500(client, data_dir, settings_guard, monkeypatch):
     def _boom(profile, modules):
         raise OSError("disk full")
 
     monkeypatch.setattr(setup_api, "_apply_profile_and_modules", _boom)
-    r = await client.post(
-        "/api/setup/apply", json={"profile": "cpu_small", "enabled_modules": []}
-    )
+    r = await client.post("/api/setup/apply", json={"profile": "cpu_small", "enabled_modules": []})
     assert r.status_code == 500
     assert r.json()["detail"] == "Failed to apply setup. Check server logs."
     assert "disk full" not in r.text
@@ -474,9 +469,7 @@ def test_apply_module_tools_registers_and_unregisters(monkeypatch):
     setup_api._apply_module_tools_for_setup(["assistant"])
 
     restored = {tuple(call.args[0]) for call in registry.restore_many.call_args_list}
-    unregistered = {
-        tuple(call.args[0]) for call in registry.unregister_many.call_args_list
-    }
+    unregistered = {tuple(call.args[0]) for call in registry.unregister_many.call_args_list}
     modules = settings.get_modules()
     # Every module gets exactly one restore/unregister decision
     assert len(restored | unregistered) == len(modules)
@@ -516,22 +509,22 @@ def test_get_models_to_pull_includes_profile_and_voice_entries(monkeypatch):
     assert kinds.count("voice_model") == 2
     # Sequential plan: ollama first, then voice runtime, then voice models
     assert kinds[0] == "ollama"
-    assert kinds[-1] == "voice_model"
+    assert kinds[-3:] == ["voice_model", "lens_model", "lens_model"]
+    assert [m["install"]["name"] for m in models if m["kind"] == "lens_model"] == [
+        "siglip2:int8",
+        "e5:int8",
+    ]
 
 
 def test_get_models_to_pull_includes_available_optional_module(monkeypatch):
     # image_generation is optional and HAS models for apple_medium → its
     # models are appended with module="image_generation".
-    monkeypatch.setattr(
-        vmi, "voice_enabled_for_profile", lambda profile, modules=None: False
-    )
+    monkeypatch.setattr(vmi, "voice_enabled_for_profile", lambda profile, modules=None: False)
     models = setup_api._get_models_to_pull("apple_medium", ["image_generation"])
     module_entries = [m for m in models if m["module"] == "image_generation"]
     assert module_entries, "optional module models must be in the pull plan"
-    assert all(
-        m["kind"] == "ollama" and m["provider"] == "ollama" for m in module_entries
-    )
-    assert module_entries[0]["id"] == "x/flux2-klein:4b"
+    assert all(m["kind"] == "image_model" and m["provider"] == "mflux" for m in module_entries)
+    assert module_entries[0]["id"] == "mflux:lesliemore/z-image-turbo-nsfw-v2-GGUF"
     assert module_entries[0]["role"] == "default_image_gen"
 
 
@@ -546,14 +539,16 @@ def test_get_models_to_pull_skips_unavailable_module(monkeypatch):
 
 def test_get_models_to_pull_unknown_profile_still_adds_voice(monkeypatch):
     monkeypatch.setattr(
-        vmi, "voice_runtime_entries", lambda profile: [{"id": "pip-x", "kind": "voice_runtime"}]
+        vmi,
+        "voice_runtime_entries",
+        lambda profile: [{"id": "pip-x", "kind": "voice_runtime"}],
     )
     monkeypatch.setattr(vmi, "voice_model_entries", lambda profile: [])
     models = setup_api._get_models_to_pull("definitely_not_a_profile", [])
     assert [m["id"] for m in models] == ["pip-x"]
 
 
-def test_voice_entries_omitted_when_voice_module_disabled(monkeypatch):
+def test_voice_entries_omitted_when_voice_module_disabled(monkeypatch, settings_guard):
     fake_modules = dict(settings.get_modules())
 
     class _DisabledModule:
@@ -563,16 +558,13 @@ def test_voice_entries_omitted_when_voice_module_disabled(monkeypatch):
             return False
 
     fake_modules["voice"] = _DisabledModule()
-    monkeypatch.setattr(settings, "_modules", fake_modules)
-    monkeypatch.setattr(settings, "_enabled_modules_set", {"assistant"})
-    monkeypatch.setattr(vmi, "voice_runtime_entries", lambda profile: [])
-    monkeypatch.setattr(vmi, "voice_model_entries", lambda profile: [])
-    # voice_enabled_for_profile consults get_modules() itself; patch the gate
-    monkeypatch.setattr(
-        vmi, "voice_enabled_for_profile", lambda profile, modules=None: False
-    )
+    # settings_guard restores Pydantic private attributes in their own storage.
+    settings._modules = fake_modules
+    settings._enabled_modules_set = {"assistant"}
+    monkeypatch.setattr(vmi, "voice_runtime_entries", lambda profile: [{"kind": "voice_runtime"}])
+    monkeypatch.setattr(vmi, "voice_model_entries", lambda profile: [{"kind": "voice_model"}])
     models = setup_api._get_models_to_pull("cpu_small", [])
-    assert all(m.get("kind") == "ollama" for m in models)
+    assert {m["kind"] for m in models} == {"ollama", "lens_model"}
 
 
 # ── POST /setup/pull-models (SSE) ─────────────────────────────────────
@@ -604,8 +596,18 @@ async def test_pull_models_sse_happy_path(client, data_dir, monkeypatch, fake_ol
         setup_api,
         "_get_models_to_pull",
         lambda profile, modules: [
-            {"id": "chat:4b", "module": "assistant", "provider": "ollama", "kind": "ollama"},
-            {"id": "torch-cpu", "module": "voice", "provider": "pip", "kind": "voice_runtime"},
+            {
+                "id": "chat:4b",
+                "module": "assistant",
+                "provider": "ollama",
+                "kind": "ollama",
+            },
+            {
+                "id": "torch-cpu",
+                "module": "voice",
+                "provider": "pip",
+                "kind": "voice_runtime",
+            },
         ],
     )
     FakeAsyncClient.pull_stream = _FakePullStream(
@@ -619,14 +621,20 @@ async def test_pull_models_sse_happy_path(client, data_dir, monkeypatch, fake_ol
     )
 
     async def fake_voice_stream(*args, **kwargs):
-        yield {"event": "pull_start", "model": "torch-cpu", "provider": "pip",
-               "kind": "voice_runtime"}
-        yield {"event": "pull_done", "model": "torch-cpu", "provider": "pip",
-               "kind": "voice_runtime"}
+        yield {
+            "event": "pull_start",
+            "model": "torch-cpu",
+            "provider": "pip",
+            "kind": "voice_runtime",
+        }
+        yield {
+            "event": "pull_done",
+            "model": "torch-cpu",
+            "provider": "pip",
+            "kind": "voice_runtime",
+        }
 
-    monkeypatch.setattr(
-        vmi, "stream_install_voice_dependencies", fake_voice_stream
-    )
+    monkeypatch.setattr(vmi, "stream_install_voice_dependencies", fake_voice_stream)
 
     r = await client.post(
         "/api/setup/pull-models",
@@ -664,7 +672,12 @@ async def test_pull_models_ollama_unreachable_reports_error_per_model(
         setup_api,
         "_get_models_to_pull",
         lambda profile, modules: [
-            {"id": "chat:4b", "module": "assistant", "provider": "ollama", "kind": "ollama"},
+            {
+                "id": "chat:4b",
+                "module": "assistant",
+                "provider": "ollama",
+                "kind": "ollama",
+            },
         ],
     )
     FakeAsyncClient.probe_exc = httpx.ConnectError("refused")
@@ -709,9 +722,7 @@ async def test_pull_models_stream_http_error_status(client, data_dir, monkeypatc
             {"id": "m", "module": "assistant", "provider": "ollama", "kind": "ollama"},
         ],
     )
-    FakeAsyncClient.pull_stream = _FakePullStream(
-        status_code=404, error_body=b"model not found"
-    )
+    FakeAsyncClient.pull_stream = _FakePullStream(status_code=404, error_body=b"model not found")
     r = await client.post(
         "/api/setup/pull-models",
         json={"profile": "cpu_small", "enabled_modules": []},
@@ -759,10 +770,18 @@ async def test_pull_models_voice_only_plan_never_probes_ollama(
         setup_api,
         "_get_models_to_pull",
         lambda profile, modules: [
-            {"id": "torch-cpu", "module": "voice", "provider": "pip",
-             "kind": "voice_runtime"},
-            {"id": "qwen3-asr", "module": "voice", "provider": "qwen3-asr",
-             "kind": "voice_model"},
+            {
+                "id": "torch-cpu",
+                "module": "voice",
+                "provider": "pip",
+                "kind": "voice_runtime",
+            },
+            {
+                "id": "qwen3-asr",
+                "module": "voice",
+                "provider": "qwen3-asr",
+                "kind": "voice_model",
+            },
         ],
     )
 
@@ -770,9 +789,7 @@ async def test_pull_models_voice_only_plan_never_probes_ollama(
         yield {"event": "pull_done", "model": "torch-cpu", "kind": "voice_runtime"}
         yield {"event": "pull_done", "model": "qwen3-asr", "kind": "voice_model"}
 
-    monkeypatch.setattr(
-        vmi, "stream_install_voice_dependencies", fake_voice_stream
-    )
+    monkeypatch.setattr(vmi, "stream_install_voice_dependencies", fake_voice_stream)
     r = await client.post(
         "/api/setup/pull-models",
         json={"profile": "cpu_small", "enabled_modules": []},
@@ -815,6 +832,54 @@ async def test_pull_models_voice_stream_receives_index_offset(
 
 
 # ── POST /setup/complete ──────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_setup_streams_lens_progress_skips_existing_model_and_keeps_profile(
+    client, monkeypatch, fake_ollama
+):
+    entries = lens_install.lens_setup_entries("apple_large")
+    monkeypatch.setattr(setup_api, "_get_models_to_pull", lambda *_: entries)
+    monkeypatch.setattr(
+        lens_install,
+        "model_paths",
+        lambda ident, precision: {"e5": "cached"} if ident == "e5" else {},
+    )
+    downloaded = []
+
+    async def fake_download(self, model, variant):
+        downloaded.append((model.id, variant.id))
+        yield {"completed": 25, "total": 100, "message": "Downloading weights"}
+        yield {"files": {"weights": "verified"}}
+
+    async def fake_install(self, model, variant, name, files):
+        assert name == "siglip2:fp32"
+        assert files == {"weights": "verified"}
+        yield {"message": "Verified files"}
+
+    monkeypatch.setattr(lens_install.LensCatalog, "download", fake_download)
+    monkeypatch.setattr(lens_install.LensRuntime, "install", fake_install)
+    response = await client.post(
+        "/api/setup/pull-models",
+        json={"profile": "apple_large", "enabled_modules": []},
+    )
+    assert response.status_code == 200
+    events = _parse_sse(response.text)
+    assert [(event["event"], event.get("index")) for event in events] == [
+        ("pull_start_all", None),
+        ("pull_start", 0),
+        ("pull_progress", 0),
+        ("pull_status", 0),
+        ("pull_done", 0),
+        ("pull_start", 1),
+        ("pull_done", 1),
+        ("pull_all_done", None),
+    ]
+    assert events[2]["percent"] == 25
+    assert events[2]["provider"] == "lens-onnx"
+    assert events[6]["already_installed"] is True
+    assert downloaded == [(entries[0]["install"]["model"], "fp32")]
+    assert FakeAsyncClient.seen_urls == []
 
 
 @pytest.mark.asyncio
@@ -882,19 +947,18 @@ def test_get_project_root_falls_back_to_app(monkeypatch):
 
 
 def test_get_data_dir_creates_and_returns_data_dir(monkeypatch, tmp_path):
-    monkeypatch.setattr(setup_api, "_get_project_root", lambda: tmp_path)
+    monkeypatch.setattr(setup_api.settings, "REALOPEN_DATA_DIR", str(tmp_path / "data"))
     data_dir = setup_api._get_data_dir()
     assert data_dir == tmp_path / "data"
     assert data_dir.is_dir()  # created (parents=True, exist_ok=True)
 
 
-def test_get_data_dir_swallows_mkdir_oserror(monkeypatch, tmp_path):
-    # The data dir's parent exists as a FILE → mkdir raises
-    # (NotADirectoryError, an OSError) → swallowed, path still returned.
+def test_get_data_dir_reports_unusable_configured_storage(monkeypatch, tmp_path):
     blocker = tmp_path / "blocker"
     blocker.write_text("i am a file", encoding="utf-8")
-    monkeypatch.setattr(setup_api, "_get_project_root", lambda: blocker)
-    assert setup_api._get_data_dir() == blocker / "data"
+    monkeypatch.setattr(setup_api.settings, "REALOPEN_DATA_DIR", str(blocker / "data"))
+    with pytest.raises(OSError):
+        setup_api._get_data_dir()
 
 
 def test_get_project_root_contains_profiles():

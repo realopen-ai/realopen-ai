@@ -16,6 +16,7 @@ from app.agent.coder.provider import chat_with_tool_recovery, parse_calls
 from app.agent.coder.working_state import RunState
 from app.agent.coder.outcome import execution_outcome
 from app.agent.coder.scaffold_selection import scaffold_tools
+from app.agent.coder.web_tools import CoderWebTools, WEB_TYPES
 from app.agent.coder.project import configuration_changed, project_snapshot
 from app.agent.coder.context import bounded_output, tokens
 from app.agent.coder.checkpoints import (
@@ -44,18 +45,26 @@ from app.agent.protocol import (
     assistant_call_message,
     tool_result_message,
     normalize_native_calls,
+    model_messages,
 )
-from app.services.context_compactor import compact_conversation
-from app.services.agent_activity import activity_events
+from app.services.agent_runtime.context_compactor import (
+    compact_conversation,
+    context_budget,
+    estimate_request_tokens,
+)
+from app.services.sandbox.coder_tasks import resumable_task
+from app.services.agent_runtime.activity import activity_events
 from app.db.models import Conversation, Sandbox, SandboxTask
 from app.db.session import async_session_factory
 from app.prompts import get_prompt, format_prompt
 from app.core.prompt_security import untrusted_context_message
-from app.services import sandbox_host, tool_capabilities, coder_settings, agent_settings
-from app.services import skills as skill_store
-from app.services.model_prefs import resolve_task_model
-from app.services.sandbox_commands import persist_command, split_command_output
-from app.services.sandbox_manager import provision_sandbox
+from app.services.agent_runtime import settings as agent_settings, tool_capabilities
+from app.services.sandbox import host as sandbox_host
+from app.services.sandbox import coder_settings
+from app.services.skills import store as skill_store
+from app.services.inference.model_prefs import resolve_task_model
+from app.services.sandbox.commands import persist_command, split_command_output
+from app.services.sandbox.manager import provision_sandbox
 
 logger = logging.getLogger(__name__)
 
@@ -162,7 +171,9 @@ async def _record_command(
         logger.warning("Could not persist coder command history: %s", exc)
 
 
-async def _create_task(conversation_id: str, task_id: uuid.UUID, request: str):
+async def _create_task(
+    conversation_id: str, task_id: uuid.UUID, request: str, resume_id=None
+):
     async with async_session_factory() as db:
         conversation_uuid = uuid.UUID(conversation_id)
         conversation = await db.get(Conversation, conversation_uuid)
@@ -175,6 +186,12 @@ async def _create_task(conversation_id: str, task_id: uuid.UUID, request: str):
             {"key": f"conversation-sandbox:{conversation_uuid}"},
         )
         await db.refresh(conversation)
+        if resume_id:
+            previous = await resumable_task(db, resume_id, conversation_uuid)
+            if conversation.sandbox_id != previous.sandbox_id:
+                raise ValueError(
+                    "The original workspace must still be linked to this conversation."
+                )
         if not conversation.sandbox_id:
             workspace_name = f"{conversation.title or 'Coder'} workspace"
             sandbox = await provision_sandbox(
@@ -194,12 +211,19 @@ async def _create_task(conversation_id: str, task_id: uuid.UUID, request: str):
         )
         if active:
             raise ValueError("Another coding task is already active in this sandbox.")
+        if resume_id:
+            previous = await resumable_task(db, resume_id, conversation_uuid)
+            if previous.sandbox_id != sandbox.id:
+                raise ValueError(
+                    "The original workspace must still be linked to this conversation."
+                )
         db.add(
             SandboxTask(
                 id=task_id,
                 sandbox_id=sandbox.id,
                 conversation_id=conversation.id,
                 request=request,
+                resumed_from=resume_id,
                 status="running",
                 worklog=[],
             )
@@ -259,6 +283,7 @@ def _event_for_step(
             )
         )
     )
+    event_type = WEB_TYPES.get(name, event_type)
     skill_resource = str(args.get("resource") or "SKILL.md")
     title = {
         "list_files": "Listing workspace files",
@@ -291,6 +316,9 @@ def _event_for_step(
     }
     if sandbox_id is not None:
         event["sandboxId"] = str(sandbox_id)
+    if name in WEB_TYPES:
+        event["query"] = args.get("url") or args.get("query")
+        return event
     if name == "load_skill":
         event.update(
             {
@@ -336,6 +364,7 @@ async def _run_step(
     parent_id: str | None,
     event_queue,
     origin=None,
+    web_tools=None,
 ) -> tuple[str, dict | None]:
     state.step_index += 1
     args = normalize_tool_args(name, args)
@@ -415,22 +444,27 @@ async def _run_step(
             command_started = True
 
     try:
-        output, event = await dispatch_tool(
-            sandbox,
-            name,
-            args,
-            (
-                setup_progress
-                if name
-                in {
-                    "setup_python_project",
-                    "scaffold_project",
-                    "scaffold_crud_app",
-                    "run_checks",
-                }
-                else None
-            ),
-        )
+        if name in WEB_TYPES and web_tools is not None:
+            output, event = await web_tools.execute(
+                name, args, state.memory.budgets()["output"]
+            )
+        else:
+            output, event = await dispatch_tool(
+                sandbox,
+                name,
+                args,
+                (
+                    setup_progress
+                    if name
+                    in {
+                        "setup_python_project",
+                        "scaffold_project",
+                        "scaffold_crud_app",
+                        "run_checks",
+                    }
+                    else None
+                ),
+            )
         if event is not None and (
             name in {"scaffold_project", "scaffold_crud_app", "setup_python_project"}
             or configuration_changed(event)
@@ -456,8 +490,10 @@ async def _run_step(
             "status": "completed",
             "completedAt": _now_ms(),
             "durationMs": round((time.monotonic() - started_monotonic) * 1000, 1),
-            "output": output[:20_000],
+            "output": output if name in WEB_TYPES else output[:20_000],
         }
+        if event and event.get("web_results") is not None:
+            completed["webResults"] = event["web_results"]
         if event and event.get("command"):
             completed["code"] = event["command"]
         if (
@@ -563,7 +599,20 @@ async def _save_progress(task_id: uuid.UUID, state: RunState) -> None:
         record.files_changed = state.files_changed
         record.tests_run = state.tests_run
         record.context_state = state.checkpoint()
+        record.progress = dict(state.progress)
         await db.commit()
+
+
+async def _pause_requested(task_id):
+    async with async_session_factory() as db:
+        current = await db.get(SandboxTask, task_id)
+        return bool(current and getattr(current, "stop_after_round", False))
+
+
+async def _monitor(task_id, state, **values):
+    state.progress.update(values)
+    state.progress["updated_at"] = datetime.utcnow().isoformat() + "Z"
+    await _save_progress(task_id, state)
 
 
 async def _check_cancellation(task_id):
@@ -651,6 +700,7 @@ class CoderAgent(BaseTool):
         _event_queue=None,
         _parent_tool_call_id: str | None = None,
         _user_request: str | None = None,
+        _resume_task_id: str | None = None,
         **kwargs,
     ) -> ToolResult:
         if not task or not task.strip():
@@ -672,8 +722,54 @@ class CoderAgent(BaseTool):
             )
         task_id = uuid.uuid4()
         state = None
+        paused = False
+        resume_record = None
         try:
-            conversation, sandbox = await _create_task(conversation_id, task_id, task)
+            if _resume_task_id:
+                async with async_session_factory() as db:
+                    resume_record = await resumable_task(
+                        db, uuid.UUID(_resume_task_id), uuid.UUID(conversation_id)
+                    )
+                    task = resume_record.request
+                    _user_request = (
+                        resume_record.context_state.get("run_state") or {}
+                    ).get("original_request") or task
+            conversation, sandbox = await _create_task(
+                conversation_id,
+                task_id,
+                task,
+                **({"resume_id": resume_record.id} if resume_record else {}),
+            )
+            authoritative_request = _user_request or task
+            state = RunState(
+                explicit_constraints=explicit_choices(authoritative_request)
+            )
+            state.original_request = authoritative_request
+            if resume_record:
+                state = RunState.restore(
+                    resume_record.context_state,
+                    worklog=resume_record.worklog,
+                    files_changed=resume_record.files_changed,
+                    tests_run=resume_record.tests_run,
+                )
+                # Historical verification remains in the previous run. Workspace
+                # edits during a pause make it unsafe to claim it still passes.
+                state.validations.clear()
+                state.last_checks.clear()
+                state.memory.api_contract = None
+                state.memory.api_contract_status = None
+                state.successful_validation = False
+                state.preview_started = False
+                state.unverified_changes = bool(state.files_changed)
+                state.progress = {}
+            await _monitor(
+                task_id,
+                state,
+                phase="preparing",
+                action="start_workspace",
+                round=0,
+                max_rounds=coder_settings.effective().max_rounds,
+            )
             observe("coder_identity", task_id, sandbox.id)
             runtime = await sandbox_host.call("start", sandbox)
             sandbox.status = runtime.get("status", "running")
@@ -713,9 +809,25 @@ class CoderAgent(BaseTool):
                 },
             ]
             authoritative_request = _user_request or task
-            state = RunState(
-                explicit_constraints=explicit_choices(authoritative_request)
-            )
+            web_tools = CoderWebTools(authoritative_request + "\n" + task)
+            if web_tools.available:
+                messages.insert(
+                    1,
+                    {
+                        "role": "user",
+                        "content": web_tools.catalog(),
+                        "metadata": {"coder_web_catalog": True},
+                    },
+                )
+            if resume_record:
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": get_prompt("coder_resume"),
+                        "metadata": {"trusted": True, "agent_context": True},
+                    }
+                )
+            await _monitor(task_id, state, model=model)
             automatic_verification = verification_allowed(authoritative_request)
             try:
                 manifest = await sandbox_host.call(
@@ -756,7 +868,8 @@ class CoderAgent(BaseTool):
             premature_finals = 0
             incomplete_generations = 0
             preferences = coder_settings.effective()
-            coder_tools = scaffold_tools(model, CODER_TOOLS)
+            base_coder_tools = scaffold_tools(model, CODER_TOOLS)
+            coder_tools = [*base_coder_tools, *web_tools.schemas]
             plan_checkpoints = PlanCheckpoints()
             thinking_started = None
 
@@ -848,11 +961,26 @@ class CoderAgent(BaseTool):
             observe("limits", preferences.max_rounds)
             last_round = 0
             for _round in range(preferences.max_rounds):
+                coder_tools[:] = [*base_coder_tools, *web_tools.schemas]
                 # The previous iteration has fully completed, including all
                 # of its tool calls. Persist it before beginning new work.
                 if last_round:
+                    await _save_progress(task_id, state)
                     checkpoint_round(last_round)
+                await _check_cancellation(task_id)
+                if await _pause_requested(task_id):
+                    paused = True
+                    state.stop_reason = "stop_after_round"
+                    final = "Paused at a round boundary. Workspace, saved plan and execution receipts are retained."
+                    break
                 last_round = _round + 1
+                await _monitor(
+                    task_id,
+                    state,
+                    round=last_round,
+                    phase="preparing",
+                    action="prepare_context",
+                )
                 round_marker = state.round_marker()
                 generated_event = None
                 native_tools = (
@@ -977,6 +1105,24 @@ class CoderAgent(BaseTool):
                         if compacted:
                             # Save the accepted handoff before the next inference.
                             await _save_progress(task_id, state)
+                budget = context_budget(model, output_limit)
+                await _monitor(
+                    task_id,
+                    state,
+                    phase="checkpoint" if checkpoint_phase else "inference",
+                    action="save_plan" if checkpoint_phase else "generate",
+                    input_tokens=estimate_request_tokens(
+                        model_messages(
+                            inference_messages if checkpoint_phase else messages,
+                            native_tools,
+                        ),
+                        active_tools if native_tools else None,
+                    ),
+                    input_limit=budget.input_limit,
+                    context_window=budget.window,
+                    output_reserve=budget.output,
+                    token_estimate=True,
+                )
                 observe(
                     "begin_round",
                     _round + 1,
@@ -1198,7 +1344,12 @@ class CoderAgent(BaseTool):
                             (
                                 "Advanced scaffolding is not exposed in this session. Use scaffold_project for a minimal starter, then implement the requested app. Do not retry scaffold_crud_app."
                                 if name == "scaffold_crud_app"
-                                else "Unknown coder tool"
+                                else (
+                                    "Web tool schema is not loaded. Call discover_tools with its name, then retry. No web request was executed."
+                                    if name in web_tools.available
+                                    and "discover_tools" in web_tools.active
+                                    else "Unknown or disabled coder tool. Use only exposed schemas; continue locally if web access is unavailable."
+                                )
                             )
                         ]
                         if schema is None
@@ -1260,6 +1411,7 @@ class CoderAgent(BaseTool):
                             break
                         continue
                     await _check_cancellation(task_id)
+                    await _monitor(task_id, state, phase="tool", action=name)
                     output, event = await _run_step(
                         sandbox=sandbox,
                         conversation=conversation,
@@ -1269,7 +1421,9 @@ class CoderAgent(BaseTool):
                         state=state,
                         parent_id=_parent_tool_call_id,
                         event_queue=_event_queue,
+                        web_tools=web_tools,
                     )
+                    coder_tools[:] = [*base_coder_tools, *web_tools.schemas]
                     abort_reason = _track_step(state, name, args, output, event)
                     if name == "scaffold_crud_app" and baseline_commands(event):
                         generated_event = event
@@ -1286,14 +1440,14 @@ class CoderAgent(BaseTool):
                         else (
                             agent_scaffold_result(output, event)
                             if name in {"scaffold_project", "scaffold_crud_app"}
-                            else output
+                            else (event or {}).get("model_output", output)
                         )
                     )
                     result_message = tool_result_message(
                         item,
                         (
                             agent_output
-                            if name in {"load_skill", "read_file"}
+                            if name in {"load_skill", "read_file"} or name in WEB_TYPES
                             else bounded_output(
                                 agent_output,
                                 state.memory.budgets(model)["output"],
@@ -1344,6 +1498,10 @@ class CoderAgent(BaseTool):
                             )
                         )
                 if not abort_reason:
+                    if automatic_verification and baseline_commands(generated_event):
+                        await _monitor(
+                            task_id, state, phase="tool", action="run_checks"
+                        )
                     abort_reason = await _baseline_verification(
                         generated=generated_event,
                         allowed=automatic_verification,
@@ -1376,7 +1534,12 @@ class CoderAgent(BaseTool):
             # A terminal round has no following iteration to checkpoint it.
             checkpoint_round(last_round)
 
-            if not failed and state.successful_validation and not state.preview_started:
+            if (
+                not paused
+                and not failed
+                and state.successful_validation
+                and not state.preview_started
+            ):
                 inferred = await infer_preview(sandbox)
                 if inferred:
                     command, port = inferred
@@ -1419,11 +1582,17 @@ class CoderAgent(BaseTool):
                         checkpoint_round(last_round)
 
             final = final + "\n\n" + state.verification_summary()
+            if paused:
+                state.progress.update(phase="paused", action="paused")
+            else:
+                state.progress.update(
+                    phase="failed" if failed else "completed", action="finished"
+                )
             await self._finish_task(task_id, state, final, failed)
             observe(
                 "finish",
-                "failed" if failed else "completed",
-                "coder task finished",
+                "paused" if paused else ("failed" if failed else "completed"),
+                "coder task paused" if paused else "coder task finished",
                 response=final if failed else None,
             )
             call.status = "error" if failed else "completed"
@@ -1483,7 +1652,11 @@ class CoderAgent(BaseTool):
                                     state,
                                     sandbox.id,
                                     failed=True,
-                                    reason="execution_error",
+                                    reason=(
+                                        "cancelled"
+                                        if "cancel" in str(exc).lower()
+                                        else "execution_error"
+                                    ),
                                 )
                             }
                             if state is not None
@@ -1500,12 +1673,17 @@ class CoderAgent(BaseTool):
     ) -> None:
         async with async_session_factory() as db:
             record = await db.get(SandboxTask, task_id)
-            record.status = "failed" if failed else "completed"
+            record.status = (
+                "paused"
+                if state.stop_reason == "stop_after_round"
+                else ("failed" if failed else "completed")
+            )
             record.summary, record.completed_at = final, datetime.utcnow()
             record.worklog = state.worklog
             record.files_changed = state.files_changed
             record.tests_run = state.tests_run
             record.context_state = state.checkpoint()
+            record.progress = dict(state.progress)
             await db.commit()
 
     @staticmethod

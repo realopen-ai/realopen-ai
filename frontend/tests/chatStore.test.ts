@@ -63,6 +63,7 @@ function reset(overrides: Record<string, unknown> = {}) {
     profileName: "",
     profileLabel: "",
     isStreaming: false,
+    isChangingBranch: false,
     isLoadingConversations: false,
     modules: [],
     isLoadingModules: false,
@@ -75,6 +76,19 @@ function activeMessages() {
 }
 
 // ── dtoToMessage: pure backend → frontend conversion ───────────────────
+
+test("dtoToMessage restores the command source IDs and filenames", () => {
+  const titles = { "source-a": "Case Study.pptx", "source-b": "Notes.pdf" };
+  const message = dtoToMessage(
+    messageDTO({
+      role: "user",
+      selectedSourceIds: ["source-a", "source-b"],
+      selectedSourceTitles: titles,
+    }),
+  );
+  assert.deepEqual(message.selectedSourceIds, ["source-a", "source-b"]);
+  assert.deepEqual(message.selectedSourceTitles, titles);
+});
 
 test("dtoToMessage maps plain thinking/text blocks with stable ids", () => {
   const message = dtoToMessage(
@@ -923,4 +937,473 @@ test("getActiveConversation() follows the active id", () => {
   useChatStore.setState({ activeConversationId: "ghost" });
   assert.equal(useChatStore.getState().getActiveConversation(), undefined);
   assert.deepEqual(useChatStore.getState().getActiveMessages(), []);
+});
+
+test("reload merges historical image progress into the completed call and keeps images", () => {
+  const result = [
+    {
+      type: "image",
+      data: "saved-png",
+      original_data: "original-png",
+      filename: "image.png",
+    },
+  ];
+  const dto = messageDTO({
+    blocks: [
+      { type: "thinking", content: "Planning" },
+      ...Array.from({ length: 9 }, (_, completed) => ({
+        type: "tool_call",
+        tool_call: {
+          id: "image-1",
+          type: "image_gen",
+          status: "running",
+          startedAt: 1700000000000,
+          progress: { stage: "Upscaling image", completed, total: 9 },
+        },
+      })),
+      {
+        type: "tool_call",
+        tool_call: {
+          id: "image-1",
+          type: "image_gen",
+          status: "completed",
+          genResults: result,
+          durationMs: 138600,
+        },
+      },
+      {
+        type: "tool_call",
+        tool_call: {
+          id: "image-1",
+          type: "image_gen",
+          status: "running",
+          output: "late progress",
+        },
+      },
+      { type: "text", content: "Ready" },
+      {
+        type: "tool_call",
+        tool_call: {
+          id: "image-2",
+          type: "image_gen",
+          status: "error",
+          error: "failed",
+        },
+      },
+    ],
+  });
+  const before = JSON.stringify(dto);
+  const message = dtoToMessage(dto);
+  assert.deepEqual(
+    message.blocks?.map((b) => b.type),
+    ["thinking", "tool_call", "text", "tool_call"],
+  );
+  const call = message.blocks![1].toolCall!;
+  assert.equal(call.status, "completed");
+  assert.deepEqual(call.genResults, result);
+  assert.equal(call.durationMs, 138600);
+  assert.equal(call.output, undefined);
+  assert.equal(message.blocks![3].toolCall!.id, "image-2");
+  assert.equal(
+    JSON.stringify(dto),
+    before,
+    "hydration must not mutate API data",
+  );
+});
+
+test("response versions restore each reply's blocks and duration", () => {
+  const first = messageDTO({
+    content: "first",
+    generationDuration: 2,
+    blocks: [{ type: "text", content: "first" }],
+  });
+  const second = messageDTO({
+    content: "second",
+    generationDuration: 4,
+    blocks: [{ type: "text", content: "second" }],
+  });
+  const restored = dtoToMessage(
+    messageDTO({
+      ...first,
+      responseVersions: [first, second],
+      responseVersionIndex: 0,
+    }),
+  );
+  assert.equal(restored.content, "first");
+  assert.equal(restored.responseVersionIndex, 0);
+  assert.deepEqual(
+    restored.responseVersions?.map((v) => [
+      v.content,
+      v.generationDuration,
+      v.blocks?.[0].content,
+    ]),
+    [
+      ["first", 2, "first"],
+      ["second", 4, "second"],
+    ],
+  );
+});
+
+test("reconnecting regeneration keeps the partial response out of archived versions", () => {
+  const first = messageDTO({ content: "first" });
+  const live = messageDTO({
+    content: "partial",
+    completionStatus: "streaming",
+  });
+  const restored = dtoToMessage({
+    ...live,
+    responseVersions: [first, live],
+    responseVersionIndex: 1,
+  });
+  assert.equal(restored.content, "partial");
+  assert.equal(restored.isStreaming, true);
+  assert.equal(restored.responseVersionIndex, 1);
+  assert.deepEqual(
+    restored.responseVersions?.map((v) => v.content),
+    ["first"],
+  );
+});
+
+test("saving a temporary chat preserves all response versions and the selected index", async () => {
+  const first = dtoToMessage(
+    messageDTO({
+      content: "first",
+      blocks: [{ type: "text", content: "first" }],
+    }),
+  );
+  const latest = dtoToMessage(
+    messageDTO({
+      content: "latest",
+      blocks: [{ type: "text", content: "latest" }],
+    }),
+  );
+  reset({
+    conversations: [
+      conversation("temp", {
+        temporary: true,
+        messages: [
+          {
+            ...first,
+            responseVersions: [first, latest],
+            responseVersionIndex: 0,
+          },
+        ],
+      }),
+    ],
+  });
+  let payload: Record<string, any> | undefined;
+  const mock = installFetch((url, init) => {
+    if (url === "/api/conversations/import-temporary") {
+      payload = JSON.parse(String(init?.body));
+      return jsonResponse({ conversation: conversation("temp"), messages: [] });
+    }
+    return jsonResponse({}, 404);
+  });
+  try {
+    await useChatStore.getState().saveTemporaryConversation("temp");
+    assert.equal(payload?.messages[0].content, "latest");
+    assert.equal(payload?.messages[0].response_version_index, 0);
+    assert.equal(payload?.messages[0].response_versions[0].content, "first");
+    assert.equal(
+      payload?.messages[0].response_versions[0].blocks[0].content,
+      "first",
+    );
+    assert.equal(
+      Boolean(useChatStore.getState().conversations[0].temporary),
+      false,
+    );
+  } finally {
+    mock.restore();
+  }
+});
+
+test("editing an optimistic user message resolves its saved ID and activates only the edited path", async () => {
+  const saved = messageDTO({
+    id: "saved-user",
+    role: "user",
+    content: "original",
+  });
+  const edited = messageDTO({
+    id: "edited-user",
+    role: "user",
+    content: "edited",
+    promptVersions: [
+      { id: "saved-user", content: "original" },
+      { id: "edited-user", content: "edited" },
+    ],
+  });
+  const originalPath = [
+    dtoToMessage({ ...saved, id: "optimistic-user" }),
+    dtoToMessage(messageDTO({ id: "old-reply", content: "old answer" })),
+  ];
+  reset({ conversations: [conversation("c1", { messages: originalPath })] });
+  const mock = installFetch((url, init) => {
+    if (url === "/api/conversations/c1")
+      return jsonResponse({
+        messages: [saved, messageDTO({ id: "old-reply" })],
+      });
+    assert.equal(url, "/api/conversations/c1/messages/saved-user/edit");
+    assert.equal(init?.method, "POST");
+    assert.deepEqual(JSON.parse(String(init?.body)), { content: "edited" });
+    return jsonResponse([edited]);
+  });
+  try {
+    const id = await useChatStore
+      .getState()
+      .editUserMessage("c1", "optimistic-user", "edited");
+    assert.equal(id, "edited-user");
+    const path = useChatStore.getState().conversations[0].messages;
+    assert.deepEqual(
+      path.map((m) => m.content),
+      ["edited"],
+    );
+    assert.equal(path[0].promptVersions?.length, 2);
+    assert.equal(originalPath[0].content, "original");
+  } finally {
+    mock.restore();
+  }
+});
+
+test("a failed edit leaves the prompt, response and followups untouched", async () => {
+  const user = messageDTO({ id: "user", role: "user", content: "original" });
+  const originalPath = [
+    dtoToMessage(user),
+    dtoToMessage(messageDTO({ id: "reply", content: "answer" })),
+    dtoToMessage(
+      messageDTO({ id: "followup", role: "user", content: "followup" }),
+    ),
+  ];
+  reset({ conversations: [conversation("c1", { messages: originalPath })] });
+  const mock = installFetch((url) =>
+    url === "/api/conversations/c1"
+      ? jsonResponse({ messages: [user] })
+      : jsonResponse({}, 409),
+  );
+  try {
+    await assert.rejects(() =>
+      useChatStore.getState().editUserMessage("c1", "user", "changed"),
+    );
+    assert.deepEqual(
+      useChatStore.getState().conversations[0].messages,
+      originalPath,
+    );
+  } finally {
+    mock.restore();
+  }
+});
+
+test("switching a prompt restores its corresponding followups and assistant versions", async () => {
+  reset({
+    conversations: [
+      conversation("c1", {
+        messages: [
+          dtoToMessage(
+            messageDTO({ id: "edited", role: "user", content: "edited" }),
+          ),
+        ],
+      }),
+    ],
+  });
+  const reply = messageDTO({
+    id: "reply",
+    content: "selected answer",
+    responseVersions: [
+      messageDTO({ content: "first answer" }),
+      messageDTO({ content: "selected answer" }),
+    ],
+    responseVersionIndex: 1,
+  });
+  const restored = [
+    messageDTO({ id: "original", role: "user", content: "original" }),
+    reply,
+    messageDTO({ id: "followup", role: "user", content: "followup" }),
+  ];
+  const mock = installFetch((url, init) => {
+    assert.equal(url, "/api/conversations/c1/messages/edited/branch");
+    assert.deepEqual(JSON.parse(String(init?.body)), {
+      message_id: "original",
+    });
+    return jsonResponse(restored);
+  });
+  try {
+    await useChatStore.getState().selectUserBranch("c1", "edited", "original");
+    const path = useChatStore.getState().conversations[0].messages;
+    assert.deepEqual(
+      path.map((m) => m.content),
+      ["original", "selected answer", "followup"],
+    );
+    assert.equal(path[1].responseVersionIndex, 1);
+    assert.equal(path[1].responseVersions?.length, 2);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("streaming chats cannot be edited or switched", async () => {
+  const mock = installFetch(() => {
+    throw new Error("No network request expected");
+  });
+  try {
+    for (const flags of [
+      { temporary: true, isStreaming: true },
+      { temporary: false, isStreaming: true },
+    ]) {
+      reset({
+        isStreaming: !!flags.isStreaming,
+        conversations: [
+          conversation("c1", { temporary: flags.temporary, messages: [] }),
+        ],
+      });
+      await assert.rejects(() =>
+        useChatStore.getState().editUserMessage("c1", "user", "edited"),
+      );
+      await assert.rejects(() =>
+        useChatStore.getState().selectUserBranch("c1", "user", "other"),
+      );
+    }
+  } finally {
+    mock.restore();
+  }
+});
+
+test("pending branch selection blocks competing mutations and releases its lock", async () => {
+  reset({ conversations: [conversation("c1", { messages: [] })] });
+  let release: (response: Response) => void = () => {};
+  const response = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  const mock = installFetch(() => response);
+  try {
+    const switching = useChatStore
+      .getState()
+      .selectUserBranch("c1", "edited", "original");
+    assert.equal(useChatStore.getState().isChangingBranch, true);
+    await assert.rejects(() =>
+      useChatStore.getState().selectUserBranch("c1", "edited", "other"),
+    );
+    await assert.rejects(() =>
+      useChatStore.getState().editUserMessage("c1", "edited", "changed"),
+    );
+    release(jsonResponse([]));
+    await switching;
+    assert.equal(useChatStore.getState().isChangingBranch, false);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("temporary edits and branch switches never call the persistence API", async () => {
+  const user = dtoToMessage(
+    messageDTO({ id: "u", role: "user", content: "original" }),
+  );
+  const assistant = dtoToMessage(messageDTO({ id: "a", content: "answer" }));
+  reset({
+    conversations: [
+      conversation("temp", { temporary: true, messages: [user, assistant] }),
+    ],
+  });
+  let requests = 0;
+  const mock = installFetch(() => {
+    requests++;
+    throw new Error("No persistence before Save");
+  });
+  try {
+    const editedId = await useChatStore
+      .getState()
+      .editUserMessage("temp", "u", "edited");
+    assert.deepEqual(
+      useChatStore.getState().conversations[0].messages.map((m) => m.content),
+      ["edited"],
+    );
+    await useChatStore.getState().selectUserBranch("temp", editedId, "u");
+    assert.deepEqual(
+      useChatStore.getState().conversations[0].messages.map((m) => m.content),
+      ["original", "answer"],
+    );
+    assert.equal(requests, 0);
+    assert.equal(useChatStore.getState().conversations[0].temporary, true);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("explicit Save includes hidden temporary branches and retains them after a failure", async () => {
+  const user = dtoToMessage(
+    messageDTO({ id: "u", role: "user", content: "original" }),
+  );
+  const assistant = dtoToMessage(messageDTO({ id: "a", content: "answer" }));
+  reset({
+    conversations: [
+      conversation("temp", { temporary: true, messages: [user, assistant] }),
+    ],
+  });
+  const editedId = await useChatStore
+    .getState()
+    .editUserMessage("temp", "u", "edited");
+  let fail = true;
+  let payload: Record<string, any> = {};
+  const mock = installFetch((url, init) => {
+    assert.equal(url, "/api/conversations/import-temporary");
+    payload = JSON.parse(String(init?.body));
+    return fail
+      ? jsonResponse({}, 500)
+      : jsonResponse({
+          conversation: conversation("temp"),
+          messages: [
+            messageDTO({ id: "saved-edited", role: "user", content: "edited" }),
+          ],
+        });
+  });
+  try {
+    await assert.rejects(() =>
+      useChatStore.getState().saveTemporaryConversation("temp"),
+    );
+    assert.equal(useChatStore.getState().conversations[0].temporary, true);
+    assert.equal(
+      Object.keys(
+        useChatStore.getState().conversations[0].temporaryMessageTree ?? {},
+      ).length,
+      3,
+    );
+    assert.deepEqual(
+      payload.messages.map((m: any) => m.client_id),
+      ["u", "a", editedId],
+    );
+    assert.equal(payload.active_leaf_client_id, editedId);
+    assert.equal(payload.messages[1].parent_client_id, "u");
+    assert.equal(payload.messages[2].attachment_source_client_id, "u");
+    fail = false;
+    await useChatStore.getState().saveTemporaryConversation("temp");
+    const saved = useChatStore.getState().conversations[0];
+    assert.equal(Boolean(saved.temporary), false);
+    assert.equal(saved.temporaryMessageTree, undefined);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("discarding a temporary chat drops its in-memory branches without importing them", async () => {
+  const user = dtoToMessage(
+    messageDTO({ id: "u", role: "user", content: "original" }),
+  );
+  reset({
+    activeConversationId: "temp",
+    conversations: [
+      conversation("temp", { temporary: true, messages: [user] }),
+    ],
+  });
+  await useChatStore.getState().editUserMessage("temp", "u", "edited");
+  const calls: string[] = [];
+  const mock = installFetch(async (url) => {
+    calls.push(url);
+    return jsonResponse({ ok: true });
+  });
+  try {
+    await useChatStore.getState().deleteConversation("temp");
+    assert.equal(useChatStore.getState().conversations.length, 0);
+    assert.equal(useChatStore.getState().activeConversationId, null);
+    assert.deepEqual(calls, ["/api/chat/temporary/temp/discard"]);
+  } finally {
+    mock.restore();
+  }
 });

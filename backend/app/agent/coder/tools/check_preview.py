@@ -2,7 +2,7 @@
 
 import json
 import shlex
-from app.services import sandbox_host
+from app.services.sandbox import host as sandbox_host
 from app.agent.coder.handoff import openapi_contract
 from app.agent.coder.tools.common import FRONTEND_PORT
 from app.agent.coder.tools.common import BACKEND_PORT

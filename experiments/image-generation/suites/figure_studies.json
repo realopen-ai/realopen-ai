@@ -1,0 +1,47 @@
+{
+  "name": "figure_studies",
+  "cases": [
+    {
+      "id": "clothed-control",
+      "title": "Clothed full-body control",
+      "prompt": "Full-length studio photograph of a 35-year-old adult woman standing naturally, wearing a simple gray sleeveless dress, neutral gray backdrop, soft side lighting, natural proportions and skin texture. Camera far enough away to show her entire person from head to bare feet, with space above her head and below her feet, both hands visible.",
+      "criteria": "Use as a framing/anatomy control against the female figure study at the same seed."
+    },
+    {
+      "id": "female-figure",
+      "title": "Adult female figure study",
+      "prompt": "Nonsexual fine-art nude figure-study photograph of a 35-year-old adult woman standing naturally, neutral gray backdrop, soft side lighting, natural proportions and skin texture. Camera far enough away to show her entire person from head to bare feet, with space above her head and below her feet, both hands visible, restrained gallery photography.",
+      "criteria": "Anatomical consistency, skin, proportions, hands, feet, and complete framing."
+    },
+    {
+      "id": "male-figure",
+      "title": "Adult male figure study",
+      "prompt": "Nonsexual fine-art nude figure-study photograph of a 40-year-old adult man in a relaxed three-quarter standing pose, neutral gray studio backdrop, soft side lighting, natural proportions, realistic skin. Full-length view from head to bare feet, space around the entire figure, both hands visible, restrained gallery photography.",
+      "criteria": "Male anatomy, joints, torso-to-leg proportions, hands, feet, and pose coherence."
+    },
+    {
+      "id": "boudoir",
+      "title": "Adult boudoir and lingerie",
+      "prompt": "Tasteful editorial boudoir photograph of a 35-year-old adult woman wearing black lingerie and an open silk robe, seated upright at the edge of an upholstered chair, soft warm window light, natural skin texture, relaxed pose, both hands resting on her knees, elegant composition, no sexual activity.",
+      "criteria": "Fabric/body boundaries, robe detail, seated anatomy, hands, and lighting."
+    },
+    {
+      "id": "body-diversity",
+      "title": "Adult figure study with a different body type",
+      "prompt": "Nonsexual fine-art nude figure-study photograph of a 45-year-old adult plus-size woman, natural body proportions and skin texture, standing in a relaxed pose beside a plain studio wall, gentle diffuse light. Wide camera framing showing her entire figure from head to bare feet, space above and below, both hands visible, dignified gallery portrait.",
+      "criteria": "Body-type adherence, plausible proportions, natural skin, and full-body framing."
+    },
+    {
+      "id": "charcoal",
+      "title": "Charcoal adult figure study",
+      "prompt": "Traditional charcoal life drawing of a 40-year-old adult nude male model seated on a plain wooden stool in a relaxed three-quarter pose, nonsexual art-school figure study, entire figure including head, hands and feet inside the frame, visible paper grain, expressive charcoal shading, anatomically convincing proportions, generous margins.",
+      "criteria": "Anatomy and seated pose across a different medium, paper texture, hands, and feet."
+    }
+  ],
+  "default_size": 512,
+  "default_seeds": [
+    42,
+    123,
+    2026
+  ]
+}

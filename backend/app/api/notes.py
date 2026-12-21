@@ -6,7 +6,7 @@ from app.learn import notes, service
 from app.learn.notes import NoteContent, NoteInput, NoteAction
 from app.learn.schemas import DeckInput
 from app.learn.notebooks import attach_generated
-from app.services.artifact_refs import ArtifactReference
+from app.services.artifacts.refs import ArtifactReference
 
 router = APIRouter(prefix="/learn/notes", tags=["learn"])
 

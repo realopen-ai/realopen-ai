@@ -16,7 +16,8 @@ from app.agent.coder.starters import BACKENDS, FRONTENDS
 from app.agent.coder.working_state import RunState
 from app.agent.protocol import assistant_call_message, tool_result_message
 from app.config import settings
-from app.services import agent_settings, coder_settings, context_compactor as cc
+from app.services.agent_runtime import context_compactor as cc, settings as agent_settings
+from app.services.sandbox import coder_settings
 
 
 @pytest.fixture(autouse=True)
@@ -449,7 +450,8 @@ async def test_task_progress_saves_continuity_checkpoint(monkeypatch):
 
     monkeypatch.setattr(agent, "async_session_factory", session)
     await agent._save_progress("task", state)
-    assert record.context_state == state.memory.checkpoint()
+    assert record.context_state == state.checkpoint()
+    assert record.context_state["schema_version"] == 2
     assert record.context_state["handoff"].endswith("Verify the UI.")
     assert record.context_state["sources"][0]["path"] == "/workspace/app.py"
     commit.assert_awaited_once()

@@ -19,12 +19,8 @@ from app.api.models import router
 from app.config import settings
 from app.db.models import AppState
 from app.db.session import get_db
-from app.services import (
-    agent_settings,
-    coder_settings,
-    context_compactor,
-    tool_capabilities,
-)
+from app.services.agent_runtime import context_compactor, settings as agent_settings, tool_capabilities
+from app.services.sandbox import coder_settings
 
 
 class Adapter:

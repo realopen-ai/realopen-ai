@@ -7,17 +7,18 @@ import asyncio
 import base64
 import contextlib
 import json
-import os
+import logging
 import re
 import sys
 import threading
 from pathlib import Path
 from types import SimpleNamespace
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app.services.pip_persistence import activate_persistent_site_packages  # noqa: E402
+from app.services.dependencies.pip_persistence import activate_persistent_site_packages  # noqa: E402
 
 activate_persistent_site_packages()
 
@@ -36,6 +37,8 @@ from pydantic import BaseModel, Field  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.voice.asr import create_asr_engine  # noqa: E402
 from app.voice.tts import create_tts_engine  # noqa: E402
+from app.voice.hf_cache import online_hub  # noqa: E402
+from app.services.voice import catalog as voice_catalog  # noqa: E402
 from sandbox_runtime import (  # noqa: E402
     PREVIEW_PORTS,
     FileConflictError,
@@ -43,6 +46,14 @@ from sandbox_runtime import (  # noqa: E402
     SandboxSpec,
 )
 from search_runtime import SearchRuntime  # noqa: E402
+from native.services import NativeSearchRuntime  # noqa: E402
+from app.services.model_manager.jobs import ModelJobs  # noqa: E402
+from app.services.model_manager.host_api import model_host_router  # noqa: E402
+from app.services.images.diffusion_host import router as diffusion_router  # noqa: E402
+from app.services.video.host import router as video_router  # noqa: E402
+from app.services.media.alignment_host import router as alignment_router  # noqa: E402
+
+logger = logging.getLogger(__name__)
 
 cfg = settings.get_voice_config()
 # This process is the native endpoint; never select the remote adapters even
@@ -53,35 +64,32 @@ tts = create_tts_engine(cfg.tts)
 tts_engines = {str(cfg.tts.voice or "mary"): tts}
 asr_lock = asyncio.Lock()
 voice_lock = asyncio.Lock()
-CUSTOM_DIR = ROOT / "data" / "voice-voices"
+CUSTOM_DIR = settings.get_data_dir() / "voice-voices"
 CUSTOM_DIR.mkdir(parents=True, exist_ok=True)
 
 
-@contextlib.contextmanager
-def online_hub():
-    """Temporarily allow an explicit settings-time voice download."""
-    saved = os.environ.get("HF_HUB_OFFLINE")
-    os.environ["HF_HUB_OFFLINE"] = "0"
-    import huggingface_hub.constants as constants
-    from huggingface_hub.utils._http import reset_sessions
-
-    saved_constant = constants.HF_HUB_OFFLINE
-    constants.HF_HUB_OFFLINE = False
-    reset_sessions()
+@contextlib.asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await model_jobs.start()
     try:
         yield
     finally:
-        if saved is None:
-            os.environ.pop("HF_HUB_OFFLINE", None)
-        else:
-            os.environ["HF_HUB_OFFLINE"] = saved
-        constants.HF_HUB_OFFLINE = saved_constant
-        reset_sessions()
+        await model_jobs.close()
+        close = getattr(search_runtime, "close", None)
+        if close is not None:
+            await asyncio.to_thread(close)
 
 
-app = FastAPI(title="RealOpen Host Runtime")
+model_jobs = ModelJobs()
+app = FastAPI(title="RealOpen Host Runtime", lifespan=lifespan)
+app.include_router(model_host_router(model_jobs))
+app.include_router(diffusion_router)
+app.include_router(video_router)
+app.include_router(alignment_router)
 sandbox_runtime = None
-search_runtime = SearchRuntime()
+search_runtime = (
+    NativeSearchRuntime() if settings.REALOPEN_RUNTIME == "native" else SearchRuntime()
+)
 direct_preview_specs: dict[int, SandboxSpec] = {}
 
 
@@ -112,7 +120,7 @@ async def reconcile_search_services(payload: SearchServicesPayload) -> dict:
 
 
 class VoiceRequest(BaseModel):
-    voice: str
+    voice: str = Field(min_length=1, max_length=160)
 
 
 class SandboxPayload(BaseModel):
@@ -157,24 +165,21 @@ class SandboxFilePayload(SandboxPayload):
 
 
 def _custom_voices() -> list[dict]:
-    result = []
-    for meta_path in sorted(CUSTOM_DIR.glob("*.json")):
-        try:
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
-            if (CUSTOM_DIR / f"{meta['id']}.safetensors").exists():
-                result.append(meta)
-        except (OSError, KeyError, json.JSONDecodeError):
-            continue
-    return result
+    return voice_catalog.custom_voices()
 
 
 def _voice_source(voice: str) -> str:
     if voice.startswith("custom:"):
         ident = voice.removeprefix("custom:")
-        path = (CUSTOM_DIR / f"{ident}.safetensors").resolve()
-        if path.parent != CUSTOM_DIR.resolve() or not path.exists():
+        try:
+            path = voice_catalog.custom_path(ident, ".safetensors")
+        except (ValueError, FileNotFoundError) as exc:
+            raise HTTPException(404, "Custom voice not found") from exc
+        if not path.is_file():
             raise HTTPException(404, "Custom voice not found")
         return str(path)
+    if voice not in voice_catalog.BUILTINS:
+        raise HTTPException(422, "Choose an available voice.")
     return voice
 
 
@@ -205,6 +210,7 @@ async def health() -> dict:
         "asr": asr.status(),
         "tts": tts.status(),
         "docker": docker_ready,
+        "runtime": settings.REALOPEN_RUNTIME,
     }
 
 
@@ -454,7 +460,19 @@ async def sandbox_terminal(websocket: WebSocket, sandbox_id: str):
 
 @app.post("/v1/warmup/asr")
 async def warm_asr() -> dict:
-    await asr.warm_up()
+    from app.services.images import diffusion
+
+    async with asr_lock:
+        hardware_lock = await diffusion._lock()
+        try:
+            warming = asyncio.create_task(asr.warm_up())
+            try:
+                await asyncio.shield(warming)
+            except asyncio.CancelledError:
+                await warming
+                raise
+        finally:
+            hardware_lock.release()
     return {"ready": True}
 
 
@@ -466,23 +484,66 @@ async def warm_tts() -> dict:
 
 @app.get("/v1/voices")
 async def voices() -> dict:
-    return {"custom": _custom_voices()}
+    return {
+        "custom": _custom_voices(),
+        "catalog": voice_catalog.catalog(getattr(cfg.tts, "language", None)),
+        "management_version": 1,
+    }
 
 
 @app.post("/v1/voices/prepare")
 async def prepare_voice(payload: VoiceRequest) -> dict:
     """Download/cache a catalog voice before it is selected."""
-    if payload.voice.startswith("custom:"):
-        _voice_source(payload.voice)
+    async with voice_lock:
+        if payload.voice.startswith("custom:"):
+            _voice_source(payload.voice)
+            return {"ready": True, "voice": payload.voice}
+        engine = _tts_for_voice(payload.voice)
+        try:
+            model = await engine.warm_up()
+            with online_hub():
+                await asyncio.to_thread(model.get_state_for_audio_prompt, payload.voice)
+        except Exception as exc:
+            logger.exception("Voice preparation failed")
+            raise HTTPException(
+                502,
+                "The selected voice could not be prepared. Check your connection and account access, then retry.",
+            ) from exc
         return {"ready": True, "voice": payload.voice}
-    engine = _tts_for_voice(payload.voice)
-    model = await engine.warm_up()
+
+
+class RenameVoiceRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+@app.patch("/v1/voices/{ident}")
+async def rename_voice(ident: str, payload: RenameVoiceRequest):
     try:
-        with online_hub():
-            await asyncio.to_thread(model.get_state_for_audio_prompt, payload.voice)
-    except Exception as exc:
-        raise HTTPException(500, f"Could not prepare voice: {exc}") from exc
-    return {"ready": True, "voice": payload.voice}
+        async with voice_lock:
+            return await asyncio.to_thread(voice_catalog.rename, ident, payload.name)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "Custom voice not found") from exc
+    except ValueError as exc:
+        raise HTTPException(422, "Enter a valid custom voice and name.") from exc
+
+
+@app.delete("/v1/voices/{ident}")
+async def delete_voice(ident: str):
+    try:
+        async with voice_lock:
+            source = _voice_source("custom:" + ident)
+            await asyncio.to_thread(voice_catalog.delete, ident)
+            tts_engines.pop(source, None)
+            pocket = sys.modules.get("app.voice.tts.pocket")
+            cache = getattr(pocket, "_VOICE_STATE_CACHE", {})
+            for key in list(cache):
+                if key[1] == source:
+                    cache.pop(key, None)
+        return {"deleted": True}
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "Custom voice not found") from exc
+    except ValueError as exc:
+        raise HTTPException(422, "Invalid custom voice") from exc
 
 
 @app.post("/v1/voices")
@@ -493,11 +554,7 @@ async def import_voice(request: Request) -> dict:
     original = request.headers.get("X-Voice-Name", "custom-voice.wav")
     stem = Path(original).stem
     slug = re.sub(r"[^a-z0-9]+", "-", stem.lower()).strip("-")[:48] or "voice"
-    ident = slug
-    counter = 2
-    while (CUSTOM_DIR / f"{ident}.json").exists():
-        ident = f"{slug}-{counter}"
-        counter += 1
+    ident = f"{slug}-{uuid4().hex[:12]}"
     wav_path = CUSTOM_DIR / f"{ident}.wav"
     state_path = CUSTOM_DIR / f"{ident}.safetensors"
     wav_path.write_bytes(data)
@@ -518,7 +575,10 @@ async def import_voice(request: Request) -> dict:
     except Exception as exc:
         wav_path.unlink(missing_ok=True)
         state_path.unlink(missing_ok=True)
-        raise HTTPException(500, f"Voice cloning failed: {exc}") from exc
+        logger.exception("Custom voice import failed")
+        raise HTTPException(
+            502, "The voice could not be imported. Check your account access and retry."
+        ) from exc
     meta = {"id": ident, "name": stem[:80], "voice": f"custom:{ident}"}
     (CUSTOM_DIR / f"{ident}.json").write_text(
         json.dumps(meta, indent=2), encoding="utf-8"
@@ -528,16 +588,35 @@ async def import_voice(request: Request) -> dict:
 
 @app.post("/v1/asr")
 async def transcribe(request: Request, language: str = "English") -> dict:
-    pcm = await request.body()
-    if not pcm:
-        raise HTTPException(400, "empty PCM body")
-    # The native engines read language from the resolved spec. The query is
-    # retained in the protocol so engines with per-call language controls can
-    # use it without changing Docker's adapter.
+    pcm = bytearray()
+    async for chunk in request.stream():
+        if len(pcm) + len(chunk) > 16000 * 2 * 300:
+            raise HTTPException(413, "Audio exceeds five minutes")
+        pcm.extend(chunk)
+    if not pcm or len(pcm) % 2:
+        raise HTTPException(400, "Expected signed 16-bit PCM")
+    from app.services.images import diffusion
+
     async with asr_lock:
-        await asr.start_stream()
-        await asr.feed_audio(pcm)
-        text = await asr.finish_stream()
+        hardware_lock = await diffusion._lock()
+        try:
+
+            async def recognize():
+                await asr.start_stream()
+                await asr.feed_audio(bytes(pcm))
+                return await asr.finish_stream()
+
+            inference = asyncio.create_task(recognize())
+            try:
+                text = await asyncio.shield(inference)
+            except asyncio.CancelledError:
+                await inference
+                raise
+        finally:
+            try:
+                await asr.cancel()
+            finally:
+                hardware_lock.release()
     return {"text": text, "language": language}
 
 
@@ -546,8 +625,15 @@ async def synthesize(payload: SpeechRequest) -> StreamingResponse:
     selected = _tts_for_voice(payload.voice or str(cfg.tts.voice or "mary"))
 
     async def chunks():
-        async for pcm in selected.synthesize(payload.text):
-            yield pcm
+        from app.services.images import diffusion
+
+        hardware_lock = await diffusion._lock()
+        try:
+            async with voice_lock:
+                async for pcm in selected.synthesize(payload.text):
+                    yield pcm
+        finally:
+            hardware_lock.release()
 
     return StreamingResponse(chunks(), media_type="application/octet-stream")
 
@@ -567,4 +653,9 @@ if __name__ == "__main__":
             daemon=True,
             name=f"sandbox-preview-{direct_port}",
         ).start()
-    uvicorn.run(app, host="127.0.0.1", port=8766, log_level="info")
+    uvicorn.run(
+        app,
+        host="127.0.0.1",
+        port=settings.HOST_RUNTIME_PORT,
+        log_level="info",
+    )

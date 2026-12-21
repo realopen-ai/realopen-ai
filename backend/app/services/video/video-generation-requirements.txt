@@ -1,0 +1,10 @@
+setuptools==80.9.0
+mlx==0.32.2
+numpy==2.4.6
+Pillow==13.0.0
+sentencepiece==0.2.1
+imageio==2.37.2
+imageio-ffmpeg==0.6.0
+psutil==7.2.2
+huggingface-hub==1.21.0
+ltx-mlx @ git+https://github.com/baisampayans/ltx-mlx.git@0d884df6c5f086915e4ffdab950d914757c306f2

@@ -1,7 +1,7 @@
 """Compatibility imports; coder tool implementations live in coder.tools."""
 
 from app.agent.coder.starters import BACKENDS, FRONTENDS
-from app.agent.coder.tools import CODER_TOOLS, dispatch_tool
+from app.agent.coder.registry import CODER_TOOLS, dispatch_tool
 from app.agent.coder.tools.common import (
     BACKEND_PORT,
     FRONTEND_PORT,
@@ -15,7 +15,7 @@ from app.agent.coder.tools.workspace import (
     source_fingerprint,
     workspace_path,
 )
-from app.services import sandbox_host
+from app.services.sandbox import host as sandbox_host
 
 __all__ = [
     "BACKENDS",

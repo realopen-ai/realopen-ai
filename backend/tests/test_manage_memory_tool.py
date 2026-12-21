@@ -31,7 +31,7 @@ import pytest
 import app.agent.tools.manage_memory as mm
 from app.agent.base import tool_registry
 from app.agent.tools.manage_memory import ManageMemoryTool, _memory_to_dict
-from app.services.memory import VALID_CATEGORIES
+from app.services.memory.store import VALID_CATEGORIES
 
 
 # ══════════════════════════════════════════════════════════════════════

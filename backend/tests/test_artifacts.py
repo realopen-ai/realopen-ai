@@ -14,16 +14,20 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text, event
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
+from app.config import settings
 from app.db.models import Artifact, ArtifactVersion, Document, Notebook
-from app.services import artifacts as service, ocr, document_extraction
-from app.services.artifact_sources import (
+from app.services.artifacts import store as service
+from app.services.documents import ocr
+from app.services.documents import extraction as document_extraction
+from app.services.artifacts.sources import (
     sections_for,
     capture_source,
     workbook_json,
     workbook_spec,
 )
-from app.services.artifact_summary import summarize_sections
-from app.services.artifact_refs import ArtifactReference, validate_reference
+from app.services.artifacts.summary import summarize_sections
+from app.services.artifacts.refs import ArtifactReference, validate_reference
+from app.services.chat.command_sources import PinnedArtifact, find_artifact_text
 from app.api import artifacts as api
 from test_flashcards import AsyncAdapter
 
@@ -52,7 +56,7 @@ async def test_render_rejects_invalid_formats_before_filesystem_access(monkeypat
 
 @pytest.fixture
 def store(tmp_path, monkeypatch):
-    monkeypatch.setenv("REALOPEN_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(settings, "REALOPEN_DATA_DIR", str(tmp_path))
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
@@ -97,7 +101,7 @@ async def generated(
     directory.mkdir(exist_ok=True)
     fmt = {"report": "docx", "presentation": "pptx", "excel": "xlsx"}[kind]
     if kind == "report":
-        from app.services.report_gen import _generate_docx
+        from app.services.artifacts.report_gen import _generate_docx
 
         _generate_docx(source, directory / f"{identifier}.docx", "Original")
     else:
@@ -122,6 +126,71 @@ async def generated(
         )
         await db.commit()
     return result
+
+
+@pytest.mark.asyncio
+async def test_preview_commands_read_only_the_pinned_historical_slide(
+    store, monkeypatch
+):
+    from app.agent.tools.artifacts import SummarizeArtifactTool
+
+    conversation = uuid.uuid4()
+    with store.engine.begin() as db:
+        db.execute(
+            text("INSERT INTO conversations (id) VALUES (:id)"),
+            {"id": conversation.hex},
+        )
+    artifact = await generated(
+        store,
+        "presentation",
+        "# First\nmarker outside\n\n---\n\n# Second\nmarker original",
+        conversation,
+    )
+    identifier = uuid.UUID(artifact["id"])
+    updated = store.client.put(
+        f"/api/artifacts/{identifier}",
+        json={
+            "expected_version": 1,
+            "changes": [
+                {"section_id": "slide-2", "content": "# Second\nmarker updated"}
+            ],
+        },
+    )
+    assert updated.status_code == 200
+    pin = PinnedArtifact(artifact_id=identifier, version=1, section_id="slide-2")
+    async with store.factory() as db:
+        matches = await find_artifact_text(
+            db, conversation, None, [identifier], "marker", 10, pinned=pin
+        )
+    assert len(matches) == 1
+    assert matches[0]["artifact"]["version"] == 1
+    assert matches[0]["artifact"]["slide"] == 2
+    assert "marker original" in matches[0]["text"]
+
+    prompts = []
+
+    async def stream(_model, messages, **_options):
+        prompts.append(messages[-1]["content"])
+        yield {"content": "[slide-2] Original finding."}
+
+    monkeypatch.setattr(service.providers, "stream_chat", stream)
+
+    async def model(_task):
+        return "local-test"
+
+    monkeypatch.setattr(service.model_prefs, "resolve_task_model", model)
+
+    tool = SummarizeArtifactTool()
+    result = await tool.execute(
+        **pin.model_dump(mode="json"), conversation_id=str(conversation)
+    )
+    assert result.success, result.output
+    assert "marker original" in prompts[0]
+    assert "marker outside" not in prompts[0]
+    assert "marker updated" not in prompts[0]
+    summary = json.loads(result.output)
+    assert summary["version"] == 1
+    assert [ref["id"] for ref in summary["source_references"]] == ["slide-2"]
 
 
 @pytest.mark.asyncio
@@ -157,7 +226,7 @@ async def test_presentation_targeted_edit_and_historical_export(store):
 
 @pytest.mark.asyncio
 async def test_existing_outputs_without_source_are_read_only(store):
-    from app.services.report_gen import _generate_docx
+    from app.services.artifacts.report_gen import _generate_docx
 
     identifier = uuid.uuid4()
     directory = store.root / "reports"
@@ -336,7 +405,7 @@ def test_grounded_references_round_trip_display_metadata():
 
 
 def test_chat_persistence_preserves_artifact_identity_and_revision():
-    from app.services.blocks import BlockBuilder
+    from app.services.chat.blocks import BlockBuilder
 
     builder = BlockBuilder()
     builder.on_tool_call_update(
@@ -469,7 +538,6 @@ async def test_public_documents_remain_explicitly_accessible_but_not_auto_inject
     assert {item["id"] for item in explicit["items"]} == {str(public_id), str(attached_id)}
 
 
-
 @pytest.mark.asyncio
 async def test_scope_enforcement_and_reference_validation(store):
     conversation, other = uuid.uuid4(), uuid.uuid4()
@@ -494,6 +562,33 @@ async def test_scope_enforcement_and_reference_validation(store):
                 conversation,
             )
         assert not (await service.catalog(db, other, scoped=True))["items"]
+
+
+@pytest.mark.asyncio
+async def test_scoped_artifact_lookup_accepts_chat_id_from_stream(store):
+    conversation = uuid.uuid4()
+    with store.engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO conversations (id) VALUES (:id)"),
+            {"id": conversation.hex},
+        )
+    artifact = await generated(
+        store,
+        kind="presentation",
+        source="# Introduction\n---\n# Artificial Intelligence\nExact slide text.",
+        conversation_id=conversation,
+    )
+    identifier = uuid.UUID(artifact["id"])
+    async with store.factory() as db:
+        owned = await service.get_artifact(
+            db, identifier, str(conversation), scoped=True
+        )
+        assert owned.id == identifier
+        with pytest.raises(HTTPException) as error:
+            await service.get_artifact(
+                db, identifier, str(uuid.uuid4()), scoped=True
+            )
+        assert error.value.status_code == 403
 
 
 @pytest.mark.asyncio
@@ -612,9 +707,9 @@ async def test_summary_tool_progress_uses_parent_id_and_persists(store, monkeypa
 @pytest.mark.asyncio
 async def test_summary_retry_reuses_completed_batches(tmp_path, monkeypatch):
     import httpx
-    from app.services import providers, model_prefs
+    from app.services.inference import providers, model_prefs
 
-    monkeypatch.setenv("REALOPEN_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(settings, "REALOPEN_DATA_DIR", str(tmp_path))
 
     async def model(_):
         return "local-test"
@@ -803,9 +898,9 @@ async def test_reference_rederives_source_metadata_instead_of_trusting_caller(st
 @pytest.mark.asyncio
 async def test_cancelled_summary_retry_retains_only_completed_batches(tmp_path, monkeypatch):
     import asyncio
-    from app.services import providers
+    from app.services.inference import providers
 
-    monkeypatch.setenv("REALOPEN_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(settings, "REALOPEN_DATA_DIR", str(tmp_path))
     artifact = SimpleNamespace(id=uuid.uuid4())
     version = SimpleNamespace(
         number=1,
@@ -835,3 +930,55 @@ async def test_cancelled_summary_retry_retains_only_completed_batches(tmp_path, 
     assert calls.count(first) == 1
     assert "Unfinished" not in result["summary"]
     assert [ref["page"] for ref in result["source_references"]] == [1, 2]
+
+
+@pytest.mark.asyncio
+async def test_temporary_artifact_updates_keep_original_and_skip_database(monkeypatch):
+    from app.agent.tools.artifacts import ReadArtifactTool, UpdateArtifactTool
+    from app.services.artifacts.sources import capture_source
+    from app.services.chat.temporary import TemporaryChat
+
+    def unexpected_session():
+        pytest.fail("Temporary artifact operations opened a database session")
+
+    monkeypatch.setattr(
+        "app.agent.tools.artifacts.async_session_factory", unexpected_session
+    )
+    ident = uuid.uuid4()
+    chat = TemporaryChat(uuid.uuid4())
+    directory = chat.reports_dir()
+    original = "# Introduction\n\nOriginal text.\n"
+    capture_source(directory, str(ident), original, "report", {"format": "docx"})
+    await chat.register_report(
+        {
+            "report_id": str(ident),
+            "type": "report",
+            "format": "docx",
+            "filename": "Report.docx",
+            "file_path": f"reports/{ident}.docx",
+        }
+    )
+
+    async def render(kind, source, settings, fmt, *, directory):
+        assert directory == chat.reports_dir()
+        output = directory / f"{uuid.uuid4()}.{fmt}"
+        output.write_text(source)
+        return f"reports/{output.name}"
+
+    monkeypatch.setattr("app.services.artifacts.store.render", render)
+    result = await UpdateArtifactTool().execute(
+        artifact_id=str(ident),
+        expected_version=1,
+        changes=[
+            {"section_id": "section-1", "content": "# Introduction\n\nRevised text.\n"}
+        ],
+        _temporary_chat=chat,
+    )
+    assert result.success, result.output
+    assert result.tool_call.gen_results[0]["version"] == 2
+    assert chat.artifact_version(ident, 1)[2].source == original
+    latest = await ReadArtifactTool().execute(
+        artifact_id=str(ident), section_id="section-1", _temporary_chat=chat
+    )
+    assert latest.success
+    assert "Revised text." in latest.output

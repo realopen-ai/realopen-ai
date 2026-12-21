@@ -1,0 +1,16 @@
+{
+  "name": "portrait",
+  "cases": [
+    {
+      "id": "portrait",
+      "title": "Portrait resolution comparison",
+      "prompt": "Photorealistic portrait of a 35-year-old adult woman with freckles and curly brown hair, looking into the camera, her entire head and shoulders inside the frame, soft window light, natural skin texture, detailed eyes, subtle makeup, shallow depth of field, 85mm lens.",
+      "criteria": "Skin, eyes, hair and native detail versus enhancement."
+    }
+  ],
+  "default_size": 768,
+  "sizes": [
+    768,
+    1024
+  ]
+}

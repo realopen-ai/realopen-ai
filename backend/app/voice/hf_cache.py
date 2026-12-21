@@ -13,7 +13,7 @@ The setup wizard warms this cache ONCE (natural downloads, real progress);
 afterwards every engine load is a local cache hit — no network, no
 "weights being pulled" mid-conversation, no app hang.
 
-Public surface (stdlib only — importable before huggingface_hub):
+Public surface (importable before huggingface_hub):
 
     ensure_hf_env()      → set HF_HOME (+patch hub constants if already imported)
     hf_home()            → <data>/huggingface
@@ -43,6 +43,8 @@ import threading
 from pathlib import Path
 from typing import Any, Callable, List, Optional, Sequence
 
+from app.config import settings
+
 logger = logging.getLogger(__name__)
 
 # Env var pinning for tests / unusual deployments (never a selection source).
@@ -50,20 +52,8 @@ _HF_HOME_OVERRIDE: Optional[str] = os.environ.get("REALOPEN_HF_HOME")
 
 
 def _data_dir() -> Path:
-    """The persisted data directory (Docker ``/app/data`` first, dev repo
-    ``data/`` second) — same resolution order as models_store / the
-    installer, so every module agrees on the location by construction."""
-    candidates = [
-        Path("/app/data"),
-        Path(__file__).resolve().parent.parent.parent.parent / "data",
-    ]
-    for d in candidates:
-        try:
-            d.mkdir(parents=True, exist_ok=True)
-            return d
-        except OSError:
-            continue
-    return Path("/tmp/realopen-data")
+    """Resolve persistent storage through the central application settings."""
+    return settings.get_data_dir()
 
 
 def set_hf_home_for_testing(path: Optional[Path]) -> None:
@@ -109,7 +99,9 @@ def ensure_hf_env() -> Path:
     # into the repository/persisted model directory and never overwrite an
     # operator-provided HF_TOKEN.
     if not os.environ.get("HF_TOKEN"):
-        cli_token = Path.home() / ".cache" / "huggingface" / "token"
+        cli_token = home / "token"
+        if not cli_token.is_file():
+            cli_token = Path.home() / ".cache" / "huggingface" / "token"
         try:
             token = cli_token.read_text(encoding="utf-8").strip()
             if token:
@@ -192,6 +184,31 @@ def dir_size_bytes(path: Path) -> int:
     except (OSError, NotADirectoryError):
         return 0
     return total
+
+
+@contextlib.contextmanager
+def online_hub():
+    """Allow explicit voice preparation with either hub 0.x or 1.x HTTP clients."""
+    import huggingface_hub.constants as constants
+    from huggingface_hub.utils import _http
+
+    reset = getattr(_http, "close_session", None) or getattr(_http, "reset_sessions", None)
+    if not callable(reset):
+        raise RuntimeError("The Hugging Face runtime cannot refresh its HTTP session.")
+    saved_env = os.environ.get("HF_HUB_OFFLINE")
+    saved_constant = constants.HF_HUB_OFFLINE
+    try:
+        os.environ["HF_HUB_OFFLINE"] = "0"
+        constants.HF_HUB_OFFLINE = False
+        reset()
+        yield
+    finally:
+        if saved_env is None:
+            os.environ.pop("HF_HUB_OFFLINE", None)
+        else:
+            os.environ["HF_HUB_OFFLINE"] = saved_env
+        constants.HF_HUB_OFFLINE = saved_constant
+        reset()
 
 
 @contextlib.contextmanager

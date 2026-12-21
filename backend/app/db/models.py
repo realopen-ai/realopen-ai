@@ -9,11 +9,14 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
     CheckConstraint,
+    text,
 )
 from sqlalchemy import JSON
 from sqlalchemy.dialects.postgresql import UUID, JSONB
@@ -55,18 +58,10 @@ class NotebookItem(Base):
         nullable=False,
         index=True,
     )
-    document_id = Column(
-        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE")
-    )
-    artifact_id = Column(
-        UUID(as_uuid=True), ForeignKey("artifacts.id", ondelete="CASCADE")
-    )
-    note_id = Column(
-        UUID(as_uuid=True), ForeignKey("study_notes.id", ondelete="CASCADE")
-    )
-    deck_id = Column(
-        UUID(as_uuid=True), ForeignKey("flashcard_decks.id", ondelete="CASCADE")
-    )
+    document_id = Column(UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"))
+    artifact_id = Column(UUID(as_uuid=True), ForeignKey("artifacts.id", ondelete="CASCADE"))
+    note_id = Column(UUID(as_uuid=True), ForeignKey("study_notes.id", ondelete="CASCADE"))
+    deck_id = Column(UUID(as_uuid=True), ForeignKey("flashcard_decks.id", ondelete="CASCADE"))
     quiz_id = Column(UUID(as_uuid=True), ForeignKey("quizzes.id", ondelete="CASCADE"))
     selected = Column(Boolean, nullable=False, default=True)
     created_at = Column(
@@ -96,9 +91,7 @@ class Quiz(Base):
     source_conversation_id = Column(
         UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL")
     )
-    source_note_id = Column(
-        UUID(as_uuid=True), ForeignKey("study_notes.id", ondelete="SET NULL")
-    )
+    source_note_id = Column(UUID(as_uuid=True), ForeignKey("study_notes.id", ondelete="SET NULL"))
     created_at = Column(
         DateTime(timezone=True),
         nullable=False,
@@ -268,12 +261,95 @@ class FlashcardReview(Base):
     interval_days = Column(Integer, nullable=False)
 
 
+class Project(Base):
+    __tablename__ = "projects"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(120), nullable=False)
+    instructions = Column(Text, nullable=False, default="", server_default="")
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class ProjectDocument(Base):
+    __tablename__ = "project_documents"
+
+    project_id = Column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    document_id = Column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+
+class Automation(Base):
+    __tablename__ = "automations"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(120), nullable=False)
+    prompt = Column(Text, nullable=False)
+    frequency = Column(String(8), nullable=False)
+    starts_at = Column(DateTime, nullable=False)
+    timezone = Column(String(128), nullable=False)
+    next_run_at = Column(DateTime(timezone=True), index=True)
+    enabled = Column(Boolean, nullable=False, default=True)
+    notify_new_findings = Column(Boolean, nullable=False, default=False, server_default="false")
+    # Keep the configured ID after project deletion so a run fails visibly
+    # instead of silently losing its intended document scope.
+    project_id = Column(UUID(as_uuid=True))
+    created_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class AutomationRun(Base):
+    __tablename__ = "automation_runs"
+    __table_args__ = (
+        UniqueConstraint("automation_id", "scheduled_for", name="uq_automation_runs_occurrence"),
+        Index("ix_automation_runs_status_queue", "status", "queued_at"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    automation_id = Column(
+        UUID(as_uuid=True), ForeignKey("automations.id", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+    name = Column(String(120), nullable=False)
+    prompt = Column(Text, nullable=False)
+    project_id = Column(UUID(as_uuid=True))
+    status = Column(String(12), nullable=False)
+    notify_new_findings = Column(Boolean, nullable=False, default=False, server_default="false")
+    new_findings_count = Column(Integer)
+    scheduled_for = Column(DateTime(timezone=True))
+    queued_at = Column(DateTime(timezone=True), nullable=False)
+    started_at = Column(DateTime(timezone=True))
+    finished_at = Column(DateTime(timezone=True))
+    conversation_id = Column(UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL"))
+    assistant_message_id = Column(
+        UUID(as_uuid=True), ForeignKey("messages.id", ondelete="SET NULL")
+    )
+    error = Column(String(80))
+
+
+class AutomationFinding(Base):
+    __tablename__ = "automation_findings"
+
+    automation_id = Column(
+        UUID(as_uuid=True), ForeignKey("automations.id", ondelete="CASCADE"), primary_key=True
+    )
+    url_key = Column(String(64), primary_key=True)
+    url = Column(Text, nullable=False)
+    title = Column(String(200), nullable=False)
+    first_seen_at = Column(DateTime(timezone=True), nullable=False)
+
+
 class Conversation(Base):
     __tablename__ = "conversations"
     is_notebook = Column(Boolean, nullable=False, default=False, server_default="false")
+    project_id = Column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     title = Column(String(255), nullable=True)
+    active_leaf_message_id = Column(UUID(as_uuid=True), nullable=True)
     model = Column(String(100), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -338,9 +414,7 @@ class Sandbox(Base):
     image = Column(String(255), nullable=False, default="realopenai-sandbox:latest")
     cpu_limit = Column(Float, nullable=False, default=2.0)
     memory_limit_mb = Column(Integer, nullable=False, default=2048)
-    workspace_quota_bytes = Column(
-        BigInteger, nullable=False, default=2 * 1024 * 1024 * 1024
-    )
+    workspace_quota_bytes = Column(BigInteger, nullable=False, default=2 * 1024 * 1024 * 1024)
     usage_bytes = Column(BigInteger, nullable=False, default=0)
     idle_timeout_seconds = Column(Integer, nullable=False, default=1800)
     # Desired preview processes are sandbox state, not container state. The
@@ -389,6 +463,13 @@ class SandboxTask(Base):
     files_changed = Column(JSONB, nullable=False, default=list)
     tests_run = Column(JSONB, nullable=False, default=list)
     cancellation_requested = Column(Boolean, nullable=False, default=False)
+    stop_after_round = Column(Boolean, nullable=False, default=False)
+    progress = Column(JSONB, nullable=False, default=dict)
+    resumed_from = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sandbox_tasks.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     completed_at = Column(DateTime, nullable=True)
@@ -438,11 +519,26 @@ class SandboxCommand(Base):
 
 class Message(Base):
     __tablename__ = "messages"
+    __table_args__ = (
+        Index(
+            "ix_messages_lens_image_outputs",
+            "id",
+            postgresql_where=text(
+                """role = 'assistant' AND blocks @? '$[*].tool_call.genResults[*] ? (@.type == "image")'"""
+            ),
+        ),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    conversation_id = Column(
-        UUID(as_uuid=True), ForeignKey("conversations.id"), nullable=False
+    conversation_id = Column(UUID(as_uuid=True), ForeignKey("conversations.id"), nullable=False)
+    parent_message_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("messages.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
     )
+    branch_leaf_message_id = Column(UUID(as_uuid=True), nullable=True)
+    attachment_source_message_id = Column(UUID(as_uuid=True), nullable=True)
     role = Column(String(20), nullable=False)  # "user", "assistant", "system"
     content = Column(Text, nullable=False)
     model = Column(String(100), nullable=True)
@@ -479,13 +575,15 @@ class Message(Base):
     # "completed"; live turns progress through "streaming" and may finish
     # as "interrupted" or "error".
     completion_status = Column(String(20), nullable=False, default="completed")
+    response_versions = Column(JSONB, nullable=True)
+    response_version_index = Column(Integer, nullable=True)
 
     created_at = Column(DateTime, default=datetime.utcnow)
 
     # search_vector is a GENERATED ALWAYS AS tsvector column managed by
     # PostgreSQL (see migration f1a5b3c9d2e7). It is NOT mapped as a
     # regular Column here to avoid ORM write attempts — queries that need
-    # it use raw SQL (see app/services/session_search.py).
+    # it use raw SQL (see app/services/chat/session_search.py).
 
     conversation = relationship(
         "Conversation",
@@ -575,9 +673,7 @@ class Document(Base):
     file_size_bytes = Column(Integer, nullable=False, default=0)
     content_hash = Column(String(64), nullable=True, index=True)  # sha256 hex
 
-    scope = Column(
-        String(16), nullable=False, default="private"
-    )  # "private" | "public"
+    scope = Column(String(16), nullable=False, default="private")  # "private" | "public"
     conversation_id = Column(
         UUID(as_uuid=True),
         ForeignKey("conversations.id", ondelete="CASCADE"),
@@ -630,6 +726,13 @@ class DocumentChunk(Base):
     """
 
     __tablename__ = "document_chunks"
+    __table_args__ = (
+        Index(
+            "ix_document_chunks_lens_images",
+            "id",
+            postgresql_where=text("chunk_type = 'image_description' AND image_path IS NOT NULL"),
+        ),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     document_id = Column(
@@ -644,9 +747,7 @@ class DocumentChunk(Base):
     line_start = Column(Integer, nullable=True)
     line_end = Column(Integer, nullable=True)
 
-    chunk_type = Column(
-        String(32), nullable=False, default="text"
-    )  # "text" | "image_description"
+    chunk_type = Column(String(32), nullable=False, default="text")  # "text" | "image_description"
     # For chunk_type="image_description": relative path to the saved image.
     image_path = Column(String(1024), nullable=True)
 
@@ -673,11 +774,9 @@ class Memory(Base):
     source = Column(String(20), default="auto")  # "auto" | "user" | "ai_agent"
     pinned = Column(Boolean, default=False)
     uses = Column(Integer, default=0)
-    conversation_id = Column(
-        UUID(as_uuid=True), ForeignKey("conversations.id"), nullable=True
-    )
+    conversation_id = Column(UUID(as_uuid=True), ForeignKey("conversations.id"), nullable=True)
     # 768-dim to match nomic-embed-text (see migration a8f3c2e1b7d4).
-    # Populated by app.services.embeddings.get_embedding() on insert/update.
+    # Populated by app.services.retrieval.embeddings.get_embedding() on insert/update.
     embedding = Column(Vector(768), nullable=True)
     # GENERATED ALWAYS AS (to_tsvector('simple', text)) STORED — managed by
     # PostgreSQL, used for BM25 keyword ranking in hybrid retrieval.
@@ -748,8 +847,76 @@ class Template(Base):
     description = Column(Text, nullable=True)
     tags = Column(JSONB, nullable=True)  # ["corporate", "minimal", ...]
     thumbnail = Column(Text, nullable=True)  # base64-encoded small preview image
-    path = Column(
-        String(1024), nullable=False
-    )  # relative path: "research_template.pptx"
+    path = Column(String(1024), nullable=False)  # relative path: "research_template.pptx"
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class ImageGeneration(Base):
+    """A direct Images workspace generation, independent of chat messages."""
+
+    __tablename__ = "image_generations"
+    __table_args__ = (Index("ix_image_generations_created_at_id", "created_at", "id"),)
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    prompt = Column(Text, nullable=False)
+    model = Column(String(200), nullable=False)
+    seed = Column(BigInteger, nullable=False)
+    parameters = Column(JSONB, nullable=False)
+    width = Column(Integer, nullable=False)
+    height = Column(Integer, nullable=False)
+    elapsed_seconds = Column(Float, nullable=False)
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        index=True,
+    )
+
+
+class LensImage(Base):
+    """Derived index data. Original bytes belong to a document, chunk, or message."""
+
+    __tablename__ = "lens_images"
+    __table_args__ = (
+        CheckConstraint(
+            "num_nonnulls(document_id, document_chunk_id, message_id, generation_id) = 1 AND ((message_id IS NULL AND output_index IS NULL) OR (message_id IS NOT NULL AND output_index IS NOT NULL AND output_index >= 0))",
+            name="lens_image_one_source",
+        ),
+        UniqueConstraint("message_id", "output_index"),
+        UniqueConstraint("document_chunk_id", name="uq_lens_images_document_chunk"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    document_id = Column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), unique=True
+    )
+    document_chunk_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "document_chunks.id",
+            name="fk_lens_images_document_chunk",
+            ondelete="CASCADE",
+        ),
+    )
+    message_id = Column(UUID(as_uuid=True), ForeignKey("messages.id", ondelete="CASCADE"))
+    generation_id = Column(
+        UUID(as_uuid=True), ForeignKey("image_generations.id", ondelete="CASCADE"), unique=True
+    )
+    output_index = Column(Integer)
+    thumbnail = Column(LargeBinary)
+    retry_at = Column(DateTime(timezone=True))
+    error = Column(Text)
+    ocr_text = Column(Text)
+    visual_version = Column(String(128))
+    visual_embedding = Column(Vector(768))
+    semantic_version = Column(String(128))
+
+
+class LensPassage(Base):
+    __tablename__ = "lens_passages"
+
+    image_id = Column(
+        UUID(as_uuid=True), ForeignKey("lens_images.id", ondelete="CASCADE"), primary_key=True
+    )
+    position = Column(Integer, primary_key=True)
+    embedding = Column(Vector(384), nullable=False)

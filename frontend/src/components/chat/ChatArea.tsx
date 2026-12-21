@@ -1,20 +1,28 @@
+import { ProjectChatControls } from "@/components/projects/ProjectChatControls";
+import { regenerationHistory } from "@/lib/chatRegeneration";
+import type { ArtifactChatDraft, PinnedArtifact } from "@/api/artifactsClient";
 import { useRef, useEffect, useCallback, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useLocation, useParams, useNavigate } from "react-router-dom";
 import { MobileMenuButton } from "@/components/layout/Sidebar";
 import { MessageBubble } from "@/components/chat/MessageBubble";
-import { InputArea } from "@/components/chat/InputArea";
+import { CoderTaskPanel } from "@/components/chat/CoderTaskPanel";
+import { InputArea, parseSlashCommand } from "@/components/chat/InputArea";
 import { VoiceCallPanel } from "@/components/chat/VoiceCallPanel";
 import { WelcomeScreen } from "@/components/chat/WelcomeScreen";
-import {
-  useChatStore,
-  type ToolCallResult,
-  type Deliverable as DelivType,
-} from "@/store/chatStore";
+import { useChatStore, type ToolCallResult } from "@/store/chatStore";
 import { useUIStore } from "@/store/uiStore";
 import { useSandboxStore } from "@/store/sandboxStore";
 import { useMemoryStore } from "@/store/memoryStore";
 import { useT } from "@/store/settingsStore";
-import { Brain, Check, ChevronDown, Loader2, Mic } from "lucide-react";
+import {
+  Brain,
+  Check,
+  ChevronDown,
+  Clock,
+  Loader2,
+  Mic,
+  Save,
+} from "lucide-react";
 import {
   streamChat,
   streamChatWithFiles,
@@ -24,6 +32,7 @@ import {
   type StreamCallbacks,
 } from "@/api/stream";
 import type { RetrievedSourceDTO } from "@/api/documentsClient";
+import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { createDebugLogger } from "@/lib/debug";
 import {
@@ -90,6 +99,42 @@ export function ChatArea({
       : undefined,
   );
   const messages = conv?.messages ?? [];
+  useEffect(() => {
+    function discardTemporaryChats(event: PageTransitionEvent) {
+      if (event.persisted) return;
+      for (const chat of useChatStore.getState().conversations) {
+        if (chat.temporary && !chat.saving) {
+          navigator.sendBeacon(`/api/chat/temporary/${chat.id}/discard`);
+        }
+      }
+    }
+    window.addEventListener("pagehide", discardTemporaryChats);
+    return () => window.removeEventListener("pagehide", discardTemporaryChats);
+  }, []);
+  const [temporaryMode, setTemporaryMode] = useState(false);
+  const location = useLocation();
+  const artifactDraft = (
+    location.state as { artifactChatDraft?: ArtifactChatDraft } | null
+  )?.artifactChatDraft;
+  useEffect(() => {
+    if (artifactDraft) setTemporaryMode(false);
+  }, [artifactDraft]);
+  const [saveErrorId, setSaveErrorId] = useState<string | null>(null);
+  const home = !notebookMode && !effectiveConvId;
+  const temporary = conv?.temporary === true || (home && temporaryMode);
+  const saveTemporaryConversation = useChatStore(
+    (s) => s.saveTemporaryConversation,
+  );
+
+  async function saveTemporary() {
+    if (!conv) return;
+    setSaveErrorId(null);
+    try {
+      await saveTemporaryConversation(conv.id);
+    } catch {
+      setSaveErrorId(conv.id);
+    }
+  }
 
   // ── Voice session state (reactive, for indicators) ──
   const voiceState = useVoiceStore((s) => s.voiceState);
@@ -125,7 +170,7 @@ export function ChatArea({
       .getState()
       .conversations.find((c) => c.id === urlConvId);
 
-    if (existsInStore?.messages.length) {
+    if (existsInStore?.temporary || existsInStore?.messages.length) {
       // Already in store — just set as active and load messages if needed
       useChatStore.getState().setActiveConversation(urlConvId);
       setHydratedConvId(urlConvId);
@@ -222,6 +267,7 @@ export function ChatArea({
       // Capture values for the closure — these won't change after this point
       const capturedConvId = convId;
       const capturedIsFromHomePage = isFromHomePage;
+      let automationMonitoring = false;
       const capturedGeneration = ++streamGenerationRef.current;
       const terminalToolIds = new Set<string>();
       const streamedToolTypes = new Map<string, ToolCallResult["type"]>();
@@ -244,6 +290,9 @@ export function ChatArea({
       };
 
       return {
+        onAutomationMonitoring: () => {
+          automationMonitoring = true;
+        },
         onToken: (token: string) =>
           useChatStore
             .getState()
@@ -348,25 +397,10 @@ export function ChatArea({
         },
         // Deliverables — add to the message's deliverables array so the
         // download badges show up immediately (without page refresh).
-        onDeliverables: (
-          deliverables: Array<{
-            type: string;
-            format: string;
-            filename: string;
-            file_path: string;
-            download_url: string;
-            report_id?: string;
-            created_at?: number;
-          }>,
-          _toolCallId: string,
-        ) => {
+        onDeliverables: (deliverables) => {
           useChatStore
             .getState()
-            .addDeliverables(
-              capturedConvId,
-              assistantMsgId,
-              deliverables as DelivType[],
-            );
+            .addDeliverables(capturedConvId, assistantMsgId, deliverables);
         },
         // Document digestion progress — emitted while chat-uploaded
         // documents are being extracted/chunked/embedded. Surface it
@@ -470,19 +504,19 @@ export function ChatArea({
                 .loadForConversation(capturedConvId);
             }
             terminalToolIds.add(toolCall.id);
-            setRightPanelOpen(true);
-            setRightPanelTab("code");
+            if (!useUIStore.getState().activeSideTab) setRightPanelOpen(true);
+            setRightPanelTab("code", true);
             if (toolCall.language === "shell" && toolCall.code) {
               addTerminalLine(`$ ${toolCall.code}`);
             } else {
               addTerminalLine(generalCodeExecCommand(toolCall.id));
             }
           } else if (toolCall.type === "preview") {
-            setRightPanelOpen(true);
-            setRightPanelTab("preview");
+            if (!useUIStore.getState().activeSideTab) setRightPanelOpen(true);
+            setRightPanelTab("preview", true);
           } else if (toolCall.type === "sandbox") {
-            setRightPanelOpen(true);
-            setRightPanelTab("code");
+            if (!useUIStore.getState().activeSideTab) setRightPanelOpen(true);
+            setRightPanelTab("code", true);
           }
         },
         onToolCallUpdate: (
@@ -517,8 +551,8 @@ export function ChatArea({
           }
           if (updates.previewUrl) {
             selectPreview(updates.previewUrl, updates.previewPort);
-            setRightPanelOpen(true);
-            setRightPanelTab("preview");
+            if (!useUIStore.getState().activeSideTab) setRightPanelOpen(true);
+            setRightPanelTab("preview", true);
           }
           if (
             updates.refreshFiles ||
@@ -548,24 +582,44 @@ export function ChatArea({
                 completionStatus: "completed",
               });
           }
+          if (current?.responseVersions) {
+            const completed = {
+              ...current,
+              responseVersions: undefined,
+              responseVersionIndex: undefined,
+              isStreaming: false,
+              completionStatus:
+                current.completionStatus === "streaming"
+                  ? ("completed" as const)
+                  : current.completionStatus,
+            };
+            useChatStore
+              .getState()
+              .updateMessage(capturedConvId, assistantMsgId, {
+                responseVersions: [...current.responseVersions, completed],
+                responseVersionIndex: current.responseVersions.length,
+              });
+          }
           useChatStore
             .getState()
             .setStreaming(capturedConvId, assistantMsgId, false);
           if (
             current?.completionStatus !== "interrupted" &&
-            current?.completionStatus !== "error"
+            current?.completionStatus !== "error" &&
+            !automationMonitoring
           ) {
             const completedConversation = useChatStore
               .getState()
               .conversations.find((item) => item.id === capturedConvId);
-            notifyResponseCompleted({
-              conversationId: capturedConvId,
-              responseId: assistantMsgId,
-              conversationTitle:
-                completedConversation?.title || t("chat.newChat"),
-              origin,
-              responsePreview: completionPreview(current?.content ?? ""),
-            });
+            if (!completedConversation?.temporary)
+              notifyResponseCompleted({
+                conversationId: capturedConvId,
+                responseId: assistantMsgId,
+                conversationTitle:
+                  completedConversation?.title || t("chat.newChat"),
+                origin,
+                responsePreview: completionPreview(current?.content ?? ""),
+              });
           }
           // Only redirect if the stream generation matches (user hasn't navigated away)
           // and this conversation was created from the home page.
@@ -594,6 +648,27 @@ export function ChatArea({
           useChatStore
             .getState()
             .setStreaming(capturedConvId, assistantMsgId, false);
+          const failed = useChatStore
+            .getState()
+            .conversations.find((c) => c.id === capturedConvId)
+            ?.messages.find((m) => m.id === assistantMsgId);
+          if (failed?.responseVersions) {
+            useChatStore
+              .getState()
+              .updateMessage(capturedConvId, assistantMsgId, {
+                responseVersions: [
+                  ...failed.responseVersions,
+                  {
+                    ...failed,
+                    responseVersions: undefined,
+                    responseVersionIndex: undefined,
+                    isStreaming: false,
+                    completionStatus: "error",
+                  },
+                ],
+                responseVersionIndex: failed.responseVersions.length,
+              });
+          }
           // Still redirect even on error so the URL reflects the conversation
           // (only if the user hasn't navigated away)
           if (
@@ -620,20 +695,38 @@ export function ChatArea({
       content: string,
       options?: {
         modelOverride?: string;
+        reuseUserMessageId?: string;
+        regenerateMessageId?: string;
+        resumeCoderTaskId?: string;
         shrug?: boolean;
         images?: File[];
         documents?: File[];
+        selectedSourceIds?: string[];
+        pinnedArtifact?: PinnedArtifact;
+        selectedSourceTitles?: Record<string, string>;
       },
     ) => {
       const store = useChatStore.getState();
 
       // Determine which conversation to use
       let convId = effectiveConvId;
+      if (store.isStreaming || store.isChangingBranch || conv?.saving) return;
       const isFromHomePage = !urlConvId && !pendingConvId;
 
-      if (!convId) {
+      if (convId && artifactDraft?.conversationId === convId) {
+        // History state survives reloads. Discard the composer draft when
+        // sending, while the message below keeps its pinned source.
+        const { pathname, search, hash, state } = location;
+        const nextState = { ...state };
+        delete nextState.artifactChatDraft;
+        navigate(
+          { pathname, search, hash },
+          { replace: true, state: nextState },
+        );
+      } else if (!convId) {
         log("No active conversation — creating one...");
-        convId = await store.createConversation();
+        convId = await store.createConversation(temporary);
+        if (temporary) setTemporaryMode(false);
         log(`Created conversation: ${convId}`);
 
         // Make the durable conversation addressable before starting any
@@ -644,9 +737,10 @@ export function ChatArea({
         }
       }
 
-      log(
-        `handleSend  content=${content.slice(0, 60)}  modelOverride=${options?.modelOverride}  images=${options?.images?.length ?? 0}  docs=${options?.documents?.length ?? 0}`,
-      );
+      if (!temporary)
+        log(
+          `handleSend  content=${content.slice(0, 60)}  modelOverride=${options?.modelOverride}  images=${options?.images?.length ?? 0}  docs=${options?.documents?.length ?? 0}`,
+        );
 
       // Use model override if provided, otherwise use selected model
       const modelForMessage = options?.modelOverride ?? store.selectedModel;
@@ -655,31 +749,85 @@ export function ChatArea({
       const convBeforeSend = useChatStore
         .getState()
         .conversations.find((c) => c.id === convId);
+      const regenerationIndex = options?.regenerateMessageId
+        ? (convBeforeSend?.messages.findIndex(
+            (m) => m.id === options.regenerateMessageId,
+          ) ?? -1)
+        : -1;
+      const history = options?.regenerateMessageId
+        ? regenerationHistory(
+            convBeforeSend?.messages ?? [],
+            options.regenerateMessageId,
+          )
+        : (convBeforeSend?.messages ?? []);
+      if (!history) return;
+      if (
+        options?.reuseUserMessageId &&
+        (history[history.length - 1]?.id !== options.reuseUserMessageId ||
+          history[history.length - 1]?.role !== "user")
+      )
+        return;
       const allMessages = [
-        ...(convBeforeSend?.messages ?? []).map((m) => ({
+        ...history.map((m) => ({
           role: m.role,
           content: m.content,
         })),
-        { role: "user" as const, content },
+        ...(options?.regenerateMessageId || options?.reuseUserMessageId
+          ? []
+          : [{ role: "user" as const, content }]),
       ];
 
       // Now add the user and assistant messages to the store for UI display
       // Capture the user message ID so we can attach document digestion
       // progress events to it later (real-time inline progress indicator).
-      const userMsgId = store.addMessage(convId, {
-        role: "user",
-        content,
-        shrugOverlay: options?.shrug,
-        hasImage: !!(options?.images && options.images.length > 0),
-        hasDocument: !!(options?.documents && options.documents.length > 0),
-        imageCount: options?.images?.length ?? 0,
-        documentCount: options?.documents?.length ?? 0,
-      });
-      const assistantMsgId = store.addMessage(convId, {
-        role: "assistant",
-        content: "",
-        model: modelForMessage,
-      });
+      const userMsgId =
+        options?.regenerateMessageId || options?.reuseUserMessageId
+          ? history[history.length - 1].id
+          : store.addMessage(convId, {
+              role: "user",
+              content,
+              shrugOverlay: options?.shrug,
+              hasImage: !!(options?.images && options.images.length > 0),
+              hasDocument: !!(
+                options?.documents && options.documents.length > 0
+              ),
+              imageCount: options?.images?.length ?? 0,
+              localImageFiles: options?.images,
+              documentCount: options?.documents?.length ?? 0,
+              selectedSourceIds: options?.selectedSourceIds,
+              pinnedArtifact: options?.pinnedArtifact,
+              selectedSourceTitles: options?.selectedSourceTitles,
+            });
+      const previousResponse =
+        regenerationIndex >= 0
+          ? convBeforeSend!.messages[regenerationIndex]
+          : undefined;
+      const versions = previousResponse
+        ? (previousResponse.responseVersions ?? [
+            { ...previousResponse, responseVersions: undefined },
+          ])
+        : undefined;
+      const assistantMsgId =
+        options?.regenerateMessageId ??
+        store.addMessage(convId, {
+          role: "assistant",
+          content: "",
+          model: options?.resumeCoderTaskId ? undefined : modelForMessage,
+        });
+      if (previousResponse) {
+        store.updateMessage(convId, assistantMsgId, {
+          content: "",
+          blocks: [],
+          deliverables: [],
+          generationDuration: undefined,
+          completedAt: undefined,
+          completionStatus: "streaming",
+          activeActivities: [],
+          model: modelForMessage,
+          responseVersions: versions,
+          responseVersionIndex: versions!.length,
+        });
+      }
       store.setStreaming(convId, assistantMsgId, true);
 
       // Optimistic preview title from the first user message — shows
@@ -694,8 +842,11 @@ export function ChatArea({
         currentConv.messages.length <= 2 &&
         (!currentConv.title || currentConv.title === "New Chat")
       ) {
+        const text = content.trim();
         const title =
-          content.length > 40 ? content.slice(0, 40) + "..." : content;
+          text.length > 40
+            ? text.slice(0, 40) + "..."
+            : text || currentConv.title;
         useChatStore.setState((s) => ({
           conversations: s.conversations.map((c) =>
             c.id === convId ? { ...c, title } : c,
@@ -712,14 +863,37 @@ export function ChatArea({
       const callbacks = buildStreamCallbacks(capturedConvId, assistantMsgId, {
         userMsgId,
         content,
-        isFromHomePage: capturedIsFromHomePage,
+        isFromHomePage: capturedIsFromHomePage && !temporary,
         origin: "text",
       });
 
       const streamOptions = {
         conversationId: capturedConvId,
+        temporary,
+        userMessageId: userMsgId,
+        attachmentSourceMessageId:
+          options?.reuseUserMessageId || options?.regenerateMessageId
+            ? (history[history.length - 1]?.attachmentSourceMessageId ??
+              userMsgId)
+            : userMsgId,
+        activeMessageIds: [
+          ...new Set([
+            ...history.flatMap((m) => [
+              m.id,
+              ...(m.attachmentSourceMessageId
+                ? [m.attachmentSourceMessageId]
+                : []),
+            ]),
+            userMsgId,
+          ]),
+        ],
         modelOverride: options?.modelOverride,
         shrug: options?.shrug,
+        reuseUserMessageId: options?.reuseUserMessageId,
+        regenerateMessageId: options?.regenerateMessageId,
+        resumeCoderTaskId: options?.resumeCoderTaskId,
+        selectedSourceIds: options?.selectedSourceIds,
+        pinnedArtifact: options?.pinnedArtifact,
       };
 
       try {
@@ -745,7 +919,9 @@ export function ChatArea({
             `Calling streamChat  model=${modelForMessage}  convId=${capturedConvId}  messages=${allMessages.length}`,
           );
           await streamChat(
-            allMessages,
+            options?.resumeCoderTaskId
+              ? [{ role: "user", content }]
+              : allMessages,
             modelForMessage,
             callbacks,
             streamOptions,
@@ -770,8 +946,12 @@ export function ChatArea({
     },
     [
       effectiveConvId,
+      temporary,
+      conv?.saving,
       urlConvId,
       pendingConvId,
+      artifactDraft,
+      location,
       navigate,
       addTerminalLine,
       setRightPanelOpen,
@@ -783,8 +963,10 @@ export function ChatArea({
   // ── Voice session (one per ChatArea; drives the same store) ──
   const voiceSession = useVoiceSession({
     conversationId: effectiveConvId,
+    temporary,
     buildStreamCallbacks,
     onConversationCreated: (convId) => {
+      setTemporaryMode(false);
       setPendingConvId(convId);
       navigate(`/${convId}`, { replace: true });
     },
@@ -797,6 +979,9 @@ export function ChatArea({
   useEffect(() => {
     if (
       !urlConvId ||
+      useChatStore
+        .getState()
+        .conversations.some((c) => c.id === urlConvId && c.temporary) ||
       hydratedConvId !== urlConvId ||
       resumedConversationsRef.current.has(urlConvId)
     ) {
@@ -840,6 +1025,11 @@ export function ChatArea({
             message.role === "assistant" &&
             message.completionStatus === "streaming",
         );
+      // The run can finish between opening the SSE connection and refreshing
+      // its durable snapshot. In that case the final reply is already loaded.
+      const latest = current?.messages[current.messages.length - 1];
+      if (!persisted && latest?.role === "assistant") return null;
+
       const assistantMsgId =
         persisted?.id ??
         refreshedStore.addMessage(urlConvId, {
@@ -865,9 +1055,15 @@ export function ChatArea({
             ? "voice"
             : "text",
       });
-    }).catch((error) => {
-      log("Failed to resume stream for %s: %s", urlConvId, String(error));
-    });
+    })
+      .then((connected) => {
+        if (!connected && hasStreamingAssistant) {
+          void useChatStore.getState().loadMessages(urlConvId);
+        }
+      })
+      .catch((error) => {
+        log("Failed to resume stream for %s: %s", urlConvId, String(error));
+      });
   }, [urlConvId, hydratedConvId, buildStreamCallbacks]);
 
   const handleStopResponse = useCallback(() => {
@@ -881,12 +1077,30 @@ export function ChatArea({
   // Listen for regenerate events from MessageBubble
   useEffect(() => {
     const handler = (e: Event) => {
-      const { content } = (e as CustomEvent).detail;
-      handleSend(content, { modelOverride: undefined, shrug: false });
+      const {
+        content,
+        conversationId,
+        selectedSourceIds,
+        pinnedArtifact,
+        selectedSourceTitles,
+        regenerateMessageId,
+        reuseUserMessageId,
+      } = (e as CustomEvent).detail;
+      if (conversationId !== effectiveConvId) return;
+      const { command } = parseSlashCommand(content);
+      handleSend(content, {
+        reuseUserMessageId,
+        regenerateMessageId,
+        modelOverride: command?.modelOverride,
+        shrug: command?.shrug,
+        selectedSourceIds,
+        pinnedArtifact,
+        selectedSourceTitles,
+      });
     };
     window.addEventListener("regenerate-message", handler);
     return () => window.removeEventListener("regenerate-message", handler);
-  }, [handleSend]);
+  }, [effectiveConvId, handleSend]);
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -921,7 +1135,67 @@ export function ChatArea({
           <h2 className="text-[13.5px] font-medium text-foreground truncate">
             {conv?.title ?? "New Chat"}
           </h2>
+          {conv &&
+            !conv.temporary &&
+            !conv.isNotebook &&
+            !conv.id.startsWith("local-") &&
+            !home && (
+              <ProjectChatControls
+                key={conv.id}
+                chat={conv}
+                disabled={isStreaming || voiceState !== "inactive"}
+              />
+            )}
+          {home && (
+            <Button
+              type="button"
+              size="sm"
+              variant={temporaryMode ? "secondary" : "ghost"}
+              className="ms-auto shrink-0"
+              aria-pressed={temporaryMode}
+              disabled={voiceState !== "inactive" || isStreaming}
+              onClick={() => setTemporaryMode((enabled) => !enabled)}
+            >
+              <Clock />
+              {t("temporaryChat.title")}
+            </Button>
+          )}
+          {conv?.temporary && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="ms-auto shrink-0"
+              disabled={
+                conv.saving ||
+                voiceState !== "inactive" ||
+                !messages.length ||
+                messages.some((m) => m.isStreaming)
+              }
+              onClick={() => void saveTemporary()}
+            >
+              {conv.saving ? (
+                <Loader2 className="motion-safe:animate-spin" />
+              ) : (
+                <Save />
+              )}
+              {t(conv.saving ? "temporaryChat.saving" : "temporaryChat.save")}
+            </Button>
+          )}
         </div>
+        {temporary && (
+          <p className="mx-auto mt-1.5 max-w-210 text-xs text-muted-foreground">
+            {t("temporaryChat.description")}
+          </p>
+        )}
+        {conv?.temporary && saveErrorId === conv.id && (
+          <p
+            role="alert"
+            className="mx-auto mt-1.5 max-w-210 text-xs text-danger"
+          >
+            {t("temporaryChat.saveError")}
+          </p>
+        )}
       </div>
 
       <VoiceCallPanel
@@ -1035,7 +1309,22 @@ export function ChatArea({
       )}
 
       <InputArea
+        taskActivity={
+          <CoderTaskPanel
+            conversationId={temporary ? null : effectiveConvId}
+            streaming={isStreaming}
+            onResume={(id) =>
+              handleSend(t("coderTask.resumeMessage"), {
+                resumeCoderTaskId: id,
+              })
+            }
+          />
+        }
         sourceGrounded={notebookMode}
+        conversationId={effectiveConvId}
+        canDelegateToCoder={!temporary && !notebookMode && (home || !!conv)}
+        temporary={temporary}
+        saving={conv?.saving}
         onSend={handleSend}
         isStreaming={isStreaming}
         onStartVoice={voiceSession.toggleVoice}

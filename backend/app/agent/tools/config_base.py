@@ -18,14 +18,15 @@ Principle (task spec):
 
 Adding configuration for a new tool:
 
-1. (optional) declare a ``ToolConfigDefinition`` next to your tool class
-   and ``register_config`` it — only tools with CUSTOM settings need one.
+1. (optional) declare a ``ToolConfigDefinition`` as ``TOOL_CONFIG`` next to
+   your tool class — only tools with CUSTOM settings need one.
    Every registered tool automatically gets the universal settings
    (enabled / always_load / tags / model) even without a
    definition.
 2. Define its default JSON (``custom_defaults``).
 3. Define its schema/metadata (``custom_schema``).
-4. The backend discovers it at startup (config_store seeds the DB row).
+4. Add the tool module/class to app.agent.bootstrap; startup registers
+   the tool and its TOOL_CONFIG before config_store seeds the DB row.
 5. The frontend automatically knows the tool exists (GET /api/tools).
 6. If the tool deserves a dedicated settings UI, add a tool-specific
    React component (frontend tools registry); otherwise the frontend
@@ -134,6 +135,7 @@ class ToolConfigDefinition:
         # fallback). None → the general chat model.
         model_task_slot: Optional[str] = None,
         model_fallback_role: Optional[str] = None,
+        profile_models: Optional[Callable[[], List[Dict[str, str]]]] = None,
     ):
         self.tool_name = tool_name
         self.display_name = display_name
@@ -144,6 +146,8 @@ class ToolConfigDefinition:
         self.validate_custom = validate_custom
         self.model_task_slot = model_task_slot
         self.model_fallback_role = model_fallback_role
+        # Profile-managed models are displayed read-only and bypass chat overrides.
+        self.profile_models = profile_models
 
     def universal_defaults(self) -> Dict[str, Any]:
         """Universal settings defaults, preserving current behavior."""
@@ -200,10 +204,10 @@ class ToolConfigDefinition:
 class _ConfigRegistry:
     """tool_name → ToolConfigDefinition.
 
-    Mirrors the ToolRegistry pattern: definitions register themselves at
-    import time (from the tool modules), and everything downstream
+    Mirrors the ToolRegistry pattern: startup bootstrap registers definitions
+    declared alongside tool implementations, and everything downstream
     (seeding, API, frontend metadata) is derived from the registries —
-    no central hardcoded switch statement anywhere.
+    configuration defaults remain owned by their tool modules.
     """
 
     def __init__(self):

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from app.api.skills import router
 from app.agent.base import ToolType
 from app.agent.tools.load_skill import LoadSkillTool
-from app.services import skills
+from app.services.skills import store as skills
 
 
 @pytest.fixture(autouse=True)

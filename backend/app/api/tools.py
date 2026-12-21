@@ -23,7 +23,7 @@ from pydantic import BaseModel
 
 from app.agent.base import get_tool_registry
 from app.agent.tools import config_store
-from app.services import search_services
+from app.services.web import search_services
 from app.agent.tools.config_base import config_registry
 from app.services import secrets as secret_store
 

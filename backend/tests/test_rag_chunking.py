@@ -13,7 +13,7 @@ These tests pin down:
   - Multi-page chunking (page boundaries are respected)
 """
 
-from app.services import rag
+from app.services.retrieval import rag
 
 # ─── Adaptive chunk size selection ──────────────────────────────────
 

@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/lib/appDialogs";
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Plus,
@@ -198,9 +199,9 @@ export function TemplatesSection() {
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             className="text-danger focus:text-danger [&_svg]:text-danger"
-                            onSelect={() => {
+                            onSelect={async () => {
                               if (
-                                confirm(
+                                await confirmDialog(
                                   t("workspace.templates.deleteConfirm", {
                                     name: tpl.display_name,
                                   }),

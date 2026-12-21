@@ -22,14 +22,13 @@ import logging
 import time
 from typing import Any, Dict, List, Optional
 
-from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType, tool_registry
+from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
 from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
-    register_config,
 )
 from app.db.session import async_session_factory
-from app.services.session_search import (
+from app.services.chat.session_search import (
     search_past_messages,
     format_results_for_llm,
 )
@@ -107,6 +106,8 @@ class SearchPastConversationsTool(BaseTool):
                     query=query,
                     limit=_configured_max_results(),
                     exclude_conversation_id=conversation_id,
+                    scoped=True,
+                    project_id=kwargs.get("_project_id"),
                 )
         except Exception as e:
             _log("search FAILED: %s", e)
@@ -197,9 +198,8 @@ SPC_CONFIG = ToolConfigDefinition(
     validate_custom=_validate_spc_custom,
 )
 
-register_config(SPC_CONFIG)
+TOOL_CONFIG = SPC_CONFIG
 
 
 # Register the tool
-tool_registry.register(SearchPastConversationsTool())
 logger.info("[search_past_conv] SearchPastConversationsTool registered")
