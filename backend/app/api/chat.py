@@ -955,17 +955,20 @@ async def _chat_stream(
                 "X-Accel-Buffering": "no",
             },
         )
-    active_stream = await start_stream(
-        str(_conv_id),
-        generate(),
-        **(
-            {"replace_existing": False}
-            if request.resume_coder_task_id
-            or request.regenerate_message_id
-            or request.reuse_user_message_id
-            else {}
-        ),
-    )
+    try:
+        active_stream = await start_stream(
+            str(_conv_id),
+            generate(),
+            **(
+                {"replace_existing": False}
+                if request.resume_coder_task_id
+                or request.regenerate_message_id
+                or request.reuse_user_message_id
+                else {}
+            ),
+        )
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
     return StreamingResponse(
         active_stream.subscribe(),
         media_type="text/event-stream",
@@ -1495,7 +1498,10 @@ async def chat_stream_multipart(
                 "X-Accel-Buffering": "no",
             },
         )
-    active_stream = await start_stream(str(_conv_id), generate())
+    try:
+        active_stream = await start_stream(str(_conv_id), generate())
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
     return StreamingResponse(
         active_stream.subscribe(),
         media_type="text/event-stream",
