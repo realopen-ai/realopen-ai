@@ -46,7 +46,7 @@ flowchart TB
         Ollama["Ollama · language, vision, embedding models"]
         Runtime["Host runtime · :8766"]
         Voice["ASR + TTS · platform-specific acceleration"]
-        Sandbox["Docker sandboxes · persistent /workspace volumes"]
+        Sandbox["Docker sandboxes · persistent /workspace storage"]
     end
 
     Browser --> Gateway --> API
@@ -157,7 +157,7 @@ The right panel provides:
 
 Project helpers use **6969** for backend servers and **6767** for frontend servers. The preview prioritizes the frontend when available. Host access uses the published/assigned port; check the preview address rather than assuming a fixed port is free when multiple workspaces are running.
 
-Workspace files live in Docker-managed named volumes mounted at `/workspace`, not in a visible host `sandbox/workspace/` directory. Stopping or recreating the compute container preserves the volume; deleting a workspace removes its data. Agent command history is stored in PostgreSQL.
+Workspace files live on the host under `data/sandboxes/` and are mounted at `/workspace`. Workspaces created before the storage migration keep using their Docker volume until migrated. Stopping or recreating the compute container preserves the files; deleting a workspace removes its data. Agent command history is stored in PostgreSQL.
 
 ## Configuration
 
@@ -203,7 +203,7 @@ Model roles include `default` (general chat), `default_coder`, `default_utility`
 | `make test` | Run both suites |
 | `make coverage` | Backend coverage report with an 80% minimum |
 
-**Destructive:** `make clean` removes Compose containers, volumes, and images. Back up important data first. `make tunnel` enables optional Ngrok access and requires separate configuration; do not expose the app casually.
+**Destructive:** `make clean` removes Compose containers, Compose-managed volumes, and locally built images. Files under `data/` are kept, but back up important data first. `make tunnel` enables optional Ngrok access and requires separate configuration; do not expose the app casually.
 
 ## Development and tests
 
@@ -277,7 +277,7 @@ realopen-ai/
 
 ## Persistence and safety
 
-Compose named volumes hold PostgreSQL data, uploads, module state, and caches. The host `data/` directory stores shared runtime resources such as Hugging Face downloads, custom voices, and skills. Coding workspaces use their own named Docker volumes.
+The host `data/` directory holds PostgreSQL data, uploads, module state, caches, and shared runtime resources such as Hugging Face downloads, custom voices, and skills. Coding workspaces live under `data/sandboxes/`; workspaces that have not been migrated remain in their Docker volumes.
 
 The host runtime binds to loopback and has Docker-management capabilities. Keep it private. Sandbox containers are a separation boundary, not a guarantee that arbitrary code is safe. Review imported skills/scripts and generated code before running them.
 

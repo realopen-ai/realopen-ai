@@ -30,7 +30,7 @@ make up           # Production stack
 make logs-backend
 ```
 
-Development exposes **http://localhost:8000**, including **/docs** and **/api/health**. Production reaches the backend through Nginx. Container startup applies Alembic migrations before starting Uvicorn.
+Development exposes **http://localhost:8000**, including **/api/docs** and **/api/health**. Production reaches the backend through Nginx. Container startup applies Alembic migrations before starting Uvicorn.
 
 Local dependency installation:
 
@@ -45,7 +45,7 @@ Avoid activating an unrelated virtual environment before using Poetry. Running t
 
 Text uses SSE. Active generation is owned by the backend rather than the browser connection, with incremental message persistence and reconnectable events. Browser reload recovery requires the backend process to remain alive; active streams are not durable jobs across backend restarts.
 
-Voice and terminals use WebSockets. Workspace command history is stored in PostgreSQL, while workspace files live in Docker-managed volumes. Imported local skills and host runtime resources are stored under the shared `data/` directory.
+Voice and terminals use WebSockets. Workspace command history is stored in PostgreSQL, while workspace files live on the host under `data/sandboxes/`. Imported local skills and host runtime resources are stored under the shared `data/` directory.
 
 ## Tests and checks
 

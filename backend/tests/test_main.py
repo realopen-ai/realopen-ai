@@ -473,10 +473,9 @@ async def test_lifespan_setup_mode_skips_module_config(main, monkeypatch, mocked
 
 
 @pytest.mark.asyncio
-async def test_lifespan_survives_all_startup_failures(main, monkeypatch, mocked_lifespan_deps):
-    """Every startup step is wrapped in try/except — the app must still boot."""
+async def test_lifespan_survives_optional_startup_failures(main, monkeypatch, mocked_lifespan_deps):
+    """Optional startup steps are wrapped in try/except — the app must still boot."""
     monkeypatch.setattr(main, "_detect_setup_mode", lambda: False)
-    mocked_lifespan_deps.upgrade.side_effect = RuntimeError("db unreachable")
     mocked_lifespan_deps.seed_templates.side_effect = RuntimeError("seed failed")
     mocked_lifespan_deps.seed_and_load.side_effect = RuntimeError("config store down")
     mocked_lifespan_deps.verify_deps.side_effect = RuntimeError("apt broken")
@@ -486,6 +485,20 @@ async def test_lifespan_survives_all_startup_failures(main, monkeypatch, mocked_
         pass
 
     mocked_lifespan_deps.apply_config.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_lifespan_stops_when_migration_fails(main, monkeypatch, mocked_lifespan_deps):
+    """Running on an outdated schema is worse than not starting."""
+    monkeypatch.setattr(main, "_detect_setup_mode", lambda: False)
+    mocked_lifespan_deps.upgrade.side_effect = RuntimeError("bad revision")
+
+    with pytest.raises(RuntimeError, match="Database migration failed"):
+        async with main.lifespan(main.app):
+            pytest.fail("the app must not start")
+
+    mocked_lifespan_deps.seed_templates.assert_not_awaited()
+    mocked_lifespan_deps.seed_and_load.assert_not_awaited()
 
 
 @pytest.mark.asyncio

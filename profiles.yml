@@ -447,10 +447,10 @@ profiles:
         description: "Ornith 1.5 35B-A3B — Metal workspace coding agent"
         size: "23 GB"
 
-      - id: qwen3:9b
+      - id: qwen3:8b
         type: chat
         role: default_utility
-        description: "Qwen3 9B — lighter model for background memory extraction / audit"
+        description: "Qwen3 8B — lighter model for background memory extraction / audit"
         size: "5.2 GB"
 
       - id: qwen3.5:2b-nvfp4
