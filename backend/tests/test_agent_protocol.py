@@ -1561,6 +1561,45 @@ async def test_partial_corrections_are_kept_for_the_next_repair_round(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("added", [True, False])
+async def test_missing_items_are_requested_once_then_saved(agent, monkeypatch, added):
+    monkeypatch.setattr(
+        agent,
+        "get_parameters",
+        lambda: {
+            "requested_count": {"type": "integer"},
+            "items": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"name": {"type": "string"}},
+                    "required": ["name"],
+                },
+            },
+        },
+    )
+    monkeypatch.setattr(agent, "get_required_params", lambda: ["items"])
+    monkeypatch.setattr(agent, "counted_items", ("items", "name"))
+    correction = {"path": "/items/1", "value": {"name": "second"}}
+    body = {"tool": "echo", "corrections": [correction]}
+    arguments = {"requested_count": 2, "items": [{"name": "first"}]}
+    script(
+        monkeypatch,
+        [
+            [{"tool_calls": [call(deepcopy(arguments))], "done": True}],
+            [{"content": json.dumps(body) if added else "Sorry", "done": True}],
+            [{"content": "Done", "done": True}],
+        ],
+    )
+    events = await run()
+    names = ["first", "second"] if added else ["first"]
+    assert [item["items"] for item in agent.executed] == [
+        [{"name": name} for name in names]
+    ]
+    assert not any(event["event"] == "error" for event in events)
+
+
+@pytest.mark.asyncio
 async def test_schema_deferred_guesses_are_excluded_from_later_repair_context(
     agent, monkeypatch
 ):

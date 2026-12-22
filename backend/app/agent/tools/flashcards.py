@@ -37,6 +37,12 @@ class CreateFlashcardDeckTool(BaseTool):
             "source_artifact": REFERENCE_SCHEMA,
             "title": {"type": "string", "maxLength": 200},
             "description": {"type": "string", "maxLength": 2000},
+            "requested_count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "description": "Number of cards the user asked for. Omit if they gave none.",
+            },
             "cards": {
                 "type": "array",
                 "minItems": 1,
@@ -70,6 +76,15 @@ class CreateFlashcardDeckTool(BaseTool):
 
     def get_required_params(self):
         return ["title", "cards"]
+
+    counted_items = ("cards", "front")
+
+    def accepts(self, kwargs):
+        try:
+            DeckInput(title=kwargs["title"], cards=kwargs["cards"])
+        except ValidationError:
+            return False
+        return True
 
     def normalize_arguments(self, kwargs):
         values = drop_invalid_sources(kwargs)

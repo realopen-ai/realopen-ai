@@ -3,6 +3,7 @@
 import json
 import re
 import uuid
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 
@@ -86,6 +87,9 @@ def conditional_shapes(schema, path="arguments", depth=0):
 class FieldRepair:
     arguments: dict
     fields: list[dict]
+    # Set when asking for missing list items. The arguments are already usable,
+    # so new items are added only when this accepts the resulting arguments.
+    accepts: Callable[[dict], bool] | None = None
 
 
 def field_repair(arguments, schema, issues):
@@ -161,6 +165,51 @@ def field_repair(arguments, schema, issues):
     if len(fields) > 20:
         return None
     return FieldRepair(deepcopy(arguments), list(fields.values()))
+
+
+def missing_items(tool, arguments, schema):
+    """Plan a request for the list items the user asked for but did not get."""
+    if not tool.counted_items:
+        return None
+    key, summary = tool.counted_items
+    wanted, items = arguments.get("requested_count"), arguments.get(key)
+    if not isinstance(wanted, int) or not isinstance(items, list):
+        return None
+    if not 0 < wanted - len(items) <= 20:
+        return None
+    existing = json.dumps([item.get(summary) for item in items], ensure_ascii=False)
+    message = (
+        f"Missing: the user asked for {wanted}, got {len(items)}. Write one new, "
+        f"complete item, different from the others. Existing {summary} values: {existing}"
+    )
+    fields = [
+        {
+            "path": f"/{key}/{index}",
+            "parts": [key, index],
+            "value": None,
+            "schema": deepcopy(schema["properties"][key]["items"]),
+            "errors": [message if index == len(items) else "Missing, as above."],
+        }
+        for index in range(len(items), wanted)
+    ]
+    return FieldRepair(deepcopy(arguments), fields, tool.accepts)
+
+
+def add_items(repair, corrections):
+    """Add the usable new items; the existing arguments are never lost."""
+    arguments = deepcopy(repair.arguments)
+    for field in repair.fields:
+        for item in corrections if isinstance(corrections, list) else []:
+            if not isinstance(item, dict) or item.get("path") != field["path"]:
+                continue
+            candidate = deepcopy(arguments)
+            candidate[field["parts"][0]].append(deepcopy(item.get("value")))
+            if not argument_errors(
+                item.get("value"), field["schema"]
+            ) and repair.accepts(candidate):
+                arguments = candidate
+            break
+    return arguments
 
 
 def apply_corrections(repair, corrections):
@@ -311,6 +360,8 @@ def native_rebuild(calls, name, repair=None):
     """Some compatible runtimes ignore format and still emit native calls."""
     if len(calls) != 1 or calls[0].get("tool") != name:
         result = parse_rebuild("", name, repair)
+        if repair and repair.accepts:
+            return result
         result["parse_error"] = f"Rebuild exactly one call to {name}, no other actions"
         return result
     if repair:
@@ -351,6 +402,14 @@ def parse_rebuild(text, name, repair=None):
     call = {"id": "repair-" + uuid.uuid4().hex, "tool": name, "args": {}}
     if repair:
         call["repair_mode"] = "fields"
+    if repair and repair.accepts:
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            data = {"corrections": complete_corrections(raw, repair)}
+        corrections = data.get("corrections") if isinstance(data, dict) else None
+        call["args"] = add_items(repair, corrections)
+        return call
     try:
         try:
             data = json.loads(raw)

@@ -15,6 +15,7 @@ from app.agent.argument_repair import (
     response_schema,
     conditional_shapes,
     field_repair,
+    missing_items,
 )
 from app.agent.protocol import assistant_call_message, tool_result_message
 from app.agent.tools.quizzes import CreateQuizTool
@@ -604,6 +605,51 @@ def test_errors_inside_one_item_are_corrected_together():
     errors = "; ".join(field["errors"])
     assert "explanation: required field is missing" in errors
     assert "options: expected array" in errors
+
+
+def short_deck(wanted, count=2):
+    fronts = ["What is prophase?", "Where do chromosomes align?"]
+    return {
+        "title": "Deck",
+        "requested_count": wanted,
+        "cards": [{"front": front, "back": "Answer"} for front in fronts[:count]],
+    }
+
+
+@pytest.mark.parametrize("wanted", [None, 1, 2])
+def test_complete_or_unspecified_counts_need_no_items(wanted):
+    tool = CreateFlashcardDeckTool()
+    parameters = schema(tool)["function"]["parameters"]
+    assert missing_items(tool, short_deck(wanted), parameters) is None
+
+
+def test_missing_items_are_added_without_losing_existing_ones():
+    tool = CreateFlashcardDeckTool()
+    arguments = short_deck(4)
+    repair = missing_items(tool, arguments, schema(tool)["function"]["parameters"])
+    assert [field["path"] for field in repair.fields] == ["/cards/2", "/cards/3"]
+    assert "What is prophase?" in repair.fields[0]["errors"][0]
+    new = {"front": "Why do cells divide?", "back": "Growth and repair"}
+
+    def reply(text):
+        call = parse_rebuild(text, tool.name, repair)
+        assert "parse_error" not in call
+        return call["args"]["cards"]
+
+    def corrections(*values):
+        items = [
+            {"path": f"/cards/{index}", "value": value}
+            for index, value in enumerate(values, 2)
+        ]
+        return json.dumps({"tool": tool.name, "corrections": items})
+
+    # Duplicates and invalid items are dropped; malformed replies add nothing.
+    assert reply(corrections(new, arguments["cards"][0])) == [*arguments["cards"], new]
+    assert reply(corrections({"front": "No back"}, new)) == [*arguments["cards"], new]
+    assert reply(corrections(new)[:-3]) == [*arguments["cards"], new]
+    assert reply("not json") == arguments["cards"]
+    assert reply('{"corrections": 3}') == arguments["cards"]
+    assert native_rebuild([], tool.name, repair)["args"] == arguments
 
 
 DOCUMENT = "6f1d2c1e-8a57-4c0e-9a3b-2f7f0f6b7c11"
