@@ -3063,6 +3063,14 @@ async def run_agent_stream(
                             "were left out. Tell the user how many are missing. Do not create "
                             "another one for them unless the user asks."
                         )
+                    elif tool.counted_items:
+                        wanted = tool_args.get("requested_count")
+                        saved = len(tool_args.get(tool.counted_items[0]) or [])
+                        if wanted and saved != wanted:
+                            feedback += (
+                                f"\n\nThe user asked for {wanted} and {saved} were saved. Tell "
+                                "them. Do not create another one unless the user asks."
+                            )
                 execution_state.record(
                     call,
                     result.success,

@@ -1583,7 +1583,7 @@ async def test_missing_items_are_requested_once_then_saved(agent, monkeypatch, a
     correction = {"path": "/items/1", "value": {"name": "second"}}
     body = {"tool": "echo", "corrections": [correction]}
     arguments = {"requested_count": 2, "items": [{"name": "first"}]}
-    script(
+    captured = script(
         monkeypatch,
         [
             [{"tool_calls": [call(deepcopy(arguments))], "done": True}],
@@ -1596,6 +1596,8 @@ async def test_missing_items_are_requested_once_then_saved(agent, monkeypatch, a
     assert [item["items"] for item in agent.executed] == [
         [{"name": name} for name in names]
     ]
+    told = "asked for 2 and 1 were saved" in str(captured[-1]["messages"])
+    assert told is not added
     assert not any(event["event"] == "error" for event in events)
 
 
@@ -2081,3 +2083,26 @@ async def test_chat_chains_image_to_video_and_persists_video_progress(agent, mon
     assert any(item.get("type") == "video_gen" and item.get("progress", {}).get("completed") == 3 for item in calls)
     assert any(item.get("genResults", [{}])[0].get("type") == "video" for item in calls)
     assert any(block.get("tool_call", {}).get("genResults", [{}])[0].get("type") == "video" for block in builder.blocks)
+
+
+@pytest.mark.asyncio
+async def test_the_user_is_told_about_extra_items(agent, monkeypatch):
+    items = {"type": "array", "items": {"type": "object"}}
+    monkeypatch.setattr(
+        agent,
+        "get_parameters",
+        lambda: {"requested_count": {"type": "integer"}, "items": items},
+    )
+    monkeypatch.setattr(agent, "get_required_params", lambda: ["items"])
+    monkeypatch.setattr(agent, "counted_items", ("items", "name"))
+    arguments = {"requested_count": 1, "items": [{"name": "a"}, {"name": "b"}]}
+    captured = script(
+        monkeypatch,
+        [
+            [{"tool_calls": [call(arguments)], "done": True}],
+            [{"content": "Done", "done": True}],
+        ],
+    )
+    await run()
+    assert len(agent.executed) == 1
+    assert "asked for 1 and 2 were saved" in str(captured[-1]["messages"])
