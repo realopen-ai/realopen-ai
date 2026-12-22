@@ -37,6 +37,7 @@ from app.agent.validation import (
 )
 from app.agent.argument_repair import (
     apply_corrections,
+    missing_items,
     field_repair,
     rebuild_view,
     response_schema,
@@ -1542,13 +1543,16 @@ async def run_agent_stream(
     format_failures = 0
     execution_state = ExecutionState()
     repair_plans = {}
+    count_checked = set()
     exhausted_tool = None
 
-    def validation_feedback(call, errors, *, arguments=None, issues=None):
+    def validation_feedback(call, errors, *, arguments=None, issues=None, plan=None):
         nonlocal ollama_tools, exhausted_tool
         error = "; ".join(errors)
         execution_state.record(call, False, error, validation=True)
-        if arguments is not None and issues:
+        if plan is not None:
+            repair_plans[call["tool"]] = plan
+        elif arguments is not None and issues:
             repair_tool = registry.get(call["tool"])
             repair_plans[call["tool"]] = field_repair(
                 arguments,
@@ -2417,6 +2421,39 @@ async def run_agent_stream(
                             "status": "error",
                             "title": f"Invalid arguments for {tool_name}",
                             "error": "; ".join(errors),
+                            "startedAt": now,
+                            "completedAt": now,
+                            "durationMs": 0,
+                        }
+                    },
+                )
+                messages.append(tool_result_message(call, feedback))
+                continue
+
+            # Ask once for missing items, only while a repair round is left.
+            # Whatever comes back, the items already written are saved.
+            incomplete = None
+            if (
+                tool_name not in count_checked
+                and execution_state.validation_failures.get(tool_name, 0)
+                < agent_settings.effective().repair_attempts
+            ):
+                incomplete = missing_items(tool, tool_args, schema)
+            count_checked.add(tool_name)
+            if incomplete:
+                error = f"{len(incomplete.fields)} requested item(s) missing"
+                feedback = validation_feedback(call, [error], plan=incomplete)
+                observe("end_tool", "failed", error=error, validation_error=True)
+                now = int(time.time() * 1000)
+                yield _sse_event(
+                    "tool_call",
+                    {
+                        "tool_call": {
+                            "id": call["id"],
+                            "type": tool.tool_type.value,
+                            "status": "warning",
+                            "title": "Adding missing items",
+                            "output": error,
                             "startedAt": now,
                             "completedAt": now,
                             "durationMs": 0,

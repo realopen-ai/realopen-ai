@@ -160,6 +160,14 @@ class BaseTool(ABC):
         """Return list of required parameter names."""
         return ["input"]
 
+    # (list parameter, item field that identifies an entry) for tools with a
+    # requested_count parameter.
+    counted_items: Optional[tuple] = None
+
+    def accepts(self, kwargs: dict) -> bool:
+        """Whether complete arguments pass the tool's own validation."""
+        return True
+
     def normalize_arguments(self, kwargs: dict) -> dict:
         """Tool-specific safe normalization before preflight; no side effects."""
         return kwargs

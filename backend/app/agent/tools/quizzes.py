@@ -36,6 +36,12 @@ class CreateQuizTool(BaseTool):
         return {
             "title": {"type": "string", "maxLength": 200},
             "description": {"type": "string", "maxLength": 2000},
+            "requested_count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 20,
+                "description": "Number of questions the user asked for. Omit if they gave none.",
+            },
             "questions": {
                 "type": "array",
                 "minItems": 1,
@@ -46,6 +52,15 @@ class CreateQuizTool(BaseTool):
 
     def get_required_params(self):
         return ["title", "questions"]
+
+    counted_items = ("questions", "prompt")
+
+    def accepts(self, kwargs):
+        try:
+            QuizInput(title=kwargs["title"], questions=kwargs["questions"])
+        except ValidationError:
+            return False
+        return True
 
     def normalize_arguments(self, kwargs):
         values = dict(kwargs)
