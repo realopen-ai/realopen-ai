@@ -71,7 +71,10 @@ from app.services.chat.temporary import report_output_directory
 from app.services.inference import model_prefs
 from app.services.inference import providers
 from app.services.artifacts.sources import capture_source
-from app.prompts import get_prompt
+from app.services.artifacts.report_evidence import fit_evidence
+from app.services.agent_runtime import settings as agent_settings
+from app.services.agent_runtime.context_compactor import context_budget
+from app.prompts import format_prompt, get_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -531,9 +534,26 @@ def _resolve_theme(
     return DEFAULT_TEMPLATE, BUILTIN_THEMES[DEFAULT_TEMPLATE]
 
 
+def _length_instruction(slide_count: Optional[int], cap: int) -> str:
+    if slide_count:
+        return f"exactly {slide_count} slides, including the title and last slide."
+    return (
+        f"the number of slides the user asked for, otherwise {min(8, cap)} to "
+        f"{min(15, cap)}. Never more than {cap}."
+    )
+
+
 async def _generate_slide_markdown(
-    topic: str, outline: Optional[str], model: Optional[str] = None
-) -> str:
+    topic: str,
+    outline: Optional[str],
+    model: Optional[str] = None,
+    *,
+    user_request: Optional[str] = None,
+    evidence=None,
+    slide_count: Optional[int] = None,
+    max_slides: int = MAX_SLIDES,
+) -> tuple[str, bool]:
+    """Return the slide Markdown and whether the output limit cut it off."""
     # ``model``: optional per-call override (the use_pptx_gen tool passes
     # its Brain ▸ Tools model override here). Otherwise presentation
     # generation follows the Report task slot (Settings ▸ AI ▸ Models).
@@ -542,15 +562,38 @@ async def _generate_slide_markdown(
     if not model:
         raise RuntimeError("No LLM model configured for presentation generation")
 
-    user_content = f"Topic: {topic}"
-    if outline:
-        user_content += f"\n\nSuggested outline (you may adapt it):\n{outline}"
-    user_content += "\n\nGenerate the slide deck now."
-
-    messages = [
-        {"role": "system", "content": get_prompt("pptx_system")},
-        {"role": "user", "content": user_content},
+    # Saved drafts are kept: turning a report into slides is a normal request.
+    evidence = [
+        item for item in evidence or [] if item.get("evidence_kind") != "outline_only"
     ]
+    system = get_prompt("pptx_system")
+    if evidence:
+        system += "\n\n" + get_prompt("pptx_evidence")
+    messages = [
+        {"role": "system", "content": system},
+        {
+            "role": "user",
+            "content": format_prompt(
+                "pptx_request",
+                topic=topic,
+                outline=outline or "Not specified.",
+                user_request=user_request or "Not specified.",
+                length=_length_instruction(slide_count, max_slides),
+            ),
+        },
+    ]
+    window = context_budget(model, 1024).window
+    budget = context_budget(
+        model,
+        min(max(4096, agent_settings.effective().generation_limit), window // 2),
+    )
+    if evidence:
+        messages = fit_evidence(
+            messages,
+            evidence,
+            budget.input_limit,
+            "retrieved source material for this presentation",
+        )
 
     _log("generating slide markdown: topic=%r model=%s", topic[:60], model)
 
@@ -558,7 +601,7 @@ async def _generate_slide_markdown(
         model,
         messages,
         think=False,
-        options={"num_predict": 4096},
+        options={"num_predict": budget.output, "num_ctx": budget.window},
         timeout=600.0,
     )
     content = data.get("message", {}).get("content", "").strip()
@@ -570,7 +613,8 @@ async def _generate_slide_markdown(
         content = content.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
 
     _log("slide markdown generated: %d chars", len(content))
-    return content
+    cut_off = "length" in (data.get("done_reason"), data.get("finish_reason"))
+    return content, cut_off
 
 
 # ── Slide parsing ─────────────────────────────────────────────────────
@@ -1402,6 +1446,9 @@ async def generate_presentation(
     template: Optional[str] = None,
     model: Optional[str] = None,
     max_slides: Optional[int] = None,
+    slide_count: Optional[int] = None,
+    user_request: Optional[str] = None,
+    evidence=None,
 ) -> dict:
     """Generate a presentation and save it to disk.
 
@@ -1413,13 +1460,39 @@ async def generate_presentation(
     reports_dir = _get_reports_dir()
     slug, theme = _resolve_theme(template)
 
-    markdown_content = await _generate_slide_markdown(topic, outline, model=model)
-    slides = _parse_slides(markdown_content)
+    if slide_count:
+        slide_count = max(1, min(cap, int(slide_count)))
+    markdown_content, cut_off = await _generate_slide_markdown(
+        topic,
+        outline,
+        model=model,
+        user_request=user_request,
+        evidence=evidence,
+        slide_count=slide_count,
+        max_slides=cap,
+    )
+    warnings = []
+    parts = [
+        part
+        for part in re.split(r"^\s*---\s*$", markdown_content, flags=re.MULTILINE)
+        if _parse_slides(part)
+    ]
+    if cut_off and len(parts) > 1:
+        # The last slide stops mid-sentence, so it is not worth showing.
+        parts.pop()
+        warnings.append("The output limit was reached, so the end of the deck is missing.")
+    if len(parts) > cap:
+        _log("capping deck at %d slides (LLM produced %d)", cap, len(parts))
+        warnings.append(f"The deck was shortened from {len(parts)} to {cap} slides.")
+        # Keep the ending (takeaways or sources) rather than stopping mid-topic.
+        parts = [*parts[: cap - 1], parts[-1]] if cap > 1 else parts[:1]
+    # The saved source is precisely what is rendered, including any cap.
+    rendered_source = "\n---\n".join(parts)
+    slides = _parse_slides(rendered_source)
     if not slides:
         raise RuntimeError("No slides parsed from LLM output")
-    if len(slides) > cap:
-        _log("capping deck at %d slides (LLM produced %d)", cap, len(slides))
-        slides = slides[:cap]
+    if slide_count and len(slides) != slide_count:
+        warnings.append(f"{slide_count} slides were requested, {len(slides)} were made.")
     _log("parsed %d slides from markdown (theme=%s)", len(slides), slug)
 
     output_path = reports_dir / f"{report_id}.pptx"
@@ -1430,14 +1503,6 @@ async def generate_presentation(
 
     file_size = output_path.stat().st_size
 
-    # Preserve precisely the rendered slides, including any cap applied above.
-    rendered_source = "\n---\n".join(
-        [
-            part
-            for part in re.split(r"^\s*---\s*$", markdown_content, flags=re.MULTILINE)
-            if part.strip()
-        ][:cap]
-    )
     await asyncio.to_thread(
         capture_source,
         reports_dir,
@@ -1493,4 +1558,5 @@ async def generate_presentation(
         "created_at": int(time.time()),
         "slide_count": len(slides),
         "template": slug,
+        "warnings": warnings,
     }

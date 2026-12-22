@@ -88,7 +88,7 @@ class TestPptxGenSchema:
     def test_parameters_and_required_params(self):
         tool = PptxGenTool()
         params = tool.get_parameters()
-        assert set(params) == {"topic", "outline", "template"}
+        assert set(params) == {"topic", "outline", "slide_count", "template"}
         assert DEFAULT_TEMPLATE in params["template"]["description"]
         assert tool.get_required_params() == ["topic"]
 
@@ -153,14 +153,21 @@ class TestPptxGenExecute:
     @pytest.mark.asyncio
     async def test_happy_path_with_valid_template(self):
         db_slugs = ["corporate", "modern", "elegant", "brand-x"]
-        generate_patch, generate = _patched_service(_service_result())
+        generate_patch, generate = _patched_service(
+            _service_result(warnings=["6 slides were requested, 4 were made."])
+        )
         with (
             generate_patch,
             _patched_db_templates(db_slugs),
             _patched_model_override(None),
         ):
             result = await PptxGenTool().execute(
-                topic="  Quarterly review  ", outline="A; B", template="brand-x"
+                topic="  Quarterly review  ",
+                outline="A; B",
+                template="brand-x",
+                slide_count=6,
+                _user_request="Six slides please",
+                _evidence=[{"text": "Fact"}],
             )
 
         assert result.success is True
@@ -170,6 +177,9 @@ class TestPptxGenExecute:
             template="brand-x",
             model=None,
             max_slides=MAX_SLIDES,
+            slide_count=6,
+            user_request="Six slides please",
+            evidence=[{"text": "Fact"}],
         )
 
         gen = result.tool_call.gen_results
@@ -182,6 +192,7 @@ class TestPptxGenExecute:
         assert "my_topic.pptx" in result.output
         assert "4 slides" in result.output
         assert "ready for download" in result.output
+        assert "6 slides were requested, 4 were made." in result.output
 
     @pytest.mark.asyncio
     async def test_unknown_template_falls_back_to_configured_default(self):

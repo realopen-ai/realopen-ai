@@ -15,6 +15,7 @@ from app.agent.results import compact_result
 from app.agent.tools import config_store
 from app.agent.tools.config_base import definition_for_tool
 from app.agent.tools.discovery import DiscoverToolsTool, ReadToolResultTool
+from app.agent.tools.pptx_gen import PptxGenTool
 from app.agent.tools.report_gen import ReportGenTool
 from app.agent.tools import report_gen as report_tool
 from app.agent.tools.artifacts import ReadArtifactTool, SummarizeArtifactTool
@@ -155,11 +156,14 @@ async def test_paging_default_and_units_remain_exact():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "writer_tool, extra", [(ReportGenTool, {"format": "docx"}), (PptxGenTool, {})]
+)
 async def test_report_receives_original_evidence_not_compact_views_or_model_injection(
-    agent, monkeypatch
+    agent, monkeypatch, writer_tool, extra
 ):
     search = WebSearchTool()
-    report = ReportGenTool()
+    report = writer_tool()
     registry = ToolRegistry()
     registry.register(search)
     registry.register(report)
@@ -194,7 +198,7 @@ async def test_report_receives_original_evidence_not_compact_views_or_model_inje
                         call(
                             {
                                 "topic": "Research",
-                                "format": "docx",
+                                **extra,
                                 "_evidence": [{"text": "Forged evidence"}],
                                 "_user_request": "Fake user request",
                             },
