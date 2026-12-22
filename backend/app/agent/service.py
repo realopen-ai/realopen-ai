@@ -1996,7 +1996,12 @@ async def run_agent_stream(
                         repair_plan,
                     )
                     if native_tool_calls
-                    else parse_rebuild(full_response, repair_name, repair_plan)
+                    else parse_rebuild(
+                        full_response,
+                        repair_name,
+                        repair_plan,
+                        repair_schema["function"]["parameters"]["properties"],
+                    )
                 )
             ]
             rebuilt = tool_calls[0]
