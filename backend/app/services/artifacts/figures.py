@@ -11,7 +11,7 @@ _CLAIM_RE = re.compile(
     r"(?P<numbers>\d[\d,]*(?:\.\d+)?(?:\s?[–—-]\s?\d[\d,]*(?:\.\d+)?)?)"
     r"(?P<unit>\s?(?:%|°[CF]?|percent\b|(?:million|billion|trillion)\b))?(?![\w/])"
 )
-_LINK_RE = re.compile(r"https?://\S+|\b[\w-]+(?:\.[\w-]+)+/\S*")
+LINK_RE = re.compile(r"https?://\S+|\b[\w-]+(?:\.[\w-]+)+/\S*")
 _NUMBER_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
 # How far from a calculated figure its two numbers may be, in characters.
 _CALCULATION_REACH = 150
@@ -56,7 +56,7 @@ def unsupported_figures(passages, known: str) -> list[str]:
     found = {}
     calculated = set()
     for place, text in passages:
-        for match in _CLAIM_RE.finditer(_LINK_RE.sub(" ", text.replace("*", ""))):
+        for match in _CLAIM_RE.finditer(LINK_RE.sub(" ", text.replace("*", ""))):
             numbers = re.split(r"\s?[–—-]\s?", match["numbers"].replace(",", ""))
             claim = match["currency"] or match["unit"] or len(max(numbers, key=len)) > 1
             if not claim or given.issuperset(numbers):
