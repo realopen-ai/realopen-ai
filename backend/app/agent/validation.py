@@ -89,8 +89,10 @@ def argument_errors(value, schema, path="arguments"):
     ]
 
 
-def argument_issues(value, schema, path=()):
+def argument_issues(value, schema, path=(), *, fields=None):
     """Return exact typed field locations; never reconstruct paths from prose.
+
+    *fields* describes the properties when *schema* only states a condition.
 
     Every issue is returned, so a correction round can ask for all of them.
     """
@@ -126,14 +128,29 @@ def argument_issues(value, schema, path=()):
         required = schema.get("required", [])
         for key in required:
             if key not in value:
-                errors.append(issue("required field is missing", (*path, key)))
+                # Say what belongs there: small models otherwise repeat the call.
+                hint = (fields or schema.get("properties", {})).get(key, {})
+                hint = hint.get("description")
+                errors.append(
+                    issue(
+                        "required field is missing" + (f" ({hint})" if hint else ""),
+                        (*path, key),
+                    )
+                )
         for key, field in schema.get("properties", {}).items():
             if key in value and not (value[key] is None and key not in required):
                 errors.extend(argument_issues(value[key], field, (*path, key)))
         # Conditional requirements (e.g. MC answers versus short answers).
         for condition in schema.get("allOf", []):
             if not argument_issues(value, condition.get("if", {}), path):
-                errors.extend(argument_issues(value, condition.get("then", {}), path))
+                errors.extend(
+                    argument_issues(
+                        value,
+                        condition.get("then", {}),
+                        path,
+                        fields=schema.get("properties"),
+                    )
+                )
     if isinstance(value, list):
         for constraint, op in (
             ("minItems", lambda n: len(value) < n),
