@@ -978,6 +978,29 @@ class TestGenerateSlideMarkdown:
         assert "Only headings" not in sources
         assert "Five slides for the board" in request
         assert "exactly 5 slides" in request
+        assert "- Slide 3: content\n- Slide 4: the key takeaways\n- Slide 5: the sources" in request
+
+    @pytest.mark.parametrize(
+        "title, expected",
+        [
+            ("# 2/6 Shade", "# Shade"),
+            ("## Slide 3/6: Costs", "## Costs"),
+            ("# Shade / 2/6", "# Shade"),
+            ("# Shade (2/6)", "# Shade"),
+            ("# Support 24/7", "# Support 24/7"),
+            ("# 1/2 of teams", "# 1/2 of teams"),
+            ("- 2/6 of teams", "- 2/6 of teams"),
+        ],
+    )
+    def test_slide_counters_are_removed_from_titles(self, title, expected):
+        text = f"{title}\n- a\n---\n# Next"
+        assert pg._strip_slide_numbers(text, 6) == f"{expected}\n- a\n---\n# Next"
+
+    def test_length_names_every_slide(self):
+        plan = pg._length_instruction(4, 25, False)
+        assert "1: the cover\n- Slide 2: content\n- Slide 3: content\n- Slide 4: the key" in plan
+        assert pg._length_instruction(3, 25, True).endswith("counting every slide.")
+        assert "8 to 15" in pg._length_instruction(None, 25, False)
 
     @pytest.mark.asyncio
     async def test_fenced_markdown_unwrapped(self):
@@ -1084,6 +1107,25 @@ class TestGeneratePresentation:
         sidecar = (reports_dir / f"{result['report_id']}.source.json").read_text()
         source = json.loads(sidecar)["source"]
         assert [s.title for s in pg._parse_slides(source)] == ["Deck Title", "Thank You"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "evidence, bullet, warned",
+        [
+            (None, "Sales grew 40%", True),
+            (None, "Sales grew", False),
+            ([{"text": "Sales grew 40%"}], "Sales grew 40%", False),
+        ],
+    )
+    async def test_figures_without_sources_are_flagged(
+        self, reports_dir, no_libreoffice, evidence, bullet, warned
+    ):
+        deck = f"# Review 2026\n---\n# Sales\n- {bullet}"
+        with patch.object(
+            pg, "_generate_slide_markdown", AsyncMock(return_value=(deck, False))
+        ):
+            result = await pg.generate_presentation("Topic", evidence=evidence)
+        assert any("No sources" in text for text in result["warnings"]) is warned
 
     @pytest.mark.asyncio
     async def test_cut_off_slide_is_dropped_and_reported(

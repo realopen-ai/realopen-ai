@@ -337,12 +337,35 @@ def _resolve_theme(
     return DEFAULT_TEMPLATE, BUILTIN_THEMES[DEFAULT_TEMPLATE]
 
 
-def _length_instruction(slide_count: Optional[int], cap: int) -> str:
+def _length_instruction(slide_count: Optional[int], cap: int, sources: bool) -> str:
     if slide_count:
-        return f"exactly {slide_count} slides, including the title and last slide."
+        total = f"exactly {slide_count} slides, counting every slide"
+        endings = ["the key takeaways"] + (["the sources"] if sources else [])
+        content = slide_count - 1 - len(endings)
+        if content < 1:
+            return total + "."
+        # Naming each slide keeps small models from adding endings on top.
+        jobs = ["the cover", *["content"] * content, *endings]
+        plan = "\n".join(f"- Slide {n}: {job}" for n, job in enumerate(jobs, 1))
+        return (
+            f"{total}:\n{plan}\nIf the outline has more topics than content slides, "
+            f'combine related ones. Number every title to keep count, as in "# 2/{slide_count} '
+            f'Title", and stop after {slide_count}/{slide_count}.'
+        )
     return (
         f"the number of slides the user asked for, otherwise {min(8, cap)} to "
         f"{min(15, cap)}. Never more than {cap}."
+    )
+
+
+def _strip_slide_numbers(markdown: str, total: int) -> str:
+    """Remove the "2/6" counters from titles: they only help the model count."""
+    counter = rf"[(\[]?(?:Slide )?\d{{1,3}}\s?/\s?{total}[)\]]?"
+    return re.sub(
+        rf"^(#{{1,2}} +)(?:{counter}[ :.–—-]*(?=\S))?(.*?)(?:[ /|–—-]+{counter})?[ ]*$",
+        r"\1\2",
+        markdown,
+        flags=re.MULTILINE,
     )
 
 
@@ -381,7 +404,7 @@ async def _generate_slide_markdown(
                 topic=topic,
                 outline=outline or "Not specified.",
                 user_request=user_request or "Not specified.",
-                length=_length_instruction(slide_count, max_slides),
+                length=_length_instruction(slide_count, max_slides, bool(evidence)),
             ),
         },
     ]
@@ -414,6 +437,9 @@ async def _generate_slide_markdown(
 
     if content.startswith("```"):
         content = content.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+
+    if slide_count:
+        content = _strip_slide_numbers(content, slide_count)
 
     _log("slide markdown generated: %d chars", len(content))
     cut_off = "length" in (data.get("done_reason"), data.get("finish_reason"))
@@ -653,6 +679,13 @@ async def generate_presentation(
         raise RuntimeError("No slides parsed from LLM output")
     if slide_count and len(slides) != slide_count:
         warnings.append(f"{slide_count} slides were requested, {len(slides)} were made.")
+    # Small models invent plausible numbers, and the app cannot check them.
+    if not evidence and any(
+        re.search(r"\d", text) for slide in slides[1:] for text in slide.texts()
+    ):
+        warnings.append(
+            "No sources were used, so the figures need checking before presenting."
+        )
     _log("parsed %d slides from markdown (theme=%s)", len(slides), slug)
 
     output_path = reports_dir / f"{report_id}.pptx"

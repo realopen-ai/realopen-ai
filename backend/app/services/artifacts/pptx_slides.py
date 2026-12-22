@@ -46,6 +46,8 @@ def _sanitize_text(text: Optional[str]) -> str:
 class Slide:
     title: str = ""
     is_section: bool = False
+    # One plain sentence between the title and the content.
+    lead: str = ""
     bullets: list[str] = field(default_factory=list)
     notes: str = ""
     # Key figures, when every bullet starts with a bold number.
@@ -66,6 +68,7 @@ class Slide:
     def texts(self) -> list[str]:
         """Every visible text on the slide except the title."""
         return [
+            *([self.lead] if self.lead else []),
             *self.bullets,
             *(text for heading, items in self.columns for text in (heading, *items)),
             *(cell for table in self.tables for row in table for cell in row),
@@ -75,6 +78,8 @@ class Slide:
 
 _FIGURE_RE = re.compile(r"^\*\*([^*]{1,12})\*\*(.+)$")
 _FIGURE_START_RE = re.compile(r"^[~<>+−±≈$€£¥-]?\s?\d")
+# Three letters or digits before the stop, so "Dr. Lee" stays together.
+_SENTENCE_END_RE = re.compile(r"(?<=[^\W_]{3}[.!?])\s+(?=[^\W\d_a-z])")
 _TABLE_RULE_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$")
 
 
@@ -93,6 +98,7 @@ def _table_row(line: str) -> list[str]:
 def _parse_slide(raw: str) -> Slide:
     slide = Slide()
     marked: list[str] = []  # bullets with their Markdown, to spot key figures
+    plain: list[int] = []  # positions in marked of lines without a list marker
     table: Optional[list[list[str]]] = None
     code: Optional[list[str]] = None
 
@@ -137,11 +143,21 @@ def _parse_slide(raw: str) -> Slide:
             if slide.columns:
                 slide.columns[-1][1].append(_plain(text))
             else:
+                if text == stripped:
+                    plain.append(len(marked))
                 marked.append(text)
                 slide.bullets.append(_plain(text))
     if code and any(part.strip() for part in code):
         slide.code.append("\n".join(code))
     slide.tables = [table for table in slide.tables if table]
+    if plain == [0] and (len(marked) > 1 or slide.has_visuals):
+        marked.pop(0)
+        slide.lead = slide.bullets.pop(0)
+    if len(slide.columns) == 1 and not (slide.lead or slide.bullets):
+        # A lone column compares nothing: its heading introduces a normal list.
+        ((slide.lead, slide.bullets),) = slide.columns
+        slide.columns = []
+        marked = slide.bullets
     matches = [_FIGURE_RE.match(text) for text in marked]
     if 1 <= len(matches) <= 4 and all(
         match and _FIGURE_START_RE.match(match[1]) for match in matches
@@ -156,6 +172,11 @@ def _parse_slides(markdown_content: str) -> list[Slide]:
     raw_slides = re.split(r"^\s*---\s*$", markdown_content, flags=re.MULTILINE)
     slides = [_parse_slide(raw.strip()) for raw in raw_slides if raw.strip()]
     slides = [slide for slide in slides if slide.title or slide.has_content or slide.notes]
+
+    # A paragraph is hard to read on a slide: show its sentences as a list.
+    for slide in slides[1:]:
+        if len(slide.bullets) == 1 and not (slide.lead or slide.figures or slide.has_visuals):
+            slide.bullets = _SENTENCE_END_RE.split(slide.bullets[0])
 
     # If a content slide has no body but has notes, extract a summary bullet
     # from the notes so the slide isn't empty. Title and closing slides have
@@ -178,7 +199,7 @@ _CLOSING_RE = re.compile(
     r"thank\s*you|questions\b|conclusion|key\s*takeaways?|summary|q&a",
     re.IGNORECASE,
 )
-_SOURCES_RE = re.compile(r"^(sources|references)$", re.IGNORECASE)
+_SOURCES_RE = re.compile(r"^(sources|references)(\s*:.*| (used|cited|consulted)\b.*| and references)?$", re.IGNORECASE)
 
 
 def _is_sources_slide(slide: Slide) -> bool:

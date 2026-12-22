@@ -49,10 +49,45 @@ def test_bold_words_are_not_key_figures():
     assert slide.bullets == ["Isolation is a risk", "42% agree"]
 
 
+def test_intro_sentence_is_not_a_bullet():
+    intro, column, plain, cover = _parse_slides(
+        "# A\nWhy it matters.\n- Cost: lower\n- Time: shorter\n---\n"
+        "# B\n### Travel time\n- Train: 2 hours\n- Plane: 3 hours\n---\n"
+        "# C\nFirst line\nSecond line\n---\n# D\nOnly line"
+    )
+    assert (intro.lead, len(intro.bullets)) == ("Why it matters.", 2)
+    # A single column has nothing beside it, so it becomes a normal list.
+    assert (column.lead, column.columns) == ("Travel time", [])
+    assert column.bullets == ["Train: 2 hours", "Plane: 3 hours"]
+    assert (plain.lead, plain.bullets) == ("", ["First line", "Second line"])
+    assert (cover.lead, cover.bullets) == ("", ["Only line"])
+
+
+def test_paragraphs_become_a_list_except_on_the_cover():
+    text = "Dr. Lee led the study in 2024. It took a year! Was it worth it?"
+    cover, slide, single = _parse_slides(f"# A\n{text}\n---\n# B\n{text}\n---\n# C\n- One.")
+    assert cover.bullets == [text]
+    assert slide.bullets == [
+        "Dr. Lee led the study in 2024.", "It took a year!", "Was it worth it?"
+    ]
+    assert single.bullets == ["One."]
+
+
+def test_long_words_are_never_split():
+    size = pptx_render._fit(["Evapotranspiration basics"], 3.5, 4.5, (36, 30, 24, 18), bold=True)
+    assert pptx_render._text_width("Evapotranspiration", size, True) <= 3.5
+    url = "https://example.org/" + "a" * 200
+    assert pptx_render._fit([url], 3.5, 9, (20, 10)) == 20
+
+
 @pytest.mark.parametrize("theme", list(pptx_gen.BUILTIN_THEMES))
 @pytest.mark.parametrize(
     "body, expected",
     [
+        ("An intro line\n- Plain one\n- Plain two", ["An intro line", "Plain two"]),
+        ("An intro line\n- Cost: less\n- Time: none", ["An intro line", "Cost", "None"]),
+        ("An intro line\n- **42%** renew", ["An intro line", "42%"]),
+        ("An intro line\n| H1 | H2 |\n|---|---|\n| c1 | c2 |", ["An intro line", "c2"]),
         ("- Plain one\n- Plain two", ["Plain one", "Plain two"]),
         ("- Cost: lower rent\n- Time: no commute", ["Cost", "Lower rent", "No commute"]),
         ("- **42%** renew\n- **3x** faster", ["42%", "renew", "3x"]),
