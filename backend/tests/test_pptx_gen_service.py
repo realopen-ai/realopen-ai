@@ -483,8 +483,9 @@ class TestParseSlides:
         assert title_slide.title == "Deck Title"
         assert title_slide.is_section is False
         assert title_slide.notes == "Opening notes here."
-        # No bullets → first sentence of the notes becomes the bullet.
-        assert title_slide.bullets == ["Opening notes here."]
+        # Title and closing slides keep their notes out of the bullets, so
+        # they are drawn with their own design.
+        assert title_slide.bullets == []
 
         section = slides[1]
         assert section.is_section is True
@@ -502,7 +503,12 @@ class TestParseSlides:
 
         closing = slides[3]
         assert closing.title == "Thank You"
-        assert closing.bullets == ["Bye for now."]
+        assert closing.bullets == []
+        assert closing.notes.startswith("Bye for now.")
+
+    def test_content_slide_with_only_notes_gets_a_bullet(self):
+        slides = pg._parse_slides("# T\n---\n# Topic\n> One fact. More.\n---\n# End")
+        assert slides[1].bullets == ["One fact."]
 
     def test_empty_input(self):
         assert pg._parse_slides("") == []
@@ -806,44 +812,14 @@ class TestFixAppXml:
 
 
 class TestStripXmlParts:
-    def test_printer_settings_rels_bug_compatibly_kept(self):
+    def test_printer_settings_rels_removed(self):
         from lxml import etree
 
         out = pg._strip_printer_settings_rels(
-            _printer_rels_xml(pg._PRINTER_SETTINGS_REL_TYPE[0])
+            _printer_rels_xml(pg._PRINTER_SETTINGS_REL_TYPE)
         )
-        ids = [r.get("Id") for r in etree.fromstring(out).findall(f"{{{REL}}}Relationship")]
-        # Non-printer relationships are always preserved.
-        assert "rId2" in ids
-        # NOTE: _PRINTER_SETTINGS_REL_TYPE is a 1-tuple in the current
-        # source (trailing comma), so the Type comparison never matches
-        # and the rel is bug-compatibly kept. The printerSettings PART
-        # is still dropped by name in _post_process_pptx, which is what
-        # actually protects the generated file. This assertion documents
-        # both behaviors and stays correct if the tuple is ever fixed.
-        if isinstance(pg._PRINTER_SETTINGS_REL_TYPE, str):
-            assert "rId1" not in ids
-        else:
-            assert "rId1" in ids
-
-    def test_printer_settings_rels_removed_with_string_rel_type(self):
-        """Bug-fixed behaviour: with _PRINTER_SETTINGS_REL_TYPE as the
-        plain string it was clearly meant to be (upstream it is a 1-tuple
-        — stray trailing comma — so the Type comparison never matches),
-        the printerSettings relationship IS dropped. Pins the intended
-        removal logic (the tree.remove branch) for whoever fixes the
-        constant."""
-        from lxml import etree
-
-        fixed_type = pg._PRINTER_SETTINGS_REL_TYPE[0]
-        assert isinstance(fixed_type, str)  # sanity: unpack the 1-tuple
-        xml = _printer_rels_xml(fixed_type)  # built BEFORE the patch
-        with patch.object(pg, "_PRINTER_SETTINGS_REL_TYPE", fixed_type):
-            out = pg._strip_printer_settings_rels(xml)
-
         rels = etree.fromstring(out).findall(f"{{{REL}}}Relationship")
         assert [r.get("Id") for r in rels] == ["rId2"]
-        assert all("printerSettings" not in (r.get("Target") or "") for r in rels)
 
     def test_bin_content_type_removed(self):
         from lxml import etree
@@ -891,6 +867,12 @@ class TestRenderDeck:
         # Post-processing stripped the Windows printerSettings part.
         names = zipfile.ZipFile(out).namelist()
         assert not any("printerSettings" in n for n in names)
+        rels = zipfile.ZipFile(out).read("ppt/_rels/presentation.xml.rels")
+        assert b"printerSettings" not in rels
+        # The first slide uses the title design, not a bullet list.
+        texts = [s.text_frame.text for s in reopened.slides[0].shapes if s.has_text_frame]
+        assert "Deck Title" in texts
+        assert not any(text.startswith(("▪", "•")) for text in texts)
         # app.xml was resynced with the real slide count.
         app_xml = zipfile.ZipFile(out).read("docProps/app.xml").decode()
         assert f"<Slides>{len(slides)}</Slides>" in app_xml
