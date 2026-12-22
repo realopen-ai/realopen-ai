@@ -234,7 +234,7 @@ def select_tools(query, registry, configs, *, limit=4):
     always_loaded = {
         name for name in available if configs.get(name, {}).get("always_load", False)
     }
-    mandatory, ranked = set(), []
+    mandatory, requested, ranked = set(), set(), []
     for name, tool in available.items():
         if name == "read_tool_result" and not configs.get(name, {}).get("always_load"):
             continue  # Expose lazily only when an output was shortened.
@@ -270,11 +270,19 @@ def select_tools(query, registry, configs, *, limit=4):
         )
         if score >= 2:
             ranked.append((-score, name))
+            # A keyword few tools share asks for this tool, whatever else is
+            # requested: "search ..., then make a presentation" needs both.
+            if any(frequencies[tag] <= 2 for tag in hits):
+                requested.add(name)
     # An ambiguous generic tag should not compete with a much more specific
     # capability match. Explicit/custom keyword choices are never capped here.
     if ranked:
         threshold = max(2, -min(ranked)[0] * 0.5)
-        ranked = [candidate for candidate in ranked if -candidate[0] >= threshold]
+        ranked = [
+            (score, name)
+            for score, name in ranked
+            if -score >= threshold or name in requested
+        ]
     return mandatory | {
         name
         for _, name in sorted(ranked)[: max(0, limit - len(mandatory - always_loaded))]
