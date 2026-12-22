@@ -8,6 +8,7 @@ METRICS = {
     "correct_arguments": "arguments",
     "tool_order": "order",
     "no_repeated_calls": "repeats",
+    "deck_content": "deck",
 }
 
 

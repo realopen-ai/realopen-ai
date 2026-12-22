@@ -1,0 +1,34 @@
+[
+  {
+    "id": "slides_from_search",
+    "name": "Research, then a six-slide presentation",
+    "message": "Search the web for how trees reduce urban heat, then make a 6-slide presentation about it.",
+    "timeout": 480,
+    "tools": {
+      "use_websearch": [{"results": [
+        {"title": "Using Trees and Vegetation to Reduce Heat Islands", "url": "https://example.org/trees-heat", "snippet": "Trees lower surface and air temperatures through shade and evapotranspiration. Shaded surfaces may be 11–25°C cooler than the peak temperatures of unshaded materials."},
+        {"title": "Tree canopy and city temperatures", "url": "https://example.edu/canopy", "snippet": "Neighbourhoods with canopy cover above 40% showed the largest daytime cooling."}
+      ]}],
+      "use_webfetch": [{"output": "# Using Trees and Vegetation to Reduce Heat Islands\n\nSource: https://example.org/trees-heat\nExtraction: trafilatura\n\nTrees cool cities through shade and evapotranspiration. Shaded surfaces may be 11–25°C cooler than unshaded materials."}]
+    },
+    "expect": {
+      "required_tools": ["use_websearch", "use_pptx_gen"],
+      "allowed_tools": ["use_websearch", "use_webfetch", "use_pptx_gen", "read_artifact"],
+      "order": ["use_websearch", "use_pptx_gen"],
+      "max_calls": {"use_pptx_gen": 1},
+      "deck": {"slides": 6, "contains": ["25", "40%", "example.org/trees-heat"], "min_layouts": 2}
+    }
+  },
+  {
+    "id": "slides_direct",
+    "name": "Presentation from general knowledge",
+    "message": "Make a short presentation comparing trains and planes for trips under 800 km.",
+    "timeout": 420,
+    "expect": {
+      "required_tools": ["use_pptx_gen"],
+      "allowed_tools": ["use_pptx_gen", "read_artifact"],
+      "max_calls": {"use_pptx_gen": 1},
+      "deck": {"contains": ["train", "plane"], "min_layouts": 2}
+    }
+  }
+]
