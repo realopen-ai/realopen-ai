@@ -167,6 +167,16 @@ def field_repair(arguments, schema, issues):
     return FieldRepair(deepcopy(arguments), list(fields.values()))
 
 
+def correction_token_limit(repair):
+    """Cap a correction reply by its size, so a model stuck in a loop stops early.
+
+    Returns None when a whole top-level argument, such as the list, is rebuilt.
+    """
+    if any(len(field["parts"]) == 1 for field in repair.fields):
+        return None
+    return 2048 + 512 * (len(repair.fields) - 1)
+
+
 def missing_items(tool, arguments, schema):
     """Plan a request for the list items the user asked for but did not get."""
     if not tool.counted_items:
