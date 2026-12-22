@@ -19,6 +19,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.services.agent_runtime.context_compactor import context_budget
 from app.services.inference import model_prefs
 from app.services.inference import providers
 
@@ -584,8 +585,15 @@ async def test_chat_once_ollama_passthrough(monkeypatch):
     assert captured["url"].endswith("/api/chat")
     assert captured["payload"]["think"] is False
     assert captured["payload"]["format"] == "json"
-    assert captured["payload"]["options"] == {"num_predict": 128}
+    window = context_budget("qwen3:4b").window
+    assert captured["payload"]["options"] == {"num_predict": 128, "num_ctx": window}
     assert data["message"]["content"] == "local reply"
+
+    # A size chosen by the caller is kept.
+    await providers.chat_once(
+        "qwen3:4b", [{"role": "user", "content": "hi"}], options={"num_ctx": 2048}
+    )
+    assert captured["payload"]["options"] == {"num_ctx": 2048}
 
 
 @pytest.mark.asyncio
