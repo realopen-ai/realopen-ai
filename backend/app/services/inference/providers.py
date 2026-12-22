@@ -511,6 +511,22 @@ def _groq_payload(
     return payload
 
 
+def _with_context_size(model: str, options: Optional[dict]) -> dict:
+    """Use the configured context window unless the caller chose one.
+
+    Ollama otherwise picks a size from the available memory, often 4096 tokens,
+    and silently drops the start of longer requests. Using one size everywhere
+    also saves reloading the model between features.
+    """
+    # Imported late: the preferences module loads the database models.
+    from app.services.agent_runtime import settings as agent_settings
+
+    window = settings.AGENT_CONTEXT_WINDOWS.get(
+        model, agent_settings.effective().context_window
+    )
+    return {"num_ctx": window, **(options or {})}
+
+
 async def chat_once(
     model: str,
     messages: List[dict],
@@ -563,6 +579,7 @@ async def chat_once(
     if tools:
         payload["tools"] = tools
     payload.update(kwargs)
+    payload["options"] = _with_context_size(model, payload.get("options"))
     await observe_provider_request(model, payload, local=True)
     async with httpx.AsyncClient(timeout=timeout) as client:
         resp = await client.post(f"{settings.OLLAMA_BASE_URL}/api/chat", json=payload)
@@ -719,6 +736,7 @@ async def stream_chat(
     if tools:
         payload["tools"] = tools
     payload.update(kwargs)
+    payload["options"] = _with_context_size(model, payload.get("options"))
     await observe_provider_request(model, payload, local=True)
     async with httpx.AsyncClient(timeout=timeout) as client:
         async with client.stream(
