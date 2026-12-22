@@ -24,6 +24,7 @@ Layers:
    param aliases; agent service keyword selection + fenced parsing.
 """
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -34,6 +35,7 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
+from app.services.agent_runtime.context_compactor import ContextBudget  # noqa: E402
 from app.services.artifacts import excel_gen  # noqa: E402
 from app import prompts as app_prompts  # noqa: E402
 
@@ -1918,7 +1920,7 @@ class TestLlmFlow:
 class TestPublicApi:
     @pytest.mark.asyncio
     async def test_contract(self, tmp_path, monkeypatch):
-        async def fake_spec(brief, requirements, model=None):
+        async def fake_spec(brief, requirements, model=None, **_):
             return excel_gen._normalize_spec(VALID_SPEC)
 
         monkeypatch.setattr(excel_gen, "_generate_workbook_json", fake_spec)
@@ -1939,7 +1941,7 @@ class TestPublicApi:
         spec = excel_gen._normalize_spec(VALID_SPEC)
         spec["filename"] = None
 
-        async def fake_spec(brief, requirements, model=None):
+        async def fake_spec(brief, requirements, model=None, **_):
             return spec
 
         monkeypatch.setattr(excel_gen, "_generate_workbook_json", fake_spec)
@@ -1957,7 +1959,7 @@ class TestPublicApi:
     async def test_requirements_forwarded(self, tmp_path, monkeypatch):
         captured = {}
 
-        async def fake_spec(brief, requirements, model=None):
+        async def fake_spec(brief, requirements, model=None, **_):
             captured["brief"] = brief
             captured["requirements"] = requirements
             return excel_gen._normalize_spec(VALID_SPEC)
@@ -1966,6 +1968,72 @@ class TestPublicApi:
         monkeypatch.setattr(excel_gen, "_get_reports_dir", lambda: tmp_path)
         await excel_gen.generate_spreadsheet("my brief", "2 sheets, use formulas")
         assert captured["requirements"] == "2 sheets, use formulas"
+
+
+    @pytest.mark.asyncio
+    async def test_writer_gets_the_request_sources_and_context_size(
+        self, tmp_path, monkeypatch
+    ):
+        requests = []
+
+        async def fake_chat(model, messages, **kwargs):
+            requests.append((messages, kwargs["options"]))
+            return {"message": {"content": json.dumps(VALID_SPEC)}}
+
+        monkeypatch.setattr(excel_gen.providers, "chat_once", fake_chat)
+        monkeypatch.setattr(excel_gen, "_get_reports_dir", lambda: tmp_path)
+        result = await excel_gen.generate_spreadsheet(
+            "List the parts",
+            model="m",
+            user_request="Put the 37 parts from my PDF in a sheet",
+            evidence=[
+                {"text": "Valve V-17 costs 412.50", "evidence_kind": "retrieved_source"},
+                {"text": "Only headings", "evidence_kind": "outline_only"},
+            ],
+        )
+        ((system, sources, request), options), *_ = requests
+        assert "Never invent, estimate or round source data" in system["content"]
+        assert "Valve V-17 costs 412.50" in sources["content"]
+        assert "Only headings" not in sources["content"]
+        assert "Put the 37 parts from my PDF" in request["content"]
+        assert 0 < options["num_predict"] <= options["num_ctx"] // 2
+        # The name comes from the brief, not from the added request.
+        assert "37" not in result["filename"]
+
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "length, compact, cut", [(200, False, False), (5000, True, False), (30000, True, True)]
+    )
+    async def test_long_sources_use_the_compact_prompt_and_are_never_cut_silently(
+        self, tmp_path, monkeypatch, length, compact, cut
+    ):
+        requests = []
+
+        async def fake_chat(model, messages, **kwargs):
+            requests.append(messages)
+            # The first reply is invalid, so the repair round runs too.
+            reply = json.dumps(VALID_SPEC) if len(requests) > 1 else "not json"
+            return {"message": {"content": reply}}
+
+        monkeypatch.setattr(excel_gen.providers, "chat_once", fake_chat)
+        monkeypatch.setattr(
+            excel_gen,
+            "context_budget",
+            lambda _model, output: ContextBudget(8192, output, 256),
+        )
+        monkeypatch.setattr(excel_gen, "_get_reports_dir", lambda: tmp_path)
+        text = '"excerpt_shortened":true ' + "a" * length + " LAST ROW"
+        result = await excel_gen.generate_spreadsheet(
+            "List the parts", model="m", evidence=[{"text": text}]
+        )
+        assert len(requests) == 2
+        first = requests[0]
+        assert first[0]["content"].startswith(
+            excel_gen._SIMPLIFIED_EXCEL_PROMPT if compact else excel_gen.EXCEL_SYSTEM_PROMPT
+        )
+        assert ("LAST ROW" in first[-2]["content"]) is not cut
+        assert result["warnings"] == ([excel_gen._SOURCES_CUT] if cut else [])
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -1994,7 +2062,7 @@ class TestExcelGenTool:
     async def test_execute_success(self, tmp_path, monkeypatch):
         from app.agent.base import tool_registry
 
-        async def fake_gen(brief, requirements, model=None):
+        async def fake_gen(brief, requirements, model=None, **_):
             return {
                 "type": "excel",
                 "format": "xlsx",
@@ -2046,7 +2114,7 @@ class TestExcelGenTool:
     async def test_execute_service_failure(self, monkeypatch):
         from app.agent.base import tool_registry
 
-        async def failing_gen(brief, requirements, model=None):
+        async def failing_gen(brief, requirements, model=None, **_):
             raise RuntimeError("boom")
 
         monkeypatch.setattr(

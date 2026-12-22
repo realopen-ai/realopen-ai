@@ -31,12 +31,12 @@ def _classify_response(payload):
     """Fake _call_llm returning a canned classifier JSON object."""
     if isinstance(payload, Exception):
 
-        async def failing_llm(messages, model=None):
+        async def failing_llm(messages, model=None, **_):
             raise payload
 
         return failing_llm
 
-    async def fake_llm(messages, model=None):
+    async def fake_llm(messages, model=None, **_):
         return json.dumps(payload)
 
     return fake_llm
@@ -45,7 +45,7 @@ def _classify_response(payload):
 def _capture_llm(store):
     """Fake _call_llm capturing the messages and returning 'none'."""
 
-    async def capturing_llm(messages, model=None):
+    async def capturing_llm(messages, model=None, **_):
         store.extend(messages)
         return json.dumps({"pattern": "none", "params": {}})
 
@@ -273,7 +273,7 @@ class TestClassifierPromptAssembly:
 class TestTryPatternSpecWiring:
     @pytest.mark.asyncio
     async def test_no_keyword_no_digit_skips_classifier(self, monkeypatch):
-        async def must_not_call(messages, model=None):
+        async def must_not_call(messages, model=None, **_):
             raise AssertionError("classifier must not run without a gate hit")
 
         monkeypatch.setattr(eg, "_call_llm", must_not_call)
@@ -284,7 +284,7 @@ class TestTryPatternSpecWiring:
 
     @pytest.mark.asyncio
     async def test_digit_only_brief_skips_classifier(self, monkeypatch):
-        async def must_not_call(messages, model=None):
+        async def must_not_call(messages, model=None, **_):
             raise AssertionError(
                 "digit-only brief with no pattern vocabulary must not reach the classifier"
             )
@@ -350,7 +350,7 @@ class TestTryPatternSpecWiring:
 
     @pytest.mark.asyncio
     async def test_garbage_classifier_response_falls_back(self, monkeypatch):
-        async def garbage_llm(messages, model=None):
+        async def garbage_llm(messages, model=None, **_):
             return "not json at all <<"
 
         monkeypatch.setattr(eg, "_call_llm", garbage_llm)
@@ -361,7 +361,7 @@ class TestTryPatternSpecWiring:
 
     @pytest.mark.asyncio
     async def test_non_object_classifier_response_falls_back(self, monkeypatch):
-        async def list_llm(messages, model=None):
+        async def list_llm(messages, model=None, **_):
             return json.dumps(["amortization"])
 
         monkeypatch.setattr(eg, "_call_llm", list_llm)
@@ -434,7 +434,7 @@ class TestNewPatternEndToEndRouting:
             ),
         )
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when pattern matches")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)

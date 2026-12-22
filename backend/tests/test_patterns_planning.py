@@ -36,7 +36,7 @@ def _block(sheet: dict, cell: str):
 
 
 def _classify_response(payload):
-    async def fake_llm(messages, model=None):
+    async def fake_llm(messages, model=None, **_):
         assert "route spreadsheet requests" in messages[0]["content"]
         return json.dumps(payload)
 
@@ -413,7 +413,7 @@ class TestProjectPlanRouting:
             _classify_response({"pattern": "project_plan", "params": PROJECT_PARAMS}),
         )
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when pattern matches")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)
@@ -442,7 +442,7 @@ class TestProjectPlanRouting:
             _classify_response({"pattern": "project_plan", "params": {}}),
         )
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when pattern matches")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)
@@ -800,7 +800,7 @@ class TestEventPlannerRouting:
             _classify_response({"pattern": "event_planner", "params": EVENT_PARAMS}),
         )
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when pattern matches")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)
@@ -1142,7 +1142,7 @@ class TestTravelPlannerRouting:
             _classify_response({"pattern": "travel_planner", "params": TRAVEL_PARAMS}),
         )
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when pattern matches")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)

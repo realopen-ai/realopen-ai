@@ -2527,9 +2527,9 @@ async def run_agent_stream(
             if tool_name == "delegate_to_coder":
                 coder_attempted = True
 
-            if tool_name in {"use_report_gen", "use_pptx_gen", "create_quiz"}:
+            if tool_name in {"use_report_gen", "use_pptx_gen", "use_excel_gen", "create_quiz"}:
                 tool_args.pop("_evidence", None)
-            if tool_name == "use_pptx_gen":
+            if tool_name in {"use_pptx_gen", "use_excel_gen"}:
                 tool_args.pop("_user_request", None)
             if tool_name == "use_report_gen":
                 # These fields belong to the application, not the tool schema.
@@ -2701,7 +2701,7 @@ async def run_agent_stream(
                 # Only application-owned successful source receipts can support
                 # web citations. Never accept model-supplied evidence.
                 exec_args["_evidence"] = list(research_evidence)
-            elif tool_name == "use_pptx_gen":
+            elif tool_name in {"use_pptx_gen", "use_excel_gen"}:
                 exec_args["_user_request"] = last_user
                 exec_args["_evidence"] = list(research_evidence)
             elif tool_name == "use_report_gen":

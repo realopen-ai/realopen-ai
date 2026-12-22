@@ -33,7 +33,7 @@ from openpyxl import load_workbook  # noqa: E402
 def _classify_response(payload):
     """Classifier LLM stub returning a fixed routing JSON object."""
 
-    async def fake_llm(messages, model=None):
+    async def fake_llm(messages, model=None, **_):
         assert "route spreadsheet requests" in messages[0]["content"]
         return json.dumps(payload)
 
@@ -391,7 +391,7 @@ class TestSavingsGoalRouting:
             ),
         )
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when pattern matches")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)
@@ -676,7 +676,7 @@ class TestNetWorthRouting:
             ),
         )
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when pattern matches")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)

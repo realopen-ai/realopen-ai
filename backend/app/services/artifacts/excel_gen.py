@@ -234,6 +234,8 @@ from app.config import settings
 from app.services.chat.temporary import report_output_directory
 from app.services.inference import model_prefs
 from app.services.inference import providers
+from app.services.agent_runtime.context_compactor import context_budget
+from app.services.artifacts.report_evidence import fit_evidence
 from app.services.artifacts.sources import capture_source, workbook_json
 from app.services.patterns import PATTERN_BUILDERS, PATTERN_FILLABLE, PATTERN_KEYWORDS
 from app.prompts import get_prompt
@@ -2923,7 +2925,41 @@ def _llm_limits() -> tuple:
     return timeout, num_predict
 
 
-async def _call_llm(messages: List[dict], model: Optional[str] = None) -> str:
+_SOURCES_CUT = (
+    "The sources were too long to use in full, so some records may be missing."
+)
+
+
+class _SourcesTooLong(RuntimeError):
+    """The sources do not fit whole beside these instructions."""
+
+
+def _add_sources(messages: List[dict], evidence, input_limit: int):
+    """Add the sources to a request → (messages, whether they fit whole)."""
+    system = messages[0]["content"] + "\n\n" + get_prompt("excel_evidence")
+    try:
+        fitted = fit_evidence(
+            [{**messages[0], "content": system}, *messages[1:]],
+            evidence,
+            input_limit,
+            "retrieved source data for this spreadsheet",
+        )
+    except RuntimeError as e:
+        raise _SourcesTooLong(str(e)) from e
+    # Quotes inside a source are escaped, so its text cannot match these.
+    sources = fitted[-2]["content"]
+    whole = '"omitted_sources":0' in sources and (
+        '"excerpt_shortened":true' not in sources
+    )
+    return fitted, whole
+
+
+async def _call_llm(
+    messages: List[dict],
+    model: Optional[str] = None,
+    evidence=None,
+    warnings: Optional[List[str]] = None,
+) -> str:
     """Single provider-routed chat call in JSON mode.
 
     ``model``: optional per-call override (the use_excel_gen tool passes
@@ -2934,24 +2970,40 @@ async def _call_llm(messages: List[dict], model: Optional[str] = None) -> str:
     The generation timeout and max tokens are configurable in
     Brain ▸ Tools ▸ Excel Generation (custom.timeout_s /
     custom.max_tokens); the EXCEL_GENERATION_* env settings are the
-    fallback defaults.
+    fallback defaults. The output never takes more than half the context
+    window; *evidence* uses what the instructions leave free. Missing rows
+    are easy to overlook, so sources that do not fit whole raise
+    _SourcesTooLong, unless *warnings* is given to collect a note for the user.
     """
     model = model or await model_prefs.resolve_task_model("excel")
     if not model:
         raise RuntimeError("No LLM model configured for Excel generation")
 
     timeout, num_predict = _llm_limits()
+    window = context_budget(model, 1024).window
+    budget = context_budget(model, min(num_predict, window // 2))
+    if evidence:
+        messages, whole = _add_sources(messages, evidence, budget.input_limit)
+        if not whole:
+            if warnings is None:
+                raise _SourcesTooLong("The sources do not fit whole.")
+            if _SOURCES_CUT not in warnings:
+                warnings.append(_SOURCES_CUT)
 
     data = await providers.chat_once(
         model,
         messages,
         think=False,
         format="json",  # JSON mode — constrains output to valid JSON
-        options={"num_predict": num_predict, "temperature": 0.2},
+        options={
+            "num_predict": budget.output,
+            "num_ctx": budget.window,
+            "temperature": 0.2,
+        },
         timeout=timeout,
     )
-    _log(data)
     content = data.get("message", {}).get("content", "")
+    _log("LLM reply: %d chars", len(content))
 
     if not content.strip():
         raise RuntimeError("LLM returned empty content for Excel generation")
@@ -2959,7 +3011,11 @@ async def _call_llm(messages: List[dict], model: Optional[str] = None) -> str:
 
 
 async def _generate_workbook_json(
-    brief: str, requirements: str, model: Optional[str] = None
+    brief: str,
+    requirements: str,
+    model: Optional[str] = None,
+    evidence=None,
+    notes: Optional[List[str]] = None,
 ) -> dict:
     """Specialized Excel AI call: brief → validated + normalized workbook spec.
 
@@ -2968,7 +3024,8 @@ async def _generate_workbook_json(
       2. repair round — the failed output + validation errors are fed
          back under the full prompt;
       3. simplified prompt — a compact schema-only contract that even
-         tiny local models can follow.
+         tiny local models can follow. Also used as soon as the sources
+         do not fit beside the longer prompt.
 
     Shortcut post-processing (`total_row: true`, `freeze_header`) runs
     on EVERY attempt right after JSON extraction, before validation.
@@ -2986,11 +3043,26 @@ async def _generate_workbook_json(
         {"role": "user", "content": user_content},
     ]
 
+    compact: List[dict] = [
+        {"role": "system", "content": _SIMPLIFIED_EXCEL_PROMPT},
+        {
+            "role": "user",
+            "content": "Create an Excel workbook for this request.\n" + user_content,
+        },
+    ]
+    notes = [] if notes is None else notes
+
     last_errors: List[str] = []
     last_raw = ""
     for attempt in (1, 2, 3):
         _log("LLM call %d: brief=%r", attempt, brief[:60])
-        raw = await _call_llm(messages, model=model)
+        try:
+            raw = await _call_llm(messages, model=model, evidence=evidence)
+        except _SourcesTooLong:
+            messages = compact
+            raw = await _call_llm(
+                messages, model=model, evidence=evidence, warnings=notes
+            )
         last_raw = raw
         try:
             parsed = _extract_json_object(raw)
@@ -3023,13 +3095,9 @@ async def _generate_workbook_json(
         # Build the messages for the next attempt.
         _log("attempt %d invalid: %s", attempt, "; ".join(last_errors[:5]))
         if attempt == 1:
-            # Repair round: full prompt + the failed output + errors.
+            # Repair round: same prompt + the failed output + errors.
             messages = [
-                {"role": "system", "content": EXCEL_SYSTEM_PROMPT},
-                {
-                    "role": "user",
-                    "content": user_content,
-                },
+                *messages,
                 {"role": "assistant", "content": raw[:4000]},
                 {
                     "role": "user",
@@ -3044,16 +3112,7 @@ async def _generate_workbook_json(
         else:
             # Attempt 3: radically simplified prompt — a fresh start
             # with only the compact schema contract.
-            messages = [
-                {"role": "system", "content": _SIMPLIFIED_EXCEL_PROMPT},
-                {
-                    "role": "user",
-                    "content": (
-                        f"Create an Excel workbook for this request:\n{brief}\n\n"
-                        "Respond with the JSON object only."
-                    ),
-                },
-            ]
+            messages = compact
 
     raise RuntimeError(
         f"Excel workbook spec failed validation after 3 attempts: "
@@ -3221,6 +3280,7 @@ async def _populate_pattern_params(
     brief: str,
     requirements: str,
     model: Optional[str] = None,
+    evidence=None,
 ) -> dict:
     """Draft starter params for a fillable pattern from the user's
     guidance (raises on any failure — the caller falls back).
@@ -3252,6 +3312,7 @@ async def _populate_pattern_params(
             {"role": "user", "content": user_content},
         ],
         model=model,
+        evidence=evidence,
     )
     parsed = _extract_json_object(raw)
     if not isinstance(parsed, dict):
@@ -3300,7 +3361,7 @@ def _build_pattern_spec(
 
 
 async def _try_pattern_spec(
-    brief: str, requirements: str, model: Optional[str] = None
+    brief: str, requirements: str, model: Optional[str] = None, evidence=None
 ) -> Optional[Tuple[dict, str]]:
     """Route the brief to a deterministic template when one matches.
 
@@ -3353,6 +3414,7 @@ async def _try_pattern_spec(
                 {"role": "user", "content": user_content},
             ],
             model=model,
+            evidence=evidence,
         )
         parsed = _extract_json_object(raw)
     except Exception as e:  # unparseable / LLM down → AI path
@@ -3382,7 +3444,7 @@ async def _try_pattern_spec(
         try:
             _log("pattern %r fill requested — drafting starter content", pattern)
             build_params = await _populate_pattern_params(
-                pattern, params, brief, requirements, model=model
+                pattern, params, brief, requirements, model=model, evidence=evidence
             )
         except Exception as e:  # noqa: BLE001 — fill must never break routing
             _log(
@@ -4226,6 +4288,8 @@ async def generate_spreadsheet(
     brief: str,
     requirements: str = "",
     model: Optional[str] = None,
+    user_request: Optional[str] = None,
+    evidence=None,
 ) -> dict:
     """Generate an Excel workbook from a brief.
 
@@ -4235,6 +4299,8 @@ async def generate_spreadsheet(
                complex ("full loan amortization schedule with charts").
         requirements: Optional extra constraints (sheet count, formulas,
                specific columns, currency…).
+        user_request: The user's own words, which outrank the brief.
+        evidence: Application-supplied source records (documents, pages).
 
     Returns:
         Dict with: type, format, filename, file_path, download_url,
@@ -4251,11 +4317,31 @@ async def generate_spreadsheet(
     #    planner): formulas code-generated from actual layout rows.
     #    No match → specialized Excel AI call → validated spec.
     pattern_name: Optional[str] = None
-    pattern_result = await _try_pattern_spec(brief, requirements, model=model)
+    request = brief
+    if user_request and user_request.strip() not in brief:
+        # The brief is a small model's rewrite and may have lost some numbers.
+        request += (
+            "\n\nOriginal user request (takes priority over the brief): "
+            + user_request.strip()
+        )
+    # Lists of sections hold no data. Saved drafts may be what the user wants.
+    evidence = [
+        item for item in evidence or [] if item.get("evidence_kind") != "outline_only"
+    ]
+    warnings: List[str] = []
+    pattern_result = await _try_pattern_spec(
+        request, requirements, model=model, evidence=evidence
+    )
     if pattern_result is not None:
         spec, pattern_name = pattern_result
     else:
-        spec = await _generate_workbook_json(brief, requirements, model=model)
+        spec = await _generate_workbook_json(
+            request,
+            requirements,
+            model=model,
+            evidence=evidence,
+            notes=warnings,
+        )
 
     # 2. Deterministic conversion (sync/CPU-bound → thread pool)
     output_path = reports_dir / f"{report_id}.xlsx"
@@ -4311,4 +4397,5 @@ async def generate_spreadsheet(
         "sheet_names": stats["sheet_names"],
         "summary": summary_text,
         "pattern": pattern_name,
+        "warnings": warnings,
     }

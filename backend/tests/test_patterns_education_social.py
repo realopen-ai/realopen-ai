@@ -22,7 +22,7 @@ from openpyxl import load_workbook  # noqa: E402
 def _classify_response(payload):
     """Classifier stub returning a fixed routing JSON payload."""
 
-    async def fake_llm(messages, model=None):
+    async def fake_llm(messages, model=None, **_):
         assert "route spreadsheet requests" in messages[0]["content"]
         return json.dumps(payload)
 
@@ -530,7 +530,7 @@ class TestGradebookRouting:
             _classify_response({"pattern": "gradebook", "params": GRADEBOOK_PARAMS}),
         )
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when pattern matches")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)
@@ -545,7 +545,7 @@ class TestGradebookRouting:
 
     @pytest.mark.asyncio
     async def test_insufficient_params_fall_back(self, tmp_path, monkeypatch):
-        async def fake_ai(brief, requirements, model=None):
+        async def fake_ai(brief, requirements, model=None, **_):
             return eg._normalize_spec(
                 {
                     "sheets": [
@@ -856,7 +856,7 @@ class TestSurveyRouting:
             _classify_response({"pattern": "survey_results", "params": params}),
         )
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when pattern matches")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)
@@ -1214,7 +1214,7 @@ class TestExpenseSplitRouting:
             ),
         )
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when pattern matches")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)
