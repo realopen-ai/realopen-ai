@@ -1,0 +1,197 @@
+"""Slide Markdown: the format the model writes and the editor saves."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Optional
+
+# ── Text sanitization — the LLM-output repair killer ─────────────────
+#
+# XML 1.0 (which OOXML uses) only allows: #x9 | #xA | #xD | #x20-#xD7FF |
+# #xE000-#xFFFD | #x10000-#x10FFFF.  LLM output occasionally contains
+# control characters (vertical tab, form feed, C1 controls, lone
+# surrogates …).  python-pptx happily serializes some of them, and
+# PowerPoint then refuses the file → "repair" prompt.  We strip them all
+# before any string reaches the XML layer.
+
+# Characters that are XML-valid but render unpredictably in text boxes
+# (zero-width joiners, bidi marks, line/paragraph separators, BOM, …).
+_WEIRD_WS_RE = re.compile(
+    "[\u200b\u200c\u200d\u200e\u200f\u2028\u2029\u202a-\u202f\u205f-\u206f\ufeff]"
+)
+
+# Everything not allowed in presentation text. Stricter than the raw XML
+# Char production: we also drop #x7F-#x9F (DEL + C1 controls) and lone
+# surrogates — they are XML-tolerated but hostile to OOXML parsers.
+_XML_INVALID_RE = re.compile(
+    "[^\t\n\r\x20-\x7e\u00a0-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]"
+)
+
+
+def _sanitize_text(text: Optional[str]) -> str:
+    """Return an XML-safe, presentation-safe version of *text*."""
+    if not text:
+        return ""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = text.replace("\t", " ")
+    text = _WEIRD_WS_RE.sub(" ", text)
+    text = _XML_INVALID_RE.sub("", text)
+    # Collapse runs of spaces created by the substitutions above.
+    text = re.sub(r" {3,}", "  ", text)
+    return text.strip()
+
+
+@dataclass
+class Slide:
+    title: str = ""
+    is_section: bool = False
+    bullets: list[str] = field(default_factory=list)
+    notes: str = ""
+    # Key figures, when every bullet starts with a bold number.
+    figures: list[tuple[str, str]] = field(default_factory=list)
+    # (heading, bullets) blocks written with ### headings.
+    columns: list[tuple[str, list[str]]] = field(default_factory=list)
+    tables: list[list[list[str]]] = field(default_factory=list)
+    code: list[str] = field(default_factory=list)
+
+    @property
+    def has_visuals(self) -> bool:
+        return bool(self.columns or self.tables or self.code)
+
+    @property
+    def has_content(self) -> bool:
+        return bool(self.bullets or self.has_visuals)
+
+    def texts(self) -> list[str]:
+        """Every visible text on the slide except the title."""
+        return [
+            *self.bullets,
+            *(text for heading, items in self.columns for text in (heading, *items)),
+            *(cell for table in self.tables for row in table for cell in row),
+            *self.code,
+        ]
+
+
+_FIGURE_RE = re.compile(r"^\*\*([^*]{1,12})\*\*(.+)$")
+_FIGURE_START_RE = re.compile(r"^[~<>+−±≈$€£¥-]?\s?\d")
+_TABLE_RULE_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$")
+
+
+def _plain(text: str) -> str:
+    """Remove inline Markdown that slides show as raw symbols."""
+    text = re.sub(r"!?\[([^\]]+)\]\((https?://[^)\s]+)\)", r"\1 (\2)", text)
+    text = re.sub(r"`([^`]+)`", r"\1", text)
+    return text.replace("**", "").replace("*", "").strip()
+
+
+def _table_row(line: str) -> list[str]:
+    cells = re.split(r"(?<!\\)\|", line.strip().removeprefix("|").removesuffix("|"))
+    return [_plain(cell.replace("\\|", "|")) for cell in cells]
+
+
+def _parse_slide(raw: str) -> Slide:
+    slide = Slide()
+    marked: list[str] = []  # bullets with their Markdown, to spot key figures
+    table: Optional[list[list[str]]] = None
+    code: Optional[list[str]] = None
+
+    for line in raw.split("\n"):
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            if code is None:
+                code = []
+            else:
+                if any(part.strip() for part in code):
+                    slide.code.append("\n".join(code))
+                code = None
+            continue
+        if code is not None:
+            code.append(line.rstrip())
+            continue
+        if stripped.startswith("|") and stripped.count("|") > 1:
+            if table is None:
+                table = []
+                slide.tables.append(table)
+            if not _TABLE_RULE_RE.match(stripped):
+                table.append(_table_row(stripped))
+            continue
+        table = None
+        if not stripped:
+            continue
+        if stripped.startswith("### "):
+            slide.columns.append((_plain(stripped[4:]), []))
+        elif stripped.startswith("## "):
+            slide.title = _plain(stripped[3:])
+            slide.is_section = True
+        elif stripped.startswith("# "):
+            slide.title = _plain(stripped[2:])
+        elif stripped.startswith(">"):
+            slide.notes += (slide.notes and "\n") + stripped[1:].strip()
+        elif not slide.title and not re.match(r"^([-*]|\d+\.)\s", stripped):
+            slide.title = _plain(stripped)
+        else:
+            text = re.sub(r"^([-*]|\d+\.)\s+", "", stripped)
+            if not _plain(text):
+                continue
+            if slide.columns:
+                slide.columns[-1][1].append(_plain(text))
+            else:
+                marked.append(text)
+                slide.bullets.append(_plain(text))
+    if code and any(part.strip() for part in code):
+        slide.code.append("\n".join(code))
+    slide.tables = [table for table in slide.tables if table]
+    matches = [_FIGURE_RE.match(text) for text in marked]
+    if 1 <= len(matches) <= 4 and all(
+        match and _FIGURE_START_RE.match(match[1]) for match in matches
+    ):
+        slide.figures = [
+            (match[1].strip(" :"), _plain(match[2]).lstrip(":–—- ")) for match in matches
+        ]
+    return slide
+
+
+def _parse_slides(markdown_content: str) -> list[Slide]:
+    raw_slides = re.split(r"^\s*---\s*$", markdown_content, flags=re.MULTILINE)
+    slides = [_parse_slide(raw.strip()) for raw in raw_slides if raw.strip()]
+    slides = [slide for slide in slides if slide.title or slide.has_content or slide.notes]
+
+    # If a content slide has no body but has notes, extract a summary bullet
+    # from the notes so the slide isn't empty. Title and closing slides have
+    # their own design and never need one.
+    for index, slide in enumerate(slides):
+        if slide.is_section or slide.has_content or not slide.notes:
+            continue
+        if slide.title and (
+            index == 0 or _is_closing_slide(slide, index, _deck_end(slides))
+        ):
+            continue
+        first_sentence = slide.notes.split(".")[0].strip()
+        if first_sentence:
+            slide.bullets.append(first_sentence + ".")
+
+    return [slide for slide in slides if slide.title or slide.has_content]
+
+
+_CLOSING_RE = re.compile(
+    r"thank\s*you|questions\b|conclusion|key\s*takeaways?|summary|q&a",
+    re.IGNORECASE,
+)
+_SOURCES_RE = re.compile(r"^(sources|references)$", re.IGNORECASE)
+
+
+def _is_sources_slide(slide: Slide) -> bool:
+    return bool(_SOURCES_RE.match(slide.title.strip()))
+
+
+def _deck_end(slides: list[Slide]) -> int:
+    """Number of slides up to the closing one: a sources slide may follow it."""
+    return len(slides) - bool(slides and _is_sources_slide(slides[-1]))
+
+
+def _is_closing_slide(slide: Slide, index: int, total: int) -> bool:
+    """True when the last slide is a classic 'thank you' style closer."""
+    if index != total - 1 or total < 3:
+        return False
+    return bool(_CLOSING_RE.search(slide.title or ""))

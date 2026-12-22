@@ -51,6 +51,8 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.services.artifacts import pptx_gen as pg  # noqa: E402
+from app.services.artifacts import pptx_render as render  # noqa: E402
+from app.services.artifacts import pptx_slides as slides_format  # noqa: E402
 
 SAMPLE_MD = """# Deck Title
 > Opening notes here.
@@ -167,34 +169,6 @@ class TestSanitizeText:
         assert pg._sanitize_text("  padded  ") == "padded"
 
 
-class TestFirstSentence:
-    def test_empty(self):
-        assert pg._first_sentence("") == ""
-        assert pg._first_sentence(None) == ""
-
-    def test_sentence_split_on_period(self):
-        assert pg._first_sentence("Hello there. How are you?") == "Hello there."
-
-    def test_sentence_split_on_exclamation_and_question(self):
-        assert pg._first_sentence("Wow! Really?") == "Wow!"
-        assert pg._first_sentence("Is it? Yes.") == "Is it?"
-
-    def test_short_text_returned_whole(self):
-        assert pg._first_sentence("One single sentence") == "One single sentence"
-
-    def test_long_text_truncated_with_ellipsis(self):
-        text = " ".join(["word"] * 60)
-        out = pg._first_sentence(text, limit=100)
-        assert out.endswith("…")
-        assert len(out) <= 102
-
-    def test_separator_beyond_limit_ignored(self):
-        text = "x" * 150 + ". tail"
-        out = pg._first_sentence(text, limit=50)
-        assert out.endswith("…")
-        assert len(out) <= 52
-
-
 # ══════════════════════════════════════════════════════════════════════
 # 2. Colour helpers
 # ══════════════════════════════════════════════════════════════════════
@@ -206,7 +180,7 @@ class TestColorHelpers:
 
     def test_to_int_roundtrip(self):
         color = pg._hex("3E7CB1")
-        assert pg._to_int(color) == 0x3E7CB1
+        assert render._to_int(color) == 0x3E7CB1
 
     def test_luminance_extremes(self):
         assert pg._luminance(pg._hex("FFFFFF")) == 1.0
@@ -243,22 +217,16 @@ class TestThemes:
         assert pg.MAX_SLIDES == 25
 
     def test_builtin_theme_flags(self):
-        assert pg.BUILTIN_THEMES["corporate"].dark is True
-        assert pg.BUILTIN_THEMES["modern"].dark is False
+        for theme in pg.BUILTIN_THEMES.values():
+            assert theme.dark is False
+            assert theme.inverted().dark is True
         assert pg.BUILTIN_THEMES["elegant"].decor == "frame"
         assert pg.BUILTIN_THEMES["modern"].decor == "circles"
 
     def test_builtin_catalog_has_descriptions(self):
         catalog = pg._builtin_theme_catalog()
-        assert ("corporate", "Corporate — Navy blue professional theme") in catalog
+        assert ("corporate", "Corporate — Clean white slides with a navy cover and blue accents") in catalog
         assert len(catalog) == len(pg.AVAILABLE_TEMPLATES)
-
-    def test_theme_spec_derived_colors(self):
-        theme = pg.BUILTIN_THEMES["corporate"]
-        assert theme.soft_accent() != theme.accent
-        assert theme.soft_accent2() != theme.accent2
-        assert theme.faint_accent() != theme.accent
-        assert theme.on_accent_soft() != theme.on_accent
 
     def test_resolve_theme_builtin(self):
         slug, theme = pg._resolve_theme("corporate")
@@ -557,23 +525,23 @@ class TestIsClosingSlide:
         return slide
 
     def test_last_thank_you_slide(self):
-        assert pg._is_closing_slide(self._slide("Thank You"), 4, 5) is True
+        assert slides_format._is_closing_slide(self._slide("Thank You"), 4, 5) is True
 
     @pytest.mark.parametrize("title", ["Questions?", "Conclusion", "Key Takeaways", "Q&A"])
     def test_other_closing_patterns(self, title):
-        assert pg._is_closing_slide(self._slide(title), 2, 3) is True
+        assert slides_format._is_closing_slide(self._slide(title), 2, 3) is True
 
     def test_not_last_slide(self):
-        assert pg._is_closing_slide(self._slide("Thank You"), 0, 5) is False
+        assert slides_format._is_closing_slide(self._slide("Thank You"), 0, 5) is False
 
     def test_short_deck_never_closing(self):
-        assert pg._is_closing_slide(self._slide("Thank You"), 1, 2) is False
+        assert slides_format._is_closing_slide(self._slide("Thank You"), 1, 2) is False
 
     def test_regular_last_slide(self):
-        assert pg._is_closing_slide(self._slide("Budget Details"), 3, 4) is False
+        assert slides_format._is_closing_slide(self._slide("Budget Details"), 3, 4) is False
 
     def test_empty_title(self):
-        assert pg._is_closing_slide(self._slide(""), 2, 3) is False
+        assert slides_format._is_closing_slide(self._slide(""), 2, 3) is False
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -581,27 +549,19 @@ class TestIsClosingSlide:
 # ══════════════════════════════════════════════════════════════════════
 
 
-class TestBulletMetrics:
-    def test_few_bullets(self):
-        assert pg._bullet_metrics(["a"]) == (20.0, 16.0)
-        assert pg._bullet_metrics(["a", "b", "c"]) == (20.0, 16.0)
+class TestTextFitting:
+    def test_short_text_gets_the_largest_size(self):
+        assert render._fit(["a"], 5, 3, (26, 20, 10)) == 26
 
-    def test_medium_counts(self):
-        assert pg._bullet_metrics(["a"] * 4) == (18.0, 13.0)
-        assert pg._bullet_metrics(["a"] * 5) == (18.0, 13.0)
-        assert pg._bullet_metrics(["a"] * 7) == (16.0, 10.0)
+    def test_more_text_gets_a_smaller_size_that_fits(self):
+        texts = ["A sentence of ordinary length for a slide"] * 8
+        size = render._fit(texts, 5, 3, (26, 20, 16, 12, 10), gap=0.75)
+        assert size < 26
+        assert render._text_height(texts, size, 5, gap=0.75) <= 3
 
-    def test_many_bullets(self):
-        assert pg._bullet_metrics(["a"] * 8) == (14.5, 8.0)
-
-    def test_long_bullets_shrink_font(self):
-        long_bullet = "x" * 106
-        assert pg._bullet_metrics([long_bullet]) == (18.0, 16.0)
-        medium_bullet = "x" * 79
-        assert pg._bullet_metrics([medium_bullet]) == (19.0, 16.0)
-
-    def test_empty_list(self):
-        assert pg._bullet_metrics([]) == (20.0, 16.0)
+    def test_unbreakable_words_and_wide_scripts_wrap(self):
+        assert render._line_count("x" * 200, 20, 3) > 3
+        assert render._line_count("远" * 40, 20, 3) >= 4
 
 
 class TestCounts:
@@ -629,7 +589,7 @@ class TestLayoutHelpers:
     def test_blank_layout_found(self):
         from pptx import Presentation
 
-        layout = pg._blank_layout(Presentation())
+        layout = render._blank_layout(Presentation())
         assert layout.name.lower() == "blank"
 
     def test_blank_layout_falls_back_to_placeholder_free_layout(self):
@@ -638,7 +598,7 @@ class TestLayoutHelpers:
         prs = Presentation()
         for layout in prs.slide_layouts:
             layout.name = "NotBlank"
-        chosen = pg._blank_layout(prs)
+        chosen = render._blank_layout(prs)
         # No "blank" name → the first layout without content placeholders
         # (the stock Blank layout, index 6) wins.
         assert chosen is prs.slide_layouts[6]
@@ -659,23 +619,23 @@ class TestLayoutHelpers:
         prs = MagicMock()
         prs.slide_layouts = layouts
 
-        assert pg._blank_layout(prs) is layout
+        assert render._blank_layout(prs) is layout
 
     def test_draw_footer_and_notes_on_real_slide(self):
         from pptx import Presentation
 
         prs = Presentation()
-        prs.slide_width = pg._SLIDE_W
-        prs.slide_height = pg._SLIDE_H
+        prs.slide_width = render._SLIDE_W
+        prs.slide_height = render._SLIDE_H
         slide = prs.slides.add_slide(prs.slide_layouts[6])
 
-        pg._draw_footer(
+        render._draw_footer(
             slide, pg.BUILTIN_THEMES["modern"], "a very long topic " * 5, 2, 3
         )
-        pg._set_notes(slide, "Speaker notes text")
+        render._set_notes(slide, "Speaker notes text")
 
         texts = [sh.text_frame.text for sh in slide.shapes if sh.has_text_frame]
-        assert any("…" in t and len(t) <= 45 for t in texts)  # truncated label
+        assert any("…" in t and len(t) <= 60 for t in texts)  # truncated label
         assert "2 / 3" in texts
         assert slide.notes_slide.notes_text_frame.text == "Speaker notes text"
 
@@ -684,16 +644,16 @@ class TestLayoutHelpers:
 
         prs = Presentation()
         slide = prs.slides.add_slide(prs.slide_layouts[6])
-        pg._draw_footer(slide, pg.BUILTIN_THEMES["corporate"], "short", 1, 2)
+        render._draw_footer(slide, pg.BUILTIN_THEMES["corporate"], "short", 1, 2)
         texts = [sh.text_frame.text for sh in slide.shapes if sh.has_text_frame]
-        assert "SHORT" in texts
+        assert "short" in texts
 
     def test_set_notes_empty_is_noop(self):
         from pptx import Presentation
 
         prs = Presentation()
         slide = prs.slides.add_slide(prs.slide_layouts[6])
-        pg._set_notes(slide, "")
+        render._set_notes(slide, "")
         assert not slide.has_notes_slide
 
     def test_add_text_formatting_options(self):
@@ -701,12 +661,12 @@ class TestLayoutHelpers:
 
         prs = Presentation()
         slide = prs.slides.add_slide(prs.slide_layouts[6])
-        box = pg._add_text(
+        box = render._add_text(
             slide,
-            pg._MARGIN,
-            pg.Inches(1),
-            pg.Inches(5),
-            pg.Inches(1),
+            render._MARGIN,
+            render.Inches(1),
+            render.Inches(5),
+            render.Inches(1),
             "Styled",
             size=24,
             color=pg._hex("FF0000"),
@@ -719,7 +679,7 @@ class TestLayoutHelpers:
         )
         run = box.text_frame.paragraphs[0].runs[0]
         assert run.text == "Styled"
-        assert run.font.size == pg.Pt(24)
+        assert run.font.size == render.Pt(24)
         assert run.font.bold is True
         assert run.font.italic is True
         assert run.font.name == "Georgia"
@@ -859,8 +819,8 @@ class TestRenderDeck:
         assert out.exists()
         reopened = Presentation(str(out))
         assert len(reopened.slides) == len(slides)
-        assert reopened.slide_width == pg._SLIDE_W
-        assert reopened.slide_height == pg._SLIDE_H
+        assert reopened.slide_width == render._SLIDE_W
+        assert reopened.slide_height == render._SLIDE_H
         # Notes survive the round trip.
         assert reopened.slides[0].notes_slide.notes_text_frame.text == (
             "Opening notes here."
@@ -1279,7 +1239,7 @@ class TestDbTemplateHelpers:
     async def test_empty_descriptions_fall_back_to_catalog(self):
         with _db_patch(rows=[]):
             result = await pg._get_templates_with_descriptions()
-        assert ("corporate", "Corporate — Navy blue professional theme") in result
+        assert ("corporate", "Corporate — Clean white slides with a navy cover and blue accents") in result
 
     @pytest.mark.asyncio
     async def test_descriptions_db_error_falls_back(self):
