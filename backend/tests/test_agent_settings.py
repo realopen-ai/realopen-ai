@@ -255,6 +255,26 @@ def test_context_window_defaults_to_the_hardware_profile(
     assert coder_settings.defaults()["context_window"] == coder
 
 
+@pytest.mark.parametrize(
+    ("window", "overrides", "explicit", "agent", "coder"),
+    [
+        (8192, {}, None, 2048, 4096),
+        (16384, {}, None, 4096, 4096),
+        (32768, {}, None, 4096, 4096),
+        (16384, {"small": 4096}, None, 2048, 4096),
+        (16384, {}, 3000, 3000, 6000),
+    ],
+)
+def test_output_limit_defaults_follow_the_context_window(
+    monkeypatch, window, overrides, explicit, agent, coder
+):
+    monkeypatch.setattr(settings, "AGENT_CONTEXT_WINDOW", window)
+    monkeypatch.setattr(settings, "AGENT_CONTEXT_WINDOWS", overrides)
+    monkeypatch.setattr(settings, "AGENT_OUTPUT_RESERVE_TOKENS", explicit)
+    assert agent_settings.defaults()["generation_limit"] == agent
+    assert coder_settings.defaults()["generation_limit"] == coder
+
+
 def test_coder_preferences_persist_reset_and_do_not_change_general_settings(
     client, database, monkeypatch
 ):

@@ -646,7 +646,8 @@ class Settings(BaseSettings):
     # Unset uses the hardware profile's context_window.
     AGENT_CONTEXT_WINDOW: Optional[int] = None
     AGENT_CONTEXT_WINDOWS: Dict[str, int] = {}  # Exact model-id overrides.
-    AGENT_OUTPUT_RESERVE_TOKENS: int = 2048
+    # Unset gives 4096 with a window of 16K or more, otherwise 2048.
+    AGENT_OUTPUT_RESERVE_TOKENS: Optional[int] = None
     AGENT_CONTEXT_MARGIN_TOKENS: int = 256
     AGENT_TOOL_CALLING_MODE: Literal["auto", "text"] = "auto"
     AGENT_TOOL_ROUTING_MAX_TOOLS: int = 4

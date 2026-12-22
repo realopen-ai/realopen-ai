@@ -43,13 +43,17 @@ class AgentPreferences(BaseModel):
 
 
 def defaults():
+    window = settings.AGENT_CONTEXT_WINDOW
+    if window is None:
+        window = settings.get_current_profile().context_window
+    generation_limit = settings.AGENT_OUTPUT_RESERVE_TOKENS
+    if generation_limit is None:
+        # The limit is shared, so it must also suit the smallest model override.
+        smallest = min([window, *settings.AGENT_CONTEXT_WINDOWS.values()])
+        generation_limit = 4096 if smallest >= 16384 else 2048
     return {
-        "context_window": (
-            settings.AGENT_CONTEXT_WINDOW
-            if settings.AGENT_CONTEXT_WINDOW is not None
-            else settings.get_current_profile().context_window
-        ),
-        "generation_limit": settings.AGENT_OUTPUT_RESERVE_TOKENS,
+        "context_window": window,
+        "generation_limit": generation_limit,
         "history_compaction": settings.CONTEXT_COMPACT_ENABLED,
         "compaction_threshold": settings.CONTEXT_COMPACT_THRESHOLD,
         "recent_turns": settings.CONTEXT_COMPACT_PRESERVE_TURNS,

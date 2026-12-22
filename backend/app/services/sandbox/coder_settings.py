@@ -19,6 +19,7 @@ STATE_KEY = "ai.coder_preferences"
 _overrides = {}
 _snapshot = ContextVar("coder_preferences_snapshot", default=None)
 DEFAULT_CONTEXT_WINDOW = 16384
+DEFAULT_GENERATION_LIMIT = 4096
 DEFAULT_THINKING = True
 DEFAULT_TEMPERATURE = 0.6
 
@@ -50,13 +51,17 @@ class CoderPreferences(BaseModel):
 
 def defaults():
     return {
-        # The profile's chat window does not scale the coder, whose model is larger.
+        # Chat defaults do not scale the coder, whose model is larger.
         "context_window": (
             min(524288, settings.AGENT_CONTEXT_WINDOW * 2)
             if settings.AGENT_CONTEXT_WINDOW is not None
             else DEFAULT_CONTEXT_WINDOW
         ),
-        "generation_limit": min(65536, settings.AGENT_OUTPUT_RESERVE_TOKENS * 2),
+        "generation_limit": (
+            min(65536, settings.AGENT_OUTPUT_RESERVE_TOKENS * 2)
+            if settings.AGENT_OUTPUT_RESERVE_TOKENS is not None
+            else DEFAULT_GENERATION_LIMIT
+        ),
         "max_rounds": min(96, max(4, settings.AGENT_MAX_ROUNDS * 2)),
         "thinking": DEFAULT_THINKING,
         "temperature": DEFAULT_TEMPERATURE,
