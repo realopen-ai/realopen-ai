@@ -69,6 +69,41 @@ def test_default_routing_is_small_and_does_not_trigger_on_substrings():
     assert not routing.matches("run", "brunch")
 
 
+@pytest.mark.parametrize(
+    "query,expected",
+    [
+        (
+            "Fais une présentation de 10 diapositives sur l'histoire du café, "
+            "avec des notes pour le présentateur.",
+            {"use_pptx_gen"},
+        ),
+        ("Crée un diaporama sur le café", {"use_pptx_gen"}),
+        ("اصنع عرضا تقديميا عن القهوة", {"use_pptx_gen"}),
+        ("Fais un rapport PDF sur le café", {"use_report_gen"}),
+        ("Mets mon budget dans un tableur", {"use_excel_gen"}),
+        (
+            "Cherche sur le web les prix du café, puis fais une présentation",
+            {"use_websearch", "use_pptx_gen"},
+        ),
+    ],
+)
+def test_french_and_arabic_requests_load_the_right_tools(query, expected):
+    registry = service.get_tool_registry()
+    assert expected <= routing.select_tools(query, registry, defaults(registry))
+
+
+def test_translated_keywords_respect_edited_keywords_and_common_phrases():
+    registry = service.get_tool_registry()
+    configs = defaults(registry)
+    assert "use_report_gen" not in routing.select_tools(
+        "Compare le café par rapport au thé", registry, configs
+    )
+    configs["use_pptx_gen"]["tags"] = ["blue moon"]
+    assert "use_pptx_gen" not in routing.select_tools(
+        "Fais une présentation sur le café", registry, configs
+    )
+
+
 def test_custom_keywords_always_load_and_disabled_are_hard_preferences():
     registry = service.get_tool_registry()
     configs = defaults(registry)
