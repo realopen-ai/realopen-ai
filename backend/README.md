@@ -16,6 +16,7 @@ The backend runs in Docker by default. Ollama and the native host runtime are se
 | `app/db/` | SQLAlchemy models and async sessions |
 | `app/core/` | Logging, middleware, metrics, and other shared infrastructure |
 | `alembic/` | Database migrations |
+| `benchmarks/` | Agent [benchmarks](benchmarks/README.md) against local models |
 | `tests/` | Unit and integration tests with mocked provider interactions |
 
 `app/main.py` owns application setup and lifespan; `app/config.py` resolves settings and model profiles.
