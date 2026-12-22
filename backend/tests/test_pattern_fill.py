@@ -51,7 +51,7 @@ def _llm_sequence(responses):
     collects the messages of every call for shape assertions.
     """
 
-    async def fake_llm(messages, model=None):
+    async def fake_llm(messages, model=None, **_):
         fake_llm.calls.append(messages)
         idx = len(fake_llm.calls) - 1
         item = responses[idx]
@@ -599,7 +599,7 @@ class TestFillEndToEnd:
         monkeypatch.setattr(eg, "_call_llm", fake)
         monkeypatch.setattr(eg, "_get_reports_dir", lambda: tmp_path)
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when fill mode works")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)

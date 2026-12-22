@@ -32,7 +32,7 @@ from openpyxl import load_workbook  # noqa: E402
 def _classify_response(payload):
     import json
 
-    async def fake_llm(messages, model=None):
+    async def fake_llm(messages, model=None, **_):
         assert "route spreadsheet requests" in messages[0]["content"]
         return json.dumps(payload)
 
@@ -401,7 +401,7 @@ class TestLeaveTrackerRouting:
             _classify_response({"pattern": "leave_tracker", "params": LEAVE_PARAMS}),
         )
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when pattern matches")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)
@@ -427,7 +427,7 @@ class TestLeaveTrackerRouting:
             _classify_response({"pattern": "leave_tracker", "params": {}}),
         )
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when pattern matches")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)
@@ -729,7 +729,7 @@ class TestTimesheetRouting:
             _classify_response({"pattern": "timesheet", "params": TIMESHEET_PARAMS}),
         )
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when pattern matches")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)
@@ -754,7 +754,7 @@ class TestTimesheetRouting:
             _classify_response({"pattern": "timesheet", "params": {}}),
         )
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when pattern matches")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)
@@ -1082,7 +1082,7 @@ class TestShiftScheduleRouting:
             _classify_response({"pattern": "shift_schedule", "params": SHIFT_PARAMS}),
         )
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when pattern matches")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)
@@ -1107,7 +1107,7 @@ class TestShiftScheduleRouting:
             _classify_response({"pattern": "shift_schedule", "params": {}}),
         )
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when pattern matches")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)
@@ -1428,7 +1428,7 @@ class TestEquipmentMaintenanceRouting:
             ),
         )
 
-        async def must_not_run(brief, requirements, model=None):
+        async def must_not_run(brief, requirements, model=None, **_):
             raise AssertionError("AI path must not run when pattern matches")
 
         monkeypatch.setattr(eg, "_generate_workbook_json", must_not_run)
