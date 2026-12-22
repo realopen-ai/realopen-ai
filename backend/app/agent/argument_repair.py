@@ -222,16 +222,23 @@ def keep_valid_items(tool, arguments, schema):
 def add_items(repair, corrections):
     """Add the usable new items; the existing arguments are never lost."""
     arguments = deepcopy(repair.arguments)
+    key = repair.fields[0]["parts"][0]
+    # Judge new items next to the valid existing ones only. One invalid existing
+    # item, which is repaired separately, must not reject every new item.
+    valid = []
+    for item in arguments[key]:
+        if repair.accepts({**arguments, key: [*valid, item]}):
+            valid.append(item)
     for field in repair.fields:
         for item in corrections if isinstance(corrections, list) else []:
             if not isinstance(item, dict) or item.get("path") != field["path"]:
                 continue
-            candidate = deepcopy(arguments)
-            candidate[field["parts"][0]].append(deepcopy(item.get("value")))
-            if not argument_errors(
-                item.get("value"), field["schema"]
-            ) and repair.accepts(candidate):
-                arguments = candidate
+            value = deepcopy(item.get("value"))
+            if not argument_errors(value, field["schema"]) and repair.accepts(
+                {**arguments, key: [*valid, value]}
+            ):
+                valid.append(value)
+                arguments[key].append(value)
             break
     return arguments
 
