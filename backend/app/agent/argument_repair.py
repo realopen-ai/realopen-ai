@@ -96,9 +96,9 @@ def field_repair(arguments, schema, issues):
     """
     if not isinstance(arguments, dict) or not issues:
         return None
-    fields = {}
+    located = []
     for issue in issues:
-        path = issue.get("path")
+        path, message = issue.get("path"), str(issue.get("message", "Invalid field"))
         if not isinstance(path, (list, tuple)) or not path:
             return None
         if len(path) > 1 and type(path[-2]) is int:
@@ -110,8 +110,17 @@ def field_repair(arguments, schema, issues):
                 except (KeyError, IndexError, TypeError):
                     return None
             if isinstance(item, dict) and path[-1] not in item:
-                path = path[:-1]
-                issue = {**issue, "message": f"{issue['path'][-1]}: {issue['message']}"}
+                path, message = path[:-1], f"{path[-1]}: {message}"
+        located.append((list(path), message))
+    # Correcting a whole list item also covers the other errors inside it.
+    whole = [path for path, _ in located if type(path[-1]) is int]
+    fields = {}
+    for path, message in located:
+        for item in whole:
+            if len(path) > len(item) and path[: len(item)] == item:
+                inside = ".".join(map(str, path[len(item) :]))
+                path, message = item, f"{inside}: {message}"
+                break
         value, rule = arguments, schema
         for part in path:
             if (
@@ -148,7 +157,7 @@ def field_repair(arguments, schema, issues):
                 "errors": [],
             },
         )
-        item["errors"].append(str(issue.get("message", "Invalid field")))
+        item["errors"].append(message)
     if len(fields) > 20:
         return None
     return FieldRepair(deepcopy(arguments), list(fields.values()))

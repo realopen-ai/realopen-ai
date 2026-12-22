@@ -323,7 +323,7 @@ def test_unknown_root_missing_and_overlapping_issue_paths_need_rebuilding():
         [[]],
         [["invented"]],
         [["questions", 30, "prompt"]],
-        [["questions", 0], ["questions", 0, "prompt"]],
+        [["questions"], ["questions", 0, "prompt"]],
         [["questions", True]],
     ]:
         assert (
@@ -588,6 +588,22 @@ def test_complete_values_survive_broken_wrapping_but_cut_off_ones_do_not():
     call = reply(items[0] + "," + items[1][:-4])
     assert "/cards/1" in call["parse_error"] and call["args"] == {}
     assert [item["path"] for item in call["repair_corrections"]] == ["/cards/0"]
+
+
+def test_errors_inside_one_item_are_corrected_together():
+    parameters = schema(CreateQuizTool())["function"]["parameters"]
+    good = quiz_question("Keep me?")
+    mixed = quiz_question("Fix me?", options="not a list")
+    del mixed["explanation"]
+    arguments = {"title": "Quiz", "questions": [good, mixed]}
+    repair = field_repair(
+        arguments, parameters, argument_issues(arguments, parameters)
+    )
+    (field,) = repair.fields
+    assert field["path"] == "/questions/1" and field["value"] == mixed
+    errors = "; ".join(field["errors"])
+    assert "explanation: required field is missing" in errors
+    assert "options: expected array" in errors
 
 
 DOCUMENT = "6f1d2c1e-8a57-4c0e-9a3b-2f7f0f6b7c11"
