@@ -53,12 +53,18 @@ def isolated(case, trace_dir, seed):
     """Replace external dependencies only; the loop itself is untouched."""
     registry = build_registry(case)
     stream_chat = providers.stream_chat
+    chat_once = providers.chat_once
     traces = []
+    decks = []
     enqueue = tracing.enqueue
 
     def seeded_stream(*args, **kwargs):
         kwargs["options"] = {**(kwargs.get("options") or {}), "seed": seed}
         return stream_chat(*args, **kwargs)
+
+    def seeded_chat(*args, **kwargs):
+        kwargs["options"] = {**(kwargs.get("options") or {}), "seed": seed}
+        return chat_once(*args, **kwargs)
 
     def capture(trace):
         traces.append(trace.data)
@@ -76,14 +82,15 @@ def isolated(case, trace_dir, seed):
             (service, "build_cross_session_context", AsyncMock(return_value="")),
             (service.skill_store, "routing_catalog", lambda _role: ""),
             (providers, "stream_chat", seeded_stream),
+            (providers, "chat_once", seeded_chat),
             (tracing, "enqueue", capture),
             (settings, "AGENT_TRACE_ENABLED", True),
             (settings, "AGENT_TRACE_DIR", str(trace_dir)),
         ):
             stack.enter_context(patch.object(target, name, value))
-        stack.enter_context(stub_saves(empty_session))
+        stack.enter_context(stub_saves(empty_session, decks))
         attempts = stack.enter_context(block_database())
-        yield traces, attempts
+        yield traces, attempts, decks
 
 
 async def run_case(case, model, trace_dir, *, seed=0, think=None):
@@ -91,7 +98,7 @@ async def run_case(case, model, trace_dir, *, seed=0, think=None):
     started = time.monotonic()
     timed_out = False
     error = None
-    with isolated(case, trace_dir, seed) as (traces, attempts):
+    with isolated(case, trace_dir, seed) as (traces, attempts, decks):
         try:
             async with asyncio.timeout(case.timeout):
                 async with aclosing(
@@ -118,7 +125,8 @@ async def run_case(case, model, trace_dir, *, seed=0, think=None):
         return {**run, "status": "error", "error": error or "No trace was recorded"}
     if attempts:
         error = "The run tried to open a database connection"
-    return {**run, **score(case, traces[0], timed_out=timed_out, error=error)}
+    deck = decks[-1] if decks else None
+    return {**run, **score(case, traces[0], deck=deck, timed_out=timed_out, error=error)}
 
 
 async def warm_up(model):

@@ -69,7 +69,27 @@ def argument_passes(value, check, expected):
     return len(value) == expected if check == "length" else len(value) >= expected
 
 
-def evaluate(case, trace):
+def slide_layouts(source):
+    """The distinct content layouts of a deck, and its number of slides."""
+    # Imported late: the environment must be prepared before the app loads.
+    from app.services.artifacts.pptx_render import _labelled
+    from app.services.artifacts.pptx_slides import _parse_slides
+
+    slides = _parse_slides(source)
+    layouts = set()
+    for slide in slides[1:]:
+        for name in ("columns", "tables", "code", "figures"):
+            if getattr(slide, name):
+                layouts.add(name)
+                break
+        else:
+            if slide.bullets:
+                labelled = 2 <= len(slide.bullets) <= 6 and all(map(_labelled, slide.bullets))
+                layouts.add("cards" if labelled else "points")
+    return layouts, len(slides)
+
+
+def evaluate(case, trace, deck=None):
     """Return named assertion results and separate efficiency numbers."""
     expect = case.expect
     calls = [c for c in model_calls(trace) if c["name"] not in BOOKKEEPING]
@@ -167,6 +187,21 @@ def evaluate(case, trace):
             len(answer) <= expect.answer.max_chars,
             f"{len(answer)} characters",
         )
+    if expect.deck and deck is None:
+        check("deck", "writes a presentation", False, "no deck was saved")
+    elif expect.deck:
+        layouts, slides = slide_layouts(deck)
+        if expect.deck.slides is not None:
+            name = f"deck has {expect.deck.slides} slides"
+            check("deck", name, slides == expect.deck.slides, f"{slides} slides")
+        for text in expect.deck.contains:
+            check("deck", f"deck mentions {text!r}", text.casefold() in deck.casefold(), "missing")
+        check(
+            "deck",
+            f"at least {expect.deck.min_layouts} layouts",
+            len(layouts) >= expect.deck.min_layouts,
+            f"only {sorted(layouts)}",
+        )
     if expect.max_rounds is not None:
         rounds = len(trace["rounds"])
         check(
@@ -184,12 +219,13 @@ def evaluate(case, trace):
     }
 
 
-def score(case, trace, *, timed_out=False, error=None):
+def score(case, trace, *, deck=None, timed_out=False, error=None):
     """Evaluate one run and separate model failures from infrastructure errors."""
     outcome = trace["outcome"]
     reason = outcome.get("termination_reason") or ""
     result = {
-        **evaluate(case, trace),
+        **evaluate(case, trace, deck),
+        "deck": deck,
         "trace_id": trace["trace_id"],
         "answer": outcome.get("final_assistant_response"),
     }
@@ -218,5 +254,5 @@ def rescore(report, traces, cases):
         elif trace["request"]["user_message"] != case.message:
             raise ValueError(f"{case.id} now asks something else; run it again")
         else:
-            runs.append({**run, **score(case, trace)})
+            runs.append({**run, **score(case, trace, deck=run.get("deck"))})
     return runs

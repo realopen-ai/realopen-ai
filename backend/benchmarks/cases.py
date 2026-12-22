@@ -45,6 +45,14 @@ class AnswerCheck(Strict):
     max_chars: int | None = None
 
 
+class DeckCheck(Strict):
+    """Constraints on the presentation the slide writer produced."""
+
+    slides: int | None = None
+    contains: list[str] = []  # Facts from the canned sources
+    min_layouts: int = 1  # Distinct content layouts, not counting covers
+
+
 class Expectations(Strict):
     required_tools: list[str] = []
     allowed_tools: list[str] | None = None  # None allows any tool
@@ -53,6 +61,7 @@ class Expectations(Strict):
     max_calls: dict[str, int] = {}
     max_rounds: int | None = None
     answer: AnswerCheck = AnswerCheck()
+    deck: DeckCheck | None = None
 
 
 class Case(Strict):

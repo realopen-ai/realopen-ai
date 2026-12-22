@@ -7,6 +7,7 @@ import pytest
 
 from app.agent.base import get_tool_registry
 from app.agent.tools import quizzes
+from app.config import settings as environment_settings
 from app.db.session import async_session_factory
 from app.services.inference import providers
 from benchmarks import environment
@@ -360,6 +361,52 @@ async def test_runner_applies_the_quiz_tools_own_validation(monkeypatch, tmp_pat
     run = await run_case(case(**QUIZ_CASE), "qwen3:4b", tmp_path)
     assert run["first_call_valid"] is False
     assert run["tool_calls"][0] == "create_quiz:failed"
+
+
+DECK = """# Trees
+Shade for cities
+---
+# What helps
+- Shade: cools streets
+- Water: cools air
+---
+# Numbers
+- **25°C** cooler at most
+- **40%** canopy works best"""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("expected", "status"),
+    [
+        ({"slides": 3, "contains": ["40%"], "min_layouts": 2}, "passed"),
+        ({"slides": 6}, "failed"),
+        ({"contains": ["example.org"]}, "failed"),
+        ({"min_layouts": 3}, "failed"),
+    ],
+)
+async def test_runner_checks_the_written_presentation(
+    monkeypatch, tmp_path, expected, status
+):
+    requests = []
+
+    async def write(_model, messages, **kwargs):
+        requests.append((messages, kwargs))
+        return {"message": {"content": DECK}}
+
+    monkeypatch.setattr(providers, "chat_once", write)
+    monkeypatch.setattr(environment_settings, "REALOPEN_DATA_DIR", str(tmp_path / "data"))
+    script(monkeypatch, ("use_pptx_gen", {"topic": "Trees"}), "Ready.")
+    sample = case(
+        message="Make a presentation about trees",
+        expect={"required_tools": ["use_pptx_gen"], "deck": expected},
+    )
+    (run,) = await run_suite([sample], "qwen3:4b", tmp_path, seed=7)
+    assert run["status"] == status, run
+    assert run["deck"].startswith("# Trees")
+    ((messages, kwargs),) = requests
+    assert "Make a presentation about trees" in messages[-1]["content"]
+    assert kwargs["options"]["seed"] == 7
 
 
 @pytest.mark.asyncio

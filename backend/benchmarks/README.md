@@ -19,7 +19,7 @@ Ollama must be running with the model installed. The hardware profile comes from
 
 ## Isolation
 
-- Tools keep their production names, schemas, and validation, but return canned results. `discover_tools` and `read_tool_result` run normally. Quiz and flashcard tools run their own validation; only the final save is stubbed.
+- Tools keep their production names, schemas, and validation, but return canned results. `discover_tools` and `read_tool_result` run normally. Quiz and flashcard tools run their own validation; only the final save is stubbed. Presentations are really written by the model, so their content can be checked.
 - The agent sees no memories, documents, projects, or skills. Opening a database connection marks the run as an error.
 - Optional modules (image and video generation) are off.
 
@@ -34,6 +34,7 @@ Each run writes `report.json` and full [agent traces](../../docs/agent-traces.md
 | Correct arguments | Runs whose last successful call met the case's constraints |
 | Tool order | Runs that completed the tools in the expected order |
 | No repeated calls | Runs within the case's call limits; rejected calls do not count |
+| Deck content | Presentations with the expected length, source facts, and layout variety |
 | First call valid | Runs whose first attempted tool call was accepted without repair |
 | Timeouts | Runs stopped at the case's time limit |
 
