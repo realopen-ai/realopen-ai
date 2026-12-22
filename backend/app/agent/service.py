@@ -37,6 +37,7 @@ from app.agent.validation import (
 )
 from app.agent.argument_repair import (
     apply_corrections,
+    keep_valid_items,
     missing_items,
     field_repair,
     rebuild_view,
@@ -1583,6 +1584,12 @@ async def run_agent_stream(
             "agent_argument_repair", errors=error, retryable=str(retryable).lower()
         )
 
+    def is_last_attempt(name):
+        return (
+            execution_state.validation_failures.get(name, 0)
+            >= agent_settings.effective().repair_attempts
+        )
+
     # The command's initial tool call is application-driven and costs no model round.
     total_rounds = max_rounds + int(initial_tool is not None)
     for round_number in range(total_rounds):
@@ -1987,6 +1994,26 @@ async def run_agent_stream(
                     else parse_rebuild(full_response, repair_name, repair_plan)
                 )
             ]
+            rebuilt = tool_calls[0]
+            corrections = rebuilt.get("repair_corrections")
+            if rebuilt.get("parse_error") and repair_plan:
+                last_attempt = is_last_attempt(repair_name) or (
+                    format_failures >= 1 and not corrections
+                )
+                usable = last_attempt and keep_valid_items(
+                    registry.get(repair_name),
+                    apply_corrections(repair_plan, corrections or []).arguments,
+                    repair_schema["function"]["parameters"],
+                )
+                if usable:
+                    tool_calls = [
+                        {
+                            "id": rebuilt["id"],
+                            "tool": repair_name,
+                            "args": usable[0],
+                            "dropped_items": usable[1],
+                        }
+                    ]
         elif native_tool_calls:
             tool_calls = _convert_native_tool_calls(native_tool_calls)
             _dbg("Native tool calls: %d", len(tool_calls))
@@ -2403,6 +2430,12 @@ async def run_agent_stream(
             # Validate the same schema supplied to the model, before injecting
             # trusted execution-only kwargs. Aliases keep legacy tools usable.
             errors = argument_errors(tool_args, schema)
+            if is_last_attempt(tool_name) and (errors or not tool.accepts(tool_args)):
+                usable = keep_valid_items(tool, tool_args, schema)
+                if usable:
+                    tool_args, call["dropped_items"] = usable
+                    repair_arguments = deepcopy(tool_args)
+                    errors = []
             if errors:
                 feedback = validation_feedback(
                     call,
@@ -2433,11 +2466,7 @@ async def run_agent_stream(
             # Ask once for missing items, only while a repair round is left.
             # Whatever comes back, the items already written are saved.
             incomplete = None
-            if (
-                tool_name not in count_checked
-                and execution_state.validation_failures.get(tool_name, 0)
-                < agent_settings.effective().repair_attempts
-            ):
+            if tool_name not in count_checked and not is_last_attempt(tool_name):
                 incomplete = missing_items(tool, tool_args, schema)
             count_checked.add(tool_name)
             if incomplete:
@@ -2968,6 +2997,11 @@ async def run_agent_stream(
             else:
                 if result.success:
                     repair_plans.pop(tool_name, None)
+                    if call.get("dropped_items"):
+                        feedback += (
+                            f"\n\n{call['dropped_items']} item(s) could not be corrected and "
+                            "were left out. Tell the user how many are missing."
+                        )
                 execution_state.record(
                     call,
                     result.success,
