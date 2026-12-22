@@ -56,7 +56,7 @@ from app.services.artifacts.sources import (
 )
 from app.core.prompt_security import untrusted_context_message
 from app.services.agent_runtime.context_compactor import context_budget, estimate_request_tokens
-from app.services.artifacts.report_evidence import bounded_evidence
+from app.services.artifacts.report_evidence import bounded_evidence, fit_evidence
 from app.prompts import get_prompt, format_prompt
 from app.services.agent_runtime import settings as agent_settings
 
@@ -177,31 +177,13 @@ async def _generate_markdown(
                 "The complete report draft/instructions exceed the model context budget. Increase the context window or revise selected chapters with update_artifact; the draft was not truncated."
             )
 
-        def with_evidence(char_limit):
-            return [
-                *messages[:-1],
-                untrusted_context_message(
-                    "retrieved tool evidence for this report",
-                    bounded_evidence(evidence, char_limit),
-                ),
-                messages[-1],
-            ]
-
-        # Fit complete JSON with explicit omissions, never cut a citation or
-        # silently let the runtime discard the beginning of the report prompt.
         if evidence:
-            low, high = 64, 12000
-            if estimate_request_tokens(with_evidence(low)) > budget.input_limit:
-                raise RuntimeError(
-                    "No room for report evidence in the model context budget."
-                )
-            while low < high:
-                middle = (low + high + 1) // 2
-                if estimate_request_tokens(with_evidence(middle)) <= budget.input_limit:
-                    low = middle
-                else:
-                    high = middle - 1
-            messages = with_evidence(low)
+            messages = fit_evidence(
+                messages,
+                evidence,
+                budget.input_limit,
+                "retrieved tool evidence for this report",
+            )
         options = {"num_predict": budget.output, "num_ctx": budget.window}
 
     _log("generating markdown report: topic=%r model=%s", topic[:60], model)

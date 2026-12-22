@@ -39,6 +39,7 @@ Mocks:
 
 import sys
 import uuid
+import json
 import zipfile
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -953,7 +954,7 @@ class TestGenerateSlideMarkdown:
             ),
             patch("app.services.artifacts.pptx_gen.providers.chat_once", chat),
         ):
-            content = await pg._generate_slide_markdown("My Topic", None)
+            content, _ = await pg._generate_slide_markdown("My Topic", None)
 
         assert content == "# T\n- a"
         chat.assert_awaited_once()
@@ -989,9 +990,36 @@ class TestGenerateSlideMarkdown:
                 AsyncMock(return_value={"message": {"content": "# T"}}),
             ),
         ):
-            content = await pg._generate_slide_markdown("T", None, model="explicit")
+            content, _ = await pg._generate_slide_markdown("T", None, model="explicit")
         assert content == "# T"
         resolve.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_request_sources_and_length_reach_the_writer(self):
+        chat = AsyncMock(
+            return_value={"message": {"content": "# T"}, "done_reason": "length"}
+        )
+        evidence = [
+            {"evidence_kind": "retrieved_source", "text": "Revenue was 42M"},
+            {"evidence_kind": "generated_draft", "text": "Saved report text"},
+            {"evidence_kind": "outline_only", "text": "Only headings"},
+        ]
+        with patch("app.services.artifacts.pptx_gen.providers.chat_once", chat):
+            _, cut_off = await pg._generate_slide_markdown(
+                "T",
+                None,
+                model="m",
+                user_request="Five slides for the board",
+                evidence=evidence,
+                slide_count=5,
+            )
+        assert cut_off is True
+        system, sources, request = [m["content"] for m in chat.await_args.args[1]]
+        assert "Source-grounded slides" in system
+        assert "Revenue was 42M" in sources and "Saved report text" in sources
+        assert "Only headings" not in sources
+        assert "Five slides for the board" in request
+        assert "exactly 5 slides" in request
 
     @pytest.mark.asyncio
     async def test_fenced_markdown_unwrapped(self):
@@ -1006,7 +1034,7 @@ class TestGenerateSlideMarkdown:
                 AsyncMock(return_value={"message": {"content": fenced}}),
             ),
         ):
-            content = await pg._generate_slide_markdown("T", None)
+            content, _ = await pg._generate_slide_markdown("T", None)
         assert content == "# Title\n- bullet"
 
     @pytest.mark.asyncio
@@ -1042,13 +1070,16 @@ class TestGenerateSlideMarkdown:
 class TestGeneratePresentation:
     @pytest.mark.asyncio
     async def test_happy_path_contract(self, reports_dir, no_libreoffice):
-        markdown_mock = AsyncMock(return_value=SAMPLE_MD)
+        markdown_mock = AsyncMock(return_value=(SAMPLE_MD, False))
         with patch.object(pg, "_generate_slide_markdown", markdown_mock):
             result = await pg.generate_presentation(
                 "My Great Topic!", outline="A; B", template="modern"
             )
 
-        markdown_mock.assert_awaited_once_with("My Great Topic!", "A; B", model=None)
+        markdown_mock.assert_awaited_once()
+        assert markdown_mock.await_args.args == ("My Great Topic!", "A; B")
+        assert markdown_mock.await_args.kwargs["max_slides"] == pg.MAX_SLIDES
+        assert result["warnings"] == []
         assert result["type"] == "presentation"
         assert result["format"] == "pptx"
         assert result["template"] == "modern"
@@ -1069,7 +1100,7 @@ class TestGeneratePresentation:
         self, reports_dir, no_libreoffice
     ):
         with patch.object(
-            pg, "_generate_slide_markdown", AsyncMock(return_value="# T\n- a")
+            pg, "_generate_slide_markdown", AsyncMock(return_value=("# T\n- a", False))
         ):
             result = await pg.generate_presentation("Topic")
         assert result["template"] == pg.DEFAULT_TEMPLATE
@@ -1078,7 +1109,7 @@ class TestGeneratePresentation:
     @pytest.mark.asyncio
     async def test_unknown_template_falls_back(self, reports_dir, no_libreoffice):
         with patch.object(
-            pg, "_generate_slide_markdown", AsyncMock(return_value="# T\n- a")
+            pg, "_generate_slide_markdown", AsyncMock(return_value=("# T\n- a", False))
         ):
             result = await pg.generate_presentation("Topic", template="no-such-theme")
         assert result["template"] == pg.DEFAULT_TEMPLATE
@@ -1086,16 +1117,33 @@ class TestGeneratePresentation:
     @pytest.mark.asyncio
     async def test_max_slides_cap(self, reports_dir, no_libreoffice):
         with patch.object(
-            pg, "_generate_slide_markdown", AsyncMock(return_value=SAMPLE_MD)
+            pg, "_generate_slide_markdown", AsyncMock(return_value=(SAMPLE_MD, False))
         ):
             result = await pg.generate_presentation("Topic", max_slides=2)
         assert result["slide_count"] == 2
+        assert "from 4 to 2" in result["warnings"][0]
+        # The ending is kept, and the saved source matches the rendered deck.
+        sidecar = (reports_dir / f"{result['report_id']}.source.json").read_text()
+        source = json.loads(sidecar)["source"]
+        assert [s.title for s in pg._parse_slides(source)] == ["Deck Title", "Thank You"]
+
+    @pytest.mark.asyncio
+    async def test_cut_off_slide_is_dropped_and_reported(
+        self, reports_dir, no_libreoffice
+    ):
+        with patch.object(
+            pg, "_generate_slide_markdown", AsyncMock(return_value=(SAMPLE_MD, True))
+        ):
+            result = await pg.generate_presentation("Topic", slide_count=4)
+        assert result["slide_count"] == 3
+        assert "output limit" in result["warnings"][0]
+        assert "4 slides were requested, 3 were made" in result["warnings"][1]
 
     @pytest.mark.asyncio
     async def test_falsy_max_slides_uses_default_cap(self, reports_dir, no_libreoffice):
         # 0 is falsy → the MAX_SLIDES default cap applies (SAMPLE_MD: 4).
         with patch.object(
-            pg, "_generate_slide_markdown", AsyncMock(return_value=SAMPLE_MD)
+            pg, "_generate_slide_markdown", AsyncMock(return_value=(SAMPLE_MD, False))
         ):
             result = await pg.generate_presentation("Topic", max_slides=0)
         assert result["slide_count"] == 4
@@ -1103,7 +1151,7 @@ class TestGeneratePresentation:
     @pytest.mark.asyncio
     async def test_no_slides_parsed_raises(self, reports_dir, no_libreoffice):
         with patch.object(
-            pg, "_generate_slide_markdown", AsyncMock(return_value="")
+            pg, "_generate_slide_markdown", AsyncMock(return_value=("", False))
         ):
             with pytest.raises(RuntimeError, match="No slides parsed"):
                 await pg.generate_presentation("Topic")
@@ -1120,7 +1168,7 @@ class TestGeneratePresentation:
 
     @pytest.mark.asyncio
     async def test_model_forwarded_to_markdown_step(self, reports_dir, no_libreoffice):
-        markdown_mock = AsyncMock(return_value="# T\n- a")
+        markdown_mock = AsyncMock(return_value=("# T\n- a", False))
         with patch.object(pg, "_generate_slide_markdown", markdown_mock):
             await pg.generate_presentation("Topic", model="override-model")
         assert markdown_mock.await_args.kwargs["model"] == "override-model"
@@ -1130,7 +1178,7 @@ class TestGeneratePresentation:
         thumbnail = AsyncMock(return_value=True)
         with (
             patch.object(
-                pg, "_generate_slide_markdown", AsyncMock(return_value="# T\n- a")
+                pg, "_generate_slide_markdown", AsyncMock(return_value=("# T\n- a", False))
             ),
             patch(
                 "app.services.documents.libreoffice.is_available",
@@ -1153,7 +1201,7 @@ class TestGeneratePresentation:
     async def test_thumbnail_failure_is_non_fatal(self, reports_dir):
         with (
             patch.object(
-                pg, "_generate_slide_markdown", AsyncMock(return_value="# T\n- a")
+                pg, "_generate_slide_markdown", AsyncMock(return_value=("# T\n- a", False))
             ),
             patch(
                 "app.services.documents.libreoffice.is_available",
@@ -1173,7 +1221,7 @@ class TestGeneratePresentation:
         """A thumbnail that returns False logs a retry-later and moves on."""
         with (
             patch.object(
-                pg, "_generate_slide_markdown", AsyncMock(return_value="# T\n- a")
+                pg, "_generate_slide_markdown", AsyncMock(return_value=("# T\n- a", False))
             ),
             patch(
                 "app.services.documents.libreoffice.is_available",
@@ -1191,7 +1239,7 @@ class TestGeneratePresentation:
     async def test_file_not_created_raises(self, reports_dir, no_libreoffice):
         with (
             patch.object(
-                pg, "_generate_slide_markdown", AsyncMock(return_value="# T\n- a")
+                pg, "_generate_slide_markdown", AsyncMock(return_value=("# T\n- a", False))
             ),
             patch.object(pg, "_build_pptx", lambda *args, **kwargs: None),
         ):
@@ -1276,7 +1324,7 @@ def test_uuid_result_ids_are_unique(reports_dir, no_libreoffice):
 
     async def run():
         with patch.object(
-            pg, "_generate_slide_markdown", AsyncMock(return_value="# T\n- a")
+            pg, "_generate_slide_markdown", AsyncMock(return_value=("# T\n- a", False))
         ):
             one = await pg.generate_presentation("Topic")
             two = await pg.generate_presentation("Topic")

@@ -38,8 +38,10 @@ class PptxGenTool(BaseTool):
     description = (
         "Generate a PowerPoint presentation (.pptx) about a topic. "
         "Use when the user asks for a presentation, slides, a slideshow, or a deck. "
-        "The presentation is generated from scratch by the AI with speaker notes "
-        "and saved as a downloadable file. See the available templates list below "
+        "The writer receives the user's request and evidence from source tools used "
+        "in this request, so read or search the relevant documents or web pages first "
+        "when the deck should be based on them. "
+        "The deck has speaker notes and is saved as a downloadable file. See the available templates list below "
         f"to choose the right visual style. Default template: '{DEFAULT_TEMPLATE}'."
     )
     tool_type = ToolType.IMAGE_GEN
@@ -52,6 +54,12 @@ class PptxGenTool(BaseTool):
                 "description": "What the presentation is about",
             },
             "outline": {"type": "string", "description": "Optional slide outline"},
+            "slide_count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "description": "Number of slides, only when the user asks for one",
+            },
             "template": {
                 "type": "string",
                 "description": (
@@ -91,6 +99,7 @@ class PptxGenTool(BaseTool):
         topic: str,
         outline: Optional[str] = None,
         template: Optional[str] = None,
+        slide_count: Optional[int] = None,
         **kwargs,
     ) -> ToolResult:
         start = time.time()
@@ -138,7 +147,11 @@ class PptxGenTool(BaseTool):
                 template=tpl,
                 model=model_override,
                 max_slides=_configured_max_slides(),
+                slide_count=slide_count,
+                user_request=kwargs.get("_user_request"),
+                evidence=kwargs.get("_evidence"),
             )
+            warnings = result.get("warnings") or []
             tool_call.status = "completed"
             tool_call.completed_at = time.time()
             tool_call.gen_results = [
@@ -161,6 +174,7 @@ class PptxGenTool(BaseTool):
                     f"({result.get('slide_count', 0)} slides, template: "
                     f"{result.get('template', tpl)}). "
                     "Tell the user it's ready for download."
+                    + (" Also tell them: " + " ".join(warnings) if warnings else "")
                 ),
                 tool_call=tool_call,
             )

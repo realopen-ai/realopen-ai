@@ -13,7 +13,7 @@ FORMAT RULES:
 
 CONTENT GUIDELINES:
 
-- Aim for 8-15 slides total
+- Follow the length given in the request, counting every slide
 - One main idea per slide
 - Every content slide MUST have at least 2 bullet points — never leave a content slide empty
 - Use real information from your training data; do NOT make up facts

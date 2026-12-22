@@ -31,7 +31,10 @@ async def test_presentation_download_works_without_libreoffice(tmp_path, monkeyp
         pptx_gen,
         "_generate_slide_markdown",
         AsyncMock(
-            return_value="# Test deck\n- Intro\n\n---\n\n## Details\n- A useful point"
+            return_value=(
+                "# Test deck\n- Intro\n\n---\n\n## Details\n- A useful point",
+                False,
+            )
         ),
     )
     monkeypatch.setattr(libreoffice, "is_available", lambda: False)

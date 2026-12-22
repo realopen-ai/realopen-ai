@@ -3,6 +3,8 @@
 import json
 
 from app.agent.results import reference_metadata
+from app.core.prompt_security import untrusted_context_message
+from app.services.agent_runtime.context_compactor import estimate_request_tokens
 
 
 def evidence_records(result_ref, tool, arguments, result):
@@ -125,3 +127,29 @@ def bounded_evidence(records, limit=12000):
         else:
             high = middle - 1
     return render(low)
+
+
+def fit_evidence(messages, evidence, input_limit, label):
+    """Insert as much evidence as fits before the final user message.
+
+    Fits complete JSON with explicit omissions: never cuts a citation or lets
+    the runtime silently discard the beginning of the prompt.
+    """
+
+    def with_evidence(char_limit):
+        return [
+            *messages[:-1],
+            untrusted_context_message(label, bounded_evidence(evidence, char_limit)),
+            messages[-1],
+        ]
+
+    low, high = 64, 12000
+    if estimate_request_tokens(with_evidence(low)) > input_limit:
+        raise RuntimeError("No room for source evidence in the model context budget.")
+    while low < high:
+        middle = (low + high + 1) // 2
+        if estimate_request_tokens(with_evidence(middle)) <= input_limit:
+            low = middle
+        else:
+            high = middle - 1
+    return with_evidence(low)
