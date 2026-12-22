@@ -112,6 +112,22 @@ def test_explicit_creation_formats_are_not_filtered_by_ranking(query, expected):
     assert expected in routing.select_tools(query, registry, configs, limit=1)
 
 
+@pytest.mark.parametrize(
+    "query,expected",
+    [
+        ("Search the web for heat pumps, then make a presentation", "use_pptx_gen"),
+        ("Search for papers on sleep and write a report", "use_report_gen"),
+    ],
+)
+def test_requests_for_two_tools_load_both(query, expected):
+    registry = service.get_tool_registry()
+    selected = routing.select_tools(query, registry, defaults(registry))
+    assert {"use_websearch", expected} <= selected
+    # Keywords shared by many tools still lose to the specific match.
+    assert "read_artifact" not in selected
+    assert len(selected) <= 4
+
+
 def test_format_metadata_respects_disabled_and_custom_tags():
     registry = service.get_tool_registry()
     configs = defaults(registry)
