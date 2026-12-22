@@ -1525,6 +1525,42 @@ async def test_local_validation_repairs_only_reported_fields_and_revalidates(
 
 
 @pytest.mark.asyncio
+async def test_partial_corrections_are_kept_for_the_next_repair_round(
+    agent, monkeypatch
+):
+    monkeypatch.setattr(
+        agent,
+        "get_parameters",
+        lambda: {"first": {"type": "string"}, "second": {"type": "string"}},
+    )
+    monkeypatch.setattr(agent, "get_required_params", lambda: ["first", "second"])
+
+    def reply(path, value):
+        body = {"tool": "echo", "corrections": [{"path": path, "value": value}]}
+        return [{"content": json.dumps(body), "done": True}]
+
+    captured = script(
+        monkeypatch,
+        [
+            [{"tool_calls": [call({"first": 1, "second": 2})], "done": True}],
+            reply("/first", "one"),
+            reply("/second", "two"),
+            [{"content": "Done", "done": True}],
+        ],
+    )
+    events = await run()
+    assert agent.executed == [{"first": "one", "second": "two"}]
+    paths = [
+        option["properties"]["path"]["enum"]
+        for option in captured[2]["format"]["properties"]["corrections"]["items"][
+            "anyOf"
+        ]
+    ]
+    assert paths == [["/second"]]
+    assert not any(event["event"] == "error" for event in events)
+
+
+@pytest.mark.asyncio
 async def test_schema_deferred_guesses_are_excluded_from_later_repair_context(
     agent, monkeypatch
 ):

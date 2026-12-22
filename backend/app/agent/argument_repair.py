@@ -149,9 +149,24 @@ def field_repair(arguments, schema, issues):
             },
         )
         item["errors"].append(str(issue.get("message", "Invalid field")))
-    if len(fields) > 8:
+    if len(fields) > 20:
         return None
     return FieldRepair(deepcopy(arguments), list(fields.values()))
+
+
+def apply_corrections(repair, corrections):
+    """Return the plan left after storing already validated corrections."""
+    arguments = deepcopy(repair.arguments)
+    values = {item["path"]: item["value"] for item in corrections}
+    for field in repair.fields:
+        if field["path"] in values:
+            parent = arguments
+            for part in field["parts"][:-1]:
+                parent = parent[part]
+            parent[field["parts"][-1]] = deepcopy(values[field["path"]])
+    return FieldRepair(
+        arguments, [field for field in repair.fields if field["path"] not in values]
+    )
 
 
 def response_schema(tool_schema, repair=None):
@@ -308,34 +323,30 @@ def parse_rebuild(text, name, repair=None):
                 or not isinstance(data["corrections"], list)
             ):
                 raise ValueError("Return only the requested tool and corrections array")
-            allowed = {field["path"]: field for field in repair.fields}
-            seen = set()
-            arguments = deepcopy(repair.arguments)
-            for correction in data["corrections"]:
-                if (
-                    not isinstance(correction, dict)
-                    or set(correction) != {"path", "value"}
-                    or not isinstance(correction["path"], str)
-                ):
-                    raise ValueError("Each correction needs exactly path and value")
-                path = correction["path"]
-                if path not in allowed or path in seen:
-                    raise ValueError(
-                        "Correct each allowed field exactly once; no other paths"
+            accepted, problems = [], []
+            for field in repair.fields:
+                # Other paths are ignored: the application keeps those values.
+                matches = [
+                    item
+                    for item in data["corrections"]
+                    if isinstance(item, dict) and item.get("path") == field["path"]
+                ]
+                if len(matches) != 1 or set(matches[0]) != {"path", "value"}:
+                    problems.append(
+                        f"{field['path']}: provide exactly one correction with path and value"
                     )
-                field = allowed[path]
-                errors = argument_errors(correction["value"], field["schema"])
+                    continue
+                errors = argument_errors(matches[0]["value"], field["schema"])
                 if errors:
-                    raise ValueError("Invalid corrected value: " + "; ".join(errors))
-                parent = arguments
-                for part in field["parts"][:-1]:
-                    parent = parent[part]
-                parent[field["parts"][-1]] = deepcopy(correction["value"])
-                seen.add(path)
-            if seen != set(allowed):
-                raise ValueError("Provide one correction for every allowed field")
-            call["args"] = arguments
-            call["repair_corrections"] = deepcopy(data["corrections"])
+                    problems.append(
+                        f"{field['path']}: invalid corrected value: {'; '.join(errors)}"
+                    )
+                    continue
+                accepted.append(deepcopy(matches[0]))
+            call["repair_corrections"] = accepted
+            if problems:
+                raise ValueError("; ".join(problems[:8]))
+            call["args"] = apply_corrections(repair, accepted).arguments
             return call
         if (
             not isinstance(data, dict)

@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from app.agent.argument_repair import (
+    apply_corrections,
     native_rebuild,
     parse_rebuild,
     rebuild_view,
@@ -489,6 +490,57 @@ def test_missing_item_field_corrects_only_that_item():
     )
     assert [field["path"] for field in repair.fields] == ["/cards/1"]
     assert repair.fields[0]["errors"] == ["back: required field is missing"]
+
+
+def test_valid_corrections_are_kept_and_other_paths_ignored():
+    parameters = schema(CreateFlashcardDeckTool())["function"]["parameters"]
+    arguments = {
+        "title": "Deck",
+        "cards": [{"front": "One"}, {"front": "Two"}, {"front": "Three", "back": "3"}],
+    }
+    repair = field_repair(
+        arguments, parameters, argument_issues(arguments, parameters)
+    )
+    first = {"path": "/cards/0", "value": {"front": "One", "back": "1"}}
+
+    def reply(plan, *corrections):
+        return parse_rebuild(
+            json.dumps(
+                {"tool": "create_flashcard_deck", "corrections": list(corrections)}
+            ),
+            "create_flashcard_deck",
+            plan,
+        )
+
+    invalid = {"path": "/cards/1", "value": {"front": "Two"}}
+    call = reply(repair, first, invalid, {"path": "/title", "value": "Hijacked"})
+    assert "/cards/1" in call["parse_error"] and "/cards/0" not in call["parse_error"]
+    assert call["args"] == {} and call["repair_corrections"] == [first]
+
+    remaining = apply_corrections(repair, call["repair_corrections"])
+    assert [field["path"] for field in remaining.fields] == ["/cards/1"]
+    call = reply(
+        remaining, {"path": "/cards/1", "value": {"front": "Two", "back": "2"}}
+    )
+    assert "parse_error" not in call
+    assert call["args"] == {
+        "title": "Deck",
+        "cards": [
+            {"front": "One", "back": "1"},
+            {"front": "Two", "back": "2"},
+            {"front": "Three", "back": "3"},
+        ],
+    }
+
+
+def test_every_broken_item_is_offered_for_correction():
+    parameters = schema(CreateFlashcardDeckTool())["function"]["parameters"]
+    arguments = {"title": "Deck", "cards": [{"front": str(i)} for i in range(10)]}
+    repair = field_repair(
+        arguments, parameters, argument_issues(arguments, parameters)
+    )
+    assert len(repair.fields) == 10
+    assert len(argument_errors(arguments, parameters)) == 8
 
 
 DOCUMENT = "6f1d2c1e-8a57-4c0e-9a3b-2f7f0f6b7c11"

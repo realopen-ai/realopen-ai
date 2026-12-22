@@ -85,12 +85,15 @@ def normalize_structured_arguments(value, schema):
 def argument_errors(value, schema, path="arguments"):
     return [
         f"{path}{''.join('.' + str(part) for part in issue['path'])}: {issue['message']}"
-        for issue in argument_issues(value, schema)
+        for issue in argument_issues(value, schema)[:8]
     ]
 
 
 def argument_issues(value, schema, path=()):
-    """Return exact typed field locations; never reconstruct paths from prose."""
+    """Return exact typed field locations; never reconstruct paths from prose.
+
+    Every issue is returned, so a correction round can ask for all of them.
+    """
     errors = []
 
     def issue(message, parts=path):
@@ -158,4 +161,4 @@ def argument_issues(value, schema, path=()):
         ):
             if constraint in schema and op(schema[constraint]):
                 errors.append(issue(f"{constraint}={schema[constraint]}"))
-    return errors[:8]
+    return errors

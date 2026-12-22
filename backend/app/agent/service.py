@@ -36,6 +36,7 @@ from app.agent.validation import (
     normalize_structured_arguments,
 )
 from app.agent.argument_repair import (
+    apply_corrections,
     field_repair,
     rebuild_view,
     response_schema,
@@ -1560,6 +1561,11 @@ async def run_agent_stream(
             )
         elif call.get("repair_mode") != "fields":
             repair_plans.pop(call["tool"], None)
+        elif call.get("repair_corrections"):
+            # Keep valid corrections; the next round asks only for the rest.
+            repair_plans[call["tool"]] = apply_corrections(
+                repair_plans[call["tool"]], call["repair_corrections"]
+            )
         retryable = (
             execution_state.validation_failures[call["tool"]]
             < agent_settings.effective().repair_attempts + 1
@@ -2953,7 +2959,9 @@ async def run_agent_stream(
             )
 
         format_failures = (
-            format_failures + 1 if all(c.get("parse_error") for c in tool_calls) else 0
+            format_failures + 1
+            if all(c.get("parse_error") and not c.get("repair_corrections") for c in tool_calls)
+            else 0
         )
         if format_failures >= 2:
             observe("finish", "failed", "repeated invalid tool arguments")
