@@ -172,6 +172,15 @@ def apply_corrections(repair, corrections):
 def response_schema(tool_schema, repair=None):
     function = tool_schema["function"]
     if repair:
+        # List items share one schema. Repeating it per field would make the
+        # request outgrow the context window when many items are broken.
+        groups = []
+        for field in repair.fields:
+            group = next((g for g in groups if g[0] == field["schema"]), None)
+            if group:
+                group[1].append(field["path"])
+            else:
+                groups.append((field["schema"], [field["path"]]))
         return {
             "type": "object",
             "properties": {
@@ -185,13 +194,13 @@ def response_schema(tool_schema, repair=None):
                             {
                                 "type": "object",
                                 "properties": {
-                                    "path": {"type": "string", "enum": [field["path"]]},
-                                    "value": field["schema"],
+                                    "path": {"type": "string", "enum": paths},
+                                    "value": schema,
                                 },
                                 "required": ["path", "value"],
                                 "additionalProperties": False,
                             }
-                            for field in repair.fields
+                            for schema, paths in groups
                         ]
                     },
                 },
