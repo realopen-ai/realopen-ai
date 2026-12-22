@@ -96,6 +96,8 @@ def test_evaluator_outcomes(expect, recorded, kinds):
         ("equals", "a.0.b", "x", {"a": [{"b": "x"}]}, True),
         ("contains", "brief", "rent", {"brief": "Rent 1185"}, True),
         ("contains", "brief", "rent", {"brief": None}, False),
+        ("contains", "brief", "1185", {"brief": "Rent ($1,185)"}, True),
+        ("contains", "brief", "1185", {"brief": "Rent 1,1850"}, False),
     ],
 )
 def test_evaluator_argument_checks(check, path, value, arguments, passes):

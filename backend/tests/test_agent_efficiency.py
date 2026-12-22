@@ -128,6 +128,21 @@ def test_requests_for_two_tools_load_both(query, expected):
     assert len(selected) <= 4
 
 
+def test_links_load_the_page_reader():
+    registry = service.get_tool_registry()
+    configs = defaults(registry)
+    query = "Read https://example.com/reports/q3 and summarize it."
+    assert "use_webfetch" in routing.select_tools(query, registry, configs)
+    assert "use_webfetch" not in routing.select_tools(
+        "What does https mean?", registry, configs
+    )
+    configs["use_webfetch"]["tags"] = ["my own keyword"]
+    assert "use_webfetch" not in routing.select_tools(query, registry, configs)
+    configs = defaults(registry)
+    configs["use_webfetch"]["enabled"] = False
+    assert "use_webfetch" not in routing.select_tools(query, registry, configs)
+
+
 def test_format_metadata_respects_disabled_and_custom_tags():
     registry = service.get_tool_registry()
     configs = defaults(registry)

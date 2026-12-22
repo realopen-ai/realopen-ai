@@ -2,7 +2,7 @@
 
 import re
 
-EVALUATOR_VERSION = "1"
+EVALUATOR_VERSION = "2"
 # Loading schemas and paging results are bookkeeping, not actions.
 BOOKKEEPING = {"discover_tools", "read_tool_result"}
 # Running out of context is the agent's failure, so it is scored.
@@ -63,7 +63,11 @@ def argument_passes(value, check, expected):
     if check == "equals":
         return type(value) is type(expected) and value == expected
     if check == "contains":
-        return isinstance(value, str) and str(expected).casefold() in value.casefold()
+        # "$1,185" holds the number 1185.
+        return isinstance(value, str) and any(
+            str(expected).casefold() in text.casefold()
+            for text in (value, re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", value))
+        )
     if not isinstance(value, (str, list)):
         return False
     return len(value) == expected if check == "length" else len(value) >= expected
