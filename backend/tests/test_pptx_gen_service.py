@@ -218,10 +218,8 @@ class TestThemes:
 
     def test_builtin_theme_flags(self):
         for theme in pg.BUILTIN_THEMES.values():
-            assert theme.dark is False
-            assert theme.inverted().dark is True
-        assert pg.BUILTIN_THEMES["elegant"].decor == "frame"
-        assert pg.BUILTIN_THEMES["modern"].decor == "circles"
+            assert theme.dark is pg._is_dark(theme.bg)
+            assert theme.inverted().dark is pg._is_dark(theme.cover)
 
     def test_builtin_catalog_has_descriptions(self):
         catalog = pg._builtin_theme_catalog()

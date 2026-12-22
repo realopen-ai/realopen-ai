@@ -150,70 +150,43 @@ def _apply_module_config() -> None:
 
 
 async def _seed_default_templates():
-    """Seed default PPTX templates into the DB if the table is empty.
+    """Add the built-in templates to an empty table and fill missing previews.
 
-    Checks if the templates table has any rows. If empty, inserts rows
-    for each .pptx file found in backend/app/templates/pptx/ that matches
-    the known default templates (corporate, modern, elegant).
+    Existing installations receive new built-ins through a migration, so a
+    template the user deleted never comes back.
     """
     from app.db.session import async_session_factory
     from app.db.models import Template
+    from app.services.artifacts.pptx_gen import builtin_preview, is_builtin_template
+    from app.services.artifacts.pptx_render import (
+        BUILTIN_TAGS,
+        BUILTIN_THEMES,
+        _BUILTIN_DESCRIPTIONS,
+    )
     from sqlalchemy import select
     from datetime import datetime
-    from pathlib import Path
-
-    templates_dir = Path(__file__).resolve().parent / "templates" / "pptx"
-    defaults = {
-        "corporate": {
-            "display_name": "Corporate",
-            "description": "Navy blue professional theme",
-            "tags": ["corporate", "professional", "navy"],
-        },
-        "modern": {
-            "display_name": "Modern",
-            "description": "Teal and orange vibrant theme",
-            "tags": ["modern", "vibrant", "teal"],
-        },
-        "elegant": {
-            "display_name": "Elegant",
-            "description": "Dark purple and gold sophisticated theme",
-            "tags": ["elegant", "sophisticated", "dark"],
-        },
-    }
 
     async with async_session_factory() as db:
-        # Check if any templates exist
-        result = await db.execute(select(Template).limit(1))
-        if result.scalar_one_or_none():
-            return  # Table already has templates
-
-        # Seed defaults
-        for slug, meta in defaults.items():
-            pptx_path = templates_dir / f"{slug}.pptx"
-            if pptx_path.exists():
-                # Auto-generate schematic thumbnail
-                thumbnail_b64 = None
-                try:
-                    from app.services.artifacts.pptx_thumbnails import generate_schematic_thumbnail
-
-                    thumbnail_b64 = generate_schematic_thumbnail(pptx_path, meta["display_name"])
-                except Exception as e:
-                    logger.warning("Thumbnail generation failed for %s: %s", slug, e)
-
-                t = Template(
+        templates = (await db.execute(select(Template))).scalars().all()
+        if not templates:
+            for slug, theme in BUILTIN_THEMES.items():
+                now = datetime.utcnow()
+                template = Template(
                     id=uuid.uuid4(),
-                    display_name=meta["display_name"],
+                    display_name=theme.display_name,
                     slug=slug,
-                    description=meta["description"],
-                    tags=meta["tags"],
-                    thumbnail=thumbnail_b64,
+                    description=_BUILTIN_DESCRIPTIONS[slug],
+                    tags=BUILTIN_TAGS[slug],
                     path=f"{slug}.pptx",
-                    created_at=datetime.utcnow(),
-                    updated_at=datetime.utcnow(),
+                    created_at=now,
+                    updated_at=now,
                 )
-                db.add(t)
-                logger.info("📦 Seeded template: %s (%s)", meta["display_name"], slug)
-
+                db.add(template)
+                templates.append(template)
+                logger.info("📦 Seeded template: %s (%s)", theme.display_name, slug)
+        for template in templates:
+            if template.thumbnail is None and is_builtin_template(template.slug):
+                template.thumbnail = builtin_preview(template.slug)
         await db.commit()
 
 

@@ -103,7 +103,8 @@ class ThemeSpec:
     on_accent: RGBColor  # text placed on accent surfaces
     title_font: str
     body_font: str
-    decor: str = "bars"  # cover art: "bars" | "circles" | "frame"
+    # Cover art: "bars" | "circles" | "frame" | "block" | "rings" | "arches"
+    decor: str = "bars"
     dark: bool = False  # background is dark
     cover: Optional[RGBColor] = None  # cover and closing background
 
@@ -143,6 +144,18 @@ _BUILTIN_DESCRIPTIONS = {
     "corporate": "Clean white slides with a navy cover and blue accents",
     "modern": "Bold geometric cover in deep green and coral",
     "elegant": "Ivory slides with serif titles, aubergine and gold",
+    "editorial": "Magazine style: black serif titles, white space and red",
+    "midnight": "Dark slides with mint accents, for tech and product talks",
+    "terracotta": "Warm cream slides with olive, clay and rounded arches",
+}
+
+BUILTIN_TAGS = {
+    "corporate": ["business", "professional", "light"],
+    "modern": ["geometric", "bold", "light"],
+    "elegant": ["serif", "formal", "light"],
+    "editorial": ["serif", "minimal", "light"],
+    "midnight": ["tech", "product", "dark"],
+    "terracotta": ["warm", "friendly", "light"],
 }
 
 
@@ -191,6 +204,52 @@ BUILTIN_THEMES: dict[str, ThemeSpec] = {
         body_font="Georgia",
         decor="frame",
         cover=_hex("2A2035"),
+    ),
+    "editorial": ThemeSpec(
+        name="editorial",
+        display_name="Editorial",
+        bg=_hex("FFFFFF"),
+        title=_hex("141414"),
+        body=_hex("3A3A3A"),
+        muted=_hex("6B6B6B"),
+        accent=_hex("D7263D"),
+        accent2=_hex("141414"),
+        on_accent=_hex("FFFFFF"),
+        title_font="Georgia",
+        body_font="Arial",
+        decor="block",
+        cover=_hex("F3F0EA"),
+    ),
+    "midnight": ThemeSpec(
+        name="midnight",
+        display_name="Midnight",
+        bg=_hex("0F1319"),
+        title=_hex("F4F7FA"),
+        body=_hex("BAC4D0"),
+        muted=_hex("8793A1"),
+        accent=_hex("5EE6B5"),
+        accent2=_hex("6F7DFF"),
+        on_accent=_hex("0F1319"),
+        title_font="Arial",
+        body_font="Arial",
+        decor="rings",
+        dark=True,
+        cover=_hex("0F1319"),
+    ),
+    "terracotta": ThemeSpec(
+        name="terracotta",
+        display_name="Terracotta",
+        bg=_hex("FCF7F0"),
+        title=_hex("33271F"),
+        body=_hex("54463C"),
+        muted=_hex("7A6A5E"),
+        accent=_hex("C2542D"),
+        accent2=_hex("E3B778"),
+        on_accent=_hex("FFFFFF"),
+        title_font="Georgia",
+        body_font="Arial",
+        decor="arches",
+        cover=_hex("2F4238"),
     ),
 }
 
@@ -695,6 +754,33 @@ def _draw_cover_art(slide, theme: ThemeSpec) -> float:
                 inner = Area(tile.x + 0.35, tile.y + 0.35, 1.8, 1.8)
                 _add_shape(slide, MSO_SHAPE.OVAL, inner, circle)
         return 7.0
+    if theme.decor == "block":
+        _add_rect(slide, Area(11.2, 0, 2.133, 7.5), theme.accent)
+        _add_rect(slide, Area(0.8, 0.8, 9.6, 0.05), theme.title)
+        return 9.6
+    if theme.decor == "rings":
+        for index, size in enumerate((6.2, 4.9, 3.6, 2.3)):
+            place = Area(10.0 - size / 2, 3.75 - size / 2, size, size)
+            color = _blend(theme.accent2, theme.accent, index / 3)
+            ring = _add_shape(slide, MSO_SHAPE.OVAL, place, None, line=color)
+            ring.line.width = Pt(2.5)
+        _add_shape(slide, MSO_SHAPE.OVAL, Area(9.5, 3.25, 1.0, 1.0), theme.accent)
+        return 5.7
+    if theme.decor == "arches":
+        cream = _hex("F6E7D3")
+        for x, width, height, color in (
+            (8.5, 4.2, 6.4, theme.accent),
+            (9.1, 3.0, 5.0, theme.accent2),
+            (9.7, 1.8, 3.6, cream),
+        ):
+            arch = _add_shape(
+                slide,
+                MSO_SHAPE.ROUND_2_SAME_RECTANGLE,
+                Area(x, 7.5 - height, width, height),
+                color,
+            )
+            arch.adjustments[0] = 0.5
+        return 7.1
     # Rising bars along the right edge.
     colors = [
         _blend(theme.accent, theme.bg, 0.35),
