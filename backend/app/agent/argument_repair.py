@@ -311,6 +311,26 @@ def native_rebuild(calls, name, repair=None):
     return {**calls[0], "id": "repair-" + uuid.uuid4().hex}
 
 
+def complete_corrections(text, repair):
+    """Read each complete requested value from a reply with broken wrapping.
+
+    Models often write correct values but miss a bracket around them. Values are
+    decoded exactly as written, never completed, and validated like any other.
+    """
+    corrections = []
+    for field in repair.fields:
+        start = re.compile(
+            r'"path"\s*:\s*' + re.escape(json.dumps(field["path"])) + r'\s*,\s*"value"\s*:\s*'
+        )
+        for match in start.finditer(text):
+            try:
+                value, _ = json.JSONDecoder().raw_decode(text, match.end())
+            except ValueError:
+                continue
+            corrections.append({"path": field["path"], "value": value})
+    return corrections
+
+
 def parse_rebuild(text, name, repair=None):
     """Parse one complete response; do not guess missing quotes or fields."""
     raw = re.sub(r"\A```(?:json|tool)?\s*\n?|\n?```\s*\Z", "", text.strip())
@@ -323,7 +343,13 @@ def parse_rebuild(text, name, repair=None):
     if repair:
         call["repair_mode"] = "fields"
     try:
-        data = json.loads(raw)
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            corrections = complete_corrections(raw, repair) if repair else None
+            if not corrections:
+                raise
+            data = {"tool": name, "corrections": corrections}
         if repair:
             if (
                 not isinstance(data, dict)
