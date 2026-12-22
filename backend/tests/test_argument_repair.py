@@ -489,3 +489,43 @@ def test_missing_item_field_corrects_only_that_item():
     )
     assert [field["path"] for field in repair.fields] == ["/cards/1"]
     assert repair.fields[0]["errors"] == ["back: required field is missing"]
+
+
+DOCUMENT = "6f1d2c1e-8a57-4c0e-9a3b-2f7f0f6b7c11"
+
+
+def test_flashcards_drop_invented_sources_and_keep_real_ones():
+    normalize = CreateFlashcardDeckTool().normalize_arguments
+    invented = {"artifact_id": "mitosis_001", "version": 1, "section_id": "all"}
+    card = {"front": "One", "back": "1", "source_page": 2}
+    result = normalize(
+        {
+            "title": "Deck",
+            "source_document_id": "general",
+            "source_artifact": invented,
+            "cards": [{**card, "source_artifact": invented}, "raw text"],
+        }
+    )
+    assert result["source_document_id"] is None and result["source_artifact"] is None
+    assert result["cards"][0]["source_artifact"] is None
+    assert "source_page" not in result["cards"][0]
+    assert result["cards"][1] == "raw text"
+
+    real = {**invented, "artifact_id": DOCUMENT}
+    arguments = {
+        "title": "Deck",
+        "source_document_id": DOCUMENT,
+        "source_artifact": real,
+        "cards": [card],
+    }
+    assert normalize(arguments) == arguments
+
+
+def test_quiz_drops_invented_sources_and_keeps_real_ones():
+    normalize = CreateQuizTool().normalize_arguments
+    real = quiz_question("One?", source_document_id=DOCUMENT, source_page=2)
+    invented = {**real, "source_document_id": "guide.pdf"}
+    result = normalize({"title": "Quiz", "questions": [real, invented]})
+    assert result["questions"][0] == real
+    assert result["questions"][1]["source_document_id"] is None
+    assert "source_page" not in result["questions"][1]

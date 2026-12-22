@@ -13,8 +13,8 @@ from app.learn.notes import NoteInput, create_note
 from app.learn.service import check_sources
 from app.db.models import DocumentChunk
 from app.services.artifacts.refs import (
-    ArtifactReference,
     REFERENCE_SCHEMA,
+    drop_invalid_sources,
     validate_reference,
 )
 from app.learn.notebooks import attach_generated
@@ -95,23 +95,10 @@ class CreateStudyNoteTool(BaseTool):
         return ["title", "content"]
 
     def normalize_arguments(self, kwargs):
-        values = dict(kwargs)
-        for key in ("source_document_id", "source_chunk_id"):
-            if values.get(key) is not None:
-                try:
-                    values[key] = str(uuid.UUID(str(values[key]).strip()))
-                except (ValueError, TypeError, AttributeError):
-                    values[key] = None
+        values = drop_invalid_sources(kwargs)
         if not values.get("source_document_id"):
             values["source_page"] = None
             values["source_chunk_id"] = None
-        if values.get("source_artifact") is not None:
-            try:
-                values["source_artifact"] = ArtifactReference.model_validate(
-                    values["source_artifact"]
-                ).model_dump(mode="json", exclude_none=True)
-            except (ValidationError, ValueError, TypeError):
-                values["source_artifact"] = None
         return values
 
     async def execute(
