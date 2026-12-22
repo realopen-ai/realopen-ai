@@ -1544,6 +1544,9 @@ async def run_agent_stream(
     coder_attempted = False
     format_failures = 0
     blank_reply_retried = False
+    # A tool that was called, but only had its schema loaded so far.
+    pending_tool = None
+    pending_tool_retried = False
     execution_state = ExecutionState()
     repair_plans = {}
     count_checked = set()
@@ -1689,6 +1692,13 @@ async def run_agent_stream(
         native_parser_failures = 0
         retry_context = []
         streamed_before_retry = ""
+        # Small models sometimes invent the result of a call that never ran.
+        # Hold that one reply back until it is known to call the tool.
+        hold_reply = bool(
+            pending_tool
+            and not pending_tool_retried
+            and all(item["tool"] == "discover_tools" for item in execution_state.successes)
+        )
         # At most two native attempts plus one execution-only text attempt.
         # Tool execution starts only after a complete successful generation.
         for protocol_attempt in range(3):
@@ -1829,7 +1839,7 @@ async def run_agent_stream(
                         full_response += token
                         # Buffer retry prose until parsing finishes. The first
                         # attempt's already-visible text is never replayed.
-                        if not repair_schema and protocol_attempt == 0:
+                        if not repair_schema and protocol_attempt == 0 and not hold_reply:
                             yield _sse_event(
                                 "message",
                                 {"message": {"role": "assistant", "content": token}},
@@ -1902,7 +1912,7 @@ async def run_agent_stream(
                             {"thinkingDuration": round(time.monotonic() - thinking_start, 3)},
                         )
                         thinking_start = None
-                    if protocol_attempt == 0:
+                    if protocol_attempt == 0 and not hold_reply:
                         streamed_before_retry = full_response
                     retry_context = [
                         *(
@@ -2114,7 +2124,18 @@ async def run_agent_stream(
 
         observe("parsed", tool_calls, native_tool_calls, full_response)
 
-        if protocol_attempt and not repair_schema:
+        if hold_reply and not tool_calls and not repair_schema and full_response.strip():
+            pending_tool_retried = True
+            messages.append(
+                {
+                    "role": "user",
+                    "content": format_prompt("agent_tool_pending", tool_name=pending_tool),
+                    "metadata": {"agent_context": True, "trusted": True},
+                }
+            )
+            continue
+
+        if (protocol_attempt or hold_reply) and not repair_schema:
             paragraph_break = bool(streamed_before_retry)
             if not tool_calls:
                 replays_prefix = bool(
@@ -2186,6 +2207,7 @@ async def run_agent_stream(
                 "" if repair_schema else full_response, tool_calls, thinking_content
             )
         )
+        pending_tool = None
         # Execute tool calls
         for call in tool_calls:
             observe(
@@ -2274,6 +2296,7 @@ async def run_agent_stream(
                 schema_clock = time.monotonic()
                 await load_tools([tool_name])
                 execution_state.record_deferred(call)
+                pending_tool = tool_name
                 observe("end_tool", "deferred", error="schema loaded; call was not executed")
                 now = int(time.time() * 1000)
                 access_events = [
