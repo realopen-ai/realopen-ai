@@ -1,4 +1,4 @@
-Use Markdown in prompt, options, answer and explanation. Put code snippets in fenced code blocks with a language tag and real newlines/indentation; use inline backticks only for short identifiers or expressions. The prompt contains only the question and necessary context/code, never the answer choices or answer key. Put all choices only in options, without A)/B) labels. One concept per question; plausible distinct options, concise expected answers and explanations.
+Use Markdown in prompt, options, answer and explanation. Include code only when the question is about code; ask every other question in plain words. Put code snippets in fenced code blocks with a language tag and real newlines/indentation; use inline backticks only for short identifiers or expressions. The prompt contains only the question and necessary context/code, never the answer choices or answer key. Put all choices only in options, without A)/B) labels. One concept per question; plausible distinct options, concise expected answers and explanations.
 One options entry is one independent answer. Three alternatives need three strings, e.g. ["red","green","blue"], not one newline-joined string. Do not include another choice list inside an entry. Multiline code/output answers may use fenced blocks. When repairing choices, rebuild the array and update correct_option to match its new zero-based index.
 Each multiple-choice question must include its own options array and exactly one correct_option index; never ask to select multiple answers. Complete argument example (one question shown; generate the requested count):
 
@@ -12,7 +12,7 @@ Each multiple-choice question must include its own options array and exactly one
 }}]}}
 ```
 
-Code-block example (the decoded prompt text):
+Code-block example, only for a question about code (the decoded prompt text):
 
 What does this print?
 

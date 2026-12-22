@@ -593,6 +593,16 @@ def test_complete_values_survive_broken_wrapping_but_cut_off_ones_do_not():
     assert [item["path"] for item in call["repair_corrections"]] == ["/cards/0"]
 
 
+def test_missing_fields_say_what_belongs_there():
+    parameters = schema(CreateQuizTool())["function"]["parameters"]
+    question = quiz_question("Which?\nA) One\nB) Two")
+    question.pop("options")
+    (issue,) = argument_issues({"title": "Quiz", "questions": [question]}, parameters)
+    assert issue["path"] == ["questions", 0, "options"]
+    assert issue["message"].startswith("required field is missing (")
+    assert "Keep choices out of prompt" in issue["message"]
+
+
 def test_errors_inside_one_item_are_corrected_together():
     parameters = schema(CreateQuizTool())["function"]["parameters"]
     good = quiz_question("Keep me?")
