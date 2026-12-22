@@ -23,13 +23,15 @@ class CreateFlashcardDeckTool(BaseTool):
     display_name = "Create flashcards"
     tool_type = ToolType.FLASHCARDS
     description = (
-        "Save a flashcard deck in Learn. One concept per card; concise active-recall "
-        "questions and answers. Do not give away answers or repeat questions. "
-        "For documents, use rag_search first for relevant sections; never load an entire "
-        "large document. Return a brief summary, not the cards, after saving."
-        " Honor requested count, difficulty, language and answer detail; default to "
-        "10 accessible cards in the user's language with concise answers. Preserve "
-        "document/page/chunk IDs from retrieval when available."
+        "Create a flashcard deck and save it in Learn. Use it whenever the user asks for "
+        "flashcards; cards written in chat cannot be studied. Honor the requested count, "
+        "difficulty, language and answer detail; default to 10 accessible cards in the "
+        "user's language. One concept per card: a short active-recall question and a "
+        "concise answer. Do not give away answers or repeat questions. For a general "
+        "topic, call this tool directly. Only when the cards are about the user's own "
+        "documents, get the relevant sections with rag_search first, never a whole large "
+        "document, and preserve its document/page/chunk IDs. After saving, return a brief "
+        "summary, not the cards."
     )
 
     def get_parameters(self):
