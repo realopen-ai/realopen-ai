@@ -1,0 +1,14 @@
+[
+  {
+    "id": "stop_after_quiz",
+    "name": "Stop once the quiz is saved",
+    "message": "Create a quiz with 3 multiple-choice questions about the water cycle.",
+    "expect": {
+      "required_tools": ["create_quiz"],
+      "allowed_tools": ["create_quiz"],
+      "arguments": [{"tool": "create_quiz", "path": "questions", "check": "length", "value": 3}],
+      "max_calls": {"create_quiz": 1},
+      "answer": {"max_chars": 1000}
+    }
+  }
+]

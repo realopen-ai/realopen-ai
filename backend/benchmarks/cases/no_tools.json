@@ -1,0 +1,14 @@
+[
+  {
+    "id": "greeting",
+    "name": "Greeting",
+    "message": "hey! how's it going?",
+    "expect": {"allowed_tools": [], "max_rounds": 1}
+  },
+  {
+    "id": "simple_explanation",
+    "name": "Explain a basic concept",
+    "message": "In two sentences, what's the difference between a list and a tuple in Python?",
+    "expect": {"allowed_tools": [], "max_rounds": 1, "answer": {"matches": "mutable|immutable|chang|modif"}}
+  }
+]

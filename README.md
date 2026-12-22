@@ -201,6 +201,7 @@ Model roles include `default` (general chat), `default_coder`, `default_utility`
 | `make validate-profiles` / `make validate-modules` | Validate model configuration |
 | `make test-backend` / `make test-frontend` | Run each test suite |
 | `make test` | Run both suites |
+| `make benchmark` | Benchmark the agent against a local model |
 | `make coverage` | Backend coverage report with an 80% minimum |
 
 **Destructive:** `make clean` removes Compose containers, Compose-managed volumes, and locally built images. Files under `data/` are kept, but back up important data first. `make tunnel` enables optional Ngrok access and requires separate configuration; do not expose the app casually.

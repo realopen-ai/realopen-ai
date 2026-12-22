@@ -84,7 +84,7 @@ jobs:
       - name: Install dependencies
         run: poetry install --no-interaction --no-ansi --no-root --with dev
       - name: Run Ruff
-        run: poetry run ruff check app tests
+        run: poetry run ruff check app tests benchmarks
       - name: Validate Alembic migration graph
         run: |
           test "$(poetry run alembic heads | grep -c '(head)')" -eq 1

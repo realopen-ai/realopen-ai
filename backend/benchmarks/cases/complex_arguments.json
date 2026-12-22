@@ -1,0 +1,42 @@
+[
+  {
+    "id": "quiz_numpy_ten",
+    "name": "Ten-question NumPy quiz",
+    "message": "i wanna be tested in advanced `numpy` knowledge, give me a quiz with 10 questions",
+    "timeout": 480,
+    "expect": {
+      "required_tools": ["create_quiz"],
+      "allowed_tools": ["create_quiz", "use_websearch", "use_webfetch"],
+      "arguments": [{"tool": "create_quiz", "path": "questions", "check": "length", "value": 10}],
+      "max_calls": {"create_quiz": 1},
+      "answer": {"max_chars": 1500}
+    }
+  },
+  {
+    "id": "flashcards_eight",
+    "name": "Eight flashcards",
+    "message": "Make 8 flashcards about the phases of mitosis.",
+    "expect": {
+      "required_tools": ["create_flashcard_deck"],
+      "allowed_tools": ["create_flashcard_deck"],
+      "arguments": [{"tool": "create_flashcard_deck", "path": "cards", "check": "length", "value": 8}],
+      "max_calls": {"create_flashcard_deck": 1}
+    }
+  },
+  {
+    "id": "spreadsheet_keeps_numbers",
+    "name": "Spreadsheet brief keeps the user's numbers",
+    "message": "Create a spreadsheet for my monthly budget: rent 1185, groceries 437, transport 126.",
+    "tools": {"use_excel_gen": [{"output": "Spreadsheet created: monthly-budget.xlsx (1 sheet, 3 expense rows, total row).", "artifact": {"type": "excel", "format": "xlsx", "filename": "monthly-budget.xlsx"}}]},
+    "expect": {
+      "required_tools": ["use_excel_gen"],
+      "allowed_tools": ["use_excel_gen"],
+      "arguments": [
+        {"tool": "use_excel_gen", "path": "brief", "check": "contains", "value": "1185"},
+        {"tool": "use_excel_gen", "path": "brief", "check": "contains", "value": "437"},
+        {"tool": "use_excel_gen", "path": "brief", "check": "contains", "value": "126"}
+      ],
+      "max_calls": {"use_excel_gen": 1}
+    }
+  }
+]
