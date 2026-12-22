@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Template
 from app.db.session import get_db
-from app.services.artifacts.pptx_gen import AVAILABLE_TEMPLATES, get_custom_templates_dir
+from app.services.artifacts.pptx_gen import get_custom_templates_dir, is_builtin_template
 
 from app.config import settings
 
@@ -215,7 +215,7 @@ async def update_template(
     if not t:
         raise HTTPException(404, "Template not found")
 
-    is_default = t.slug in AVAILABLE_TEMPLATES
+    is_default = is_builtin_template(t.slug)
     if not is_default:
         templates_dir = _get_templates_dir()
 
@@ -265,7 +265,7 @@ async def delete_template(template_id: str, db: AsyncSession = Depends(get_db)):
         raise HTTPException(404, "Template not found")
 
     # Remove file from disk
-    is_default = t.slug in AVAILABLE_TEMPLATES
+    is_default = is_builtin_template(t.slug)
     if not is_default:
         templates_dir = _get_templates_dir()
         file_path = templates_dir / t.path

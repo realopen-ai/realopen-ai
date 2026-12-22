@@ -148,3 +148,18 @@ def test_prompt_example_uses_the_documented_layouts(tmp_path):
     deck = draw(tmp_path, example)
     assert len(deck.slides) == len(slides)
     assert deck.slide_width == Inches(13.333) or deck.slide_width == 12192000
+
+
+def test_builtin_templates_are_complete():
+    themes = pptx_gen.BUILTIN_THEMES
+    assert set(pptx_render._BUILTIN_DESCRIPTIONS) == set(themes)
+    assert set(pptx_render.BUILTIN_TAGS) == set(themes)
+    assert all(pptx_gen.builtin_preview(slug) for slug in themes)
+
+
+def test_an_uploaded_template_keeps_its_look_over_a_builtin(tmp_path, monkeypatch):
+    monkeypatch.setattr(pptx_gen, "get_custom_templates_dir", lambda: tmp_path)
+    assert pptx_gen._resolve_theme("midnight")[1].decor == "rings"
+    Presentation().save(str(tmp_path / "midnight.pptx"))
+    assert not pptx_gen.is_builtin_template("midnight")
+    assert pptx_gen._resolve_theme("midnight")[1].decor != "rings"

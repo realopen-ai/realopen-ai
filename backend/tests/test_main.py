@@ -32,6 +32,7 @@ driven in-process via httpx.ASGITransport (which does not run lifespan).
 """
 
 import asyncio
+import base64
 import importlib
 import logging
 import sys
@@ -252,22 +253,11 @@ def test_apply_module_config_debug_logging_branch(main, monkeypatch, caplog):
 # ── _seed_default_templates (session factory fully mocked) ─────────────
 
 
-class _FakeTemplateResult:
-    """Stand-in for the (result of) ``select(Template).limit(1)`` query."""
-
-    def __init__(self, existing):
-        self._existing = existing
-
-    def scalar_one_or_none(self):
-        return self._existing
-
-
 class _FakeSeedingSession:
     """Async session double for _seed_default_templates — no real DB."""
 
-    def __init__(self, existing_template=None):
-        self.existing = existing_template
-        self.execute_calls = 0
+    def __init__(self, existing=()):
+        self.existing = list(existing)
         self.added = []
         self.commit_calls = 0
 
@@ -278,8 +268,9 @@ class _FakeSeedingSession:
         return False
 
     async def execute(self, query):
-        self.execute_calls += 1
-        return _FakeTemplateResult(self.existing)
+        result = mock.Mock()
+        result.scalars.return_value.all.return_value = list(self.existing)
+        return result
 
     def add(self, obj):
         self.added.append(obj)
@@ -288,126 +279,41 @@ class _FakeSeedingSession:
         self.commit_calls += 1
 
 
-def _pretend_pptx_files_exist(monkeypatch, only_slugs=None):
-    """Make ``<templates>/pptx/<slug>.pptx`` paths report existing on disk.
-
-    Only the .pptx lookups are faked, independently of bundled templates;
-    every other ``Path.exists`` call delegates to the real implementation.
-    """
-
-    real_exists = Path.exists
-
-    def fake_exists(self, *args, **kwargs):
-        if str(self).endswith(".pptx"):
-            if only_slugs is None:
-                return True
-            return any(slug in str(self) for slug in only_slugs)
-        return real_exists(self, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "exists", fake_exists)
-
-
 @pytest.mark.asyncio
-async def test_seed_default_templates_noop_when_table_already_has_rows(main, monkeypatch):
-    """One existing row is enough: no Template objects added, no commit."""
-    fake = _FakeSeedingSession(existing_template=object())
+async def test_seed_default_templates_fills_an_empty_table(main, monkeypatch):
+    from app.services.artifacts.pptx_gen import AVAILABLE_TEMPLATES
+
+    fake = _FakeSeedingSession()
     monkeypatch.setattr("app.db.session.async_session_factory", lambda: fake)
 
     await main._seed_default_templates()
 
-    assert fake.execute_calls == 1  # only the emptiness check ran
-    assert fake.added == []
-    assert fake.commit_calls == 0
-
-
-@pytest.mark.asyncio
-async def test_seed_default_templates_skips_missing_pptx_files(main, monkeypatch):
-    """Empty table but no .pptx files on disk: nothing seeded, yet the
-    transaction is still committed (the existence check opened one)."""
-    fake = _FakeSeedingSession(existing_template=None)
-    monkeypatch.setattr("app.db.session.async_session_factory", lambda: fake)
-
-    _pretend_pptx_files_exist(monkeypatch, only_slugs=[])
-
-    await main._seed_default_templates()
-
-    assert fake.added == []
+    assert [t.slug for t in fake.added] == AVAILABLE_TEMPLATES
+    for template in fake.added:
+        assert template.description and template.tags
+        assert isinstance(template.id, uuid.UUID)
+        # A real JPEG preview ships with every built-in.
+        assert base64.b64decode(template.thumbnail).startswith(b"\xff\xd8")
     assert fake.commit_calls == 1
 
 
 @pytest.mark.asyncio
-async def test_seed_default_templates_seeds_all_defaults_when_files_exist(
-    main, monkeypatch, caplog
+async def test_seed_default_templates_only_fills_missing_builtin_previews(
+    main, monkeypatch
 ):
-    fake = _FakeSeedingSession(existing_template=None)
+    refreshed = SimpleNamespace(slug="corporate", thumbnail=None)
+    edited = SimpleNamespace(slug="modern", thumbnail="mine")
+    uploaded = SimpleNamespace(slug="my-brand", thumbnail=None)
+    fake = _FakeSeedingSession([refreshed, edited, uploaded])
     monkeypatch.setattr("app.db.session.async_session_factory", lambda: fake)
-    _pretend_pptx_files_exist(monkeypatch)
-
-    thumb = mock.MagicMock(return_value="thumb-b64")
-    monkeypatch.setattr("app.services.artifacts.pptx_thumbnails.generate_schematic_thumbnail", thumb)
-
-    with caplog.at_level(logging.INFO, logger="app.main"):
-        await main._seed_default_templates()
-
-    assert [t.slug for t in fake.added] == ["corporate", "modern", "elegant"]
-    for t in fake.added:
-        assert t.path == f"{t.slug}.pptx"
-        assert t.thumbnail == "thumb-b64"
-        assert isinstance(t.id, uuid.UUID)
-        assert t.created_at is not None and t.updated_at is not None
-    assert {t.display_name for t in fake.added} == {"Corporate", "Modern", "Elegant"}
-    assert {tuple(t.tags) for t in fake.added} >= {("corporate", "professional", "navy")}
-
-    assert thumb.call_count == 3
-    assert {c.args[1] for c in thumb.call_args_list} == {"Corporate", "Modern", "Elegant"}
-    assert all(str(c.args[0]).endswith(".pptx") for c in thumb.call_args_list)
-
-    assert fake.commit_calls == 1
-    messages = [r.getMessage() for r in caplog.records if r.name == "app.main"]
-    assert sum("Seeded template" in m for m in messages) == 3
-
-
-@pytest.mark.asyncio
-async def test_seed_default_templates_seeds_only_slugs_with_files(main, monkeypatch):
-    """Only the slugs whose .pptx file exists get a row."""
-    fake = _FakeSeedingSession(existing_template=None)
-    monkeypatch.setattr("app.db.session.async_session_factory", lambda: fake)
-    _pretend_pptx_files_exist(monkeypatch, only_slugs={"modern"})
-    monkeypatch.setattr(
-        "app.services.artifacts.pptx_thumbnails.generate_schematic_thumbnail",
-        mock.MagicMock(return_value="t"),
-    )
 
     await main._seed_default_templates()
 
-    assert [t.slug for t in fake.added] == ["modern"]
-    assert fake.commit_calls == 1
-
-
-@pytest.mark.asyncio
-async def test_seed_default_templates_thumbnail_failure_still_seeds(
-    main, monkeypatch, caplog
-):
-    """A crashing thumbnail generator must not abort seeding (warning only)."""
-    fake = _FakeSeedingSession(existing_template=None)
-    monkeypatch.setattr("app.db.session.async_session_factory", lambda: fake)
-    _pretend_pptx_files_exist(monkeypatch)
-
-    def broken_thumb(pptx_path, display_name):
-        raise RuntimeError("thumbnail blew up")
-
-    monkeypatch.setattr(
-        "app.services.artifacts.pptx_thumbnails.generate_schematic_thumbnail", broken_thumb
-    )
-
-    with caplog.at_level(logging.WARNING, logger="app.main"):
-        await main._seed_default_templates()
-
-    assert len(fake.added) == 3
-    assert all(t.thumbnail is None for t in fake.added)
-    assert fake.commit_calls == 1
-    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    assert sum("Thumbnail generation failed" in m for m in warnings) == 3
+    # Deleted built-ins do not come back.
+    assert fake.added == []
+    assert refreshed.thumbnail
+    assert edited.thumbnail == "mine"
+    assert uploaded.thumbnail is None
 
 
 # ── lifespan (all external dependencies mocked) ────────────────────────

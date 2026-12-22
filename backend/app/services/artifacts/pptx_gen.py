@@ -17,6 +17,7 @@ LibreOffice is optional: it only renders thumbnails and PDF previews.
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 import os
 import re
@@ -101,7 +102,7 @@ def _get_templates_dir() -> Path:
     return Path(__file__).resolve().parent.parent.parent / "templates" / "pptx"
 
 
-AVAILABLE_TEMPLATES = ["corporate", "modern", "elegant"]
+AVAILABLE_TEMPLATES = list(BUILTIN_THEMES)
 DEFAULT_TEMPLATE = "corporate"
 
 # Hard cap so a runaway LLM cannot produce an unusable 60-slide deck.
@@ -296,6 +297,19 @@ def _theme_from_template(template_path: Path) -> ThemeSpec:
         return fallback
 
 
+def is_builtin_template(slug: str) -> bool:
+    return (
+        slug in BUILTIN_THEMES
+        and not (get_custom_templates_dir() / f"{slug}.pptx").exists()
+    )
+
+
+def builtin_preview(slug: str) -> Optional[str]:
+    """The rendered cover of a built-in theme, as base64 JPEG."""
+    path = _get_templates_dir() / "previews" / f"{slug}.jpg"
+    return base64.b64encode(path.read_bytes()).decode() if path.is_file() else None
+
+
 def _resolve_theme(
     template_name: Optional[str],
 ) -> tuple[str, ThemeSpec]:
@@ -306,13 +320,14 @@ def _resolve_theme(
     slugs fall back to the default theme.
     """
     slug = (template_name or DEFAULT_TEMPLATE).lower().strip()
-    if slug in BUILTIN_THEMES:
+    # An uploaded template keeps its look if a built-in later gets its name.
+    if is_builtin_template(slug):
         return slug, BUILTIN_THEMES[slug]
 
     templates_dir = _get_templates_dir()
     for candidate in (
-        templates_dir / f"{slug}.pptx",
         get_custom_templates_dir() / f"{slug}.pptx",
+        templates_dir / f"{slug}.pptx",
     ):
         if candidate.exists():
             _log("using custom template as theme: %s", candidate.name)

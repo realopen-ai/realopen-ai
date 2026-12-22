@@ -154,7 +154,7 @@ export function TemplatesSection() {
                       className="block w-full text-left focus-visible:outline-none"
                       aria-label={`Open ${tpl.display_name}`}
                     >
-                      <div className="aspect-4/3 overflow-hidden bg-secondary">
+                      <div className="aspect-video overflow-hidden bg-secondary">
                         {tpl.thumbnail ? (
                           <img
                             src={`data:image/jpeg;base64,${tpl.thumbnail}`}
@@ -325,7 +325,7 @@ function TemplateDetail({
       </div>
       <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-5 p-4">
-          <div className="aspect-4/3 overflow-hidden rounded-lg bg-secondary">
+          <div className="aspect-video overflow-hidden rounded-lg bg-secondary">
             {template.thumbnail ? (
               <img
                 src={`data:image/jpeg;base64,${template.thumbnail}`}
