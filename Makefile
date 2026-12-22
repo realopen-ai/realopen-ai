@@ -212,6 +212,12 @@ test: test-backend test-frontend
 coverage:
 	cd backend && poetry run pytest -q --cov=app --cov-report=term-missing --cov-fail-under=$(COVERAGE_MIN) $(PYTEST_ARGS)
 
+# Agent benchmarks need a running Ollama with the model installed.
+# Optional filters: make benchmark BENCHMARK_ARGS='--case greeting --repeat 1'
+.PHONY: benchmark
+benchmark:
+	cd backend && poetry run python -m benchmarks run $(BENCHMARK_ARGS)
+
 .PHONY: native native-dev native-setup native-stop migrate-storage migrate-native
 native:
 	@bash scripts/start-native.sh
