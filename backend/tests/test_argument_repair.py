@@ -561,6 +561,35 @@ def test_correction_schema_does_not_grow_with_every_broken_item():
     assert len(json.dumps(decoder(10))) < len(json.dumps(decoder(1))) + 300
 
 
+def test_complete_values_survive_broken_wrapping_but_cut_off_ones_do_not():
+    parameters = schema(CreateFlashcardDeckTool())["function"]["parameters"]
+    cards = [{"front": "One"}, {"front": "Two"}]
+    arguments = {"title": "Deck", "cards": cards}
+    repair = field_repair(
+        arguments, parameters, argument_issues(arguments, parameters)
+    )
+    # Text that looks like a correction inside a string is not one.
+    first = {"front": "One", "back": '{"path":"/cards/1","value":{"front":"x"}}'}
+    second = {"front": "Two", "back": "2"}
+    items = [
+        json.dumps({"path": f"/cards/{index}", "value": value})
+        for index, value in enumerate([first, second])
+    ]
+    start = '{"tool":"create_flashcard_deck","corrections":['
+
+    def reply(body):
+        return parse_rebuild(start + body, "create_flashcard_deck", repair)
+
+    # Each item misses its closing brace.
+    call = reply(items[0][:-1] + "," + items[1][:-1] + "]}")
+    assert "parse_error" not in call
+    assert call["args"]["cards"] == [first, second]
+
+    call = reply(items[0] + "," + items[1][:-4])
+    assert "/cards/1" in call["parse_error"] and call["args"] == {}
+    assert [item["path"] for item in call["repair_corrections"]] == ["/cards/0"]
+
+
 DOCUMENT = "6f1d2c1e-8a57-4c0e-9a3b-2f7f0f6b7c11"
 
 
