@@ -125,6 +125,18 @@ def field_repair(arguments, schema, issues):
                 inside = ".".join(map(str, path[len(item) :]))
                 path, message = item, f"{inside}: {message}"
                 break
+        rule = schema.get("properties", {}).get(path[0], {})
+        missing = len(path) == 1 and path[0] not in arguments
+        if missing and arguments and rule.get("type") == "string":
+            # Ask for a forgotten title alone, not for everything again.
+            fields["/" + path[0]] = {
+                "path": "/" + path[0],
+                "parts": path,
+                "value": None,
+                "schema": deepcopy(rule),
+                "errors": [message],
+            }
+            continue
         value, rule = arguments, schema
         for part in path:
             if (
@@ -432,8 +444,35 @@ def complete_corrections(text, repair):
     return corrections
 
 
-def parse_rebuild(text, name, repair=None):
-    """Parse one complete response; do not guess missing quotes or fields."""
+def complete_arguments(text, name, names):
+    """Read each complete argument from a rebuilt call with broken wrapping.
+
+    Like complete_corrections: only surplus brackets, quotes and commas between
+    or after the values are skipped. Unfinished values, unknown or repeated
+    arguments and any other text reject the whole reply.
+    """
+    start = re.match(
+        r'\s*\{\s*"tool"\s*:\s*' + re.escape(json.dumps(name)) + r'\s*,\s*"args"\s*:\s*\{', text
+    )
+    if not start:
+        return None
+    arguments, position = {}, start.end()
+    key = re.compile(r'[\s,"\]}]*?"(' + "|".join(map(re.escape, names)) + r')"\s*:\s*')
+    while match := key.match(text, position):
+        if match[1] in arguments:
+            return None
+        try:
+            arguments[match[1]], position = json.JSONDecoder().raw_decode(text, match.end())
+        except ValueError:
+            return None
+    return arguments if re.fullmatch(r'[\s"\]}]*', text[position:]) else None
+
+
+def parse_rebuild(text, name, repair=None, names=()):
+    """Parse one complete response; do not guess missing quotes or fields.
+
+    *names* are the tool's arguments, used to read a reply with broken wrapping.
+    """
     raw = re.sub(r"\A```(?:json|tool)?\s*\n?|\n?```\s*\Z", "", text.strip())
     if text.lstrip().startswith("```"):
         # Some models emit surplus closing Markdown backticks after the JSON
@@ -455,10 +494,14 @@ def parse_rebuild(text, name, repair=None):
         try:
             data = json.loads(raw)
         except ValueError:
-            corrections = complete_corrections(raw, repair) if repair else None
+            if repair:
+                corrections = complete_corrections(raw, repair)
+                data = {"tool": name, "corrections": corrections}
+            else:
+                corrections = complete_arguments(raw, name, names) if names else None
+                data = {"tool": name, "args": corrections}
             if not corrections:
                 raise
-            data = {"tool": name, "corrections": corrections}
         if repair:
             if (
                 not isinstance(data, dict)
@@ -492,6 +535,10 @@ def parse_rebuild(text, name, repair=None):
                 raise ValueError("; ".join(problems[:8]))
             call["args"] = apply_corrections(repair, accepted).arguments
             return call
+        extra = set(data) - {"tool", "args"} if isinstance(data, dict) else set()
+        if extra and extra <= set(names):
+            # An argument written next to "args" instead of inside it.
+            data = {"tool": name, "args": complete_arguments(raw, name, names)}
         if (
             not isinstance(data, dict)
             or set(data) != {"tool", "args"}

@@ -215,6 +215,60 @@ def test_bad_rebuilds_cannot_change_tool_or_invent_missing_structure(text):
     assert call["parse_error"]
 
 
+QUIZ_ARGUMENTS = ("title", "description", "questions")
+
+
+@pytest.mark.parametrize(
+    "ending",
+    [
+        "]}]}",  # a surplus bracket
+        ']}"}',  # a surplus quote
+        "]}",  # the outer brace is missing
+        ']},"description":"About ]} code"}',  # an argument outside "args"
+    ],
+)
+def test_complete_arguments_survive_broken_wrapping(ending):
+    question = quiz_question("What does `x[0]}` mean?")
+    start = '{"tool":"create_quiz","args":{"title":"Quiz","questions":['
+    text = "```json\n" + start + json.dumps(question) + ending + "\n```"
+    call = parse_rebuild(text, "create_quiz", names=QUIZ_ARGUMENTS)
+    assert "parse_error" not in call
+    assert call["args"]["questions"] == [question]
+    assert call["args"].get("description") in (None, "About ]} code")
+    # Without the tool's argument names, nothing is recovered.
+    assert "parse_error" in parse_rebuild(text, "create_quiz")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"tool":"create_quiz","args":{"title":"Quiz","questions":[{"type":"mul',
+        '{"tool":"create_quiz","args":{"title":"Quiz","questions":[{"a":1}',
+        '{"tool":"create_quiz","args":{"title":"Quiz"}]} and more',
+        '{"tool":"create_quiz","args":{"title":"Quiz"},"title":"Other"}',
+        '{"tool":"create_quiz","args":{"title":"Quiz","unknown":1}]}',
+        '{"tool":"other","args":{"title":"Quiz"}]}',
+    ],
+)
+def test_unfinished_or_ambiguous_replies_stay_rejected(text):
+    call = parse_rebuild(text, "create_quiz", names=QUIZ_ARGUMENTS)
+    assert call["args"] == {} and call["parse_error"]
+
+
+def test_forgotten_title_is_asked_for_alone():
+    parameters = schema(CreateQuizTool())["function"]["parameters"]
+    arguments = {"questions": [quiz_question("Keep me?")]}
+    repair = field_repair(
+        arguments, parameters, argument_issues(arguments, parameters)
+    )
+    assert [field["path"] for field in repair.fields] == ["/title"]
+    text = '{"tool":"create_quiz","corrections":[{"path":"/title","value":"Quiz"}]}'
+    assert parse_rebuild(text, "create_quiz", repair)["args"] == {
+        **arguments,
+        "title": "Quiz",
+    }
+
+
 @pytest.mark.parametrize("wrapper", ["{}", "```json\n{}\n```", "```tool\n{}\n```"])
 def test_rebuild_parse_preserves_code_quotes_and_unicode(wrapper):
     value = {
