@@ -49,6 +49,9 @@ NOTEBOOK_TOOLS = frozenset(
 )
 
 
+_LINK_RE = re.compile(r"https?://\w", re.IGNORECASE)
+
+
 def words(text):
     return re.findall(r"[^\W_]+", str(text).casefold(), re.UNICODE)
 
@@ -250,9 +253,12 @@ def select_tools(query, registry, configs, *, limit=4):
             and any(matches(fmt, query) for fmt in tool.output_formats)
             and any(matches(verb, query) for verb in _CREATION_WORDS)
         )
+        # A link says what to read, even when no keyword asks for it.
+        linked = name == "use_webfetch" and not customized and _LINK_RE.search(query)
         if (
             cfg.get("always_load", False)
             or explicit
+            or linked
             or requested_format
             or (customized and hits)
         ):
