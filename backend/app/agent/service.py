@@ -38,6 +38,7 @@ from app.agent.validation import (
 from app.agent.argument_repair import (
     apply_corrections,
     keep_valid_items,
+    correction_token_limit,
     missing_items,
     field_repair,
     rebuild_view,
@@ -1793,6 +1794,9 @@ async def run_agent_stream(
                     )
                 if repair_schema:
                     latency_options["think"] = False
+                    limit = correction_token_limit(repair_plan) if repair_plan else None
+                    if limit:
+                        latency_options["options"]["num_predict"] = min(budget.output, limit)
                     if structured_outputs.should_try_schema(resolved_model):
                         latency_options["format"] = response_schema(repair_schema, repair_plan)
                 if not providers.is_groq_model(resolved_model):

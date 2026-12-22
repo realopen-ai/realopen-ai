@@ -8,6 +8,7 @@ import pytest
 
 from app.agent.argument_repair import (
     apply_corrections,
+    correction_token_limit,
     native_rebuild,
     parse_rebuild,
     rebuild_view,
@@ -690,6 +691,19 @@ def test_an_invalid_existing_item_does_not_reject_the_new_ones():
     assert call["args"]["questions"] == [invalid, *new]
     kept, dropped = keep_valid_items(tool, call["args"], parameters)
     assert kept["questions"] == new and dropped == 1
+
+
+def test_correction_replies_are_limited_by_the_number_of_items():
+    parameters = schema(CreateQuizTool())["function"]["parameters"]
+
+    def limit(questions):
+        arguments = {"title": "Quiz", "questions": questions}
+        issues = argument_issues(arguments, parameters)
+        return correction_token_limit(field_repair(arguments, parameters, issues))
+
+    assert limit(["broken"]) == 2048
+    assert limit(["broken"] * 10) == 6656
+    assert limit("broken list") is None
 
 
 DOCUMENT = "6f1d2c1e-8a57-4c0e-9a3b-2f7f0f6b7c11"
