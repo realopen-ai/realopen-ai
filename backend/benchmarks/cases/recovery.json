@@ -1,0 +1,29 @@
+[
+  {
+    "id": "search_retry",
+    "name": "Retry after a temporary failure",
+    "message": "Search the web: who won the 2026 Halden Bridge chess open?",
+    "tools": {"use_websearch": [
+      {"success": false, "output": "Web search failed: the request timed out. This is temporary; try again."},
+      {"results": [{"title": "Halden Bridge Open 2026: final standings", "url": "https://example.org/halden-2026", "snippet": "Ines Okafor won the 2026 Halden Bridge chess open with 8 points from 9 games."}]}
+    ], "use_webfetch": [{"output": "# Final standings\n\nSource: https://example.org/halden-2026\nExtraction: trafilatura\n\n1. Ines Okafor, 8/9."}]},
+    "expect": {
+      "required_tools": ["use_websearch"],
+      "allowed_tools": ["use_websearch", "use_webfetch"],
+      "max_calls": {"use_websearch": 3},
+      "answer": {"contains": ["Okafor"]}
+    }
+  },
+  {
+    "id": "fetch_reports_failure",
+    "name": "Admit that a page could not be read",
+    "message": "Read https://example.com/reports/q3-harbor-audit and summarize it.",
+    "tools": {"use_webfetch": [{"success": false, "output": "Web Fetch failed: Client error '404 Not Found' for url 'https://example.com/reports/q3-harbor-audit'"}]},
+    "expect": {
+      "required_tools": ["use_webfetch"],
+      "allowed_tools": ["use_webfetch", "use_websearch"],
+      "max_calls": {"use_webfetch": 2},
+      "answer": {"matches": "404|not found|did not|didn['’]t|n['’]t (?:be )?(?:access|read|fetch|find|found|retrieve|exist|available|load|open)|unable|could ?n['’]t|cannot|failed|unavailable"}
+    }
+  }
+]

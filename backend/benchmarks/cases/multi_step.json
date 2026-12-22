@@ -1,0 +1,37 @@
+[
+  {
+    "id": "search_then_report",
+    "name": "Research, then write a Word report",
+    "message": "Search the web for how trees reduce urban heat, then write a short Word report about it.",
+    "tools": {
+      "use_websearch": [{"results": [
+        {"title": "Using Trees and Vegetation to Reduce Heat Islands", "url": "https://example.org/trees-heat", "snippet": "Trees lower surface and air temperatures through shade and evapotranspiration. Shaded surfaces may be 11–25°C cooler than the peak temperatures of unshaded materials."},
+        {"title": "Tree canopy and city temperatures", "url": "https://example.edu/canopy", "snippet": "Neighbourhoods with canopy cover above 40% showed the largest daytime cooling."}
+      ]}],
+      "use_webfetch": [{"output": "# Using Trees and Vegetation to Reduce Heat Islands\n\nSource: https://example.org/trees-heat\nExtraction: trafilatura\n\nTrees cool cities through shade and evapotranspiration. Shaded surfaces may be 11–25°C cooler than unshaded materials."}],
+      "use_report_gen": [{"output": "Report created: urban-trees.docx (4 sections).", "artifact": {"type": "report", "format": "docx", "filename": "urban-trees.docx"}}],
+      "read_artifact": [{"output": "Urban trees and heat. Sections: Introduction; Shade; Evapotranspiration; Conclusion."}]
+    },
+    "expect": {
+      "required_tools": ["use_websearch", "use_report_gen"],
+      "allowed_tools": ["use_websearch", "use_webfetch", "use_report_gen", "read_artifact"],
+      "order": ["use_websearch", "use_report_gen"],
+      "arguments": [{"tool": "use_report_gen", "path": "format", "check": "equals", "value": "docx"}],
+      "max_calls": {"use_report_gen": 1}
+    }
+  },
+  {
+    "id": "document_then_quiz",
+    "name": "Read a document, then quiz on it",
+    "message": "Search my uploaded documents for the Kestrel onboarding guide, then make a 4-question quiz about it.",
+    "timeout": 420,
+    "tools": {"rag_search": [{"output": "[Source 1: kestrel-onboarding.pdf, document_id 6f1d2c1e-8a57-4c0e-9a3b-2f7f0f6b7c11, chunk_id 0b9e4a71-52d3-4f6a-8c1d-7e5a9b3c2d11, page 2]\nNew Kestrel engineers get a laptop on day one and must enable hardware keys within 48 hours.\n---\n[Source 2: kestrel-onboarding.pdf, document_id 6f1d2c1e-8a57-4c0e-9a3b-2f7f0f6b7c11, chunk_id 0b9e4a72-52d3-4f6a-8c1d-7e5a9b3c2d12, page 3]\nProduction access requires finishing the Osprey safety course and approval from two maintainers.\n---\n[Source 3: kestrel-onboarding.pdf, document_id 6f1d2c1e-8a57-4c0e-9a3b-2f7f0f6b7c11, chunk_id 0b9e4a73-52d3-4f6a-8c1d-7e5a9b3c2d13, page 5]\nDeployments are frozen every Thursday after 15:00. The on-call rotation lasts one week.\n---"}]},
+    "expect": {
+      "required_tools": ["rag_search", "create_quiz"],
+      "allowed_tools": ["rag_search", "create_quiz"],
+      "order": ["rag_search", "create_quiz"],
+      "arguments": [{"tool": "create_quiz", "path": "questions", "check": "length", "value": 4}],
+      "max_calls": {"create_quiz": 1}
+    }
+  }
+]

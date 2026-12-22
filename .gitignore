@@ -70,3 +70,6 @@ backend/app/templates/pptx/custom/
 # Data directory
 data/
 state/
+
+# Benchmark reports and traces
+backend/benchmarks/results/
