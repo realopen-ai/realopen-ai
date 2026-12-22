@@ -1,0 +1,150 @@
+"""Slide layouts: nothing the writer wrote is lost, and it stays on the slide."""
+
+import dataclasses
+
+import pytest
+from pptx import Presentation
+from pptx.util import Inches
+
+from app.prompts import get_prompt
+from app.services.artifacts import pptx_gen, pptx_render
+from app.services.artifacts.pptx_slides import _parse_slides
+
+COVER = "# Deck\nA short subtitle\n---\n"
+
+
+def draw(tmp_path, markdown, theme="corporate"):
+    slides = _parse_slides(markdown)
+    path = tmp_path / "deck.pptx"
+    theme = pptx_gen.BUILTIN_THEMES[theme] if isinstance(theme, str) else theme
+    pptx_gen._build_pptx(slides, theme, "Topic", path)
+    return Presentation(str(path))
+
+
+def texts(slide):
+    found = [shape.text_frame.text for shape in slide.shapes if shape.has_text_frame]
+    for shape in slide.shapes:
+        if shape.has_table:
+            found += [cell.text for row in shape.table.rows for cell in row.cells]
+    return "\n".join(found)
+
+
+def test_tables_columns_code_and_figures_are_parsed():
+    table, columns, code, figures = _parse_slides(
+        "# Costs\n| Item | Price |\n|:---|---:|\n| **Desk** | 40 |\n---\n"
+        "# Compare\n### Office\n- Fast\n### Remote\n- Cheap\n---\n"
+        "# Code\n```python\n# not a title\nif x:\n    > y\n```\n---\n"
+        "# Numbers\n- **42%** of teams\n- **€11k**: saved per desk"
+    )
+    assert table.tables == [[["Item", "Price"], ["Desk", "40"]]]
+    assert columns.columns == [("Office", ["Fast"]), ("Remote", ["Cheap"])]
+    assert code.title == "Code"
+    assert code.code == ["# not a title\nif x:\n    > y"]
+    assert figures.figures == [("42%", "of teams"), ("€11k", "saved per desk")]
+
+
+def test_bold_words_are_not_key_figures():
+    (slide,) = _parse_slides("# T\n- **Isolation** is a risk\n- **42%** agree")
+    assert slide.figures == []
+    assert slide.bullets == ["Isolation is a risk", "42% agree"]
+
+
+@pytest.mark.parametrize("theme", list(pptx_gen.BUILTIN_THEMES))
+@pytest.mark.parametrize(
+    "body, expected",
+    [
+        ("- Plain one\n- Plain two", ["Plain one", "Plain two"]),
+        ("- Cost: lower rent\n- Time: no commute", ["Cost", "Lower rent", "No commute"]),
+        ("- **42%** renew\n- **3x** faster", ["42%", "renew", "3x"]),
+        ("### Left\n- a1\n### Right\n- b1", ["Left", "a1", "Right", "b1"]),
+        ("| H1 | H2 |\n|---|---|\n| c1 | c2 |\n| only |", ["H1", "c2", "only"]),
+        ("- Intro\n```\nx = 1\n```", ["Intro", "x = 1"]),
+        (
+            "- Intro\n### Left\n- a1\n### Right\n- b1\n"
+            "| H1 | H2 |\n|---|---|\n| c1 | c2 |\n```\nx = 1\n```",
+            ["Intro", "a1", "b1", "c1", "x = 1"],
+        ),
+    ],
+)
+def test_every_layout_keeps_all_text_inside_the_slide(tmp_path, theme, body, expected):
+    deck = draw(tmp_path, f"{COVER}# The title\n{body}\n---\n# Last\n- z", theme)
+    slide = deck.slides[1]
+    content = texts(slide)
+    for text in ["The title", *expected]:
+        assert text in content
+    for shape in slide.shapes:
+        assert shape.left >= 0 and shape.top >= 0
+        assert shape.left + shape.width <= deck.slide_width + 10
+        assert shape.top + shape.height <= deck.slide_height + 10
+
+
+def test_long_content_is_sized_to_its_area():
+    texts_ = ["A sentence that is a good deal longer than it should be. " * 2] * 6
+    size = pptx_render._fit(texts_, 11, 4.6, (26, 20, 16, 14, 12, 11, 10), gap=0.75)
+    assert pptx_render._text_height(texts_, size, 11, gap=0.75) <= 4.6
+
+
+def test_cover_shows_the_subtitle_and_never_the_notes(tmp_path):
+    deck = draw(tmp_path, "# Deck\nA short subtitle\n> Welcome everyone.\n---\n# B\n- b")
+    cover = texts(deck.slides[0])
+    assert "A short subtitle" in cover
+    assert "Welcome" not in cover
+    assert "Welcome everyone." in deck.slides[0].notes_slide.notes_text_frame.text
+
+
+def test_takeaways_before_sources_use_the_closing_design(tmp_path):
+    deck = draw(
+        tmp_path,
+        COVER + "# A\n- a\n---\n# Key takeaways\n- One\n---\n"
+        "# Sources\n- Survey https://example.org/a?b=1.\n- guide.pdf, page 2",
+    )
+    takeaways, sources = deck.slides[2], deck.slides[3]
+    cover = pptx_gen.BUILTIN_THEMES["corporate"].cover
+    assert takeaways.background.fill.fore_color.rgb == cover
+    links = [
+        run.hyperlink.address
+        for shape in sources.shapes
+        if shape.has_text_frame
+        for paragraph in shape.text_frame.paragraphs
+        for run in paragraph.runs
+    ]
+    assert "https://example.org/a?b=1" in links
+
+
+def test_text_is_readable_in_every_theme():
+    dark = dataclasses.replace(
+        pptx_gen.BUILTIN_THEMES["corporate"],
+        bg=pptx_gen._hex("101010"),
+        title=pptx_gen._hex("FFFFFF"),
+        body=pptx_gen._hex("CCCCCC"),
+        muted=pptx_gen._hex("999999"),
+        accent=pptx_gen._hex("222288"),
+        dark=True,
+        cover=None,
+    )
+    for theme in (*pptx_gen.BUILTIN_THEMES.values(), dark):
+        for shown in (theme, theme.inverted()):
+            for color in (shown.title, shown.body, shown.muted):
+                assert pptx_render._contrast(color, shown.bg) >= 4.5, theme.name
+            for background in (shown.bg, shown.surface()):
+                accent = shown.accent_text(background)
+                assert pptx_render._contrast(accent, background) >= 4.5, theme.name
+
+
+def test_file_theme_matches_the_deck(tmp_path):
+    draw(tmp_path, COVER + "# A\n- a", "elegant")
+    theme = pptx_gen._theme_from_template(tmp_path / "deck.pptx")
+    elegant = pptx_gen.BUILTIN_THEMES["elegant"]
+    assert (theme.accent, theme.bg) == (elegant.accent, elegant.bg)
+    assert theme.title_font == "Georgia"
+
+
+def test_prompt_example_uses_the_documented_layouts(tmp_path):
+    example = get_prompt("pptx_system").split("EXAMPLE:")[1].split("Do NOT include")[0]
+    slides = _parse_slides(example)
+    assert slides[0].bullets == ["What it costs, what it saves, and where to start"]
+    assert all(pptx_render._labelled(text) for text in slides[2].bullets)
+    assert len(slides[3].columns) == 2
+    deck = draw(tmp_path, example)
+    assert len(deck.slides) == len(slides)
+    assert deck.slide_width == Inches(13.333) or deck.slide_width == 12192000

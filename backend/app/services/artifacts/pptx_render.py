@@ -1,0 +1,1010 @@
+"""Draw parsed slides with python-pptx.
+
+Every slide starts from the Blank layout of the bundled default file and is
+drawn with explicit shapes, so nothing is inherited from a template and the
+deck looks the same in PowerPoint, Google Slides and LibreOffice. Text is
+sized to fill its area without leaving it.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+
+from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.ns import qn
+from pptx.util import Emu, Inches, Pt
+
+from app.services.artifacts.pptx_slides import (
+    Slide,
+    _WEIRD_WS_RE,
+    _XML_INVALID_RE,
+    _deck_end,
+    _is_closing_slide,
+    _is_sources_slide,
+    _sanitize_text,
+)
+
+# ── Colour helpers ────────────────────────────────────────────────────
+
+
+def _hex(s: str) -> RGBColor:
+    s = s.lstrip("#")
+    return RGBColor(int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+
+
+def _to_int(c: RGBColor) -> int:
+    return (int(c[0]) << 16) | (int(c[1]) << 8) | int(c[2])
+
+
+def _luminance(c: RGBColor) -> float:
+    """Relative luminance in [0, 1] (ITU-R BT.601 approximation)."""
+    return (0.299 * int(c[0]) + 0.587 * int(c[1]) + 0.114 * int(c[2])) / 255.0
+
+
+def _blend(c1: RGBColor, c2: RGBColor, t: float) -> RGBColor:
+    """Blend *c1* over *c2* with ratio *t* ∈ [0,1] (t=0 → c2, t=1 → c1)."""
+    t = max(0.0, min(1.0, t))
+    return RGBColor(
+        int(round(int(c1[0]) * t + int(c2[0]) * (1 - t))),
+        int(round(int(c1[1]) * t + int(c2[1]) * (1 - t))),
+        int(round(int(c1[2]) * t + int(c2[2]) * (1 - t))),
+    )
+
+
+def _is_dark(c: RGBColor) -> bool:
+    return _luminance(c) < 0.45
+
+
+def _contrast(c1: RGBColor, c2: RGBColor) -> float:
+    """WCAG contrast ratio, from 1 to 21."""
+
+    def light(color):
+        parts = [int(part) / 255 for part in color]
+        r, g, b = [
+            p / 12.92 if p <= 0.03928 else ((p + 0.055) / 1.055) ** 2.4 for p in parts
+        ]
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    high, low = sorted((light(c1), light(c2)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def _readable(color: RGBColor, background: RGBColor, ratio: float = 4.5) -> RGBColor:
+    """*color*, moved toward black or white until it reads on *background*."""
+    target = _hex("FFFFFF") if _contrast(_hex("FFFFFF"), background) >= 4.5 else _hex("000000")
+    for step in range(11):
+        candidate = _blend(target, color, step / 10)
+        if _contrast(candidate, background) >= ratio:
+            return candidate
+    return target
+
+
+# ── Themes ────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class ThemeSpec:
+    """A rendering theme: palette, fonts and cover style."""
+
+    name: str
+    display_name: str
+    bg: RGBColor  # slide background
+    title: RGBColor  # heading text on bg
+    body: RGBColor  # body text on bg
+    muted: RGBColor  # secondary text (footers, slide numbers)
+    accent: RGBColor  # primary accent
+    accent2: RGBColor  # secondary accent
+    on_accent: RGBColor  # text placed on accent surfaces
+    title_font: str
+    body_font: str
+    decor: str = "bars"  # cover art: "bars" | "circles" | "frame"
+    dark: bool = False  # background is dark
+    cover: Optional[RGBColor] = None  # cover and closing background
+
+    def surface(self) -> RGBColor:
+        """Cards, panels and table headers."""
+        return _blend(self.title, self.bg, 0.09 if self.dark else 0.05)
+
+    def line(self) -> RGBColor:
+        return _blend(self.title, self.bg, 0.16)
+
+    def accent_text(self, background: Optional[RGBColor] = None) -> RGBColor:
+        return _readable(self.accent, background or self.bg)
+
+    def inverted(self) -> "ThemeSpec":
+        """The same theme on its cover color, for covers and closing slides."""
+        cover = self.cover or (self.bg if self.dark else _blend(self.accent, _hex("000000"), 0.45))
+        ink = _hex("FFFFFF") if _is_dark(cover) else _hex("111111")
+        return ThemeSpec(
+            name=self.name,
+            display_name=self.display_name,
+            bg=cover,
+            title=ink,
+            body=_blend(ink, cover, 0.82),
+            muted=_blend(ink, cover, 0.62),
+            accent=self.accent,
+            accent2=self.accent2,
+            on_accent=self.on_accent,
+            title_font=self.title_font,
+            body_font=self.body_font,
+            decor=self.decor,
+            dark=_is_dark(cover),
+            cover=cover,
+        )
+
+
+_BUILTIN_DESCRIPTIONS = {
+    "corporate": "Clean white slides with a navy cover and blue accents",
+    "modern": "Bold geometric cover in deep green and coral",
+    "elegant": "Ivory slides with serif titles, aubergine and gold",
+}
+
+
+BUILTIN_THEMES: dict[str, ThemeSpec] = {
+    "corporate": ThemeSpec(
+        name="corporate",
+        display_name="Corporate",
+        bg=_hex("FFFFFF"),
+        title=_hex("0B1F3A"),
+        body=_hex("33415C"),
+        muted=_hex("5F6C84"),
+        accent=_hex("2457F5"),
+        accent2=_hex("19B5C9"),
+        on_accent=_hex("FFFFFF"),
+        title_font="Arial",
+        body_font="Arial",
+        decor="bars",
+        cover=_hex("0B1F3A"),
+    ),
+    "modern": ThemeSpec(
+        name="modern",
+        display_name="Modern",
+        bg=_hex("FFFFFF"),
+        title=_hex("0E2B27"),
+        body=_hex("354A46"),
+        muted=_hex("5F726E"),
+        accent=_hex("FF6B4A"),
+        accent2=_hex("1FA58A"),
+        on_accent=_hex("23120D"),
+        title_font="Arial",
+        body_font="Arial",
+        decor="circles",
+        cover=_hex("0E3B34"),
+    ),
+    "elegant": ThemeSpec(
+        name="elegant",
+        display_name="Elegant",
+        bg=_hex("FBF8F2"),
+        title=_hex("2A2035"),
+        body=_hex("4B4257"),
+        muted=_hex("746A80"),
+        accent=_hex("C79A3B"),
+        accent2=_hex("7D6A9C"),
+        on_accent=_hex("2A2035"),
+        title_font="Georgia",
+        body_font="Georgia",
+        decor="frame",
+        cover=_hex("2A2035"),
+    ),
+}
+
+
+def _builtin_theme_catalog() -> list[tuple[str, str]]:
+    """(slug, description) of each built-in theme."""
+    return [
+        (theme.name, f"{theme.display_name} — {_BUILTIN_DESCRIPTIONS[theme.name]}")
+        for theme in BUILTIN_THEMES.values()
+    ]
+
+
+# ── Canvas: 13.333in × 7.5in ──────────────────────────────────────────
+
+_SLIDE_W = Emu(12192000)
+_SLIDE_H = Emu(6858000)
+_MARGIN = Inches(0.8)
+_CODE_FONT = "Courier New"
+
+
+@dataclass(frozen=True)
+class Area:
+    """A rectangle in inches."""
+
+    x: float
+    y: float
+    w: float
+    h: float
+
+    def columns(self, count: int, gap: float = 0.35) -> list["Area"]:
+        width = (self.w - gap * (count - 1)) / count
+        return [
+            Area(self.x + index * (width + gap), self.y, width, self.h)
+            for index in range(count)
+        ]
+
+    def rows(self, count: int, gap: float = 0.3) -> list["Area"]:
+        height = (self.h - gap * (count - 1)) / count
+        return [
+            Area(self.x, self.y + index * (height + gap), self.w, height)
+            for index in range(count)
+        ]
+
+    def emu(self):
+        return Inches(self.x), Inches(self.y), Inches(self.w), Inches(self.h)
+
+
+_CONTENT = Area(0.8, 1.95, 11.73, 4.6)
+
+
+def _blank_layout(prs):
+    """The Blank layout of the pristine default template (no content placeholders)."""
+    for layout in prs.slide_layouts:
+        if layout.name and layout.name.lower() == "blank":
+            return layout
+    # Robust fallback: first layout with no title/body/object placeholders.
+    for layout in prs.slide_layouts:
+        content_types = {
+            "TITLE (1)",
+            "CENTER_TITLE (3)",
+            "OBJECT (7)",
+            "BODY (2)",
+            "SUBTITLE (4)",
+        }
+        if not any(
+            str(ph.placeholder_format.type) in content_types
+            for ph in layout.placeholders
+        ):
+            return layout
+    return prs.slide_layouts[6]
+
+
+# ── Text fitting ──────────────────────────────────────────────────────
+
+
+def _text_width(text: str, size: float, bold: bool = False) -> float:
+    """Estimated width in inches, slightly generous on purpose."""
+    units = sum(
+        1.0 if ord(char) > 0x2E7F else 0.3 if char in " .,:;'|!ilj()[]" else 0.62
+        if char.isupper() or char in "mwMW%@" else 0.53
+        for char in text
+    )
+    return units * size / 72 * (1.07 if bold else 1.0)
+
+
+def _line_count(text: str, size: float, width: float, bold: bool = False) -> int:
+    """Lines *text* takes when wrapped at word boundaries."""
+    total = 0
+    for paragraph in text.split("\n"):
+        lines, used = 1, 0.0
+        for word in paragraph.split(" "):
+            length = _text_width(word + " ", size, bold)
+            if used and used + length > width:
+                lines, used = lines + 1, 0.0
+            if length > width:  # an unbreakable word, such as a URL
+                extra = math.ceil(length / width) - 1
+                lines, length = lines + extra, length - extra * width
+            used += length
+        total += lines
+    return total
+
+
+def _text_height(texts, size, width, *, gap=0.0, bold=False) -> float:
+    lines = sum(_line_count(text, size, width, bold) for text in texts)
+    return lines * size * 1.2 / 72 + max(0, len(texts) - 1) * gap * size / 72
+
+
+def _fit(texts, width, height, sizes, *, gap=0.0, bold=False) -> float:
+    """The largest of *sizes* (descending) at which *texts* fit the area."""
+    for size in sizes:
+        if _text_height(texts, size, width, gap=gap, bold=bold) <= height:
+            return size
+    return sizes[-1]
+
+
+# ── Shapes and text ───────────────────────────────────────────────────
+
+
+def _set_bg(slide, color: RGBColor) -> None:
+    """Slide background via the supported high-level API (schema-safe)."""
+    fill = slide.background.fill
+    fill.solid()
+    fill.fore_color.rgb = color
+
+
+def _add_shape(slide, kind, area: Area, color: Optional[RGBColor], line=None):
+    """A flat shape, without the default theme's outline and shadow."""
+    shape = slide.shapes.add_shape(kind, *area.emu())
+    style = shape._element.find(qn("p:style"))
+    if style is not None:
+        shape._element.remove(style)
+    if color is None:
+        shape.fill.background()
+    else:
+        shape.fill.solid()
+        shape.fill.fore_color.rgb = color
+    if line is None:
+        shape.line.fill.background()
+    else:
+        shape.line.color.rgb = line
+        shape.line.width = Pt(1)
+    return shape
+
+
+def _add_rect(slide, area: Area, color, line=None):
+    return _add_shape(slide, MSO_SHAPE.RECTANGLE, area, color, line)
+
+
+def _add_card(slide, area: Area, color):
+    card = _add_shape(slide, MSO_SHAPE.ROUNDED_RECTANGLE, area, color)
+    card.adjustments[0] = min(0.5, 0.1 / min(area.w, area.h))  # a constant radius
+    return card
+
+
+def _setup_frame(frame, *, anchor="top", margin=0.0, wrap=True) -> None:
+    frame.word_wrap = wrap
+    frame.margin_left = frame.margin_right = Inches(margin)
+    frame.margin_top = frame.margin_bottom = Inches(margin)
+    frame.vertical_anchor = {
+        "top": MSO_ANCHOR.TOP,
+        "middle": MSO_ANCHOR.MIDDLE,
+        "bottom": MSO_ANCHOR.BOTTOM,
+    }[anchor]
+
+
+def _add_run(paragraph, text, *, size, color, font, bold=False, italic=False):
+    run = paragraph.add_run()
+    run.text = text
+    run.font.size = Pt(size)
+    run.font.bold = bold
+    run.font.italic = italic
+    run.font.color.rgb = color
+    run.font.name = font
+    return run
+
+
+def _add_text(
+    slide,
+    x,
+    y,
+    w,
+    h,
+    text: str,
+    *,
+    size: float,
+    color: RGBColor,
+    font: str,
+    bold: bool = False,
+    align: str = "left",
+    anchor: str = "top",
+    line_spacing: Optional[float] = None,
+    italic: bool = False,
+):
+    """Add a single-paragraph textbox. Returns the textbox shape."""
+    box = slide.shapes.add_textbox(x, y, w, h)
+    _setup_frame(box.text_frame, anchor=anchor)
+    paragraph = box.text_frame.paragraphs[0]
+    paragraph.alignment = {
+        "left": PP_ALIGN.LEFT,
+        "center": PP_ALIGN.CENTER,
+        "right": PP_ALIGN.RIGHT,
+    }[align]
+    if line_spacing:
+        paragraph.line_spacing = line_spacing
+    _add_run(
+        paragraph, text, size=size, color=color, font=font, bold=bold, italic=italic
+    )
+    return box
+
+
+def _bullet_style(paragraph, size, color: RGBColor, numbered=False) -> None:
+    """A real list bullet with a hanging indent, so wrapped lines align."""
+    properties = paragraph._p.get_or_add_pPr()
+    indent = int(Pt(size) * (1.7 if numbered else 1.15))
+    properties.set("marL", str(indent))
+    properties.set("indent", str(-indent))
+    for tag in ("a:buClr", "a:buFont", "a:buChar", "a:buAutoNum"):
+        for old in properties.findall(qn(tag)):
+            properties.remove(old)
+    bullet_color = properties.makeelement(qn("a:buClr"), {})
+    bullet_color.append(
+        bullet_color.makeelement(qn("a:srgbClr"), {"val": str(color)})
+    )
+    if numbered:
+        marks = [properties.makeelement(qn("a:buAutoNum"), {"type": "arabicPeriod"})]
+    else:
+        marks = [
+            properties.makeelement(qn("a:buFont"), {"typeface": "Arial"}),
+            properties.makeelement(qn("a:buChar"), {"char": "•"}),
+        ]
+    properties.extend([bullet_color, *marks])
+
+
+_LABEL_RE = re.compile(r"^([^:]{2,38}):\s+(\S.*)$")
+_URL_RE = re.compile(r"https?://[^\s)]+")
+
+
+def _labelled(text: str) -> Optional[tuple[str, str]]:
+    match = _LABEL_RE.match(text)
+    return (match[1], match[2]) if match else None
+
+
+def _draw_list(
+    slide,
+    area: Area,
+    items,
+    theme: ThemeSpec,
+    *,
+    sizes=(26, 24, 22, 20, 18, 16, 14, 12, 11, 10),
+    anchor="top",
+    numbered=False,
+    links=False,
+) -> None:
+    gap = 0.75
+    size = _fit(items, area.w - 0.5, area.h, sizes, gap=gap)
+    box = slide.shapes.add_textbox(*area.emu())
+    frame = box.text_frame
+    _setup_frame(frame, anchor=anchor)
+    for index, item in enumerate(items):
+        paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
+        paragraph.alignment = PP_ALIGN.LEFT
+        paragraph.line_spacing = 1.05
+        if index < len(items) - 1:
+            paragraph.space_after = Pt(size * gap)
+        _bullet_style(paragraph, size, theme.accent_text(), numbered)
+        style = {"size": size, "font": theme.body_font}
+        label = None if links else _labelled(item)
+        if label:
+            _add_run(
+                paragraph, label[0] + ": ", color=theme.title, bold=True, **style
+            )
+            _add_run(paragraph, label[1], color=theme.body, **style)
+            continue
+        run = _add_run(paragraph, item, color=theme.body, **style)
+        url = _URL_RE.search(item) if links else None
+        if url:
+            run.hyperlink.address = url[0].rstrip(".,;")
+
+
+# ── Slide parts ───────────────────────────────────────────────────────
+
+
+def _draw_cards(slide, area: Area, cards, theme: ThemeSpec) -> None:
+    """(heading, texts) cards: one row up to three, otherwise two rows."""
+    count = len(cards)
+    if count <= 3:
+        areas = area.columns(count)
+    else:
+        top, bottom = area.rows(2)
+        first = math.ceil(count / 2)
+        areas = [*top.columns(first), *bottom.columns(first)][:count]
+    pad = min(0.3, areas[0].h * 0.12)
+    width = min(item.w for item in areas) - 2 * pad
+    height = areas[0].h - 2 * pad
+    # One size for every card, so the slide reads as a set.
+    longest = max((card[0] for card in cards), key=len)
+    heading = _fit(
+        [longest], width, min(0.8, height * 0.3), (24, 22, 20, 18, 16, 14, 12), bold=True
+    )
+    heading_space = 0.15 + max(
+        _text_height([card[0]], heading, width, bold=True) for card in cards
+    )
+    sizes = (22, 20, 18, 16, 14, 12, 11, 10, 9)
+    size = min(
+        _fit(texts or [""], width - 0.35, height - heading_space, sizes, gap=0.45)
+        for _, texts in cards
+    )
+    if count <= 3:
+        # A single row ends with its text instead of leaving tall empty cards.
+        needed = heading_space + max(
+            _text_height(texts or [""], size, width - 0.35, gap=0.45)
+            for _, texts in cards
+        )
+        areas = [
+            Area(item.x, item.y, item.w, min(item.h, max(min(2.4, item.h), needed + 2 * pad + 0.2)))
+            for item in areas
+        ]
+    surface = theme.surface()
+    for place, (title, texts) in zip(areas, cards):
+        frame = _add_card(slide, place, surface).text_frame
+        _setup_frame(frame, margin=pad)
+        paragraph = frame.paragraphs[0]
+        paragraph.alignment = PP_ALIGN.LEFT
+        paragraph.space_after = Pt(8)
+        _add_run(
+            paragraph,
+            title,
+            size=heading,
+            color=theme.accent_text(surface),
+            font=theme.title_font,
+            bold=True,
+        )
+        for text in texts:
+            paragraph = frame.add_paragraph()
+            paragraph.alignment = PP_ALIGN.LEFT
+            paragraph.line_spacing = 1.05
+            paragraph.space_after = Pt(size * 0.45)
+            if len(texts) > 1:
+                _bullet_style(paragraph, size, theme.accent_text(surface))
+            _add_run(
+                paragraph, text, size=size, color=theme.body, font=theme.body_font
+            )
+
+
+def _draw_figures(slide, area: Area, figures, theme: ThemeSpec) -> None:
+    """Large numbers side by side, each with a short explanation."""
+    places = area.columns(len(figures), gap=0.6)
+    width = places[0].w
+    size = next(
+        (
+            size
+            for size in (88, 80, 72, 64, 54, 48, 40, 32, 24)
+            if all(_text_width(value, size, True) <= width for value, _ in figures)
+        ),
+        20,
+    )
+    label = _fit(
+        [max((text for _, text in figures), key=len)], width, 1.7, (22, 20, 18, 16, 14, 12, 10)
+    )
+    for place, (value, text) in zip(places, figures):
+        _add_rect(slide, Area(place.x, place.y + 0.35, place.w, 0.02), theme.line())
+        _add_text(
+            slide,
+            *Area(place.x, place.y + 0.6, place.w, 1.5).emu(),
+            value,
+            size=size,
+            color=theme.accent_text(),
+            font=theme.title_font,
+            bold=True,
+            anchor="bottom",
+        )
+        _add_text(
+            slide,
+            *Area(place.x, place.y + 2.3, place.w, 1.8).emu(),
+            text,
+            size=label,
+            color=theme.body,
+            font=theme.body_font,
+            line_spacing=1.05,
+        )
+
+
+_NUMBER_RE = re.compile(r"^[~<>+−±≈$€£¥-]?\s?\d[\d.,\s]*\s?[%\w€$£¥]{0,4}$")
+
+
+def _draw_table(slide, area: Area, rows, theme: ThemeSpec) -> None:
+    """A native, editable table with one header row."""
+    count = max(len(row) for row in rows)
+    rows = [[*row, *[""] * (count - len(row))] for row in rows]
+    # Share the width by content, without starving short columns.
+    weights = [
+        min(40, max(8, max(len(row[index]) for row in rows))) for index in range(count)
+    ]
+    widths = [area.w * weight / sum(weights) for weight in weights]
+
+    def row_heights(size):
+        return [
+            max(_line_count(cell, size, width - 0.3, line == 0) for cell, width in zip(row, widths))
+            * size * 1.2 / 72 + size * 0.9 / 72
+            for line, row in enumerate(rows)
+        ]
+
+    sizes = (20, 18, 16, 14, 12, 11, 10, 9, 8)
+    size = next((size for size in sizes if sum(row_heights(size)) <= area.h), sizes[-1])
+    heights = row_heights(size)
+    # Let the rows breathe when there is room, up to 1.5 times their height.
+    stretch = max(1.0, min(1.5, area.h / sum(heights)))
+    heights = [height * stretch for height in heights]
+    place = Area(area.x, area.y, area.w, sum(heights))
+    table = slide.shapes.add_table(len(rows), count, *place.emu()).table
+    style = table._tbl.tblPr.find(qn("a:tableStyleId"))
+    if style is not None:
+        style.text = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"  # no style, no grid
+    table.horz_banding = False
+    for column, width in zip(table.columns, widths):
+        column.width = Inches(width)
+    for row, height in zip(table.rows, heights):
+        row.height = Inches(height)
+    numeric = [
+        len(rows) > 1
+        and all(_NUMBER_RE.match(row[index]) for row in rows[1:] if row[index])
+        and any(row[index] for row in rows[1:])
+        for index in range(count)
+    ]
+    for line, row in enumerate(rows):
+        for index, text in enumerate(row):
+            cell = table.cell(line, index)
+            header = line == 0
+            cell.fill.solid()
+            cell.fill.fore_color.rgb = (
+                theme.inverted().bg
+                if header
+                else theme.surface() if line % 2 == 0 else theme.bg
+            )
+            cell.margin_left = cell.margin_right = Inches(0.15)
+            cell.margin_top = cell.margin_bottom = Pt(size * 0.3)
+            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+            paragraph = cell.text_frame.paragraphs[0]
+            paragraph.alignment = PP_ALIGN.RIGHT if numeric[index] else PP_ALIGN.LEFT
+            _add_run(
+                paragraph,
+                text,
+                size=size,
+                color=theme.inverted().title if header else theme.body,
+                font=theme.body_font,
+                bold=header,
+            )
+
+
+def _draw_code(slide, area: Area, code: str, theme: ThemeSpec) -> None:
+    lines = code.expandtabs(4).strip("\n").split("\n")
+    pad = 0.3
+    longest = max(len(line) for line in lines)
+    size = next(
+        (
+            size
+            for size in (20, 18, 16, 14, 12, 11, 10, 9, 8)
+            # Every Courier New character is 0.6 em wide.
+            if longest * 0.6 * size / 72 <= area.w - 2 * pad
+            and len(lines) * size * 1.2 / 72 <= area.h - 2 * pad
+        ),
+        8,
+    )
+    height = min(area.h, max(1.2, len(lines) * size * 1.25 / 72 + 2 * pad))
+    color = _hex("14181F") if not theme.dark else _blend(_hex("000000"), theme.bg, 0.45)
+    frame = _add_card(
+        slide, Area(area.x, area.y, area.w, height), color
+    ).text_frame
+    _setup_frame(frame, margin=pad, anchor="middle")
+    for index, line in enumerate(lines):
+        paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
+        paragraph.alignment = PP_ALIGN.LEFT
+        _add_run(
+            paragraph, line, size=size, color=_hex("E6EAF2"), font=_CODE_FONT
+        )
+
+
+# ── Slides ────────────────────────────────────────────────────────────
+
+
+def _draw_cover_art(slide, theme: ThemeSpec) -> float:
+    """Decorate a cover. Returns the width left for text, in inches."""
+    if theme.decor == "frame":
+        _add_rect(slide, Area(0.45, 0.45, 12.43, 6.6), None, line=theme.accent)
+        return 10.4
+    if theme.decor == "circles":
+        # Geometric tiles: circles and squares on a 2 × 3 grid.
+        soft = _blend(theme.title, theme.bg, 0.12)
+        tiles = [
+            (0, 0, soft, theme.accent),
+            (1, 0, theme.accent2, None),
+            (0, 1, theme.accent, theme.bg),
+            (1, 1, soft, theme.title),
+            (0, 2, None, theme.accent2),
+            (1, 2, theme.title, theme.accent),
+        ]
+        for column, row, square, circle in tiles:
+            tile = Area(8.333 + column * 2.5, row * 2.5, 2.5, 2.5)
+            if square is not None:
+                _add_rect(slide, tile, square)
+            if circle is not None:
+                inner = Area(tile.x + 0.35, tile.y + 0.35, 1.8, 1.8)
+                _add_shape(slide, MSO_SHAPE.OVAL, inner, circle)
+        return 7.0
+    # Rising bars along the right edge.
+    colors = [
+        _blend(theme.accent, theme.bg, 0.35),
+        _blend(theme.accent, theme.bg, 0.65),
+        theme.accent,
+        theme.accent2,
+    ]
+    for index, (height, color) in enumerate(zip((2.2, 3.7, 5.4, 7.5), colors)):
+        _add_rect(slide, Area(9.733 + index * 0.9, 7.5 - height, 0.9, height), color)
+    return 8.4
+
+
+def _draw_title_slide(
+    slide, sd: Slide, theme: ThemeSpec, topic: str, closing: bool = False
+) -> None:
+    """Cover, or a closing slide without content: one large statement."""
+    theme = theme.inverted()
+    _set_bg(slide, theme.bg)
+    width = _draw_cover_art(slide, theme)
+    title = _sanitize_text(sd.title) or ("Thank You" if closing else topic)
+    subtitle = _sanitize_text(" · ".join(sd.bullets))
+    size = _fit([title], width, 2.7, (60, 54, 48, 44, 40, 36, 32, 28, 24), bold=True)
+    centered = theme.decor == "frame"
+    x = (13.333 - width) / 2 if centered else 0.8
+    align = "center" if centered else "left"
+    # The title grows upward from the middle, the subtitle follows below it.
+    _add_text(
+        slide,
+        *Area(x, 1.35, width, 2.9).emu(),
+        title,
+        size=size,
+        color=theme.title,
+        font=theme.title_font,
+        bold=True,
+        align=align,
+        anchor="bottom",
+        line_spacing=0.98,
+    )
+    rule = Area((13.333 - 1.2) / 2 if centered else x, 4.52, 1.2, 0.06)
+    _add_rect(slide, rule, theme.accent)
+    if subtitle:
+        _add_text(
+            slide,
+            *Area(x, 4.85, width, 1.5).emu(),
+            subtitle,
+            size=_fit([subtitle], width, 1.4, (22, 20, 18, 16, 14, 12)),
+            color=theme.body,
+            font=theme.body_font,
+            align=align,
+            line_spacing=1.1,
+        )
+
+
+def _draw_section_slide(slide, sd: Slide, theme: ThemeSpec, number: int) -> None:
+    """Section divider: accent background with a large number."""
+    _set_bg(slide, theme.accent)
+    ink = _readable(theme.on_accent, theme.accent)
+    title = _sanitize_text(sd.title) or "Section"
+    _add_text(
+        slide,
+        *Area(0.8, 0.7, 4, 1.4).emu(),
+        f"{number:02d}",
+        size=60,
+        color=ink,
+        font=theme.title_font,
+        bold=True,
+    )
+    _add_text(
+        slide,
+        *Area(0.8, 3.4, 10.6, 3.2).emu(),
+        title,
+        size=_fit([title], 10.6, 3.0, (60, 54, 48, 40, 36, 32, 28), bold=True),
+        color=ink,
+        font=theme.title_font,
+        bold=True,
+        anchor="bottom",
+        line_spacing=0.98,
+    )
+
+
+def _draw_heading(slide, title: str, theme: ThemeSpec, section: str = "") -> None:
+    if section:
+        _add_text(
+            slide,
+            *Area(0.8, 0.45, 11.73, 0.3).emu(),
+            section,
+            size=13,
+            color=theme.accent_text(),
+            font=theme.body_font,
+            bold=True,
+        )
+    if title:
+        _add_text(
+            slide,
+            *Area(0.8, 0.78, 11.73, 1.0).emu(),
+            title,
+            size=_fit([title], 11.73, 0.95, (34, 32, 30, 28, 26, 24, 22, 20, 18), bold=True),
+            color=theme.title,
+            font=theme.title_font,
+            bold=True,
+        )
+
+
+def _draw_split(slide, title, bullets, theme: ThemeSpec, section="", numbered=False):
+    """Title on the left panel, large list on the right."""
+    if not numbered:
+        _add_rect(slide, Area(0, 0, 4.7, 7.5), theme.surface())
+    panel = theme.bg if numbered else theme.surface()
+    if section:
+        _add_text(
+            slide,
+            *Area(0.8, 0.75, 3.5, 0.6).emu(),
+            section,
+            size=13,
+            color=theme.accent_text(panel),
+            font=theme.body_font,
+            bold=True,
+        )
+    _add_text(
+        slide,
+        *Area(0.8, 1.4, 3.5, 4.7).emu(),
+        title,
+        size=_fit([title], 3.5, 4.5, (36, 34, 32, 30, 28, 26, 24, 22, 20, 18), bold=True),
+        color=theme.title,
+        font=theme.title_font,
+        bold=True,
+        anchor="middle" if numbered else "top",
+    )
+    _draw_list(
+        slide,
+        Area(5.4, 1.0, 7.1, 5.4),
+        bullets,
+        theme,
+        anchor="middle",
+        numbered=numbered,
+    )
+
+
+def _draw_content_slide(
+    slide, sd: Slide, theme: ThemeSpec, *, section: str = "", closing: bool = False
+) -> None:
+    """Choose the layout that suits what the slide contains."""
+    if closing and not sd.has_visuals:
+        theme = theme.inverted()
+    _set_bg(slide, theme.bg)
+    title = _sanitize_text(sd.title)
+    bullets = [text for text in map(_sanitize_text, sd.bullets) if text]
+
+    if closing and bullets and not sd.has_visuals:
+        _draw_split(slide, title, bullets, theme, numbered=True)
+        return
+    if _is_sources_slide(sd) and not sd.has_visuals:
+        _draw_heading(slide, title, theme)
+        _draw_list(slide, _CONTENT, bullets, theme, sizes=(16, 14, 12, 11, 10, 9, 8), links=True)
+        return
+    if sd.figures and not sd.has_visuals:
+        _draw_heading(slide, title, theme, section)
+        figures = [(_sanitize_text(a), _sanitize_text(b)) for a, b in sd.figures]
+        _draw_figures(slide, _CONTENT, figures, theme)
+        return
+    if bullets and not sd.has_visuals:
+        labels = [_labelled(text) for text in bullets]
+        if 2 <= len(bullets) <= 6 and all(labels):
+            _draw_heading(slide, title, theme, section)
+            _draw_cards(
+                slide, _CONTENT, [(a, [b[0].upper() + b[1:]]) for a, b in labels], theme
+            )
+        elif len(bullets) <= 5 and title:
+            _draw_split(slide, title, bullets, theme, section)
+        else:
+            _draw_heading(slide, title, theme, section)
+            _draw_list(slide, _CONTENT, bullets, theme)
+        return
+
+    _draw_heading(slide, title, theme, section)
+    parts = []
+    if sd.columns:
+        cards = [
+            (_sanitize_text(heading), [_sanitize_text(text) for text in texts])
+            for heading, texts in sd.columns
+        ]
+        parts.append(lambda area: _draw_cards(slide, area, cards, theme))
+    for rows in sd.tables:
+        clean = [[_sanitize_text(cell) for cell in row] for row in rows]
+        parts.append(lambda area, clean=clean: _draw_table(slide, area, clean, theme))
+    for code in sd.code:
+        # Keep the indentation, which _sanitize_text would collapse.
+        clean_code = _XML_INVALID_RE.sub("", _WEIRD_WS_RE.sub(" ", code))
+        parts.append(lambda area, text=clean_code: _draw_code(slide, area, text, theme))
+    if not parts:
+        return
+    area = _CONTENT
+    if bullets and len(parts) == 1 and not sd.columns:
+        # Explanation on the left, the table or code on the right.
+        _draw_list(slide, Area(area.x, area.y, 4.1, area.h), bullets, theme, sizes=(20, 18, 16, 14, 12, 11, 10, 9))
+        area = Area(5.3, area.y, 7.23, area.h)
+    elif bullets:
+        height = min(1.6, _text_height(bullets, 16, area.w - 0.5, gap=0.75) + 0.1)
+        _draw_list(slide, Area(area.x, area.y, area.w, height), bullets, theme, sizes=(16, 14, 12, 11, 10, 9, 8))
+        area = Area(area.x, area.y + height + 0.2, area.w, area.h - height - 0.2)
+    # Mixed slides are rare. Cards need more height than a table or code.
+    gap = 0.25
+    weights = [1.6 if sd.columns and index == 0 else 1.0 for index in range(len(parts))]
+    unit = (area.h - gap * (len(parts) - 1)) / sum(weights)
+    y = area.y
+    for draw, weight in zip(parts, weights):
+        draw(Area(area.x, y, area.w, weight * unit))
+        y += weight * unit + gap
+
+
+def _draw_footer(slide, theme: ThemeSpec, topic: str, page: int, total: int) -> None:
+    """Deck name on the left, page number on the right."""
+    label = _sanitize_text(topic)
+    if len(label) > 60:
+        label = label[:59].rstrip() + "…"
+    style = {"size": 10, "color": theme.muted, "font": theme.body_font}
+    if label:
+        _add_text(slide, *Area(0.8, 6.95, 9, 0.3).emu(), label, **style)
+    _add_text(
+        slide, *Area(11.03, 6.95, 1.5, 0.3).emu(), f"{page} / {total}", align="right", **style
+    )
+
+
+def _set_notes(slide, notes: str) -> None:
+    """Speaker notes via the supported high-level API."""
+    notes = _sanitize_text(notes)
+    if not notes:
+        return
+    frame = slide.notes_slide.notes_text_frame
+    frame.text = notes
+    for paragraph in frame.paragraphs:
+        for run in paragraph.runs:
+            run.font.size = Pt(12)
+            run.font.name = "Calibri"
+
+
+def _set_office_theme(prs, theme: ThemeSpec) -> None:
+    """Give the file the deck's palette, so new shapes and links match it."""
+    from lxml import etree
+
+    for rel in prs.slide_masters[0].part.rels.values():
+        if not rel.reltype.endswith("/theme"):
+            continue
+        part = rel.target_part
+        root = etree.fromstring(part.blob)
+        link = theme.accent_text()
+        dark, light = (theme.bg, theme.title) if theme.dark else (theme.title, theme.bg)
+        colors = {
+            "dk1": dark,
+            "lt1": light,
+            "accent1": theme.accent,
+            "accent2": theme.accent2,
+            "hlink": link,
+            "folHlink": link,
+        }
+        scheme = root.find(f".//{qn('a:clrScheme')}")
+        for name, color in colors.items():
+            element = scheme.find(qn(f"a:{name}"))
+            for child in list(element):
+                element.remove(child)
+            etree.SubElement(element, qn("a:srgbClr")).set("val", str(color))
+        fonts = root.find(f".//{qn('a:fontScheme')}")
+        for name, font in (("major", theme.title_font), ("minor", theme.body_font)):
+            fonts.find(f"{qn(f'a:{name}Font')}/{qn('a:latin')}").set("typeface", font)
+        part._blob = etree.tostring(
+            root, xml_declaration=True, encoding="UTF-8", standalone=True
+        )
+
+
+def _render_deck(
+    slides: list[Slide], theme: ThemeSpec, topic: str, output_path: Path
+) -> None:
+    """Render the whole deck from the pristine python-pptx default."""
+    from pptx import Presentation
+
+    prs = Presentation()
+    prs.slide_width = _SLIDE_W
+    prs.slide_height = _SLIDE_H
+
+    _set_office_theme(prs, theme)
+    blank = _blank_layout(prs)
+    total = len(slides)
+    end = _deck_end(slides)
+    deck_name = _sanitize_text(slides[0].title) if slides else ""
+    section_no = 0
+    section = ""
+
+    for i, sd in enumerate(slides):
+        slide = prs.slides.add_slide(blank)
+        closing = _is_closing_slide(sd, i, end)
+
+        # Covers have room for a short subtitle only. Never select one when
+        # doing so would discard authored content (including after edits).
+        short = len(sd.bullets) <= 2 and sum(map(len, sd.bullets)) <= 160
+        if i == 0 and short and not sd.has_visuals:
+            _draw_title_slide(slide, sd, theme, topic)
+        elif sd.is_section and not sd.has_content:
+            section_no += 1
+            section = _sanitize_text(sd.title)
+            _draw_section_slide(slide, sd, theme, section_no)
+        elif closing and not sd.has_content:
+            _draw_title_slide(slide, sd, theme, topic, closing=True)
+        else:
+            _draw_content_slide(slide, sd, theme, section=section, closing=closing)
+            page_theme = theme.inverted() if closing and not sd.has_visuals else theme
+            _draw_footer(slide, page_theme, deck_name or topic, i + 1, total)
+        if sd.notes:
+            _set_notes(slide, sd.notes)
+
+    # Atomic-ish save: write to a sibling temp file, then move over.
+    tmp = output_path.with_suffix(output_path.suffix + ".tmp")
+    prs.save(str(tmp))
+    tmp.replace(output_path)
