@@ -1334,3 +1334,35 @@ def test_uuid_result_ids_are_unique(reports_dir, no_libreoffice):
     assert one["report_id"] != two["report_id"]
     assert uuid.UUID(one["report_id"])
     assert uuid.UUID(two["report_id"])
+
+
+def test_figures_missing_from_the_sources_are_listed():
+    slides = pg._parse_slides(
+        "# Trees in 2024\n\n---\n\n# Cooling\n"
+        "- **11–25°C** cooler, over 3 steps\n- Up to **34%** less heat\n"
+        "- Cities are 2–5°C warmer\n- $1,200 per tree\n- 1,500 trees near CO2 sensors\n"
+        "\n> Read https://example.org/99 and expect 34% less.\n\n---\n\n"
+        "# Code\n```python\nprint(777)\n```\n\n---\n\n# Sources\n- Report, page 88"
+    )
+    known = "A 2024 study of 1500 trees: shaded surfaces are 11–25°C cooler."
+    assert pg._unsupported_figures(slides, known) == [
+        "34% (slide 2)",
+        "2–5°C (slide 2)",
+        "$1,200 (slide 2)",
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("figure, warned", [("25%", False), ("34%", True)])
+async def test_the_user_is_told_about_unsupported_figures(
+    monkeypatch, tmp_path, figure, warned
+):
+    async def write(*_args, **_kwargs):
+        return f"# Trees\n\n---\n\n# Shade\n- Up to {figure} cooler\n- Less glare", False
+
+    monkeypatch.setattr(pg, "_generate_slide_markdown", write)
+    monkeypatch.setattr(pg, "_get_reports_dir", lambda: tmp_path)
+    result = await pg.generate_presentation(
+        "Trees", evidence=[{"text": "Shade is 25% cooler."}]
+    )
+    assert any("34% (slide 2)" in note for note in result["warnings"]) is warned
