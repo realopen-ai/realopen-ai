@@ -1656,6 +1656,34 @@ async def test_blank_reply_is_retried_once_then_reported(agent, monkeypatch, rec
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("recovers", [True, False])
+async def test_an_answer_invented_after_a_schema_load_is_not_shown(
+    agent, monkeypatch, recovers
+):
+    monkeypatch.setattr(service, "_select_tools", lambda _: set())
+    responses = [
+        [{"tool_calls": [call({"input": "guess"})], "done": True}],
+        [{"content": "The result is 4293388", "done": True}],
+        *(
+            [[{"tool_calls": [call({"input": "real"})], "done": True}]]
+            if recovers
+            else []
+        ),
+        [{"content": "Final answer", "done": True}],
+    ]
+    captured = script(monkeypatch, responses)
+    events = await run()
+    assert "4293388" not in str(events)
+    assert "4293388" not in str(captured[2]["messages"])
+    assert "echo has not run" in str(captured[2]["messages"])
+    assert agent.executed == ([{"input": "real"}] if recovers else [])
+    # Only one reminder, then the reply is shown as usual.
+    assert len(captured) == len(responses)
+    assert "Final answer" in str(events)
+    assert events[-1]["event"] == "done"
+
+
+@pytest.mark.asyncio
 async def test_schema_deferred_guesses_are_excluded_from_later_repair_context(
     agent, monkeypatch
 ):
