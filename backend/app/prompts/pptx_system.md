@@ -22,6 +22,7 @@ GUIDELINES:
 
 - Follow the length given in the request, counting every slide
 - One main idea per slide, and no empty slides
+- Only the cover has a sentence without "- ". Every other slide shows its content as 3-5 bullets, columns, a table or code, never as a single sentence
 - Use section dividers only in decks of 10 slides or more
 - Use figures and tables only for numbers you know or were given. Never invent facts or figures
 - Write in the language of the user's request

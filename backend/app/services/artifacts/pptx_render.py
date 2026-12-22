@@ -359,6 +359,10 @@ def _text_height(texts, size, width, *, gap=0.0, bold=False) -> float:
 
 def _fit(texts, width, height, sizes, *, gap=0.0, bold=False) -> float:
     """The largest of *sizes* (descending) at which *texts* fit the area."""
+    word = max((word for text in texts for word in text.split()), key=len, default="")
+    if _text_width(word, sizes[-1], bold) <= width:
+        # Never break a word that a smaller size keeps whole.
+        sizes = [size for size in sizes if _text_width(word, size, bold) <= width]
     for size in sizes:
         if _text_height(texts, size, width, gap=gap, bold=bold) <= height:
             return size
@@ -547,12 +551,12 @@ def _draw_cards(slide, area: Area, cards, theme: ThemeSpec) -> None:
     # One size for every card, so the slide reads as a set.
     longest = max((card[0] for card in cards), key=len)
     heading = _fit(
-        [longest], width, min(0.8, height * 0.3), (24, 22, 20, 18, 16, 14, 12), bold=True
+        [longest], width, min(0.8, height * 0.3), (28, 26, 24, 22, 20, 18, 16, 14, 12), bold=True
     )
     heading_space = 0.15 + max(
         _text_height([card[0]], heading, width, bold=True) for card in cards
     )
-    sizes = (22, 20, 18, 16, 14, 12, 11, 10, 9)
+    sizes = (24, 22, 20, 18, 16, 14, 12, 11, 10, 9)
     size = min(
         _fit(texts or [""], width - 0.35, height - heading_space, sizes, gap=0.45)
         for _, texts in cards
@@ -564,7 +568,7 @@ def _draw_cards(slide, area: Area, cards, theme: ThemeSpec) -> None:
             for _, texts in cards
         )
         areas = [
-            Area(item.x, item.y, item.w, min(item.h, max(min(2.4, item.h), needed + 2 * pad + 0.2)))
+            Area(item.x, item.y, item.w, min(item.h, max(min(3.2, item.h), needed + 2 * pad + 0.2)))
             for item in areas
         ]
     surface = theme.surface()
@@ -801,7 +805,7 @@ def _draw_title_slide(
     _set_bg(slide, theme.bg)
     width = _draw_cover_art(slide, theme)
     title = _sanitize_text(sd.title) or ("Thank You" if closing else topic)
-    subtitle = _sanitize_text(" · ".join(sd.bullets))
+    subtitle = _sanitize_text(" · ".join(filter(None, [sd.lead, *sd.bullets])))
     size = _fit([title], width, 2.7, (60, 54, 48, 44, 40, 36, 32, 28, 24), bold=True)
     centered = theme.decor == "frame"
     x = (13.333 - width) / 2 if centered else 0.8
@@ -861,7 +865,10 @@ def _draw_section_slide(slide, sd: Slide, theme: ThemeSpec, number: int) -> None
     )
 
 
-def _draw_heading(slide, title: str, theme: ThemeSpec, section: str = "") -> None:
+def _draw_heading(
+    slide, title: str, theme: ThemeSpec, section: str = "", lead: str = ""
+) -> Area:
+    """Title above the content. Returns the area left for the content."""
     if section:
         _add_text(
             slide,
@@ -882,9 +889,19 @@ def _draw_heading(slide, title: str, theme: ThemeSpec, section: str = "") -> Non
             font=theme.title_font,
             bold=True,
         )
+    if not lead:
+        return _CONTENT
+    size = _fit([lead], _CONTENT.w, 0.65, (20, 18, 16, 14, 12, 11, 10))
+    height = _text_height([lead], size, _CONTENT.w) + 0.1
+    place = Area(_CONTENT.x, _CONTENT.y - 0.1, _CONTENT.w, height)
+    _add_text(slide, *place.emu(), lead, size=size, color=theme.body, font=theme.body_font)
+    used = height + 0.15
+    return Area(_CONTENT.x, _CONTENT.y + used, _CONTENT.w, _CONTENT.h - used)
 
 
-def _draw_split(slide, title, bullets, theme: ThemeSpec, section="", numbered=False):
+def _draw_split(
+    slide, title, bullets, theme: ThemeSpec, section="", numbered=False, lead=""
+):
     """Title on the left panel, large list on the right."""
     if not numbered:
         _add_rect(slide, Area(0, 0, 4.7, 7.5), theme.surface())
@@ -899,16 +916,21 @@ def _draw_split(slide, title, bullets, theme: ThemeSpec, section="", numbered=Fa
             font=theme.body_font,
             bold=True,
         )
-    _add_text(
+    box = _add_text(
         slide,
         *Area(0.8, 1.4, 3.5, 4.7).emu(),
         title,
-        size=_fit([title], 3.5, 4.5, (36, 34, 32, 30, 28, 26, 24, 22, 20, 18), bold=True),
+        size=_fit([title], 3.5, 2.8 if lead else 4.5, (36, 34, 32, 30, 28, 26, 24, 22, 20, 18), bold=True),
         color=theme.title,
         font=theme.title_font,
         bold=True,
         anchor="middle" if numbered else "top",
     )
+    if lead:
+        paragraph = box.text_frame.add_paragraph()
+        paragraph.space_before = Pt(12)
+        size = _fit([lead], 3.5, 1.6, (18, 16, 14, 12, 11, 10, 9))
+        _add_run(paragraph, lead, size=size, color=theme.body, font=theme.body_font)
     _draw_list(
         slide,
         Area(5.4, 1.0, 7.1, 5.4),
@@ -927,35 +949,36 @@ def _draw_content_slide(
         theme = theme.inverted()
     _set_bg(slide, theme.bg)
     title = _sanitize_text(sd.title)
+    lead = _sanitize_text(sd.lead)
     bullets = [text for text in map(_sanitize_text, sd.bullets) if text]
 
     if closing and bullets and not sd.has_visuals:
-        _draw_split(slide, title, bullets, theme, numbered=True)
+        _draw_split(slide, title, bullets, theme, numbered=True, lead=lead)
         return
     if _is_sources_slide(sd) and not sd.has_visuals:
-        _draw_heading(slide, title, theme)
-        _draw_list(slide, _CONTENT, bullets, theme, sizes=(16, 14, 12, 11, 10, 9, 8), links=True)
+        area = _draw_heading(slide, title, theme, lead=lead)
+        _draw_list(slide, area, bullets, theme, sizes=(16, 14, 12, 11, 10, 9, 8), links=True)
         return
     if sd.figures and not sd.has_visuals:
-        _draw_heading(slide, title, theme, section)
+        area = _draw_heading(slide, title, theme, section, lead)
         figures = [(_sanitize_text(a), _sanitize_text(b)) for a, b in sd.figures]
-        _draw_figures(slide, _CONTENT, figures, theme)
+        _draw_figures(slide, area, figures, theme)
         return
     if bullets and not sd.has_visuals:
         labels = [_labelled(text) for text in bullets]
         if 2 <= len(bullets) <= 6 and all(labels):
-            _draw_heading(slide, title, theme, section)
+            area = _draw_heading(slide, title, theme, section, lead)
             _draw_cards(
-                slide, _CONTENT, [(a, [b[0].upper() + b[1:]]) for a, b in labels], theme
+                slide, area, [(a, [b[0].upper() + b[1:]]) for a, b in labels], theme
             )
         elif len(bullets) <= 5 and title:
-            _draw_split(slide, title, bullets, theme, section)
+            _draw_split(slide, title, bullets, theme, section, lead=lead)
         else:
-            _draw_heading(slide, title, theme, section)
-            _draw_list(slide, _CONTENT, bullets, theme)
+            area = _draw_heading(slide, title, theme, section, lead)
+            _draw_list(slide, area, bullets, theme)
         return
 
-    _draw_heading(slide, title, theme, section)
+    area = _draw_heading(slide, title, theme, section, lead)
     parts = []
     if sd.columns:
         cards = [
@@ -972,7 +995,6 @@ def _draw_content_slide(
         parts.append(lambda area, text=clean_code: _draw_code(slide, area, text, theme))
     if not parts:
         return
-    area = _CONTENT
     if bullets and len(parts) == 1 and not sd.columns:
         # Explanation on the left, the table or code on the right.
         _draw_list(slide, Area(area.x, area.y, 4.1, area.h), bullets, theme, sizes=(20, 18, 16, 14, 12, 11, 10, 9))
@@ -1074,7 +1096,8 @@ def _render_deck(
 
         # Covers have room for a short subtitle only. Never select one when
         # doing so would discard authored content (including after edits).
-        short = len(sd.bullets) <= 2 and sum(map(len, sd.bullets)) <= 160
+        length = sum(map(len, [sd.lead, *sd.bullets]))
+        short = len(sd.bullets) <= 2 and length <= (160 if len(sd.bullets) > 1 else 320)
         if i == 0 and short and not sd.has_visuals:
             _draw_title_slide(slide, sd, theme, topic)
         elif sd.is_section and not sd.has_content:
