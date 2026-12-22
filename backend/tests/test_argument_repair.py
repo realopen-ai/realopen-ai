@@ -543,6 +543,24 @@ def test_every_broken_item_is_offered_for_correction():
     assert len(argument_errors(arguments, parameters)) == 8
 
 
+def test_correction_schema_does_not_grow_with_every_broken_item():
+    tool = schema(CreateQuizTool())
+    parameters = tool["function"]["parameters"]
+
+    def decoder(count):
+        arguments = {"title": "Quiz", "questions": ["broken"] * count}
+        issues = argument_issues(arguments, parameters)
+        return response_schema(tool, field_repair(arguments, parameters, issues))
+
+    corrections = decoder(10)["properties"]["corrections"]
+    (option,) = corrections["items"]["anyOf"]
+    assert option["properties"]["path"]["enum"] == [
+        f"/questions/{index}" for index in range(10)
+    ]
+    assert corrections["minItems"] == corrections["maxItems"] == 10
+    assert len(json.dumps(decoder(10))) < len(json.dumps(decoder(1))) + 300
+
+
 DOCUMENT = "6f1d2c1e-8a57-4c0e-9a3b-2f7f0f6b7c11"
 
 
