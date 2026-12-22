@@ -128,7 +128,10 @@ def native_parser_error(error: Exception) -> bool:
     ):
         return True
     xml_error = re.search(
-        r"xml\s+(?:syntax|parse|parsing)\s+error|(?:invalid|malformed)\s+xml", message
+        r"xml\s+(?:syntax|parse|parsing)\s+error|(?:invalid|malformed)\s+xml"
+        # Go's XML decoder, used by Ollama, when a call starts with the wrong tag.
+        r"|expected element type <\w+> but have <\w+>",
+        message,
     )
     tool_tag = re.search(r"</?(?:function|parameter|tool_call)(?:[\s=>])", message)
     json_error = re.search(
