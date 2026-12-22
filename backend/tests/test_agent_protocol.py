@@ -1640,6 +1640,22 @@ async def test_valid_items_are_saved_when_repairs_run_out(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("recovers", [True, False])
+async def test_blank_reply_is_retried_once_then_reported(agent, monkeypatch, recovers):
+    blank = [{"thinking": "I will call the tool.", "done": True}]
+    captured = script(
+        monkeypatch,
+        [blank, [{"content": "Answer", "done": True}] if recovers else blank],
+    )
+    events = await run()
+    assert len(captured) == 2
+    assert "previous reply was empty" in str(captured[1]["messages"])
+    errors = [event for event in events if event["event"] == "error"]
+    assert bool(errors) is not recovers
+    assert ("Answer" in str(events)) is recovers
+
+
+@pytest.mark.asyncio
 async def test_schema_deferred_guesses_are_excluded_from_later_repair_context(
     agent, monkeypatch
 ):

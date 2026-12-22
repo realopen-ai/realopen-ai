@@ -1543,6 +1543,7 @@ async def run_agent_stream(
     observe("limits", max_rounds)
     coder_attempted = False
     format_failures = 0
+    blank_reply_retried = False
     execution_state = ExecutionState()
     repair_plans = {}
     count_checked = set()
@@ -2137,6 +2138,28 @@ async def run_agent_stream(
                         }
                     },
                 )
+
+        if not tool_calls and not full_response.strip():
+            # Runtimes can drop a cut-off or malformed native call, leaving
+            # nothing to show. Never present that as a finished answer.
+            if not blank_reply_retried:
+                blank_reply_retried = True
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": format_prompt("agent_blank_reply"),
+                        "metadata": {"agent_context": True, "trusted": True},
+                    }
+                )
+                continue
+            observe("finish", "failed", "model returned an empty reply")
+            yield _sse_event(
+                "error",
+                {
+                    "error": "The model returned an empty reply twice. Any completed results have been kept. Try again or shorten the request."
+                },
+            )
+            return
 
         if not tool_calls:
             observe("finish", "completed", "model returned no executable tool calls")
