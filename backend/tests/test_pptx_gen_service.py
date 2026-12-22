@@ -1366,3 +1366,94 @@ async def test_the_user_is_told_about_unsupported_figures(
         "Trees", evidence=[{"text": "Shade is 25% cooler."}]
     )
     assert any("34% (slide 2)" in note for note in result["warnings"]) is warned
+
+
+_EXTRA_SLIDE_DECK = """# Trees and heat
+Why shade matters
+
+---
+
+# Shade
+- Shaded ground is 11°C cooler
+- Glare drops
+
+> Source: example.org/trees
+
+---
+
+# Evaporation
+- Leaves release water
+- Air cools down
+
+---
+
+# Planting plan for the next years
+- Start with the streets that have the least shade today
+- Water young trees through their first three summers
+
+---
+
+# Key takeaways
+- Plant early
+- Keep old trees
+
+---
+
+## Sources
+
+---
+
+# Sources
+- https://example.org/trees
+"""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "reply, titles",
+    [
+        ("# How trees cool\n- Shade is 11°C cooler\n- Leaves release water", True),
+        ("```markdown\n# How trees cool\n- Shade cools\n- Leaves too\n> See example.org/trees.\n```", True),
+        # An invented figure or link, two slides, no content, no reply: keep both.
+        ("# How trees cool\n- Shade cools\n- Leaves too\n> See other.org/trees.", False),
+        ("# How trees cool\n- Shade is 34% cooler\n- Leaves release water", False),
+        ("# Shade\n- One\n- Two\n\n---\n\n# Water\n- One\n- Two", False),
+        ("# How trees cool", False),
+        (RuntimeError("model stopped"), False),
+    ],
+)
+async def test_extra_slides_are_combined(monkeypatch, tmp_path, reply, titles):
+    chat = AsyncMock(
+        side_effect=[reply if isinstance(reply, Exception) else {"message": {"content": reply}}]
+    )
+    monkeypatch.setattr(pg.providers, "chat_once", chat)
+    monkeypatch.setattr(
+        pg, "_generate_slide_markdown", AsyncMock(return_value=(_EXTRA_SLIDE_DECK, False))
+    )
+    monkeypatch.setattr(pg, "_get_reports_dir", lambda: tmp_path)
+    saved = []
+    monkeypatch.setattr(pg, "capture_source", lambda *args: saved.append(args[2]))
+
+    result = await pg.generate_presentation("Trees", model="m", slide_count=5)
+
+    # The shortest neighbours are combined, never the cover or the ending.
+    sent = chat.await_args.args[1][1]["content"]
+    assert "# Shade" in sent and "# Evaporation" in sent and "Planting" not in sent
+    middle = ["How trees cool"] if titles else ["Shade", "Evaporation"]
+    assert [slide.title for slide in pg._parse_slides(saved[0])] == [
+        "Trees and heat",
+        *middle,
+        "Planting plan for the next years",
+        "Key takeaways",
+        "Sources",
+    ]
+    assert any("were requested" in note for note in result["warnings"]) is not titles
+
+
+@pytest.mark.asyncio
+async def test_a_much_longer_deck_is_not_combined(monkeypatch):
+    chat = AsyncMock()
+    monkeypatch.setattr(pg.providers, "chat_once", chat)
+    parts = [f"# Slide {n}\n- One\n- Two" for n in range(12)]
+    assert await pg._combine_extra_slides(parts, 6, "m") == parts
+    chat.assert_not_awaited()

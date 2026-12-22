@@ -48,12 +48,15 @@ from app.services.artifacts.pptx_render import (
     _render_deck,
 )
 from app.services.artifacts.figures import (
+    LINK_RE,
     figures_warning,
     known_text,
     unsupported_figures,
 )
 from app.services.artifacts.pptx_slides import (
     Slide,
+    _deck_end,
+    _is_closing_slide,
     _is_sources_slide,
     _parse_slides,
     _sanitize_text,
@@ -113,6 +116,8 @@ DEFAULT_TEMPLATE = "corporate"
 
 # Hard cap so a runaway LLM cannot produce an unusable 60-slide deck.
 MAX_SLIDES = 25
+# Combining more slides than this would change the deck too much.
+MAX_COMBINED = 3
 
 
 async def _get_available_templates_from_db() -> list[str]:
@@ -642,6 +647,93 @@ def _slide_passages(slides) -> list[tuple[str, str]]:
     ]
 
 
+def _drop_repeated_dividers(parts: list[str]) -> list[str]:
+    """Remove empty dividers that only announce the title of the next slide."""
+    slides = [_parse_slides(part)[0] for part in parts]
+    return [
+        part
+        for part, slide, following in zip(parts, slides, [*slides[1:], None])
+        if not (
+            following
+            and slide.is_section
+            and not slide.has_content
+            and slide.title.casefold() == following.title.casefold()
+        )
+    ]
+
+
+def _closest_pair(parts: list[str]) -> Optional[int]:
+    """Position of the two neighbouring content slides with the least text."""
+    slides = [_parse_slides(part)[0] for part in parts]
+    end = _deck_end(slides)
+    sizes = [
+        None
+        if index == 0
+        or index >= end
+        or slide.is_section
+        or slide.tables
+        or slide.code
+        or _is_closing_slide(slide, index, end)
+        else sum(map(len, slide.texts()))
+        for index, slide in enumerate(slides)
+    ]
+    pairs = [
+        (first + second, index)
+        for index, (first, second) in enumerate(zip(sizes, sizes[1:]))
+        if first is not None and second is not None
+    ]
+    return min(pairs)[1] if pairs else None
+
+
+async def _combine_extra_slides(
+    parts: list[str], slide_count: int, model: Optional[str]
+) -> list[str]:
+    """Combine content slides until the deck has the requested length.
+
+    Small models often write one content slide too many. The deck is returned
+    as it stands when a combined slide is not usable.
+    """
+    if len(parts) - slide_count > MAX_COMBINED:
+        return parts
+    while len(parts) > slide_count:
+        index = _closest_pair(parts)
+        if index is None:
+            break
+        pair = "\n\n---\n\n".join(part.strip() for part in parts[index : index + 2])
+        try:
+            model = model or await model_prefs.resolve_task_model("report")
+            data = await providers.chat_once(
+                model,
+                [
+                    {"role": "system", "content": get_prompt("pptx_combine")},
+                    {"role": "user", "content": pair},
+                ],
+                think=False,
+                options={"num_predict": 1024},
+                timeout=120.0,
+            )
+        except Exception as exc:  # The deck is usable as it is.
+            _log("could not combine slides: %s", exc)
+            break
+        combined = data.get("message", {}).get("content", "").strip()
+        if combined.startswith("```"):
+            combined = combined.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+        slides = _parse_slides(combined)
+        if (
+            "length" in (data.get("done_reason"), data.get("finish_reason"))
+            or len(slides) != 1
+            or not slides[0].title
+            or slides[0].is_section
+            or len(slides[0].texts()) < 2
+            or unsupported_figures(_slide_passages(slides), pair)
+            or any(link.rstrip(").,;>]") not in pair for link in LINK_RE.findall(combined))
+        ):
+            _log("the combined slide is not usable, keeping both")
+            break
+        parts = [*parts[:index], f"\n{combined}\n", *parts[index + 2 :]]
+    return parts
+
+
 async def generate_presentation(
     topic: str,
     outline: Optional[str] = None,
@@ -683,6 +775,9 @@ async def generate_presentation(
         # The last slide stops mid-sentence, so it is not worth showing.
         parts.pop()
         warnings.append("The output limit was reached, so the end of the deck is missing.")
+    parts = _drop_repeated_dividers(parts)
+    if slide_count:
+        parts = await _combine_extra_slides(parts, slide_count, model)
     if len(parts) > cap:
         _log("capping deck at %d slides (LLM produced %d)", cap, len(parts))
         warnings.append(f"The deck was shortened from {len(parts)} to {cap} slides.")
