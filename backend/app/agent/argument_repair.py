@@ -195,6 +195,30 @@ def missing_items(tool, arguments, schema):
     return FieldRepair(deepcopy(arguments), fields, tool.accepts)
 
 
+def keep_valid_items(tool, arguments, schema):
+    """Drop the items that still fail once no repair round is left.
+
+    Returns the arguments and the number of dropped items, or None when fewer
+    than half would remain or something other than the items is wrong.
+    """
+    if not tool.counted_items or not isinstance(arguments, dict):
+        return None
+    key = tool.counted_items[0]
+    arguments = tool.normalize_arguments(deepcopy(arguments))
+    items = arguments.get(key)
+    if not isinstance(items, list):
+        return None
+    kept = []
+    for item in items:
+        candidate = {**arguments, key: [*kept, item]}
+        if not argument_errors(candidate, schema) and tool.accepts(candidate):
+            kept.append(item)
+    dropped = len(items) - len(kept)
+    if not kept or not dropped or len(kept) < dropped:
+        return None
+    return {**arguments, key: kept}, dropped
+
+
 def add_items(repair, corrections):
     """Add the usable new items; the existing arguments are never lost."""
     arguments = deepcopy(repair.arguments)

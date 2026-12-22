@@ -15,6 +15,7 @@ from app.agent.argument_repair import (
     response_schema,
     conditional_shapes,
     field_repair,
+    keep_valid_items,
     missing_items,
 )
 from app.agent.protocol import assistant_call_message, tool_result_message
@@ -650,6 +651,26 @@ def test_missing_items_are_added_without_losing_existing_ones():
     assert reply("not json") == arguments["cards"]
     assert reply('{"corrections": 3}') == arguments["cards"]
     assert native_rebuild([], tool.name, repair)["args"] == arguments
+
+
+def test_only_items_passing_every_check_are_kept():
+    tool = CreateQuizTool()
+    parameters = schema(tool)["function"]["parameters"]
+    one, two = quiz_question("What is broadcasting?"), quiz_question("What is a view?")
+    invalid = quiz_question("Which is right?", options=["same", "same"])
+    duplicate = quiz_question("What is a view?")
+    quiz = {"title": "Quiz", "questions": [one, "broken", two, duplicate]}
+    kept, dropped = keep_valid_items(tool, quiz, parameters)
+    assert kept["questions"] == [one, two] and dropped == 2
+
+    def rejected(questions, **extra):
+        arguments = {"title": "Quiz", "questions": questions, **extra}
+        return keep_valid_items(tool, arguments, parameters) is None
+
+    assert rejected([one, "broken", invalid])  # Fewer than half remain.
+    assert rejected("broken")
+    assert rejected([one, two, "broken"], title=3)  # Not only the items.
+    assert keep_valid_items(CreateStudyNoteTool(), quiz, parameters) is None
 
 
 DOCUMENT = "6f1d2c1e-8a57-4c0e-9a3b-2f7f0f6b7c11"

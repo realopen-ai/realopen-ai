@@ -1600,6 +1600,46 @@ async def test_missing_items_are_requested_once_then_saved(agent, monkeypatch, a
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("reply", ["Sorry", "wrong type", "wrong path"])
+@pytest.mark.parametrize("valid", [2, 0])
+async def test_valid_items_are_saved_when_repairs_run_out(
+    agent, monkeypatch, reply, valid
+):
+    items = {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": {"name": {"type": "string"}},
+            "required": ["name"],
+        },
+    }
+    monkeypatch.setattr(agent, "get_parameters", lambda: {"items": items})
+    monkeypatch.setattr(agent, "get_required_params", lambda: ["items"])
+    monkeypatch.setattr(agent, "counted_items", ("items", "name"))
+    good = [{"name": f"item {index}"} for index in range(valid)]
+    path = f"/items/{valid}" if reply == "wrong type" else "/items/9"
+    body = {"tool": "echo", "corrections": [{"path": path, "value": 1}]}
+    content = reply if reply == "Sorry" else json.dumps(body)
+    captured = script(
+        monkeypatch,
+        [
+            [{"tool_calls": [call({"items": [*good, "broken"]})], "done": True}],
+            [{"content": content, "done": True}],
+            [{"content": content, "done": True}],
+            [{"content": "Done", "done": True}],
+        ],
+    )
+    events = await run()
+    failed = any(event["event"] == "error" for event in events)
+    if valid:
+        assert [item["items"] for item in agent.executed] == [good]
+        assert "1 item(s) could not be corrected" in str(captured[3]["messages"])
+        assert not failed
+    else:
+        assert agent.executed == [] and failed
+
+
+@pytest.mark.asyncio
 async def test_schema_deferred_guesses_are_excluded_from_later_repair_context(
     agent, monkeypatch
 ):
