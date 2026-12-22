@@ -3000,7 +3000,8 @@ async def run_agent_stream(
                     if call.get("dropped_items"):
                         feedback += (
                             f"\n\n{call['dropped_items']} item(s) could not be corrected and "
-                            "were left out. Tell the user how many are missing."
+                            "were left out. Tell the user how many are missing. Do not create "
+                            "another one for them unless the user asks."
                         )
                 execution_state.record(
                     call,

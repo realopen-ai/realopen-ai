@@ -673,6 +673,25 @@ def test_only_items_passing_every_check_are_kept():
     assert keep_valid_items(CreateStudyNoteTool(), quiz, parameters) is None
 
 
+def test_an_invalid_existing_item_does_not_reject_the_new_ones():
+    tool = CreateQuizTool()
+    parameters = schema(tool)["function"]["parameters"]
+    invalid = quiz_question("What does this print?\n```python\nprint(1)")
+    new = [quiz_question("What is broadcasting?"), quiz_question("What is a view?")]
+    arguments = {"title": "Quiz", "requested_count": 3, "questions": [invalid]}
+    assert not tool.accepts(arguments)
+    repair = missing_items(tool, arguments, parameters)
+    corrections = [
+        {"path": f"/questions/{index}", "value": value}
+        for index, value in enumerate(new, 1)
+    ]
+    text = json.dumps({"tool": tool.name, "corrections": corrections})
+    call = parse_rebuild(text, tool.name, repair)
+    assert call["args"]["questions"] == [invalid, *new]
+    kept, dropped = keep_valid_items(tool, call["args"], parameters)
+    assert kept["questions"] == new and dropped == 1
+
+
 DOCUMENT = "6f1d2c1e-8a57-4c0e-9a3b-2f7f0f6b7c11"
 
 
