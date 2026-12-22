@@ -256,7 +256,7 @@ class ReportGenTool(BaseTool):
                     result["source_statistics"]
                 )
             if result.get("warnings"):
-                output_msg += "\nWarnings: " + "; ".join(result["warnings"])
+                output_msg += "\nAlso tell them: " + " ".join(result["warnings"])
 
             _log(
                 "execute DONE topic=%r format=%s time=%.1fs",
