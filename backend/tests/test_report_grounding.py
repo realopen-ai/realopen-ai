@@ -16,7 +16,7 @@ from app.agent.tools.report_gen import ReportGenTool
 from app.agent.tools import report_gen as report_tool
 from app.agent.tools.artifacts import ReadArtifactTool
 from app.core.prompt_security import GUARD_OPEN, GUARD_CLOSE
-from app.services.artifacts import report_gen
+from app.services.artifacts import figures, report_gen
 from app.services.artifacts.report_evidence import evidence_records, bounded_evidence
 from app.services.agent_runtime.context_compactor import context_budget, estimate_request_tokens
 from app.services.agent_runtime import settings as agent_settings
@@ -517,3 +517,55 @@ def test_code_headings_are_not_split_into_report_chapters(fence):
     source = f"# Title\n\n## One\n{fence}python\n# A comment\n## Another comment\n{fence}\n\n## Two\nEnding."
     chapters = report_gen.report_statistics(source)["sections"]
     assert [chapter["title"] for chapter in chapters] == ["Title", "One", "Two"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "given, expected",
+    [
+        (
+            {"evidence": [{"text": "In 2024, shade was 11–25°C cooler."}]},
+            ['34% ("2.1 Shade")', '$1,200 ("Costs")'],
+        ),
+        ({}, ["No sources were used"]),
+    ],
+)
+async def test_report_figures_missing_from_the_sources_are_listed(
+    monkeypatch, tmp_path, given, expected
+):
+    markdown = (
+        "# Trees in 2024\n\n## 2.1 Shade\nUp to 11–25°C cooler and **34%** less heat.\n\n"
+        "10. Plant in 3 steps\n\n## Costs\nAbout $1,200 per tree.\n\n"
+        "```\nprint(777)\n```\n\n## References\n- Report, page 88"
+    )
+    monkeypatch.setattr(report_gen, "_generate_markdown", AsyncMock(return_value=markdown))
+    monkeypatch.setattr(report_gen, "_get_reports_dir", lambda: tmp_path)
+    result = await report_gen.generate_report("Trees", format="docx", **given)
+    (warning,) = result["warnings"]
+    assert all(text in warning for text in expected)
+    for ignored in ("777", "88", "10", "25°C"):
+        assert ignored not in warning
+
+
+@pytest.mark.parametrize(
+    "text, missing",
+    [
+        ("Downtime fell from 31 to 19 hours, a cut of 12 hours or over 38%.", []),
+        ("Downtime fell from 31 to 19 hours, a cut of 38.7% (nearly 39%).", []),
+        ("| Downtime | 31 hours | 19 hours | 12 hours less |", []),
+        ("14 pumps cost 5,657.60 EUR, or 404.11 EUR each.", []),
+        # Wrong arithmetic, and numbers too far away to explain the figure.
+        ("14 pumps cost 5,657.60 EUR, or 404.12 EUR each.", ["404.12"]),
+        ("Downtime fell from 31 to 19 hours, a cut of 45%.", ["45%"]),
+        ("Downtime was 31 hours. " + "Work went on. " * 20 + "Then 19, so 38%.", ["38%"]),
+    ],
+)
+def test_correct_calculations_are_not_flagged(text, missing):
+    known = "14 pumps for 5,657.60 EUR. Downtime fell from 31 to 19 hours."
+    found = figures.unsupported_figures([("A", text)], known)
+    assert found == [f"{figure} (A)" for figure in missing]
+
+
+def test_a_calculated_figure_can_be_repeated_elsewhere():
+    passages = [("A", "Down 38%."), ("B", "From 31 to 19 hours: a cut of 38%.")]
+    assert figures.unsupported_figures(passages, "31 then 19") == []

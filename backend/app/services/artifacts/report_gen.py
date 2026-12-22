@@ -56,6 +56,11 @@ from app.services.artifacts.sources import (
 )
 from app.core.prompt_security import untrusted_context_message
 from app.services.agent_runtime.context_compactor import context_budget, estimate_request_tokens
+from app.services.artifacts.figures import (
+    figures_warning,
+    known_text,
+    unsupported_figures,
+)
 from app.services.artifacts.report_evidence import bounded_evidence, fit_evidence
 from app.prompts import get_prompt, format_prompt
 from app.services.agent_runtime import settings as agent_settings
@@ -1459,6 +1464,20 @@ def _generate_docx(
 # ── Public API ───────────────────────────────────────────────────────
 
 
+_SOURCES_TITLE_RE = re.compile(r"sources|references|bibliography", re.IGNORECASE)
+_NUMBERING_RE = re.compile(r"^\s*(?:#+\s*\d[\d.]*[.):]?|\d+[.)])\s", re.MULTILINE)
+
+
+def _report_passages(markdown: str) -> list[tuple[str, str]]:
+    """The text of each section to check, without code, numbering and sources."""
+    text = re.sub(r"^```.*?^```", "", markdown, flags=re.MULTILINE | re.DOTALL)
+    return [
+        (f'"{section["title"]}"', _NUMBERING_RE.sub(" ", section["content"]))
+        for section in sections_for(text, "report")
+        if not _SOURCES_TITLE_RE.search(section["title"])
+    ]
+
+
 async def generate_report(
     topic: str,
     outline: Optional[str] = None,
@@ -1505,6 +1524,17 @@ async def generate_report(
             if value
         },
     )
+
+    # Small models invent plausible numbers, so name the ones nobody gave them.
+    warnings = []
+    known = known_text(
+        evidence, topic, outline, requirements, user_request, (draft or {}).get("source")
+    )
+    missing = unsupported_figures(_report_passages(markdown_content), known)
+    if missing and (evidence or draft):
+        warnings.append(figures_warning(missing))
+    elif missing:
+        warnings.append("No sources were used, so the figures need checking.")
 
     # 2. Convert to target format (run in thread pool — these are sync/CPU-bound)
     ext = "pdf" if fmt == "pdf" else "docx"
@@ -1561,5 +1591,6 @@ async def generate_report(
         "report_id": report_id,
         "created_at": int(time.time()),
         "statistics": report_statistics(markdown_content),
+        "warnings": warnings,
         **({"source_statistics": draft_statistics(draft)} if draft else {}),
     }

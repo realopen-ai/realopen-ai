@@ -47,6 +47,11 @@ from app.services.artifacts.pptx_render import (
     _luminance,
     _render_deck,
 )
+from app.services.artifacts.figures import (
+    figures_warning,
+    known_text,
+    unsupported_figures,
+)
 from app.services.artifacts.pptx_slides import (
     Slide,
     _is_sources_slide,
@@ -627,35 +632,14 @@ def _build_pptx(
         _log("WARNING: generated file failed reopen check: %s", e)
 
 
-# Two digits or more, or any number with a unit. Counts such as "3 steps" and
-# numbers inside names and links are left out: they are rarely claims.
-_CLAIM_RE = re.compile(
-    r"(?<![\w.,/-])(?P<currency>[$€£¥]\s?)?"
-    r"(?P<numbers>\d[\d,]*(?:\.\d+)?(?:\s?[–—-]\s?\d[\d,]*(?:\.\d+)?)?)"
-    r"(?P<unit>\s?(?:%|°[CF]?|percent\b|(?:million|billion|trillion)\b))?(?![\w/])"
-)
-_LINK_RE = re.compile(r"https?://\S+|\b[\w-]+(?:\.[\w-]+)+/\S*")
-MAX_LISTED_FIGURES = 6
-
-
-def _unsupported_figures(slides, known: str) -> list[str]:
-    """Figures on the slides or in the notes that *known* does not contain."""
-    given = {
-        number.replace(",", "").rstrip(".")
-        for number in re.findall(r"\d[\d,]*(?:\.\d+)?", known)
-    }
-    found = {}
-    for position, slide in enumerate(slides, 1):
-        if _is_sources_slide(slide):
-            continue
-        texts = [slide.title, slide.notes, *slide.texts()[: -len(slide.code) or None]]
-        for text in texts:
-            for match in _CLAIM_RE.finditer(_LINK_RE.sub(" ", text.replace("*", ""))):
-                numbers = re.split(r"\s?[–—-]\s?", match["numbers"].replace(",", ""))
-                claim = match["currency"] or match["unit"] or len(max(numbers, key=len)) > 1
-                if claim and not given.issuperset(numbers):
-                    found.setdefault(match[0].strip(), position)
-    return [f"{figure} (slide {position})" for figure, position in found.items()]
+def _slide_passages(slides) -> list[tuple[str, str]]:
+    """The text of each slide to check, without code and the sources slide."""
+    return [
+        (f"slide {position}", text)
+        for position, slide in enumerate(slides, 1)
+        if not _is_sources_slide(slide)
+        for text in (slide.title, slide.notes, *slide.texts()[: -len(slide.code) or None])
+    ]
 
 
 async def generate_presentation(
@@ -719,20 +703,11 @@ async def generate_presentation(
             "No sources were used, so the figures need checking before presenting."
         )
     if evidence:
-        missing = _unsupported_figures(
-            slides,
-            "\n".join(
-                [topic, outline or "", user_request or ""]
-                + [str(item.get("text", "")) for item in evidence]
-            ),
+        missing = unsupported_figures(
+            _slide_passages(slides), known_text(evidence, topic, outline, user_request)
         )
         if missing:
-            more = len(missing) - MAX_LISTED_FIGURES
-            warnings.append(
-                "These figures are not in the sources and need checking: "
-                + ", ".join(missing[:MAX_LISTED_FIGURES])
-                + (f" and {more} more." if more > 0 else ".")
-            )
+            warnings.append(figures_warning(missing))
     _log("parsed %d slides from markdown (theme=%s)", len(slides), slug)
 
     output_path = reports_dir / f"{report_id}.pptx"

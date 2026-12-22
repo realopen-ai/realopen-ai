@@ -1345,7 +1345,7 @@ def test_figures_missing_from_the_sources_are_listed():
         "# Code\n```python\nprint(777)\n```\n\n---\n\n# Sources\n- Report, page 88"
     )
     known = "A 2024 study of 1500 trees: shaded surfaces are 11–25°C cooler."
-    assert pg._unsupported_figures(slides, known) == [
+    assert pg.unsupported_figures(pg._slide_passages(slides), known) == [
         "34% (slide 2)",
         "2–5°C (slide 2)",
         "$1,200 (slide 2)",
