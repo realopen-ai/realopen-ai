@@ -1,7 +1,7 @@
 """Validated provenance shared by Notes and Flashcards."""
 
 import uuid
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, ValidationError
 from app.services.artifacts.store import get_artifact, get_version, read
 
 
@@ -15,6 +15,28 @@ class ArtifactReference(BaseModel):
     page: int | None = Field(default=None, ge=1)
     slide: int | None = Field(default=None, ge=1)
     sheet: str | None = Field(default=None, max_length=512)
+
+
+def drop_invalid_sources(values):
+    """Clear optional model-supplied references that cannot identify anything.
+
+    Well-formed references are kept: whether they exist is checked when saving.
+    """
+    values = dict(values)
+    for key in ("source_document_id", "source_chunk_id"):
+        if values.get(key) is not None:
+            try:
+                values[key] = str(uuid.UUID(str(values[key]).strip()))
+            except ValueError:
+                values[key] = None
+    if values.get("source_artifact") is not None:
+        try:
+            values["source_artifact"] = ArtifactReference.model_validate(
+                values["source_artifact"]
+            ).model_dump(mode="json", exclude_none=True)
+        except ValidationError:
+            values["source_artifact"] = None
+    return values
 
 
 async def validate_reference(db, reference, conversation_id):

@@ -101,6 +101,17 @@ def field_repair(arguments, schema, issues):
         path = issue.get("path")
         if not isinstance(path, (list, tuple)) or not path:
             return None
+        if len(path) > 1 and type(path[-2]) is int:
+            # A missing field has no value to correct, so correct its list item.
+            item = arguments
+            for part in path[:-1]:
+                try:
+                    item = item[part]
+                except (KeyError, IndexError, TypeError):
+                    return None
+            if isinstance(item, dict) and path[-1] not in item:
+                path = path[:-1]
+                issue = {**issue, "message": f"{issue['path'][-1]}: {issue['message']}"}
         value, rule = arguments, schema
         for part in path:
             if (

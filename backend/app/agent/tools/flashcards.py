@@ -13,7 +13,7 @@ from app.db.session import async_session_factory
 from app.services.chat.temporary import stage_learning_result
 from app.learn.schemas import DeckInput
 from app.learn.service import create_deck
-from app.services.artifacts.refs import REFERENCE_SCHEMA
+from app.services.artifacts.refs import REFERENCE_SCHEMA, drop_invalid_sources
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +70,22 @@ class CreateFlashcardDeckTool(BaseTool):
 
     def get_required_params(self):
         return ["title", "cards"]
+
+    def normalize_arguments(self, kwargs):
+        values = drop_invalid_sources(kwargs)
+        # Pages and chunks describe the deck's document.
+        orphaned = kwargs.get("source_document_id") and not values["source_document_id"]
+        if isinstance(values.get("cards"), list):
+            cards = []
+            for card in values["cards"]:
+                if isinstance(card, dict):
+                    card = drop_invalid_sources(card)
+                    if orphaned:
+                        card.pop("source_page", None)
+                        card.pop("source_chunk_id", None)
+                cards.append(card)
+            values["cards"] = cards
+        return values
 
     async def execute(
         self,

@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
+from app.services.artifacts.refs import drop_invalid_sources
 from app.db.session import async_session_factory
 from app.services.chat.temporary import stage_learning_result
 from app.learn.quizzes import QuizInput, QUESTION_SCHEMA, save_quiz
@@ -45,6 +46,21 @@ class CreateQuizTool(BaseTool):
 
     def get_required_params(self):
         return ["title", "questions"]
+
+    def normalize_arguments(self, kwargs):
+        values = dict(kwargs)
+        if isinstance(values.get("questions"), list):
+            questions = []
+            for question in values["questions"]:
+                if isinstance(question, dict):
+                    document = question.get("source_document_id")
+                    question = drop_invalid_sources(question)
+                    if document and not question["source_document_id"]:
+                        question.pop("source_page", None)
+                        question.pop("source_chunk_id", None)
+                questions.append(question)
+            values["questions"] = questions
+        return values
 
     async def execute(
         self,

@@ -22,7 +22,11 @@ from app.agent.tools.notes import CreateStudyNoteTool
 from app.services.inference import providers
 from app.services.agent_runtime import structured_outputs
 from app.config import settings
-from app.agent.validation import argument_errors, argument_issues
+from app.agent.validation import (
+    argument_errors,
+    argument_issues,
+    normalize_structured_arguments,
+)
 
 
 def test_schema_diagnostics_have_exact_typed_paths_without_parsing_error_text():
@@ -406,3 +410,122 @@ def test_schema_rejection_is_endpoint_and_model_scoped(monkeypatch):
     assert structured_outputs.should_try_schema("model")
     monkeypatch.setattr(providers, "is_groq_model", lambda model: model == "cloud")
     assert not structured_outputs.should_try_schema("cloud")
+
+
+def quiz_question(prompt, **extra):
+    return {
+        "type": "multiple_choice",
+        "prompt": prompt,
+        "options": ["A", "B"],
+        "correct_option": 0,
+        "explanation": "Because.",
+        **extra,
+    }
+
+
+def broken(question):
+    """Drop the quote that closes the last option, as local models do."""
+    return json.dumps(question).replace('"B"]', '"B]')
+
+
+def normalized_quiz(text):
+    parameters = schema(CreateQuizTool())["function"]["parameters"]
+    return parameters, normalize_structured_arguments(
+        {"title": "Quiz", "questions": text}, parameters
+    )
+
+
+@pytest.mark.parametrize("position", [0, 1, 2])
+def test_only_the_broken_item_of_a_malformed_array_needs_correction(position):
+    # Object-like code inside a string must not be mistaken for an item.
+    questions = [
+        quiz_question('What is `[{"type": 1}, {"type": 2}]`?'),
+        quiz_question("Second?"),
+        quiz_question("Third?"),
+    ]
+    encoded = [json.dumps(question) for question in questions]
+    encoded[position] = broken(questions[position])
+    parameters, arguments = normalized_quiz("[" + ", ".join(encoded) + "]")
+    assert len(arguments["questions"]) == 3
+    assert arguments["questions"][position] == encoded[position]
+
+    issues = argument_issues(arguments, parameters)
+    assert [issue["path"] for issue in issues] == [["questions", position]]
+    repair = field_repair(arguments, parameters, issues)
+    correction = {"path": f"/questions/{position}", "value": questions[position]}
+    call = parse_rebuild(
+        json.dumps({"tool": "create_quiz", "corrections": [correction]}),
+        "create_quiz",
+        repair,
+    )
+    assert call["args"]["questions"] == questions
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Cut off: later items may be missing, so nothing is kept.
+        "[" + json.dumps(quiz_question("One?")),
+        "[" + json.dumps(quiz_question("One?")) + ", " + broken(quiz_question("Two?")),
+        # No complete item to keep.
+        "[" + broken(quiz_question("One?")) + "]",
+        "not a list",
+    ],
+)
+def test_unsafe_malformed_arrays_are_left_untouched(text):
+    parameters, arguments = normalized_quiz(text)
+    assert arguments["questions"] == text
+    assert argument_issues(arguments, parameters)[0]["path"] == ["questions"]
+
+
+def test_missing_item_field_corrects_only_that_item():
+    parameters = schema(CreateFlashcardDeckTool())["function"]["parameters"]
+    arguments = {
+        "title": "Deck",
+        "cards": [{"front": "One", "back": "1"}, {"front": "Two"}],
+    }
+    repair = field_repair(
+        arguments, parameters, argument_issues(arguments, parameters)
+    )
+    assert [field["path"] for field in repair.fields] == ["/cards/1"]
+    assert repair.fields[0]["errors"] == ["back: required field is missing"]
+
+
+DOCUMENT = "6f1d2c1e-8a57-4c0e-9a3b-2f7f0f6b7c11"
+
+
+def test_flashcards_drop_invented_sources_and_keep_real_ones():
+    normalize = CreateFlashcardDeckTool().normalize_arguments
+    invented = {"artifact_id": "mitosis_001", "version": 1, "section_id": "all"}
+    card = {"front": "One", "back": "1", "source_page": 2}
+    result = normalize(
+        {
+            "title": "Deck",
+            "source_document_id": "general",
+            "source_artifact": invented,
+            "cards": [{**card, "source_artifact": invented}, "raw text"],
+        }
+    )
+    assert result["source_document_id"] is None and result["source_artifact"] is None
+    assert result["cards"][0]["source_artifact"] is None
+    assert "source_page" not in result["cards"][0]
+    assert result["cards"][1] == "raw text"
+
+    real = {**invented, "artifact_id": DOCUMENT}
+    arguments = {
+        "title": "Deck",
+        "source_document_id": DOCUMENT,
+        "source_artifact": real,
+        "cards": [card],
+    }
+    assert normalize(arguments) == arguments
+
+
+def test_quiz_drops_invented_sources_and_keeps_real_ones():
+    normalize = CreateQuizTool().normalize_arguments
+    real = quiz_question("One?", source_document_id=DOCUMENT, source_page=2)
+    invented = {**real, "source_document_id": "guide.pdf"}
+    result = normalize({"title": "Quiz", "questions": [real, invented]})
+    assert result["questions"][0] == real
+    assert result["questions"][1]["source_document_id"] is None
+    assert "source_page" not in result["questions"][1]
