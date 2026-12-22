@@ -134,6 +134,8 @@ def test_corrupt_cache_reprobes():
         ("XML syntax error on line 3: element <function> closed by </parameter>", True),
         ("Malformed XML in <tool_call>", True),
         ("Failed to parse tool call: invalid JSON", True),
+        ("expected element type <function> but have <parameter>", True),
+        ("expected element type <svg> but have <html>", False),
         ("error parsing function_call", True),
         ("Malformed JSON in function arguments", True),
         ("Invalid JSON in tool_call arguments", True),
