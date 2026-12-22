@@ -60,6 +60,7 @@ class ProfileConfig:
         self.description: str = data.get("description", "")
         self.label: str = data.get("label", name)
         self.engine: str = data.get("engine", "ollama")
+        self.context_window = int(data.get("context_window", 8192))
         self.models: List[ModelConfig] = [ModelConfig(m) for m in data.get("models", [])]
 
     def get_model_by_role(self, role: str) -> Optional[ModelConfig]:
@@ -642,7 +643,8 @@ class Settings(BaseSettings):
     # Local model loading/prefill can take minutes; cancellation remains immediate.
     CONTEXT_SUMMARY_TIMEOUT_SECONDS: float = Field(default=600.0, gt=0)
     # Effective agent window: also sent as num_ctx to the local runtime.
-    AGENT_CONTEXT_WINDOW: int = 8192
+    # Unset uses the hardware profile's context_window.
+    AGENT_CONTEXT_WINDOW: Optional[int] = None
     AGENT_CONTEXT_WINDOWS: Dict[str, int] = {}  # Exact model-id overrides.
     AGENT_OUTPUT_RESERVE_TOKENS: int = 2048
     AGENT_CONTEXT_MARGIN_TOKENS: int = 256

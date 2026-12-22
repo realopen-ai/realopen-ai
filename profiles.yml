@@ -18,6 +18,8 @@
 #   label:        Human-readable label shown in the UI (sidebar, welcome screen)
 #   engine:       Inference engine — always "ollama" (Ollama supports both
 #                 GGUF+Metal and MLX-format models on macOS)
+#   context_window: Default agent context in tokens. Larger windows use more
+#                 memory. AGENT_CONTEXT_WINDOW in .env overrides it.
 #   voice:        Optional per-profile ASR/TTS overrides (merged over the
 #                 top-level `voice:` defaults below). Any key may be
 #                 overridden: provider, model, revision, language, voice, ...
@@ -53,6 +55,7 @@ profiles:
     description: "≤8 GB RAM — CPU-only, lightweight models for basic hardware"
     label: "CPU · Small"
     engine: ollama
+    context_window: 8192
     models:
       - id: qwen3:4b
         type: chat
@@ -98,6 +101,7 @@ profiles:
     description: "16+ GB RAM — CPU-only, balanced models for mid-range hardware"
     label: "CPU · Medium"
     engine: ollama
+    context_window: 16384
     models:
       - id: qwen3:8b
         type: chat
@@ -141,6 +145,7 @@ profiles:
     description: "4-6 GB VRAM — entry-level NVIDIA GPU"
     label: "NVIDIA · Small"
     engine: ollama
+    context_window: 8192
     models:
       - id: qwen3:8b
         type: chat
@@ -182,6 +187,7 @@ profiles:
     description: "8-12 GB VRAM — mid-range NVIDIA GPU"
     label: "NVIDIA · Medium"
     engine: ollama
+    context_window: 8192
     models:
       - id: qwen3:14b
         type: chat
@@ -223,6 +229,7 @@ profiles:
     description: "16-24 GB VRAM — high-end NVIDIA GPU"
     label: "NVIDIA · Large"
     engine: ollama
+    context_window: 16384
     models:
       - id: qwen3:32b
         type: chat
@@ -264,6 +271,7 @@ profiles:
     description: "32+ GB VRAM — enthusiast / enterprise NVIDIA GPU"
     label: "NVIDIA · XL"
     engine: ollama
+    context_window: 16384
     models:
       - id: qwen3:32b
         type: chat
@@ -307,6 +315,7 @@ profiles:
     description: "8 GB unified memory — Apple Silicon (M1/M2/M3/M4 base)"
     label: "Apple Silicon · Small"
     engine: ollama
+    context_window: 8192
     models:
       - id: qwen3.5:4b-mlx
         type: chat
@@ -348,6 +357,7 @@ profiles:
     description: "16 GB unified memory — Apple Silicon (M1/M2/M3/M4 Pro or base)"
     label: "Apple Silicon · Medium"
     engine: ollama
+    context_window: 16384
     models:
       - id: qwen3.5:4b-mlx
         type: chat
@@ -389,6 +399,7 @@ profiles:
     description: "32 GB unified memory — Apple Silicon (M1/M2/M3/M4 Pro or Max)"
     label: "Apple Silicon · Large"
     engine: ollama
+    context_window: 16384
     lens:
       siglip2: fp32
     models:
@@ -432,6 +443,7 @@ profiles:
     description: "48-64+ GB unified memory — Apple Silicon (M1/M2/M3/M4 Max or Ultra)"
     label: "Apple Silicon · XL"
     engine: ollama
+    context_window: 16384
     lens:
       siglip2: fp32
     models:
