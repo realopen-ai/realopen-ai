@@ -5,20 +5,64 @@ arguments or fabricate missing values to get a call to pass.
 """
 
 import json
+import re
+
+
+def split_malformed_items(text, schema):
+    """Keep complete objects from a malformed JSON array, and the rest as raw text.
+
+    Raw items still fail validation, so the model corrects only those and
+    nothing is guessed. Requires a closed array: a cut-off one may be missing
+    items that no diagnostic would mention.
+    """
+    fields = schema.get("properties")
+    text = text.strip()
+    if not fields or not (text.startswith("[") and text.endswith("]")):
+        return None
+    keys = "|".join(map(re.escape, fields))
+    # Quotes inside JSON strings are escaped, so this matches real item starts.
+    boundary = re.compile(r',\s*(?=\{\s*"(?:' + keys + r')"\s*:)')
+    decoder = json.JSONDecoder()
+    items, position, end = [], 1, len(text) - 1
+    while True:
+        while position < end and text[position].isspace():
+            position += 1
+        if position >= end:
+            break
+        try:
+            item, stop = decoder.raw_decode(text, position)
+            rest = re.compile(r"\s*(?:,\s*|(?=\]\Z))").match(text, stop)
+            if not isinstance(item, dict) or not rest:
+                raise ValueError("not one complete item")
+            position = rest.end()
+        except ValueError:
+            following = boundary.search(text, position)
+            item = text[position : following.start() if following else end].strip()
+            position = following.end() if following else end
+        items.append(item)
+    if not any(isinstance(item, dict) for item in items):
+        return None
+    return items if any(isinstance(item, str) for item in items) else None
 
 
 def normalize_structured_arguments(value, schema):
     """Decode only valid JSON where the declared type is an array/object.
 
     Some providers/models encode nested values as JSON strings. This is an
-    encoding normalization, not a content repair: malformed JSON is untouched,
-    scalars are never coerced, and the original call remains in the transcript.
+    encoding normalization, not a content repair: malformed JSON stays as text
+    and fails validation, scalars are never coerced, and the original call
+    remains in the transcript.
     """
     if isinstance(value, str) and schema.get("type") in ("array", "object"):
         try:
             decoded = json.loads(value)
         except ValueError:
-            return value
+            items = None
+            if schema["type"] == "array":
+                items = split_malformed_items(value, schema.get("items", {}))
+            if items is None:
+                return value
+            decoded = items
         if (schema["type"] == "array" and isinstance(decoded, list)) or (
             schema["type"] == "object" and isinstance(decoded, dict)
         ):
