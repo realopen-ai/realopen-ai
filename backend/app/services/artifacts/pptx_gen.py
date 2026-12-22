@@ -628,17 +628,24 @@ def _parse_slides(markdown_content: str) -> list[Slide]:
                     if text:
                         slide.bullets.append(text)
 
-        # If a content slide has no bullets but has notes, extract
-        # a summary bullet from the notes so the slide isn't empty.
-        if not slide.is_section and not slide.bullets and slide.notes:
-            first_sentence = slide.notes.split(".")[0].strip()
-            if first_sentence:
-                slide.bullets.append(first_sentence + ".")
-
-        if slide.title or slide.bullets:
+        if slide.title or slide.bullets or slide.notes:
             slides.append(slide)
 
-    return slides
+    # If a content slide has no bullets but has notes, extract a summary
+    # bullet from the notes so the slide isn't empty. Title and closing
+    # slides have their own design, which shows the notes as a subtitle.
+    for index, slide in enumerate(slides):
+        if slide.is_section or slide.bullets or not slide.notes:
+            continue
+        if slide.title and (
+            index == 0 or _is_closing_slide(slide, index, len(slides))
+        ):
+            continue
+        first_sentence = slide.notes.split(".")[0].strip()
+        if first_sentence:
+            slide.bullets.append(first_sentence + ".")
+
+    return [slide for slide in slides if slide.title or slide.bullets]
 
 
 _CLOSING_RE = re.compile(
@@ -1222,7 +1229,7 @@ _NS = {
 }
 
 _PRINTER_SETTINGS_REL_TYPE = (
-    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/printerSettings",
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/printerSettings"
 )
 
 
