@@ -148,7 +148,9 @@ def test_estimate_message_tokens_tool_role_overhead():
     ],
 )
 def test_estimate_context_window(model, expected, monkeypatch):
-    assert _estimate_context_window(model) == settings.AGENT_CONTEXT_WINDOW
+    monkeypatch.setattr(settings, "AGENT_CONTEXT_WINDOW", None)
+    profile = settings.get_current_profile()
+    assert _estimate_context_window(model) == profile.context_window
     monkeypatch.setattr(settings, "AGENT_CONTEXT_WINDOWS", {model: expected})
     assert _estimate_context_window(model) == expected
 

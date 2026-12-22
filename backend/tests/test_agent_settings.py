@@ -237,6 +237,24 @@ async def test_active_request_keeps_snapshot_while_new_request_sees_saved_change
     assert agent_settings.effective().generation_limit == 1024
 
 
+@pytest.mark.parametrize(
+    ("profile", "explicit", "agent", "coder"),
+    [
+        ("apple_small", None, 8192, 16384),
+        ("nvidia_medium", None, 8192, 16384),
+        ("apple_medium", None, 16384, 16384),
+        ("apple_medium", 12288, 12288, 24576),
+    ],
+)
+def test_context_window_defaults_to_the_hardware_profile(
+    monkeypatch, profile, explicit, agent, coder
+):
+    monkeypatch.setattr(settings, "HARDWARE_PROFILE", profile)
+    monkeypatch.setattr(settings, "AGENT_CONTEXT_WINDOW", explicit)
+    assert agent_settings.defaults()["context_window"] == agent
+    assert coder_settings.defaults()["context_window"] == coder
+
+
 def test_coder_preferences_persist_reset_and_do_not_change_general_settings(
     client, database, monkeypatch
 ):

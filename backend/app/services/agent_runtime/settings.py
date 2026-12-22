@@ -44,7 +44,11 @@ class AgentPreferences(BaseModel):
 
 def defaults():
     return {
-        "context_window": settings.AGENT_CONTEXT_WINDOW,
+        "context_window": (
+            settings.AGENT_CONTEXT_WINDOW
+            if settings.AGENT_CONTEXT_WINDOW is not None
+            else settings.get_current_profile().context_window
+        ),
         "generation_limit": settings.AGENT_OUTPUT_RESERVE_TOKENS,
         "history_compaction": settings.CONTEXT_COMPACT_ENABLED,
         "compaction_threshold": settings.CONTEXT_COMPACT_THRESHOLD,

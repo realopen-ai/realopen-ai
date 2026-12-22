@@ -341,6 +341,12 @@ def handle_profile_command(profile_name: str, command: str) -> None:
             if not pdata.get("label"):
                 errors.append(f"Profile '{pname}': missing 'label'")
 
+            window = str(pdata.get("context_window", 8192))
+            if not window.isdigit() or not 4096 <= int(window) <= 262144:
+                errors.append(
+                    f"Profile '{pname}': context_window must be between 4096 and 262144"
+                )
+
             # Check engine
             engine = pdata.get("engine", "ollama")
             if engine not in ("ollama",):
