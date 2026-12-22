@@ -36,6 +36,8 @@ os.environ.setdefault("HARDWARE_PROFILE", "cpu_small")
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
+# The native runtime lives in scripts/. Backend modules keep priority over it.
+sys.path.append(str(BACKEND_ROOT.parent / "scripts"))
 
 
 @pytest.fixture(autouse=True)
