@@ -1,0 +1,1 @@
+If the user's request has other steps left, do them now. Otherwise reply in one to three short sentences, in the user's language: the {kind} is ready for download, with only the details stated here. The app shows the file itself, so do not write a link, an ID, a template name or a list of its content.

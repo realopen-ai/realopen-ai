@@ -18,6 +18,7 @@ from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
 )
+from app.prompts import format_prompt
 from app.services.artifacts.pptx_gen import (
     generate_presentation,
     _get_available_templates_from_db,
@@ -152,6 +153,7 @@ class PptxGenTool(BaseTool):
                 evidence=kwargs.get("_evidence"),
             )
             warnings = result.get("warnings") or []
+            titles = result.get("slide_titles") or []
             tool_call.status = "completed"
             tool_call.completed_at = time.time()
             tool_call.gen_results = [
@@ -173,8 +175,9 @@ class PptxGenTool(BaseTool):
                     f"Presentation generated: {result['filename']} "
                     f"({result.get('slide_count', 0)} slides, template: "
                     f"{result.get('template', tpl)}). "
-                    "Tell the user it's ready for download."
-                    + (" Also tell them: " + " ".join(warnings) if warnings else "")
+                    + (f"Slides: {'; '.join(titles)}. " if titles else "")
+                    + (f"Also tell the user: {' '.join(warnings)} " if warnings else "")
+                    + format_prompt("agent_file_reply", kind="presentation")
                 ),
                 tool_call=tool_call,
             )

@@ -32,6 +32,7 @@ import logging
 import time
 from typing import Any, Dict, List, Optional
 
+from app.prompts import format_prompt
 from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
 from app.agent.tools.config_base import (
     ConfigField,
@@ -195,9 +196,9 @@ class ExcelGenTool(BaseTool):
             output_msg = (
                 f"Excel workbook generated successfully: {result['filename']} "
                 f"— {summary_fragment}."
-                " The user can download it using the deliverable badge shown in the chat."
-                " Tell the user the spreadsheet is ready for download."
-                + (" Also tell them: " + " ".join(warnings) if warnings else "")
+                + (" Also tell the user: " + " ".join(warnings) if warnings else "")
+                + " "
+                + format_prompt("agent_file_reply", kind="spreadsheet")
             )
 
             _log(
