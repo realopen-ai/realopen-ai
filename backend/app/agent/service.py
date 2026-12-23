@@ -143,6 +143,24 @@ def _model_supports_native_tools(model_name: str) -> bool:
     return tool_capabilities.should_try_native(model_name)
 
 
+def ready_unloaded(tool, arguments) -> bool:
+    """Whether a call made without seeing the tool's schema can run as it is.
+
+    Validation ignores unknown names, but here they show that the model
+    guessed: running the call would silently drop what it asked for.
+    """
+    schema = {
+        "type": "object",
+        "properties": tool.get_parameters(),
+        "required": tool.get_required_params(),
+    }
+    if not tool.runs_unloaded or set(arguments) - {*schema["properties"], *tool.param_aliases}:
+        return False
+    arguments = normalize_structured_arguments(tool._apply_aliases(dict(arguments)), schema)
+    arguments = tool.normalize_arguments(arguments)
+    return not argument_errors(arguments, schema) and tool.accepts(arguments)
+
+
 # ── Tool format conversion ──
 async def _build_ollama_tools(tool_names: Set[str]) -> List[Dict]:
     """Build OpenAI-style tool schemas for Ollama's /api/chat tools param.
@@ -2307,64 +2325,66 @@ async def run_agent_stream(
                 and execution_state.validation_failures.get(tool_name, 0)
                 < agent_settings.effective().repair_attempts + 1
             ):
-                # Omitted-but-enabled calls load their schema only. Never execute
-                # unseen arguments, treat this as a success, or enable a disabled tool.
+                # Omitted-but-enabled calls load their schema. Valid calls to tools
+                # that only read or compute then run; any other call is deferred,
+                # never executed or treated as a success.
                 schema_started = time.time()
                 schema_clock = time.monotonic()
                 await load_tools([tool_name])
-                execution_state.record_deferred(call)
-                pending_tool = tool_name
-                observe("end_tool", "deferred", error="schema loaded; call was not executed")
-                now = int(time.time() * 1000)
-                access_events = [
-                    {
-                        "id": call["id"],
-                        "type": ToolType.TOOL_ACCESS.value,
-                        "status": "warning",
-                        "title": tool_name,
-                        "output": json.dumps(
-                            {
-                                "operation": "deferred_call",
-                                "requested": [tool_name],
-                                "reason": "schema_not_loaded",
-                                "action_executed": False,
-                            }
-                        ),
-                        "startedAt": int(schema_started * 1000),
-                        "completedAt": int(schema_started * 1000),
-                        "durationMs": 0,
-                    },
-                    {
-                        "id": call["id"] + "-schema",
-                        "type": ToolType.TOOL_ACCESS.value,
-                        "status": "completed",
-                        "title": "Load tool schema",
-                        "output": json.dumps(
-                            {
-                                "operation": "load_schema",
-                                "requested": [tool_name],
-                                "loaded": [tool_name],
-                                "already_loaded": [],
-                                "action_executed": False,
-                            }
-                        ),
-                        "startedAt": int(schema_started * 1000),
-                        "completedAt": now,
-                        "durationMs": round((time.monotonic() - schema_clock) * 1000, 1),
-                    },
-                ]
-                for access_event in access_events:
-                    if on_tool_call_update:
-                        on_tool_call_update(access_event["id"], access_event)
-                    yield _sse_event("tool_call", {"tool_call": access_event})
-                messages.append(
-                    tool_result_message(
-                        call,
-                        format_prompt("agent_tool_deferred", tool_name=tool_name),
-                        application_feedback=True,
+                if not ready_unloaded(tool, tool_args):
+                    execution_state.record_deferred(call)
+                    pending_tool = tool_name
+                    observe("end_tool", "deferred", error="schema loaded; call was not executed")
+                    now = int(time.time() * 1000)
+                    access_events = [
+                        {
+                            "id": call["id"],
+                            "type": ToolType.TOOL_ACCESS.value,
+                            "status": "warning",
+                            "title": tool_name,
+                            "output": json.dumps(
+                                {
+                                    "operation": "deferred_call",
+                                    "requested": [tool_name],
+                                    "reason": "schema_not_loaded",
+                                    "action_executed": False,
+                                }
+                            ),
+                            "startedAt": int(schema_started * 1000),
+                            "completedAt": int(schema_started * 1000),
+                            "durationMs": 0,
+                        },
+                        {
+                            "id": call["id"] + "-schema",
+                            "type": ToolType.TOOL_ACCESS.value,
+                            "status": "completed",
+                            "title": "Load tool schema",
+                            "output": json.dumps(
+                                {
+                                    "operation": "load_schema",
+                                    "requested": [tool_name],
+                                    "loaded": [tool_name],
+                                    "already_loaded": [],
+                                    "action_executed": False,
+                                }
+                            ),
+                            "startedAt": int(schema_started * 1000),
+                            "completedAt": now,
+                            "durationMs": round((time.monotonic() - schema_clock) * 1000, 1),
+                        },
+                    ]
+                    for access_event in access_events:
+                        if on_tool_call_update:
+                            on_tool_call_update(access_event["id"], access_event)
+                        yield _sse_event("tool_call", {"tool_call": access_event})
+                    messages.append(
+                        tool_result_message(
+                            call,
+                            format_prompt("agent_tool_deferred", tool_name=tool_name),
+                            application_feedback=True,
+                        )
                     )
-                )
-                continue
+                    continue
             if not tool or tool_name not in selected_tools:
                 observe(
                     "end_tool",

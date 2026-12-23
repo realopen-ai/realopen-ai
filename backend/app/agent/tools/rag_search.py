@@ -55,6 +55,7 @@ class RagSearchTool(BaseTool):
 
     name = "rag_search"
     provides_evidence = True
+    runs_unloaded = True
     display_name = "Document Search (RAG)"
     description = (
         "Search the user's knowledge base of uploaded documents (PDFs, DOCX, text files, "

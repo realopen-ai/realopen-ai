@@ -39,6 +39,7 @@ class CodeExecTool(BaseTool):
         "Only printed output is captured — always print results."
     )
     tool_type = ToolType.CODE_EXEC
+    runs_unloaded = True
 
     param_aliases = {"code": "code", "script": "code", "program": "code"}
 
