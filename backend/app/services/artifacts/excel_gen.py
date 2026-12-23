@@ -261,7 +261,7 @@ MAX_TEXT_BLOCKS_PER_SHEET = 30
 MAX_CHARTS_PER_SHEET = 6
 MAX_SERIES_PER_CHART = 8
 MAX_HEADERS_PER_TABLE = 40
-MAX_ROWS_PER_TABLE = 500  # explicit rows in the JSON
+MAX_ROWS_PER_TABLE = 5000  # explicit rows in the JSON
 MAX_FILL_DOWN_ROWS = 5000  # expanded rows via fill_down
 MAX_TOTAL_CELLS = 60_000
 MAX_ROW_INDEX = 1_048_576  # Excel hard limit
@@ -2934,6 +2934,77 @@ class _SourcesTooLong(RuntimeError):
     """The sources do not fit whole beside these instructions."""
 
 
+class _EmptyReply(RuntimeError):
+    """The model answered nothing; another attempt may work."""
+
+
+class _ReplyCutOff(RuntimeError):
+    """The reply reached the output limit, so its end is missing."""
+
+    def __init__(self, content: str):
+        super().__init__("LLM reply was cut off at the output limit")
+        self.content = content
+
+
+# How much of a refused reply is quoted back. A longer one is not quoted: the
+# model would copy the shortened version and lose the rows after it.
+_MAX_QUOTED_REPLY = 4000
+
+
+def _complete_part(content: str) -> str:
+    """The start of a cut-off JSON reply, up to its last complete row."""
+    end = 0
+    in_string = escape = False
+    for i, c in enumerate(content):
+        if in_string:
+            if escape:
+                escape = False
+            elif c == "\\":
+                escape = True
+            elif c == '"':
+                in_string = False
+        elif c == '"':
+            in_string = True
+        elif c in "]}":
+            end = i + 1
+    return content[:end]
+
+
+def _row_count(spec: dict) -> int:
+    """Data rows of a normalized spec, with the ones fill_down adds."""
+    return sum(
+        len(t["rows"]) + (t.get("fill_down") or {}).get("rows", 0)
+        for s in spec["sheets"]
+        for t in s.get("tables", [])
+    )
+
+
+def _cut_off_warning(spec: dict) -> str:
+    return (
+        "The spreadsheet was too long to write in full. It stops after "
+        f"{_row_count(spec)} rows, so data may be missing at the end."
+    )
+
+
+def _dropped_data(spec: dict) -> List[str]:
+    """What the size limits leave out of a valid spec, told to the user."""
+    dropped = []
+    for sheet in spec["sheets"]:
+        tables = sheet.get("tables") or []
+        if len(tables) > MAX_TABLES_PER_SHEET:
+            dropped.append(
+                f"Sheet {sheet['name']!r} only has the first {MAX_TABLES_PER_SHEET} "
+                f"of its {len(tables)} tables."
+            )
+        for table in tables[:MAX_TABLES_PER_SHEET]:
+            if len(table["rows"]) > MAX_ROWS_PER_TABLE:
+                dropped.append(
+                    f"A table in sheet {sheet['name']!r} only has the first "
+                    f"{MAX_ROWS_PER_TABLE} of its {len(table['rows'])} rows."
+                )
+    return dropped
+
+
 def _add_sources(messages: List[dict], evidence, input_limit: int):
     """Add the sources to a request → (messages, whether they fit whole)."""
     system = messages[0]["content"] + "\n\n" + get_prompt("excel_evidence")
@@ -2973,7 +3044,8 @@ async def _call_llm(
     fallback defaults. The output never takes more than half the context
     window; *evidence* uses what the instructions leave free. Missing rows
     are easy to overlook, so sources that do not fit whole raise
-    _SourcesTooLong, unless *warnings* is given to collect a note for the user.
+    _SourcesTooLong, unless *warnings* is given to collect a note for the user,
+    and a reply cut at the output limit raises _ReplyCutOff.
     """
     model = model or await model_prefs.resolve_task_model("excel")
     if not model:
@@ -3006,7 +3078,9 @@ async def _call_llm(
     _log("LLM reply: %d chars", len(content))
 
     if not content.strip():
-        raise RuntimeError("LLM returned empty content for Excel generation")
+        raise _EmptyReply("LLM returned empty content for Excel generation")
+    if "length" in (data.get("done_reason"), data.get("finish_reason")):
+        raise _ReplyCutOff(content)
     return content
 
 
@@ -3029,6 +3103,8 @@ async def _generate_workbook_json(
 
     Shortcut post-processing (`total_row: true`, `freeze_header`) runs
     on EVERY attempt right after JSON extraction, before validation.
+    A reply cut at the output limit gets one shorter retry; if that is cut too,
+    the attempt with the most complete rows is used and *notes* says so.
     Raises RuntimeError when the spec is still invalid after 3 attempts.
     """
     user_content = f"Brief: {brief}"
@@ -3054,15 +3130,22 @@ async def _generate_workbook_json(
 
     last_errors: List[str] = []
     last_raw = ""
+    partial: Optional[dict] = None
     for attempt in (1, 2, 3):
         _log("LLM call %d: brief=%r", attempt, brief[:60])
+        cut = False
         try:
-            raw = await _call_llm(messages, model=model, evidence=evidence)
-        except _SourcesTooLong:
-            messages = compact
-            raw = await _call_llm(
-                messages, model=model, evidence=evidence, warnings=notes
-            )
+            try:
+                raw = await _call_llm(messages, model=model, evidence=evidence)
+            except _SourcesTooLong:
+                messages = compact
+                raw = await _call_llm(
+                    messages, model=model, evidence=evidence, warnings=notes
+                )
+        except _EmptyReply:
+            raw = ""
+        except _ReplyCutOff as e:
+            raw, cut = _complete_part(e.content), True
         last_raw = raw
         try:
             parsed = _extract_json_object(raw)
@@ -3079,7 +3162,22 @@ async def _generate_workbook_json(
             if warnings:
                 _log("validation warnings: %s", "; ".join(warnings[:8]))
             if not errors:
+                dropped = _dropped_data(parsed)
                 normalized = _normalize_spec(parsed)
+                if cut:
+                    if partial is None:
+                        partial = normalized
+                        _log("attempt %d was cut off, asking for a shorter one", attempt)
+                        messages = [
+                            *messages[:2],
+                            {"role": "user", "content": get_prompt("excel_cut_off")},
+                        ]
+                        continue
+                    partial = max(partial, normalized, key=_row_count)
+                    break
+                if partial is not None and _row_count(normalized) < _row_count(partial):
+                    break  # made shorter by leaving rows out
+                notes.extend(dropped)
                 _log(
                     "spec OK: %d sheets, %d cells",
                     len(normalized["sheets"]),
@@ -3096,9 +3194,10 @@ async def _generate_workbook_json(
         _log("attempt %d invalid: %s", attempt, "; ".join(last_errors[:5]))
         if attempt == 1:
             # Repair round: same prompt + the failed output + errors.
+            quoted = [{"role": "assistant", "content": raw}]
             messages = [
                 *messages,
-                {"role": "assistant", "content": raw[:4000]},
+                *(quoted if 0 < len(raw) <= _MAX_QUOTED_REPLY else []),
                 {
                     "role": "user",
                     "content": (
@@ -3114,6 +3213,9 @@ async def _generate_workbook_json(
             # with only the compact schema contract.
             messages = compact
 
+    if partial is not None:
+        notes.append(_cut_off_warning(partial))
+        return partial
     raise RuntimeError(
         f"Excel workbook spec failed validation after 3 attempts: "
         f"{'; '.join(last_errors[:5])} "
