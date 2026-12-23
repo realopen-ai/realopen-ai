@@ -236,6 +236,7 @@ from app.services.inference import model_prefs
 from app.services.inference import providers
 from app.services.agent_runtime.context_compactor import context_budget
 from app.services.artifacts.excel_columns import can_be_summed, read_column
+from app.services.artifacts.excel_series import can_continue, next_label
 from app.services.artifacts.excel_formulas import correct_formula, correct_sheet_names
 from app.services.artifacts.excel_recalc import calculate, is_error
 from app.services.artifacts.report_evidence import fit_evidence
@@ -422,6 +423,8 @@ def _default_date_format(value: Any) -> Optional[str]:
     if isinstance(value, _datetime):
         return "yyyy-mm-dd hh:mm:ss"
     if isinstance(value, _date):
+        return "yyyy-mm-dd"
+    if isinstance(value, str) and re.match(r"=(?:TODAY|DATE|EDATE|EOMONTH)\([^()]*(?:\(\))?[^()]*\)$", value):
         return "yyyy-mm-dd"
     return None
 
@@ -1513,9 +1516,26 @@ def _correct_formulas(spec: dict) -> None:
                     part[key] = correct_sheet_names(part[key], names)
 
 
+def _is_table_data(cell: str, tables: List[dict]) -> bool:
+    """Whether a cell holds a header or a written value of a table."""
+    row, col = cell_to_indices(cell)
+    for table in tables:
+        header, first, _last, col_lo, col_hi = _table_geometry(table)
+        if not col_lo <= col <= col_hi:
+            continue
+        if row == header:
+            return True
+        if first <= row < first + len(table["rows"]):
+            value = table["rows"][row - first][col - col_lo]
+            if value is not None and not str(value).startswith("="):
+                return True
+    return False
+
+
 def _full_rows(r1: int, r2: int, first: int, last: int) -> Tuple[int, int]:
-    """Correct a range meant to cover all data rows but off by one at an end."""
-    if last - first >= 2 and abs(r1 - first) <= 1 and abs(r2 - last) <= 1:
+    """Correct a range meant to cover all data rows, which starts one row off,
+    misses the last row or runs past it."""
+    if last - first >= 2 and abs(r1 - first) <= 1 and r2 >= last - 1:
         return first, last
     return r1, r2
 
@@ -1545,6 +1565,31 @@ def _cover_all_rows_in_totals(spec: dict) -> None:
                 else v
                 for v in table["total_row"]
             ]
+            _align_total_row(table, first, last, col_lo)
+
+
+_COLUMN_TOTAL_RE = re.compile(
+    r"^=[A-Z]+\(\$?([A-Z]{1,3})\$?(\d+):\$?([A-Z]{1,3})\$?(\d+)\)$", re.IGNORECASE
+)
+
+
+def _align_total_row(table: dict, first: int, last: int, col_lo: int) -> None:
+    """Put every column total under the column it adds up."""
+    total = table["total_row"]
+    owner: Dict[int, int] = {}  # position of a column total → its column
+    for i, value in enumerate(total):
+        m = _COLUMN_TOTAL_RE.match(value) if isinstance(value, str) else None
+        if m and m[1].upper() == m[3].upper() and (int(m[2]), int(m[4])) == (first, last):
+            column = column_index_from_string(m[1].upper()) - col_lo
+            if 0 <= column < len(total):
+                owner[i] = column
+    if all(i == column for i, column in owner.items()):
+        return
+    aligned = [None if i in owner else value for i, value in enumerate(total)]
+    for i, column in owner.items():
+        if aligned[column] is None:  # the first total of a column wins
+            aligned[column] = total[i]
+    table["total_row"] = aligned
 
 
 def _drop_overlapping_titles(tables: List[dict]) -> None:
@@ -2139,6 +2184,9 @@ def _normalize_spec(spec: dict) -> dict:
                     exclude_cols = [
                         str(c).upper() for c in fd["exclude_columns"][:nrows]
                     ]
+            if fill_down_rows and not can_continue(rows):
+                _log("fill_down ignored: the rows are a list, not a pattern")
+                fill_down_rows = 0
             total_rows = len(rows) + fill_down_rows
             if total_rows > MAX_FILL_DOWN_ROWS:
                 fill_down_rows = MAX_FILL_DOWN_ROWS - len(rows)
@@ -2208,6 +2256,7 @@ def _normalize_spec(spec: dict) -> dict:
                 if not f.startswith("="):
                     f = "=" + f
                 good.append((cell.upper(), _sanitize_cell_text(f)))
+            good = [pair for pair in good if not _is_table_data(pair[0], tables)]
             if good:
                 s["formulas"] = good
 
@@ -2332,6 +2381,8 @@ def _repair_json_text(src: str) -> Optional[str]:
     - ``}`` arriving while an array is open  → insert the missing ``]``
     - ``]`` arriving while an object is open → insert the missing ``}``
     - a value starting right after a finished value → insert ``,``
+    - a row of a list of rows that starts without its ``[`` → insert it
+    - a number format without quotes (``"D":#,##0.00``) → quoted
     - a trailing comma before a closer → dropped
     - everything after the root object closes → truncated
     - an unterminated string at end of input → closed
@@ -2346,6 +2397,7 @@ def _repair_json_text(src: str) -> Optional[str]:
 
     out: List[str] = []
     stack: List[str] = []  # open containers, bottom → top ("{" or "[")
+    of_rows: List[bool] = []  # same depth: whether it is a list of lists
     in_string = False
     escape = False
     prev_sig = ""  # last significant char emitted outside strings
@@ -2375,6 +2427,24 @@ def _repair_json_text(src: str) -> Optional[str]:
         if c in " \t\r\n":
             continue
 
+        if c == "#" and prev_sig == ":":
+            # The format may hold commas: it ends before the next key.
+            end = re.search(r',\s*"|[}\]]', src[i:])
+            stop = i + end.start() if end else n
+            out.append(json.dumps(src[i - 1 : stop].strip()))
+            prev_sig = '"'
+            i = stop
+            continue
+
+        starts_value = c == '"' or (prev_sig == "," and c in "-0123456789tfn")
+        if starts_value and stack and of_rows[-1]:
+            if _value_end():
+                out.append(",")
+            out.append("[")
+            stack.append("[")
+            of_rows.append(False)
+            prev_sig = "["
+
         if c == '"':
             # A string directly after a finished value = a missing
             # comma (next array element, or the next object key).
@@ -2389,8 +2459,11 @@ def _repair_json_text(src: str) -> Optional[str]:
             # a missing comma between elements.
             if stack and stack[-1] == "[" and _value_end():
                 out.append(",")
+            if c == "[" and stack and stack[-1] == "[" and prev_sig == "[":
+                of_rows[-1] = True
             out.append(c)
             stack.append(c)
+            of_rows.append(False)
             prev_sig = c
             continue
 
@@ -2404,11 +2477,13 @@ def _repair_json_text(src: str) -> Optional[str]:
                 while stack and stack[-1] == "[":
                     out.append("]")
                     stack.pop()
+                    of_rows.pop()
             else:
                 # Symmetric: closed an array while an object was open.
                 while stack and stack[-1] == "{":
                     out.append("}")
                     stack.pop()
+                    of_rows.pop()
             if not stack:
                 # The root just closed — anything after this point is
                 # prose / extra data, so truncate here.
@@ -2416,6 +2491,7 @@ def _repair_json_text(src: str) -> Optional[str]:
                 break
             out.append(c)
             stack.pop()
+            of_rows.pop()
             prev_sig = c
             continue
 
@@ -3020,6 +3096,23 @@ def _expand_freeze_header(sheet: dict) -> None:
     sheet.pop("freeze_header", None)
 
 
+def _lift_nested_sheets(sheets: List[Any]) -> None:
+    """Move a sheet written inside another sheet's tables to its own place."""
+    i = 0
+    while i < len(sheets):
+        tables = sheets[i].get("tables") if isinstance(sheets[i], dict) else None
+        if isinstance(tables, list):
+            nested = [
+                t
+                for t in tables
+                if isinstance(t, dict) and "headers" not in t and isinstance(t.get("tables"), list)
+            ]
+            if nested:
+                sheets[i]["tables"] = [t for t in tables if t not in nested]
+                sheets[i + 1 : i + 1] = nested
+        i += 1
+
+
 def _post_process_spec(spec: Any) -> Any:
     """Expand LLM shortcut keys into concrete spec structures.
 
@@ -3046,6 +3139,7 @@ def _post_process_spec(spec: Any) -> Any:
     sheets = spec.get("sheets")
     if not isinstance(sheets, list):
         return spec
+    _lift_nested_sheets(sheets)
     for sheet in sheets:
         if not isinstance(sheet, dict):
             continue
@@ -4027,6 +4121,13 @@ class _SheetWriter:
                 except Exception:
                     shifted = value
                 out.append(shifted)
+                continue
+
+            following = next_label(
+                prev[ci] if prev and ci < len(prev) else None, value, row - origin_row
+            )
+            if following is not None:
+                out.append(following)
                 continue
 
             if isinstance(value, (int, float)) and not isinstance(value, bool):
