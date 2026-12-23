@@ -1658,6 +1658,27 @@ async def test_blank_reply_is_retried_once_then_reported(agent, monkeypatch, rec
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "thinking, loads", [("I should use echo now.", True), ("The echoes are loud.", False)]
+)
+async def test_blank_reply_loads_the_tool_the_model_wanted(agent, monkeypatch, thinking, loads):
+    monkeypatch.setattr(service, "_select_tools", lambda _: set())
+    captured = script(
+        monkeypatch,
+        [
+            [{"thinking": thinking, "done": True}],
+            [{"tool_calls": [call({"input": "real"})], "done": True}]
+            if loads
+            else [{"content": "Answer", "done": True}],
+            [{"content": "Done", "done": True}],
+        ],
+    )
+    await run()
+    assert ("available now: echo" in str(captured[1]["messages"])) is loads
+    assert agent.executed == ([{"input": "real"}] if loads else [])
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("recovers", [True, False])
 async def test_an_answer_invented_after_a_schema_load_is_not_shown(
     agent, monkeypatch, recovers
