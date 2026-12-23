@@ -32,7 +32,7 @@ import logging
 import time
 from typing import Any, Dict, List, Optional
 
-from app.prompts import format_prompt
+from app.agent.results import file_reply
 from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
 from app.agent.tools.config_base import (
     ConfigField,
@@ -192,13 +192,11 @@ class ExcelGenTool(BaseTool):
                 f"{result.get('sheet_count', 0)} sheets"
             )
 
-            warnings = result.get("warnings") or []
             output_msg = (
                 f"Excel workbook generated successfully: {result['filename']} "
                 f"— {summary_fragment}."
-                + (" Also tell the user: " + " ".join(warnings) if warnings else "")
                 + " "
-                + format_prompt("agent_file_reply", kind="spreadsheet")
+                + file_reply("spreadsheet", result.get("warnings"))
             )
 
             _log(

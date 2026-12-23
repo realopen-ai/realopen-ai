@@ -18,7 +18,7 @@ from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
 )
-from app.prompts import format_prompt
+from app.agent.results import file_reply
 from app.services.artifacts.pptx_gen import (
     generate_presentation,
     _get_available_templates_from_db,
@@ -176,8 +176,7 @@ class PptxGenTool(BaseTool):
                     f"({result.get('slide_count', 0)} slides, template: "
                     f"{result.get('template', tpl)}). "
                     + (f"Slides: {'; '.join(titles)}. " if titles else "")
-                    + (f"Also tell the user: {' '.join(warnings)} " if warnings else "")
-                    + format_prompt("agent_file_reply", kind="presentation")
+                    + file_reply("presentation", warnings)
                 ),
                 tool_call=tool_call,
             )

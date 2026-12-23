@@ -3,6 +3,16 @@
 import json
 from dataclasses import dataclass
 
+from app.prompts import format_prompt
+
+
+def file_reply(kind: str, warnings=None) -> str:
+    """How to answer once a file is made. Small models skip a warning placed earlier."""
+    text = format_prompt("agent_file_reply", kind=kind)
+    if warnings:
+        text += "\n" + format_prompt("agent_file_warning", warning=" ".join(warnings))
+    return text
+
 
 def reference_metadata(data):
     """Keep identifiers/locations and action metadata even between large bodies."""
