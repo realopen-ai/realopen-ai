@@ -34,6 +34,39 @@ _CREATION_WORDS = (
     "وسع",
 )
 
+# French and Arabic words for tools whose default keywords are English. They are
+# kept out of the saved keywords: existing rows are never rewritten, so a new
+# default would make every untouched tool look customized.
+_TRANSLATED_KEYWORDS = {
+    "use_pptx_gen": (
+        "présentation",
+        "diaporama",
+        "diapositive",
+        "diapo",
+        "عرض تقديمي",
+        "عرضا تقديميا",
+        "العرض التقديمي",
+        "شرائح",
+    ),
+    # Not "rapport" alone: "par rapport à" is not a request for a report.
+    "use_report_gen": (
+        "un rapport",
+        "rapport sur",
+        "rapport pdf",
+        "rapport détaillé",
+        "تقرير",
+        "تقريرا",
+    ),
+    "use_excel_gen": (
+        "tableur",
+        "feuille de calcul",
+        "classeur",
+        "جدول بيانات",
+        "إكسل",
+    ),
+    "use_websearch": ("sur le web", "sur internet", "على الإنترنت", "في الإنترنت"),
+}
+
 NOTEBOOK_TOOLS = frozenset(
     {
         "rag_search",
@@ -210,6 +243,7 @@ def select_tools(query, registry, configs, *, limit=4):
     """
     available = enabled_tools(registry, configs)
     tags_by_name = {}
+    customized_tools = set()
     for name in available:
         tags = configs.get(name, {}).get("tags", default_tags(name)) or []
         if isinstance(tags, str):
@@ -217,6 +251,10 @@ def select_tools(query, registry, configs, *, limit=4):
         tags_by_name[name] = [
             str(tag).strip().casefold() for tag in tags if str(tag).strip()
         ]
+        if set(tags_by_name[name]) != {tag.casefold() for tag in default_tags(name)}:
+            customized_tools.add(name)
+        else:
+            tags_by_name[name].extend(_TRANSLATED_KEYWORDS.get(name, ()))
     frequencies = Counter(tag for tags in tags_by_name.values() for tag in set(tags))
     vocabulary = {
         name: set(
@@ -247,7 +285,7 @@ def select_tools(query, registry, configs, *, limit=4):
         explicit = bool(
             re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", query, re.I)
         ) or matches(tool.get_display_name(), query)
-        customized = set(tags) != {tag.casefold() for tag in default_tags(name)}
+        customized = name in customized_tools
         requested_format = (
             not customized
             and any(matches(fmt, query) for fmt in tool.output_formats)
