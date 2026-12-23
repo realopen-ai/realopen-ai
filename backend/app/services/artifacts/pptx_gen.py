@@ -118,6 +118,8 @@ DEFAULT_TEMPLATE = "corporate"
 MAX_SLIDES = 25
 # Combining more slides than this would change the deck too much.
 MAX_COMBINED = 3
+# Requests for the missing slides when the writer stops too early.
+MAX_CONTINUATIONS = 3
 
 
 async def _get_available_templates_from_db() -> list[str]:
@@ -380,6 +382,35 @@ def _strip_slide_numbers(markdown: str, total: int) -> str:
     )
 
 
+_ENDING_TITLES = (
+    # Common words of the language, then its title for the takeaways slide.
+    (re.compile(r"\b(?:le|la|les|des|une?|est|et|pour|dans)\b", re.I), "Points clés"),
+    (re.compile(r"\b(?:el|los|las|una?|es|y|para|con)\b", re.I), "Puntos clave"),
+    (re.compile(r"\b(?:der|die|das|und|ist|ein|eine|für|mit)\b", re.I), "Das Wichtigste"),
+    (re.compile(r"[\u0600-\u06ff]{2,}"), "أهم النقاط"),
+)
+_ENGLISH_RE = re.compile(r"\b(?:the|and|of|to|is|are|for|with|in|a)\b", re.I)
+
+
+def _translate_ending(parts: list[str]) -> list[str]:
+    """Replace the "Key takeaways" title copied from the prompt in other languages."""
+    text = " ".join(
+        text
+        for part in parts
+        for slide in _parse_slides(part)
+        for text in (slide.title, slide.notes, *slide.texts())
+    )
+    count, title = max(
+        ((len(words.findall(text)), title) for words, title in _ENDING_TITLES),
+        key=lambda found: found[0],
+    )
+    if count <= 2 * len(_ENGLISH_RE.findall(text)):
+        return parts
+    return [
+        re.sub(r"^# +key takeaways[ ]*$", f"# {title}", part, flags=re.I | re.M) for part in parts
+    ]
+
+
 async def _generate_slide_markdown(
     topic: str,
     outline: Optional[str],
@@ -389,8 +420,13 @@ async def _generate_slide_markdown(
     evidence=None,
     slide_count: Optional[int] = None,
     max_slides: int = MAX_SLIDES,
+    continuation: Optional[dict] = None,
 ) -> tuple[str, bool]:
-    """Return the slide Markdown and whether the output limit cut it off."""
+    """Return the slide Markdown and whether the output limit cut it off.
+
+    ``continuation``: values for the pptx_continue prompt, to write only the
+    slides missing from a draft instead of a whole deck.
+    """
     # ``model``: optional per-call override (the use_pptx_gen tool passes
     # its Brain ▸ Tools model override here). Otherwise presentation
     # generation follows the Report task slot (Settings ▸ AI ▸ Models).
@@ -406,18 +442,19 @@ async def _generate_slide_markdown(
     system = get_prompt("pptx_system")
     if evidence:
         system += "\n\n" + get_prompt("pptx_evidence")
+    request = {
+        "topic": topic,
+        "outline": outline or "Not specified.",
+        "user_request": user_request or "Not specified.",
+    }
+    if continuation:
+        content = format_prompt("pptx_continue", **request, **continuation)
+    else:
+        length = _length_instruction(slide_count, max_slides, bool(evidence))
+        content = format_prompt("pptx_request", **request, length=length)
     messages = [
         {"role": "system", "content": system},
-        {
-            "role": "user",
-            "content": format_prompt(
-                "pptx_request",
-                topic=topic,
-                outline=outline or "Not specified.",
-                user_request=user_request or "Not specified.",
-                length=_length_instruction(slide_count, max_slides, bool(evidence)),
-            ),
-        },
+        {"role": "user", "content": content},
     ]
     window = context_budget(model, 1024).window
     budget = context_budget(
@@ -734,6 +771,76 @@ async def _combine_extra_slides(
     return parts
 
 
+async def _add_missing_slides(
+    parts: list[str], slide_count: int, topic: str, outline: Optional[str], **options
+) -> list[str]:
+    """Ask for the slides that are missing when the writer stopped too early.
+
+    New slides go before an existing closing or sources slide. The deck is
+    returned as it stands when the writer adds nothing usable.
+    """
+    for _ in range(MAX_CONTINUATIONS):
+        missing = slide_count - len(parts)
+        if missing <= 0 or not parts:
+            break
+        slides = [_parse_slides(part)[0] for part in parts]
+        end = _deck_end(slides)
+        has_sources = end < len(slides)
+        has_closing = _is_closing_slide(slides[end - 1], end - 1, end)
+        end -= has_closing
+        endings = [] if has_closing or has_sources else ["the key takeaways"]
+        if options.get("evidence") and not has_sources and not has_closing:
+            endings.append("the sources")
+        endings = endings[-missing:]
+        jobs = ["content"] * (missing - len(endings)) + endings
+        try:
+            markdown, cut_off = await _generate_slide_markdown(
+                topic,
+                outline,
+                slide_count=slide_count,
+                continuation={
+                    "draft": "\n\n---\n\n".join(part.strip() for part in parts),
+                    "total": slide_count,
+                    "missing": missing,
+                    "plan": "\n".join(
+                        f"- Slide {number}: {job}" for number, job in enumerate(jobs, end + 1)
+                    ),
+                },
+                **options,
+            )
+        except Exception as exc:  # The deck is usable as it is.
+            _log("could not write the missing slides: %s", exc)
+            break
+        written = re.split(r"^\s*---\s*$", markdown, flags=re.MULTILINE)
+        if cut_off:
+            written.pop()
+        titles = {slide.title.casefold() for slide in slides}
+        added = []
+        for part in written:
+            # The writer may number titles as "4: Title" instead of "4/10 Title".
+            part = re.sub(
+                r"^(#{1,2} +)(\d{1,3})(?: ?[:.)–—-])+ +(?=\S)",
+                lambda match: match[1] if end < int(match[2]) <= slide_count else match[0],
+                part,
+                flags=re.MULTILINE,
+            )
+            parsed = _parse_slides(part)
+            if not parsed or not parsed[0].has_content:
+                continue
+            title = parsed[0].title.casefold()
+            if title and title not in titles:
+                titles.add(title)
+                added.append(f"\n{part.strip()}\n")
+        if not added:
+            _log("no usable slide was added")
+            break
+        if len(added) > missing:
+            # Keep the ending rather than stopping mid-topic.
+            added = [*added[: missing - 1], added[-1]]
+        parts = [*parts[:end], *added, *parts[end:]]
+    return parts
+
+
 async def generate_presentation(
     topic: str,
     outline: Optional[str] = None,
@@ -774,22 +881,38 @@ async def generate_presentation(
     if cut_off and len(parts) > 1:
         # The last slide stops mid-sentence, so it is not worth showing.
         parts.pop()
-        warnings.append("The output limit was reached, so the end of the deck is missing.")
     parts = _drop_repeated_dividers(parts)
     if slide_count:
+        parts = await _add_missing_slides(
+            parts,
+            slide_count,
+            topic,
+            outline,
+            model=model,
+            user_request=user_request,
+            evidence=evidence,
+            max_slides=cap,
+        )
         parts = await _combine_extra_slides(parts, slide_count, model)
+    if cut_off and (not slide_count or len(parts) < slide_count):
+        warnings.append("The output limit was reached, so the end of the deck is missing.")
     if len(parts) > cap:
         _log("capping deck at %d slides (LLM produced %d)", cap, len(parts))
         warnings.append(f"The deck was shortened from {len(parts)} to {cap} slides.")
         # Keep the ending (takeaways or sources) rather than stopping mid-topic.
         parts = [*parts[: cap - 1], parts[-1]] if cap > 1 else parts[:1]
+    parts = _translate_ending(parts)
     # The saved source is precisely what is rendered, including any cap.
     rendered_source = "\n---\n".join(parts)
     slides = _parse_slides(rendered_source)
     if not slides:
         raise RuntimeError("No slides parsed from LLM output")
     if slide_count and len(slides) != slide_count:
-        warnings.append(f"{slide_count} slides were requested, {len(slides)} were made.")
+        warnings.append(
+            f"{slide_count} slides were requested, {len(slides)} were made. This is not a "
+            "limit of the tool: the writing model did not follow the count, and trying "
+            "again can help."
+        )
     # Small models invent plausible numbers, and the app cannot check them.
     if not evidence and any(
         re.search(r"\d", text) for slide in slides[1:] for text in slide.texts()

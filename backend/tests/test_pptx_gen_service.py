@@ -1457,3 +1457,76 @@ async def test_a_much_longer_deck_is_not_combined(monkeypatch):
     parts = [f"# Slide {n}\n- One\n- Two" for n in range(12)]
     assert await pg._combine_extra_slides(parts, 6, "m") == parts
     chat.assert_not_awaited()
+
+
+def _content(*titles):
+    return "\n\n---\n\n".join(f"# {title}\n- Un\n- Deux\n> Note." for title in titles)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "draft, replies, expected",
+    [
+        # The rest is requested again until the deck is complete.
+        (
+            ["Café", "Origine"],
+            [_content("Café", "3/5 Commerce"), _content("4: Culture", "5/5 Points clés")],
+            ["Café", "Origine", "Commerce", "Culture", "Points clés"],
+        ),
+        # New slides go before an ending that is already there.
+        (
+            ["Café", "Origine", "Points clés", "Sources"],
+            [_content("Commerce")],
+            ["Café", "Origine", "Commerce", "Points clés", "Sources"],
+        ),
+        # Too many slides: the ending is kept.
+        (
+            ["Café", "Origine", "Commerce"],
+            [_content("Culture", "Marques", "Points clés")],
+            ["Café", "Origine", "Commerce", "Culture", "Points clés"],
+        ),
+        # Nothing usable: the deck stays as it is, and the user is told.
+        (["Café", "Origine"], [_content("Origine")], ["Café", "Origine"]),
+        (["Café", "Origine"], [RuntimeError("model stopped")], ["Café", "Origine"]),
+    ],
+)
+async def test_missing_slides_are_written(monkeypatch, tmp_path, draft, replies, expected):
+    chat = AsyncMock(
+        side_effect=[
+            reply if isinstance(reply, Exception) else {"message": {"content": reply}}
+            for reply in [_content(*draft), *replies]
+        ]
+    )
+    monkeypatch.setattr(pg.providers, "chat_once", chat)
+    monkeypatch.setattr(pg, "_get_reports_dir", lambda: tmp_path)
+    saved = []
+    monkeypatch.setattr(pg, "capture_source", lambda *args: saved.append(args[2]))
+
+    result = await pg.generate_presentation(
+        "Café", model="m", slide_count=5, user_request="Fais une présentation"
+    )
+
+    assert [slide.title for slide in pg._parse_slides(saved[0])] == expected
+    assert chat.await_count == 1 + len(replies)
+    follow_up = chat.await_args_list[1].args[1][1]["content"]
+    assert f"ONLY the {5 - len(draft)} missing slides" in follow_up
+    assert "# Origine" in follow_up and "Fais une présentation" in follow_up
+    told = [note for note in result["warnings"] if "were requested" in note]
+    assert bool(told) is (len(expected) != 5)
+    assert all("not a limit of the tool" in note for note in told)
+
+
+@pytest.mark.parametrize(
+    "bullets, title",
+    [
+        ("- Le café est une boisson pour les amis\n- La récolte et le commerce", "Points clés"),
+        ("- Der Kaffee ist ein Getränk für die Familie", "Das Wichtigste"),
+        ("- القهوة مشروب شائع في العالم", "أهم النقاط"),
+        ("- The history of coffee is a story of trade in the Middle East", "Key takeaways"),
+        ("- Visit Las Vegas and Los Angeles\n- Eat in El Paso", "Key takeaways"),
+    ],
+)
+def test_the_ending_title_follows_the_language_of_the_deck(bullets, title):
+    parts = pg._translate_ending([f"# Café\n{bullets}", f"# Key takeaways\n{bullets}"])
+    assert parts[0].startswith("# Café") and parts[1].startswith(f"# {title}\n")
+    assert pg._is_closing_slide(pg._parse_slides(parts[1])[0], 4, 5)
