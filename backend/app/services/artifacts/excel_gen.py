@@ -1574,7 +1574,17 @@ _COLUMN_TOTAL_RE = re.compile(
 
 
 def _align_total_row(table: dict, first: int, last: int, col_lo: int) -> None:
-    """Put every column total under the column it adds up."""
+    """Put every column total under the column it adds up.
+
+    A total of a column that only holds text is removed: it would show 0.
+    """
+
+    def only_text(column: int) -> bool:
+        values = [row[column] for row in table["rows"] if row[column] is not None]
+        return bool(values) and all(
+            isinstance(v, str) and not v.startswith("=") for v in values
+        )
+
     total = table["total_row"]
     owner: Dict[int, int] = {}  # position of a column total → its column
     for i, value in enumerate(total):
@@ -1583,10 +1593,13 @@ def _align_total_row(table: dict, first: int, last: int, col_lo: int) -> None:
             column = column_index_from_string(m[1].upper()) - col_lo
             if 0 <= column < len(total):
                 owner[i] = column
-    if all(i == column for i, column in owner.items()):
+    if all(i == column and not only_text(column) for i, column in owner.items()):
         return
     aligned = [None if i in owner else value for i, value in enumerate(total)]
     for i, column in owner.items():
+        counts = total[i].upper().startswith("=COUNT")
+        if only_text(column) and not counts:
+            continue
         if aligned[column] is None:  # the first total of a column wins
             aligned[column] = total[i]
     table["total_row"] = aligned
@@ -3546,6 +3559,14 @@ _PATTERN_GATE_RE = re.compile(
 )
 
 
+# "Two sheets: Inputs and Projection" — a template has its own fixed sheets.
+_OWN_SHEETS_RE = re.compile(
+    r"\b(?:[2-9]|1\d|two|three|four|five|six|deux|trois|quatre|cinq)\s+"
+    r"(?:\w+\s+)?(?:sheets|tabs|worksheets|feuilles|onglets)\b|ورقتين|ورقتان|أوراق عمل",
+    re.IGNORECASE,
+)
+
+
 def _shortlist_patterns(brief: str) -> List[str]:
     """Patterns whose routing keywords hit the brief, best first.
 
@@ -3751,6 +3772,10 @@ async def _try_pattern_spec(
     then falls back to the AI-generated spec path. Never raises.
     """
     if not (_PATTERN_GATE_RE.search(brief) or _ANY_DIGIT_RE.search(brief)):
+        return None
+
+    if _OWN_SHEETS_RE.search(f"{brief}\n{requirements}"):
+        _log("templates skipped: the request describes its own sheets")
         return None
 
     shortlist = _shortlist_patterns(brief)

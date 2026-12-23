@@ -60,6 +60,9 @@ def test_sheet_written_inside_another_sheet():
         (["Total", "=SUM(C2:C6)", "=SUM(D2:D6)"], ["Total", None, "=SUM(C2:C5)", "=SUM(D2:D5)"]),
         # Two totals of one column: the first is kept.
         (["Total", "=SUM(D2:D5)", "=AVERAGE(D2:D5)", None], ["Total", None, None, "=SUM(D2:D5)"]),
+        # A sum of text shows 0; a count is fine.
+        (["Total", "=SUM(B2:B5)", None, None], ["Total", None, None, None]),
+        (["Total", "=COUNTA(B2:B5)", None, None], ["Total", "=COUNTA(B2:B5)", None, None]),
         # Correct totals and other formulas stay where they are.
         (["Total", None, "=SUM(C2:C5)", "=C6*2"], ["Total", None, "=SUM(C2:C5)", "=C6*2"]),
     ],
@@ -129,3 +132,25 @@ def test_dates_from_formulas_are_shown_as_dates():
     for formula in ("=TODAY()", "=DATE(2026,1,2)", "=EDATE(TODAY(),1)"):
         assert excel_gen._default_date_format(formula) == "yyyy-mm-dd"
     assert excel_gen._default_date_format("=TODAY()-A1") is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "request_text, asks",
+    [
+        ("Break-even file with two sheets: Inputs and Projection", False),
+        ("Un budget en 3 feuilles", False),
+        ("Monthly budget: rent 900, food 400", True),
+        ("Budget for 2 people, one sheet", True),
+    ],
+)
+async def test_templates_respect_the_requested_sheets(monkeypatch, request_text, asks):
+    calls = []
+
+    async def classify(messages, **kwargs):
+        calls.append(messages)
+        return '{"pattern": "none"}'
+
+    monkeypatch.setattr(excel_gen, "_call_llm", classify)
+    assert await excel_gen._try_pattern_spec(request_text, "") is None
+    assert bool(calls) is asks
