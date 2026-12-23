@@ -880,6 +880,80 @@ async def test_omitted_direct_call_loads_schema_but_never_executes_unseen_argume
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("arguments", [{"input": "valid"}, {"text": "valid"}])
+async def test_valid_unloaded_call_to_a_safe_tool_runs_at_once(
+    agent, monkeypatch, arguments
+):
+    monkeypatch.setattr(service, "_select_tools", lambda _: set())
+    monkeypatch.setattr(agent, "runs_unloaded", True)
+    monkeypatch.setattr(agent, "param_aliases", {"text": "input"})
+    captured = script(
+        monkeypatch,
+        [
+            [{"tool_calls": [call(arguments)], "done": True}],
+            [{"content": "Done", "done": True}],
+        ],
+    )
+    events = await run()
+    assert events[-1]["event"] == "done"
+    assert [item["input"] for item in agent.executed] == ["valid"]
+    # Later calls see the schema as usual.
+    assert not captured[0]["tools"] and captured[1]["tools"]
+    assert "NOT attempted" not in str(captured[1]["messages"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "arguments",
+    [{}, {"input": 3}, {"input": "valid", "slides_count": 10}],
+    ids=["missing", "wrong type", "unknown name"],
+)
+async def test_guessed_unloaded_call_to_a_safe_tool_is_deferred(
+    agent, monkeypatch, arguments
+):
+    monkeypatch.setattr(service, "_select_tools", lambda _: set())
+    monkeypatch.setattr(agent, "runs_unloaded", True)
+    captured = script(
+        monkeypatch,
+        [
+            [{"tool_calls": [call(arguments)], "done": True}],
+            [{"tool_calls": [call({"input": "validated"})], "done": True}],
+            [{"content": "Done", "done": True}],
+        ],
+    )
+    await run()
+    assert agent.executed == [{"input": "validated"}]
+    assert "action was NOT attempted" in str(captured[1]["messages"])
+
+
+@pytest.mark.asyncio
+async def test_disabled_safe_tool_never_runs_unloaded(agent, monkeypatch):
+    monkeypatch.setattr(service, "_select_tools", lambda _: set())
+    monkeypatch.setattr(agent, "runs_unloaded", True)
+    monkeypatch.setattr(
+        config_store, "get_tool_config", lambda name: {"enabled": False}
+    )
+    script(
+        monkeypatch,
+        [
+            [{"tool_calls": [call({"input": "valid"})], "done": True}],
+            [{"content": "Done", "done": True}],
+        ],
+    )
+    await run()
+    assert not agent.executed
+
+
+def test_only_reading_and_computing_tools_run_unloaded():
+    from app.agent.base import get_tool_registry
+    from app.agent.bootstrap import register_tools
+
+    register_tools()
+    names = {t.name for t in get_tool_registry().all_tools() if t.runs_unloaded}
+    assert names == {"use_websearch", "use_webfetch", "rag_search", "use_code_exec"}
+
+
+@pytest.mark.asyncio
 async def test_discovery_details_distinguish_new_schemas_from_existing_ones():
     loader = AsyncMock(return_value=["echo", "other"])
     result = await DiscoverToolsTool().execute(

@@ -115,6 +115,10 @@ class BaseTool(ABC):
     output_formats: tuple[str, ...] = ()
     provides_evidence: bool = False
     guidance_prompt: str = ""
+    # Whether a call made before the schema was loaded may run when its
+    # arguments are valid. Only for tools that read or compute; the ones that
+    # create or change something always show their schema first.
+    runs_unloaded: bool = False
 
     # Parameter aliases — maps common names to the tool's expected kwarg names.
     # e.g. {"query": "query", "search": "query"} means both "query" and
