@@ -236,6 +236,8 @@ from app.services.inference import model_prefs
 from app.services.inference import providers
 from app.services.agent_runtime.context_compactor import context_budget
 from app.services.artifacts.excel_columns import can_be_summed, read_column
+from app.services.artifacts.excel_formulas import correct_formula, correct_sheet_names
+from app.services.artifacts.excel_recalc import calculate, is_error
 from app.services.artifacts.report_evidence import fit_evidence
 from app.services.artifacts.sources import capture_source, workbook_json
 from app.services.patterns import PATTERN_BUILDERS, PATTERN_FILLABLE, PATTERN_KEYWORDS
@@ -1485,6 +1487,32 @@ def _shift_band_refs(text: str, own_sheet: str, bands: List[_HealBand]) -> str:
     return _FORMULA_RANGE_RE.sub(repl, text)
 
 
+def _correct_formulas(spec: dict) -> None:
+    """Correct function and sheet names in every formula and chart range."""
+    names = [sheet["name"] for sheet in spec["sheets"]]
+
+    def fix(value: Any) -> Any:
+        if isinstance(value, str) and value.startswith("="):
+            return correct_formula(value, names)
+        return value
+
+    for sheet in spec["sheets"]:
+        for table in sheet.get("tables") or []:
+            table["rows"] = [[fix(v) for v in row] for row in table["rows"]]
+            if table.get("total_row"):
+                table["total_row"] = [fix(v) for v in table["total_row"]]
+        for block in sheet.get("text_blocks") or []:
+            block["text"] = fix(block["text"])
+        if sheet.get("formulas"):
+            sheet["formulas"] = [(cell, fix(f)) for cell, f in sheet["formulas"]]
+        for chart in sheet.get("charts") or []:
+            for part, key in [(chart, "categories_range")] + [
+                (series, "values_range") for series in chart["series"]
+            ]:
+                if part.get(key):
+                    part[key] = correct_sheet_names(part[key], names)
+
+
 def _full_rows(r1: int, r2: int, first: int, last: int) -> Tuple[int, int]:
     """Correct a range meant to cover all data rows but off by one at an end."""
     if last - first >= 2 and abs(r1 - first) <= 1 and abs(r2 - last) <= 1:
@@ -2259,6 +2287,8 @@ def _normalize_spec(spec: dict) -> dict:
 
         out["sheets"].append(s)
 
+    _correct_formulas(out)
+
     # Off-by-one formula heal: models routinely write table formulas
     # in the "no title" coordinate system while the rendered title
     # pushes the data one row lower. Detect via header-row references
@@ -3025,6 +3055,12 @@ def _post_process_spec(spec: Any) -> Any:
         tables = sheet.get("tables")
         if not isinstance(tables, list):
             continue
+        # An empty extra table must not make the whole workbook invalid.
+        filled = [
+            t for t in tables if not isinstance(t, dict) or t.get("headers") or t.get("rows")
+        ]
+        if filled:
+            sheet["tables"] = tables = filled
         for table in tables:
             if isinstance(table, dict):
                 _expand_total_row_shortcut(table)
@@ -4549,6 +4585,20 @@ def _workbook_summary_text(spec: dict, pattern_name: Optional[str]) -> str:
     return summary
 
 
+async def _build_checked(spec: dict, path: Path, warnings: List[str]) -> None:
+    """Write the workbook and report the formulas that give an error."""
+    await asyncio.to_thread(_build_xlsx, spec, path)
+    results = await calculate(path) or {}
+    errors = [cell for cell, value in results.items() if is_error(value)]
+    if errors:
+        sheet, cell = errors[0]
+        count = f"{len(errors)} formulas show" if len(errors) > 1 else "One formula shows"
+        warnings.append(
+            f"{count} an error in the spreadsheet, for example in cell {cell} of "
+            f"sheet {sheet!r}, and must be corrected by hand."
+        )
+
+
 async def generate_spreadsheet(
     brief: str,
     requirements: str = "",
@@ -4608,9 +4658,9 @@ async def generate_spreadsheet(
             notes=warnings,
         )
 
-    # 2. Deterministic conversion (sync/CPU-bound → thread pool)
+    # 2. Deterministic conversion, then a check of every formula
     output_path = reports_dir / f"{report_id}.xlsx"
-    await asyncio.to_thread(_build_xlsx, spec, output_path)
+    await _build_checked(spec, output_path, warnings)
 
     if not output_path.exists():
         raise RuntimeError(f"Excel file was not created: {output_path}")

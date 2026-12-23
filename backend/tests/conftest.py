@@ -59,3 +59,18 @@ def pytest_configure(config):
     from app.agent.bootstrap import register_tools
 
     register_tools()
+
+
+@pytest.fixture(autouse=True)
+def excel_calculation():
+    """Skip the LibreOffice calculation of each workbook; gives the real one."""
+    from app.services.artifacts import excel_recalc
+
+    async def unavailable(*args, **kwargs):
+        return None
+
+    real = excel_recalc.convert_legacy_document
+    # Not the shared monkeypatch fixture, for the reason given above.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(excel_recalc, "convert_legacy_document", unavailable)
+        yield real

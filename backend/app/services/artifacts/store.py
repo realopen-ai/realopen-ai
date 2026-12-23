@@ -24,6 +24,7 @@ from app.services.documents.extraction import extract, save_snapshot
 from app.services.artifacts.report_gen import _generate_pdf, _generate_docx
 from app.services.artifacts.pptx_gen import _parse_slides, _resolve_theme, _build_pptx
 from app.services.artifacts.excel_gen import validate_workbook_spec, _build_xlsx, _normalize_spec
+from app.services.artifacts.excel_recalc import calculate
 from app.services.documents.libreoffice import convert_pptx_to_pdf, _convert_office_to_pdf_in_cache
 
 MAX_READ = 12000
@@ -541,6 +542,8 @@ async def render(kind, source, settings, fmt, *, directory=None):
                 raise HTTPException(422, "; ".join(errors[:3]))
             spec = _normalize_spec(spec)
             await asyncio.to_thread(_build_xlsx, spec, output.with_suffix(".xlsx"))
+            if fmt == "xlsx":
+                await calculate(output)
             if fmt == "pdf":
                 if (
                     await _convert_office_to_pdf_in_cache(

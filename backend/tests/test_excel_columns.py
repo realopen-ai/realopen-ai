@@ -173,3 +173,9 @@ def test_title_never_replaces_the_table_above(tmp_path):
     ws = build(tmp_path, first)["S"]
     assert [c.value for c in ws[4]] == ["Total", 300]
     assert [c.value for c in ws[5]] == ["m", "v"]
+
+
+def test_empty_extra_table_is_ignored(tmp_path):
+    first = sheet()
+    first["tables"].append({"start_cell": "A9", "headers": [], "rows": []})
+    assert build(tmp_path, first)["S"].max_row == 4
