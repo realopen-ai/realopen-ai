@@ -24,6 +24,7 @@ import re
 import tempfile
 import time
 import uuid
+from collections import Counter
 from pathlib import Path
 from typing import Optional
 
@@ -46,6 +47,7 @@ from app.services.artifacts.pptx_render import (
     _is_dark,
     _luminance,
     _render_deck,
+    _labelled,
 )
 from app.services.artifacts.figures import (
     LINK_RE,
@@ -120,6 +122,8 @@ MAX_SLIDES = 25
 MAX_COMBINED = 3
 # Requests for the missing slides when the writer stops too early.
 MAX_CONTINUATIONS = 3
+# Slides to redraw when every slide of a deck is a bullet list.
+MAX_REDRAWN = 2
 
 
 async def _get_available_templates_from_db() -> list[str]:
@@ -841,6 +845,138 @@ async def _add_missing_slides(
     return parts
 
 
+_FIGURES_RE = re.compile(r"\d+(?:[.,]\d+)*")
+
+
+def _is_plain(slide: Slide) -> bool:
+    """True when the slide is drawn as an ordinary bullet list."""
+    return not (
+        slide.is_section
+        or slide.has_visuals
+        or slide.figures
+        or (len(slide.bullets) > 1 and all(map(_labelled, slide.bullets)))
+    )
+
+
+async def _ask_editor(prompt: str, content: str, model: Optional[str]) -> str:
+    """One short editing request. An empty text means the reply is not usable."""
+    model = model or await model_prefs.resolve_task_model("report")
+    data = await providers.chat_once(
+        model,
+        [
+            {"role": "system", "content": get_prompt(prompt)},
+            {"role": "user", "content": content},
+        ],
+        think=False,
+        options={"num_predict": 512},
+        timeout=120.0,
+    )
+    if "length" in (data.get("done_reason"), data.get("finish_reason")):
+        return ""
+    reply = data.get("message", {}).get("content", "").strip()
+    if reply.startswith("```"):
+        reply = reply.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+    return reply
+
+
+def _figures_table(reply: str, slide: Slide) -> str:
+    """The table in a reply, when every value is a figure copied from the slide."""
+    rows = [line.strip() for line in reply.splitlines() if line.strip().startswith("|")]
+    parsed = _parse_slides("# Table\n" + "\n".join(rows))
+    if len(parsed) != 1 or len(parsed[0].tables) != 1:
+        return ""
+    head, *body = parsed[0].tables[0]
+    text = " ".join(slide.texts())
+    values = [cell for row in body for cell in row[1:]]
+    names = [*head[1:], *(row[0] for row in body)]
+    if (
+        not 3 <= len(head) <= 4
+        or not 2 <= len(body) <= 6
+        or any(len(row) != len(head) for row in body)
+        or not all(re.search(r"\d", cell) for cell in values)
+        or not all(re.search(r"\w", name) for name in names)
+        or any(re.search(r"\d", name) for name in names)
+        or len(set(head[1:])) != len(head) - 1
+        # Each figure is copied from the slide, and not used more often than there.
+        or Counter(_FIGURES_RE.findall(" ; ".join(values))) - Counter(_FIGURES_RE.findall(text))
+        # The things compared must be named on the slide.
+        or any(name.casefold() not in text.casefold() for name in head[1:])
+    ):
+        return ""
+    return "\n".join(rows)
+
+
+def _labelled_bullets(reply: str, slide: Slide) -> str:
+    """The slide's own bullets, each with the short label from the reply."""
+    labels = [
+        re.sub(r"^\s*(?:\d+\s*[.):-]|[-*•])\s*", "", line).strip(" *:.\"")
+        for line in reply.splitlines()
+        if line.strip()
+    ]
+    if (
+        len(labels) != len(slide.bullets)
+        or len({label.casefold() for label in labels}) != len(labels)
+        or any(
+            not re.search(r"[^\W\d_]{2}", label)
+            or len(label) > 32
+            or re.search(r"[\d:|#<>]", label)
+            for label in labels
+        )
+    ):
+        return ""
+    bullets = [f"{label}: {text}" for label, text in zip(labels, slide.bullets)]
+    if not all(map(_labelled, bullets)):
+        return ""
+    return "\n".join(f"- {bullet}" for bullet in bullets)
+
+
+async def _vary_plain_deck(parts: list[str], model: Optional[str]) -> list[str]:
+    """Redraw two slides as cards or a table when a whole deck is bullet lists.
+
+    The model never rewrites a statement: it only names the bullets, or arranges
+    figures that the slide already has. Titles and notes are kept.
+    """
+    slides = [_parse_slides(part)[0] for part in parts]
+    end = _deck_end(slides)
+    content = [
+        index for index in range(1, end) if not _is_closing_slide(slides[index], index, end)
+    ]
+    if len(content) < 3 or not all(_is_plain(slides[index]) for index in content):
+        return parts
+    figures = {
+        index: len(set(_FIGURES_RE.findall(" ".join(slides[index].texts()))))
+        for index in content
+    }
+    ranked = sorted(
+        (index for index in content if 2 <= len(slides[index].bullets) <= 6),
+        key=lambda index: (-min(4, figures[index]), index % 2, index),
+    )
+    parts, changed = list(parts), 0
+    for index in ranked[: MAX_REDRAWN + 1]:
+        if changed == MAX_REDRAWN:
+            break
+        slide = slides[index]
+        try:
+            body = ""
+            if figures[index] >= 4:
+                text = "\n".join([f"# {slide.title}", *(f"- {text}" for text in slide.bullets)])
+                body = _figures_table(await _ask_editor("pptx_table", text, model), slide)
+            if not body:
+                text = "\n".join(f"{n}. {text}" for n, text in enumerate(slide.bullets, 1))
+                body = _labelled_bullets(await _ask_editor("pptx_labels", text, model), slide)
+        except Exception as exc:  # The deck is usable as it is.
+            _log("could not redraw a slide: %s", exc)
+            break
+        lines = parts[index].strip().splitlines()
+        if not body or slide.lead or not lines[0].startswith("# "):
+            _log("the redrawn slide is not usable, keeping the bullets")
+            continue
+        notes = [line for line in lines if line.lstrip().startswith(">")]
+        parts[index] = "\n" + "\n".join([lines[0], "", body, "", *notes]).strip() + "\n"
+        changed += 1
+    return parts
+
+
 async def generate_presentation(
     topic: str,
     outline: Optional[str] = None,
@@ -901,6 +1037,7 @@ async def generate_presentation(
         warnings.append(f"The deck was shortened from {len(parts)} to {cap} slides.")
         # Keep the ending (takeaways or sources) rather than stopping mid-topic.
         parts = [*parts[: cap - 1], parts[-1]] if cap > 1 else parts[:1]
+    parts = await _vary_plain_deck(parts, model)
     parts = _translate_ending(parts)
     # The saved source is precisely what is rendered, including any cap.
     rendered_source = "\n---\n".join(parts)

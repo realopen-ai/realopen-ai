@@ -1422,7 +1422,7 @@ Why shade matters
         (RuntimeError("model stopped"), False),
     ],
 )
-async def test_extra_slides_are_combined(monkeypatch, tmp_path, reply, titles):
+async def test_extra_slides_are_combined(no_redraw, monkeypatch, tmp_path, reply, titles):
     chat = AsyncMock(
         side_effect=[reply if isinstance(reply, Exception) else {"message": {"content": reply}}]
     )
@@ -1490,7 +1490,7 @@ def _content(*titles):
         (["Café", "Origine"], [RuntimeError("model stopped")], ["Café", "Origine"]),
     ],
 )
-async def test_missing_slides_are_written(monkeypatch, tmp_path, draft, replies, expected):
+async def test_missing_slides_are_written(no_redraw, monkeypatch, tmp_path, draft, replies, expected):
     chat = AsyncMock(
         side_effect=[
             reply if isinstance(reply, Exception) else {"message": {"content": reply}}
@@ -1530,3 +1530,82 @@ def test_the_ending_title_follows_the_language_of_the_deck(bullets, title):
     parts = pg._translate_ending([f"# Café\n{bullets}", f"# Key takeaways\n{bullets}"])
     assert parts[0].startswith("# Café") and parts[1].startswith(f"# {title}\n")
     assert pg._is_closing_slide(pg._parse_slides(parts[1])[0], 4, 5)
+
+
+_COSTS = (
+    "# Costs\n- Heat pumps cost £10,000 to install and gas boilers £3,700\n"
+    "- Heat pumps cost £782 a year and gas boilers £664\n\n> Say that prices vary."
+)
+_PLAIN_DECK = [
+    "# Heating\nTwo systems",
+    _COSTS,
+    "# Systems\n- Pumps move warmth\n- Boilers burn gas\n> Note.",
+    "# Choice\n- Look at your home\n- Compare grants",
+    "# Key takeaways\n- Compare first\n- Then decide",
+]
+_COST_TABLE = (
+    "| Cost | Heat pumps | Gas boilers |\n|---|---|---|\n"
+    "| Install | £10,000 | £3,700 |\n| Per year | £782 | £664 |"
+)
+
+
+def _editor(table, labels):
+    async def chat(model, messages, **kwargs):
+        is_table = messages[0]["content"] == pg.get_prompt("pptx_table")
+        return {"message": {"content": table if is_table else labels}}
+
+    return chat
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "table, accepted",
+    [
+        (_COST_TABLE, True),
+        (f"```markdown\n{_COST_TABLE}\n```", True),
+        ("NONE", False),
+        # An empty cell, words, a new or repeated figure, an unknown column.
+        (_COST_TABLE.replace("£782", "-"), False),
+        (_COST_TABLE.replace("£782", "Low"), False),
+        (_COST_TABLE.replace("£782", "£650"), False),
+        (_COST_TABLE.replace("£782", "£664"), False),
+        (_COST_TABLE.replace("Gas boilers", "Oil boilers"), False),
+    ],
+)
+async def test_figures_of_a_plain_deck_become_a_table(monkeypatch, table, accepted):
+    monkeypatch.setattr(pg.providers, "chat_once", _editor(table, "1. One\n2. Two"))
+    result = await pg._vary_plain_deck(_PLAIN_DECK, "m")
+    slide = pg._parse_slides(result[1])[0]
+    assert (slide.title, slide.notes) == ("Costs", "Say that prices vary.")
+    assert bool(slide.tables) is accepted
+    if not accepted:
+        # The bullets are kept word for word behind their label.
+        before = pg._parse_slides(_COSTS)[0].bullets
+        assert slide.bullets == [f"One: {before[0]}", f"Two: {before[1]}"]
+    assert [result[n] for n in (0, 4)] == [_PLAIN_DECK[n] for n in (0, 4)]
+    assert sum(before != after for before, after in zip(_PLAIN_DECK, result)) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "labels",
+    ["1. Same\n2. Same", "1. Only one", "1. Costs 40%\n2. Two", "1. A: b\n2. Two", "", "x" * 50],
+)
+async def test_unusable_labels_keep_the_bullets(monkeypatch, labels):
+    monkeypatch.setattr(pg.providers, "chat_once", _editor("NONE", labels))
+    assert await pg._vary_plain_deck(_PLAIN_DECK, "m") == _PLAIN_DECK
+
+
+@pytest.mark.asyncio
+async def test_a_deck_with_varied_layouts_is_not_redrawn(monkeypatch):
+    chat = AsyncMock()
+    monkeypatch.setattr(pg.providers, "chat_once", chat)
+    parts = [*_PLAIN_DECK[:2], "# Systems\n- Pumps: move warmth\n- Boilers: burn gas", *_PLAIN_DECK[3:]]
+    assert await pg._vary_plain_deck(parts, "m") == parts
+    chat.assert_not_awaited()
+
+
+@pytest.fixture
+def no_redraw(monkeypatch):
+    """Keep the layout step out of tests about the number of slides."""
+    monkeypatch.setattr(pg, "_vary_plain_deck", AsyncMock(side_effect=lambda parts, _model: parts))
