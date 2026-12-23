@@ -28,6 +28,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -1770,6 +1771,93 @@ class TestLlmFlow:
         monkeypatch.setattr(excel_gen, "_call_llm", fake_llm)
         with pytest.raises(RuntimeError, match="failed validation"):
             await excel_gen._generate_workbook_json("brief", "")
+
+    @staticmethod
+    def _rows_spec(count, **table):
+        rows = [[f"row{i}", i] for i in range(count)]
+        return json_dumps(
+            {
+                "sheets": [
+                    {
+                        "name": "S",
+                        "tables": [{"headers": ["n", "v"], "rows": rows, **table}],
+                    }
+                ]
+            }
+        )
+
+    @staticmethod
+    def _script(monkeypatch, replies):
+        """Serve model replies in order; "cut" ones reached the output limit."""
+        calls = []
+
+        async def chat(model, messages, **kwargs):
+            calls.append(messages)
+            content, cut = replies[len(calls) - 1]
+            return {
+                "message": {"content": content},
+                "done_reason": "length" if cut else "stop",
+            }
+
+        monkeypatch.setattr(excel_gen.providers, "chat_once", chat)
+        monkeypatch.setattr(
+            excel_gen,
+            "context_budget",
+            lambda *a: SimpleNamespace(window=16384, output=8192, input_limit=8192),
+        )
+        return calls
+
+    @pytest.mark.asyncio
+    async def test_cut_off_reply_is_written_again(self, monkeypatch):
+        full = self._rows_spec(30)
+        calls = self._script(monkeypatch, [(full[:300], True), (full, False)])
+        notes = []
+        spec = await excel_gen._generate_workbook_json(
+            "30 rows", "", model="m", notes=notes
+        )
+        assert len(spec["sheets"][0]["tables"][0]["rows"]) == 30
+        assert notes == []
+        assert "cut off" in calls[1][-1]["content"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("second_cut", [True, False], ids=["cut again", "sampled"])
+    async def test_incomplete_workbook_is_reported(self, monkeypatch, second_cut):
+        full = self._rows_spec(30)
+        # Ends inside row12, which must not be kept half-written.
+        first = full[: full.index("row12") + 3]
+        second = full[:200] if second_cut else self._rows_spec(4)
+        self._script(monkeypatch, [(first, True), (second, second_cut)])
+        notes = []
+        spec = await excel_gen._generate_workbook_json(
+            "30 rows", "", model="m", notes=notes
+        )
+        rows = spec["sheets"][0]["tables"][0]["rows"]
+        assert rows[-1] == ["row11", 11] and len(rows) == 12
+        assert len(notes) == 1 and "stops after 12 rows" in notes[0]
+
+    @pytest.mark.asyncio
+    async def test_empty_reply_uses_another_attempt(self, monkeypatch):
+        calls = self._script(monkeypatch, [("", False), (self._rows_spec(3), False)])
+        spec = await excel_gen._generate_workbook_json("brief", "", model="m")
+        assert spec["sheets"] and len(calls) == 2
+        assert all(m["content"] for m in calls[1])
+
+    @pytest.mark.asyncio
+    async def test_long_invalid_reply_is_not_quoted_shortened(self, monkeypatch):
+        bad = self._rows_spec(400, total_row="sum")
+        calls = self._script(monkeypatch, [(bad, False), (self._rows_spec(400), False)])
+        await excel_gen._generate_workbook_json("brief", "", model="m")
+        assert [m["role"] for m in calls[1]] == ["system", "user", "user"]
+
+    @pytest.mark.asyncio
+    async def test_rows_over_the_limit_are_reported(self, monkeypatch):
+        monkeypatch.setattr(excel_gen, "MAX_ROWS_PER_TABLE", 10)
+        self._script(monkeypatch, [(self._rows_spec(12), False)])
+        notes = []
+        await excel_gen._generate_workbook_json("brief", "", model="m", notes=notes)
+        assert notes == [
+            "A table in sheet 'S' only has the first 10 of its 12 rows."
+        ]
 
     @pytest.mark.asyncio
     async def test_fenced_output_handled(self, monkeypatch):

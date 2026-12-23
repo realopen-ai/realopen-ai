@@ -235,6 +235,10 @@ from app.services.chat.temporary import report_output_directory
 from app.services.inference import model_prefs
 from app.services.inference import providers
 from app.services.agent_runtime.context_compactor import context_budget
+from app.services.artifacts.excel_columns import can_be_summed, read_column
+from app.services.artifacts.excel_series import can_continue, next_label
+from app.services.artifacts.excel_formulas import correct_formula, correct_sheet_names
+from app.services.artifacts.excel_recalc import calculate, is_error
 from app.services.artifacts.report_evidence import fit_evidence
 from app.services.artifacts.sources import capture_source, workbook_json
 from app.services.patterns import PATTERN_BUILDERS, PATTERN_FILLABLE, PATTERN_KEYWORDS
@@ -261,7 +265,7 @@ MAX_TEXT_BLOCKS_PER_SHEET = 30
 MAX_CHARTS_PER_SHEET = 6
 MAX_SERIES_PER_CHART = 8
 MAX_HEADERS_PER_TABLE = 40
-MAX_ROWS_PER_TABLE = 500  # explicit rows in the JSON
+MAX_ROWS_PER_TABLE = 5000  # explicit rows in the JSON
 MAX_FILL_DOWN_ROWS = 5000  # expanded rows via fill_down
 MAX_TOTAL_CELLS = 60_000
 MAX_ROW_INDEX = 1_048_576  # Excel hard limit
@@ -419,6 +423,8 @@ def _default_date_format(value: Any) -> Optional[str]:
     if isinstance(value, _datetime):
         return "yyyy-mm-dd hh:mm:ss"
     if isinstance(value, _date):
+        return "yyyy-mm-dd"
+    if isinstance(value, str) and re.match(r"=(?:TODAY|DATE|EDATE|EOMONTH)\([^()]*(?:\(\))?[^()]*\)$", value):
         return "yyyy-mm-dd"
     return None
 
@@ -1484,6 +1490,139 @@ def _shift_band_refs(text: str, own_sheet: str, bands: List[_HealBand]) -> str:
     return _FORMULA_RANGE_RE.sub(repl, text)
 
 
+def _correct_formulas(spec: dict) -> None:
+    """Correct function and sheet names in every formula and chart range."""
+    names = [sheet["name"] for sheet in spec["sheets"]]
+
+    def fix(value: Any) -> Any:
+        if isinstance(value, str) and value.startswith("="):
+            return correct_formula(value, names)
+        return value
+
+    for sheet in spec["sheets"]:
+        for table in sheet.get("tables") or []:
+            table["rows"] = [[fix(v) for v in row] for row in table["rows"]]
+            if table.get("total_row"):
+                table["total_row"] = [fix(v) for v in table["total_row"]]
+        for block in sheet.get("text_blocks") or []:
+            block["text"] = fix(block["text"])
+        if sheet.get("formulas"):
+            sheet["formulas"] = [(cell, fix(f)) for cell, f in sheet["formulas"]]
+        for chart in sheet.get("charts") or []:
+            for part, key in [(chart, "categories_range")] + [
+                (series, "values_range") for series in chart["series"]
+            ]:
+                if part.get(key):
+                    part[key] = correct_sheet_names(part[key], names)
+
+
+def _is_table_data(cell: str, tables: List[dict]) -> bool:
+    """Whether a cell holds a header or a written value of a table."""
+    row, col = cell_to_indices(cell)
+    for table in tables:
+        header, first, _last, col_lo, col_hi = _table_geometry(table)
+        if not col_lo <= col <= col_hi:
+            continue
+        if row == header:
+            return True
+        if first <= row < first + len(table["rows"]):
+            value = table["rows"][row - first][col - col_lo]
+            if value is not None and not str(value).startswith("="):
+                return True
+    return False
+
+
+def _full_rows(r1: int, r2: int, first: int, last: int) -> Tuple[int, int]:
+    """Correct a range meant to cover all data rows, which starts one row off,
+    misses the last row or runs past it."""
+    if last - first >= 2 and abs(r1 - first) <= 1 and r2 >= last - 1:
+        return first, last
+    return r1, r2
+
+
+def _cover_all_rows_in_totals(spec: dict) -> None:
+    """Make total formulas cover every data row: =AVERAGE(B3:B7) → B3:B8."""
+    for sheet in spec["sheets"]:
+        for table in sheet.get("tables") or []:
+            geometry = _table_geometry(table)
+            if geometry is None or not table.get("total_row"):
+                continue
+            _header, first, last, col_lo, col_hi = geometry
+
+            def fix(m: "re.Match") -> str:
+                c1, r1, c2, r2 = m.groups()
+                letter = c1.replace("$", "").upper()
+                if "!" in m[0] or not c2 or letter != c2.replace("$", "").upper():
+                    return m[0]
+                if not col_lo <= column_index_from_string(letter) <= col_hi:
+                    return m[0]
+                start, end = _full_rows(int(r1), int(r2), first, last)
+                return f"{c1}{start}:{c2}{end}"
+
+            table["total_row"] = [
+                _FORMULA_RANGE_RE.sub(fix, v)
+                if isinstance(v, str) and v.startswith("=")
+                else v
+                for v in table["total_row"]
+            ]
+            _align_total_row(table, first, last, col_lo)
+
+
+_COLUMN_TOTAL_RE = re.compile(
+    r"^=[A-Z]+\(\$?([A-Z]{1,3})\$?(\d+):\$?([A-Z]{1,3})\$?(\d+)\)$", re.IGNORECASE
+)
+
+
+def _align_total_row(table: dict, first: int, last: int, col_lo: int) -> None:
+    """Put every column total under the column it adds up.
+
+    A total of a column that only holds text is removed: it would show 0.
+    """
+
+    def only_text(column: int) -> bool:
+        values = [row[column] for row in table["rows"] if row[column] is not None]
+        return bool(values) and all(
+            isinstance(v, str) and not v.startswith("=") for v in values
+        )
+
+    total = table["total_row"]
+    owner: Dict[int, int] = {}  # position of a column total → its column
+    for i, value in enumerate(total):
+        m = _COLUMN_TOTAL_RE.match(value) if isinstance(value, str) else None
+        if m and m[1].upper() == m[3].upper() and (int(m[2]), int(m[4])) == (first, last):
+            column = column_index_from_string(m[1].upper()) - col_lo
+            if 0 <= column < len(total):
+                owner[i] = column
+    if all(i == column and not only_text(column) for i, column in owner.items()):
+        return
+    aligned = [None if i in owner else value for i, value in enumerate(total)]
+    for i, column in owner.items():
+        counts = total[i].upper().startswith("=COUNT")
+        if only_text(column) and not counts:
+            continue
+        if aligned[column] is None:  # the first total of a column wins
+            aligned[column] = total[i]
+    table["total_row"] = aligned
+
+
+def _drop_overlapping_titles(tables: List[dict]) -> None:
+    """Drop a table title that would replace a cell of the table above it.
+
+    The table itself stays in place, so formulas and charts are still right.
+    """
+    for table in tables:
+        if not table.get("title"):
+            continue
+        row, col = cell_to_indices(table["start_cell"])
+        for other in tables:
+            rect = _table_rect(other) if other is not table else None
+            if rect and rect[0] <= row <= rect[2] and rect[1] <= col <= rect[3]:
+                _log("title %r dropped: it overlaps another table", table["title"])
+                del table["title"]
+                table["start_cell"] = f"{get_column_letter(col)}{row + 1}"
+                break
+
+
 def _heal_off_by_one_formula_rows(spec: dict) -> None:
     """Detect and repair one-row-low formula references (see above).
 
@@ -1633,6 +1772,10 @@ def _clamp(value: Any, lo: float, hi: float, default: float) -> float:
     return max(lo, min(hi, v))
 
 
+class _Text(str):
+    """A cell that looks like a number but must stay text."""
+
+
 def _coerce_cell_value(value: Any) -> Any:
     """Coerce LLM cell values into openpyxl-friendly values.
 
@@ -1650,6 +1793,8 @@ def _coerce_cell_value(value: Any) -> Any:
     """
     if isinstance(value, (_date, _datetime)):
         return value
+    if isinstance(value, _Text):
+        return _sanitize_cell_text(str(value))
     if isinstance(value, str):
         s = value.strip()
         if s and _INT_STR_RE.match(s) and len(s) < 16:
@@ -2014,9 +2159,29 @@ def _normalize_spec(spec: dict) -> dict:
             nrows = len(headers)
             rows_raw = (table.get("rows") or [])[:MAX_ROWS_PER_TABLE]
             rows = []
+            start_col = _start_column(table)
+            # number formats: resolve header names → column letters
+            formats: Dict[int, str] = {}
+            numfmts: Dict[str, str] = {}
+            nf = table.get("number_formats")
+            for key, fmt in (nf if isinstance(nf, dict) else {}).items():
+                if not valid_number_format(fmt):
+                    continue
+                position = _column_position(key, headers, start_col)
+                if position is not None:
+                    formats[position] = fmt
+                elif re.match(r"^[A-Za-z]{1,3}$", str(key)):
+                    numfmts[str(key).upper()] = fmt
+            tr = table.get("total_row")
+            rows_raw, tr = _read_table_values(
+                headers,
+                [row if isinstance(row, list) else [row] for row in rows_raw],
+                tr,
+                formats,
+            )
+            for position, fmt in formats.items():
+                numfmts[get_column_letter(start_col + position)] = fmt
             for row in rows_raw:
-                if not isinstance(row, list):
-                    row = [row]
                 row = row[:nrows] + [None] * (nrows - len(row[:nrows]))  # pad/truncate
                 rows.append([_coerce_cell_value(v) for v in row])
 
@@ -2032,6 +2197,9 @@ def _normalize_spec(spec: dict) -> dict:
                     exclude_cols = [
                         str(c).upper() for c in fd["exclude_columns"][:nrows]
                     ]
+            if fill_down_rows and not can_continue(rows):
+                _log("fill_down ignored: the rows are a list, not a pattern")
+                fill_down_rows = 0
             total_rows = len(rows) + fill_down_rows
             if total_rows > MAX_FILL_DOWN_ROWS:
                 fill_down_rows = MAX_FILL_DOWN_ROWS - len(rows)
@@ -2047,23 +2215,6 @@ def _normalize_spec(spec: dict) -> dict:
                         "right",
                     ):
                         aligns[str(key).upper()] = align
-
-            # number formats: resolve header names → column letters
-            numfmts: Dict[str, str] = {}
-            nf = table.get("number_formats")
-            if isinstance(nf, dict):
-                for key, fmt in nf.items():
-                    if not valid_number_format(fmt):
-                        continue
-                    k = str(key)
-                    if re.match(r"^[A-Za-z]{1,3}$", k):
-                        numfmts[k.upper()] = fmt
-                    else:
-                        # header-name lookup (case-insensitive)
-                        for hi, h in enumerate(headers):
-                            if h.strip().lower() == k.strip().lower():
-                                numfmts[get_column_letter(hi + 1)] = fmt
-                                break
 
             tnorm: Dict[str, Any] = {
                 "start_cell": (
@@ -2086,8 +2237,7 @@ def _normalize_spec(spec: dict) -> dict:
             }
             if isinstance(table.get("title"), str) and table["title"].strip():
                 tnorm["title"] = _sanitize_cell_text(table["title"])[:300]
-            tr = table.get("total_row")
-            if isinstance(tr, list) and tr:
+            if tr:
                 tr = tr[:nrows] + [None] * (nrows - len(tr[:nrows]))
                 tnorm["total_row"] = [_coerce_cell_value(v) for v in tr]
             hs = table.get("header_style")
@@ -2119,6 +2269,7 @@ def _normalize_spec(spec: dict) -> dict:
                 if not f.startswith("="):
                     f = "=" + f
                 good.append((cell.upper(), _sanitize_cell_text(f)))
+            good = [pair for pair in good if not _is_table_data(pair[0], tables)]
             if good:
                 s["formulas"] = good
 
@@ -2194,8 +2345,11 @@ def _normalize_spec(spec: dict) -> dict:
                 s.pop("text_blocks", None)
         elif blocks:
             s["text_blocks"] = blocks
+        _drop_overlapping_titles(tables)
 
         out["sheets"].append(s)
+
+    _correct_formulas(out)
 
     # Off-by-one formula heal: models routinely write table formulas
     # in the "no title" coordinate system while the rendered title
@@ -2203,6 +2357,7 @@ def _normalize_spec(spec: dict) -> dict:
     # and shift the model's in-band refs down 1 row — including
     # cross-sheet refs, sheet formulas, charts and freeze panes.
     _heal_off_by_one_formula_rows(out)
+    _cover_all_rows_in_totals(out)
 
     return out
 
@@ -2239,6 +2394,8 @@ def _repair_json_text(src: str) -> Optional[str]:
     - ``}`` arriving while an array is open  → insert the missing ``]``
     - ``]`` arriving while an object is open → insert the missing ``}``
     - a value starting right after a finished value → insert ``,``
+    - a row of a list of rows that starts without its ``[`` → insert it
+    - a number format without quotes (``"D":#,##0.00``) → quoted
     - a trailing comma before a closer → dropped
     - everything after the root object closes → truncated
     - an unterminated string at end of input → closed
@@ -2253,6 +2410,7 @@ def _repair_json_text(src: str) -> Optional[str]:
 
     out: List[str] = []
     stack: List[str] = []  # open containers, bottom → top ("{" or "[")
+    of_rows: List[bool] = []  # same depth: whether it is a list of lists
     in_string = False
     escape = False
     prev_sig = ""  # last significant char emitted outside strings
@@ -2282,6 +2440,24 @@ def _repair_json_text(src: str) -> Optional[str]:
         if c in " \t\r\n":
             continue
 
+        if c == "#" and prev_sig == ":":
+            # The format may hold commas: it ends before the next key.
+            end = re.search(r',\s*"|[}\]]', src[i:])
+            stop = i + end.start() if end else n
+            out.append(json.dumps(src[i - 1 : stop].strip()))
+            prev_sig = '"'
+            i = stop
+            continue
+
+        starts_value = c == '"' or (prev_sig == "," and c in "-0123456789tfn")
+        if starts_value and stack and of_rows[-1]:
+            if _value_end():
+                out.append(",")
+            out.append("[")
+            stack.append("[")
+            of_rows.append(False)
+            prev_sig = "["
+
         if c == '"':
             # A string directly after a finished value = a missing
             # comma (next array element, or the next object key).
@@ -2296,8 +2472,11 @@ def _repair_json_text(src: str) -> Optional[str]:
             # a missing comma between elements.
             if stack and stack[-1] == "[" and _value_end():
                 out.append(",")
+            if c == "[" and stack and stack[-1] == "[" and prev_sig == "[":
+                of_rows[-1] = True
             out.append(c)
             stack.append(c)
+            of_rows.append(False)
             prev_sig = c
             continue
 
@@ -2311,11 +2490,13 @@ def _repair_json_text(src: str) -> Optional[str]:
                 while stack and stack[-1] == "[":
                     out.append("]")
                     stack.pop()
+                    of_rows.pop()
             else:
                 # Symmetric: closed an array while an object was open.
                 while stack and stack[-1] == "{":
                     out.append("}")
                     stack.pop()
+                    of_rows.pop()
             if not stack:
                 # The root just closed — anything after this point is
                 # prose / extra data, so truncate here.
@@ -2323,6 +2504,7 @@ def _repair_json_text(src: str) -> Optional[str]:
                 break
             out.append(c)
             stack.pop()
+            of_rows.pop()
             prev_sig = c
             continue
 
@@ -2444,16 +2626,74 @@ def _sum_placeholder(col_letter: str) -> str:
     return f"=SUM({col_letter}{{first_row}}:{col_letter}{{last_row}})"
 
 
-def _table_numeric_columns(headers: List[Any], rows: List[Any]) -> set:
-    """Column indices (0-based) that carry numeric data in any row."""
-    numeric: set = set()
-    for row in rows:
-        if not isinstance(row, list):
-            row = [row]
-        for i, v in enumerate(row[: len(headers)]):
-            if isinstance(v, (int, float)) and not isinstance(v, bool):
-                numeric.add(i)
-    return numeric
+def _summable_columns(headers: List[Any], rows: List[Any]) -> set:
+    """Column indices (0-based) whose numbers can be added up."""
+    return {
+        i
+        for i, header in enumerate(headers)
+        if can_be_summed(header, [row[i] for row in rows if i < len(row)], i == 0)
+    }
+
+
+def _start_column(table: dict) -> int:
+    start = table.get("start_cell")
+    return cell_to_indices(start)[1] if is_valid_cell(start) else 1
+
+
+def _column_position(key: Any, headers: List[Any], start_col: int) -> Optional[int]:
+    """A column named by letter or header → its position in the table.
+
+    Letters are the sheet's; a table that starts further right also accepts
+    letters counted from its own first column.
+    """
+    key = str(key).strip()
+    index = None
+    if re.match(r"^[A-Za-z]{1,3}$", key):
+        index = column_index_from_string(key.upper())
+        if 0 <= index - start_col < len(headers):
+            return index - start_col
+    for i, header in enumerate(headers):
+        if str(header).strip().lower() == key.lower():
+            return i
+    return index - 1 if index is not None and index <= len(headers) else None
+
+
+def _drop_row_numbers(headers: List[Any], rows: List[Any]) -> List[Any]:
+    """Remove a leading 1, 2, 3… that has no header.
+
+    It moves every value one column to the right, and the last one is lost.
+    """
+    if (
+        rows
+        and all(isinstance(row, list) and len(row) == len(headers) + 1 for row in rows)
+        and [row[0] for row in rows] == list(range(1, len(rows) + 1))
+        and not any(isinstance(v, str) and v.startswith("=") for row in rows for v in row)
+    ):
+        return [row[1:] for row in rows]
+    return rows
+
+
+def _read_table_values(headers, rows, total_row, formats: Dict[int, str]):
+    """Read text numbers column by column → (rows, total row).
+
+    *formats* maps column positions to number formats and gets the units found.
+    Values that must stay text are wrapped in _Text.
+    """
+    rows = [list(row) for row in rows]
+    total_row = list(total_row) if isinstance(total_row, list) else None
+    for i, header in enumerate(headers):
+        cells = [row for row in rows if i < len(row)]
+        if total_row and i < len(total_row):
+            cells.append(total_row)
+        column = read_column(header, [row[i] for row in cells])
+        for row, value in zip(cells, column.values):
+            if column.keep_text and isinstance(value, str) and not value.startswith("="):
+                value = _Text(value)
+            row[i] = value
+        found = column.number_format
+        if found and (i not in formats or ("%" in found and "%" not in formats[i])):
+            formats[i] = found
+    return rows, total_row
 
 
 def _expand_total_row_shortcut(table: dict) -> None:
@@ -2463,27 +2703,46 @@ def _expand_total_row_shortcut(table: dict) -> None:
       for the remaining non-numeric columns]
     - ``{"sum_columns": ["C", "Price"]}`` → sums only the listed
       columns (letters OR header names, case-insensitive)
+    - columns whose sum means nothing (years, unit prices, rates) are left empty
     - a list → empty cells ("", null) in numeric columns are
       auto-filled with =SUM(...); non-empty values are preserved
       (a "Target"/"Budget" number must NOT be replaced by a sum)
     """
     tr = table.get("total_row")
-    if tr is None or not isinstance(table, dict):
-        return
     headers = table.get("headers")
     rows = table.get("rows")
     if not isinstance(headers, list) or not headers:
         return
     if not isinstance(rows, list) or not rows:
         return
+    rows = table["rows"] = _drop_row_numbers(headers, rows)
+    # Values beyond the last header keep a column without a name.
+    filled = [
+        i + 1
+        for row in rows
+        if isinstance(row, list)
+        for i, value in enumerate(row)
+        if value not in (None, "")
+    ]
+    if filled and max(filled) > len(headers):
+        headers = [*headers, *[""] * (max(filled) - len(headers))]
+        table["headers"] = headers
+    if tr is None:
+        return
     n = len(headers)
-    numeric = _table_numeric_columns(headers, rows)
+    start_col = _start_column(table)
+    formats: Dict[int, str] = {}
+    values, _total = _read_table_values(
+        headers, [row if isinstance(row, list) else [row] for row in rows], None, formats
+    )
+    numeric = _summable_columns(headers, values)
+    numeric -= {i for i, fmt in formats.items() if "%" in fmt}
 
     if tr is True:
         total: List[Any] = []
         for i in range(n):
             if i in numeric:
-                total.append(_sum_placeholder(get_column_letter(i + 1)))
+                total.append(_sum_placeholder(get_column_letter(start_col + i)))
             elif i == 0:
                 total.append("Total")
             else:
@@ -2496,24 +2755,13 @@ def _expand_total_row_shortcut(table: dict) -> None:
         cols = tr.get("sum_columns")
         if isinstance(cols, list):
             for c in cols:
-                cs = str(c).strip()
-                if re.match(r"^[A-Za-z]{1,3}$", cs):
-                    try:
-                        idx = column_index_from_string(cs.upper()) - 1
-                    except ValueError:
-                        continue
-                    if 0 <= idx < n:
-                        sum_idx.add(idx)
-                else:
-                    # header-name lookup (case-insensitive)
-                    for hi, h in enumerate(headers):
-                        if str(h).strip().lower() == cs.lower():
-                            sum_idx.add(hi)
-                            break
+                position = _column_position(c, headers, start_col)
+                if position is not None:
+                    sum_idx.add(position)
         total = []
         for i in range(n):
             if i in sum_idx:
-                total.append(_sum_placeholder(get_column_letter(i + 1)))
+                total.append(_sum_placeholder(get_column_letter(start_col + i)))
             elif i == 0:
                 total.append("Total")
             else:
@@ -2527,7 +2775,7 @@ def _expand_total_row_shortcut(table: dict) -> None:
             v = out[i]
             empty = v is None or (isinstance(v, str) and not v.strip())
             if empty and i in numeric:
-                out[i] = _sum_placeholder(get_column_letter(i + 1))
+                out[i] = _sum_placeholder(get_column_letter(start_col + i))
         table["total_row"] = out
 
 
@@ -2861,6 +3109,23 @@ def _expand_freeze_header(sheet: dict) -> None:
     sheet.pop("freeze_header", None)
 
 
+def _lift_nested_sheets(sheets: List[Any]) -> None:
+    """Move a sheet written inside another sheet's tables to its own place."""
+    i = 0
+    while i < len(sheets):
+        tables = sheets[i].get("tables") if isinstance(sheets[i], dict) else None
+        if isinstance(tables, list):
+            nested = [
+                t
+                for t in tables
+                if isinstance(t, dict) and "headers" not in t and isinstance(t.get("tables"), list)
+            ]
+            if nested:
+                sheets[i]["tables"] = [t for t in tables if t not in nested]
+                sheets[i + 1 : i + 1] = nested
+        i += 1
+
+
 def _post_process_spec(spec: Any) -> Any:
     """Expand LLM shortcut keys into concrete spec structures.
 
@@ -2887,6 +3152,7 @@ def _post_process_spec(spec: Any) -> Any:
     sheets = spec.get("sheets")
     if not isinstance(sheets, list):
         return spec
+    _lift_nested_sheets(sheets)
     for sheet in sheets:
         if not isinstance(sheet, dict):
             continue
@@ -2896,6 +3162,12 @@ def _post_process_spec(spec: Any) -> Any:
         tables = sheet.get("tables")
         if not isinstance(tables, list):
             continue
+        # An empty extra table must not make the whole workbook invalid.
+        filled = [
+            t for t in tables if not isinstance(t, dict) or t.get("headers") or t.get("rows")
+        ]
+        if filled:
+            sheet["tables"] = tables = filled
         for table in tables:
             if isinstance(table, dict):
                 _expand_total_row_shortcut(table)
@@ -2932,6 +3204,77 @@ _SOURCES_CUT = (
 
 class _SourcesTooLong(RuntimeError):
     """The sources do not fit whole beside these instructions."""
+
+
+class _EmptyReply(RuntimeError):
+    """The model answered nothing; another attempt may work."""
+
+
+class _ReplyCutOff(RuntimeError):
+    """The reply reached the output limit, so its end is missing."""
+
+    def __init__(self, content: str):
+        super().__init__("LLM reply was cut off at the output limit")
+        self.content = content
+
+
+# How much of a refused reply is quoted back. A longer one is not quoted: the
+# model would copy the shortened version and lose the rows after it.
+_MAX_QUOTED_REPLY = 4000
+
+
+def _complete_part(content: str) -> str:
+    """The start of a cut-off JSON reply, up to its last complete row."""
+    end = 0
+    in_string = escape = False
+    for i, c in enumerate(content):
+        if in_string:
+            if escape:
+                escape = False
+            elif c == "\\":
+                escape = True
+            elif c == '"':
+                in_string = False
+        elif c == '"':
+            in_string = True
+        elif c in "]}":
+            end = i + 1
+    return content[:end]
+
+
+def _row_count(spec: dict) -> int:
+    """Data rows of a normalized spec, with the ones fill_down adds."""
+    return sum(
+        len(t["rows"]) + (t.get("fill_down") or {}).get("rows", 0)
+        for s in spec["sheets"]
+        for t in s.get("tables", [])
+    )
+
+
+def _cut_off_warning(spec: dict) -> str:
+    return (
+        "The spreadsheet was too long to write in full. It stops after "
+        f"{_row_count(spec)} rows, so data may be missing at the end."
+    )
+
+
+def _dropped_data(spec: dict) -> List[str]:
+    """What the size limits leave out of a valid spec, told to the user."""
+    dropped = []
+    for sheet in spec["sheets"]:
+        tables = sheet.get("tables") or []
+        if len(tables) > MAX_TABLES_PER_SHEET:
+            dropped.append(
+                f"Sheet {sheet['name']!r} only has the first {MAX_TABLES_PER_SHEET} "
+                f"of its {len(tables)} tables."
+            )
+        for table in tables[:MAX_TABLES_PER_SHEET]:
+            if len(table["rows"]) > MAX_ROWS_PER_TABLE:
+                dropped.append(
+                    f"A table in sheet {sheet['name']!r} only has the first "
+                    f"{MAX_ROWS_PER_TABLE} of its {len(table['rows'])} rows."
+                )
+    return dropped
 
 
 def _add_sources(messages: List[dict], evidence, input_limit: int):
@@ -2973,7 +3316,8 @@ async def _call_llm(
     fallback defaults. The output never takes more than half the context
     window; *evidence* uses what the instructions leave free. Missing rows
     are easy to overlook, so sources that do not fit whole raise
-    _SourcesTooLong, unless *warnings* is given to collect a note for the user.
+    _SourcesTooLong, unless *warnings* is given to collect a note for the user,
+    and a reply cut at the output limit raises _ReplyCutOff.
     """
     model = model or await model_prefs.resolve_task_model("excel")
     if not model:
@@ -3006,7 +3350,9 @@ async def _call_llm(
     _log("LLM reply: %d chars", len(content))
 
     if not content.strip():
-        raise RuntimeError("LLM returned empty content for Excel generation")
+        raise _EmptyReply("LLM returned empty content for Excel generation")
+    if "length" in (data.get("done_reason"), data.get("finish_reason")):
+        raise _ReplyCutOff(content)
     return content
 
 
@@ -3029,6 +3375,8 @@ async def _generate_workbook_json(
 
     Shortcut post-processing (`total_row: true`, `freeze_header`) runs
     on EVERY attempt right after JSON extraction, before validation.
+    A reply cut at the output limit gets one shorter retry; if that is cut too,
+    the attempt with the most complete rows is used and *notes* says so.
     Raises RuntimeError when the spec is still invalid after 3 attempts.
     """
     user_content = f"Brief: {brief}"
@@ -3054,15 +3402,22 @@ async def _generate_workbook_json(
 
     last_errors: List[str] = []
     last_raw = ""
+    partial: Optional[dict] = None
     for attempt in (1, 2, 3):
         _log("LLM call %d: brief=%r", attempt, brief[:60])
+        cut = False
         try:
-            raw = await _call_llm(messages, model=model, evidence=evidence)
-        except _SourcesTooLong:
-            messages = compact
-            raw = await _call_llm(
-                messages, model=model, evidence=evidence, warnings=notes
-            )
+            try:
+                raw = await _call_llm(messages, model=model, evidence=evidence)
+            except _SourcesTooLong:
+                messages = compact
+                raw = await _call_llm(
+                    messages, model=model, evidence=evidence, warnings=notes
+                )
+        except _EmptyReply:
+            raw = ""
+        except _ReplyCutOff as e:
+            raw, cut = _complete_part(e.content), True
         last_raw = raw
         try:
             parsed = _extract_json_object(raw)
@@ -3079,7 +3434,22 @@ async def _generate_workbook_json(
             if warnings:
                 _log("validation warnings: %s", "; ".join(warnings[:8]))
             if not errors:
+                dropped = _dropped_data(parsed)
                 normalized = _normalize_spec(parsed)
+                if cut:
+                    if partial is None:
+                        partial = normalized
+                        _log("attempt %d was cut off, asking for a shorter one", attempt)
+                        messages = [
+                            *messages[:2],
+                            {"role": "user", "content": get_prompt("excel_cut_off")},
+                        ]
+                        continue
+                    partial = max(partial, normalized, key=_row_count)
+                    break
+                if partial is not None and _row_count(normalized) < _row_count(partial):
+                    break  # made shorter by leaving rows out
+                notes.extend(dropped)
                 _log(
                     "spec OK: %d sheets, %d cells",
                     len(normalized["sheets"]),
@@ -3096,9 +3466,10 @@ async def _generate_workbook_json(
         _log("attempt %d invalid: %s", attempt, "; ".join(last_errors[:5]))
         if attempt == 1:
             # Repair round: same prompt + the failed output + errors.
+            quoted = [{"role": "assistant", "content": raw}]
             messages = [
                 *messages,
-                {"role": "assistant", "content": raw[:4000]},
+                *(quoted if 0 < len(raw) <= _MAX_QUOTED_REPLY else []),
                 {
                     "role": "user",
                     "content": (
@@ -3114,6 +3485,9 @@ async def _generate_workbook_json(
             # with only the compact schema contract.
             messages = compact
 
+    if partial is not None:
+        notes.append(_cut_off_warning(partial))
+        return partial
     raise RuntimeError(
         f"Excel workbook spec failed validation after 3 attempts: "
         f"{'; '.join(last_errors[:5])} "
@@ -3181,6 +3555,14 @@ _GATE_ALTS = [
 ]
 _PATTERN_GATE_RE = re.compile(
     "|".join(sorted(set(_GATE_ALTS))) or r"(?!)",
+    re.IGNORECASE,
+)
+
+
+# "Two sheets: Inputs and Projection" — a template has its own fixed sheets.
+_OWN_SHEETS_RE = re.compile(
+    r"\b(?:[2-9]|1\d|two|three|four|five|six|deux|trois|quatre|cinq)\s+"
+    r"(?:\w+\s+)?(?:sheets|tabs|worksheets|feuilles|onglets)\b|ورقتين|ورقتان|أوراق عمل",
     re.IGNORECASE,
 )
 
@@ -3392,6 +3774,10 @@ async def _try_pattern_spec(
     if not (_PATTERN_GATE_RE.search(brief) or _ANY_DIGIT_RE.search(brief)):
         return None
 
+    if _OWN_SHEETS_RE.search(f"{brief}\n{requirements}"):
+        _log("templates skipped: the request describes its own sheets")
+        return None
+
     shortlist = _shortlist_patterns(brief)
     if not shortlist:
         # Passed the gate only via a bare digit and no pattern's
@@ -3500,7 +3886,9 @@ class _SheetWriter:
         self.sheet_name = sheet_name
         self.max_row = 0
         self.max_col = 0
-        self.table_last_rows: List[int] = []  # last DATA row per table
+        # (first column, last column, first data row, last data row) per table
+        self.table_spans: List[Tuple[int, int, int, int]] = []
+        self.book: Dict[str, _SheetWriter] = {}  # every sheet, by lowercase name
         self.table_end_rows: List[int] = []  # last row incl. total row (filters)
         # column → max content length (for auto width)
         self.col_widths: Dict[int, int] = {}
@@ -3628,6 +4016,12 @@ class _SheetWriter:
         rows: List[list] = table["rows"]
         n_explicit = len(rows)
         fd = table.get("fill_down")
+        last_row = first_data_row + n_explicit - 1 + ((fd or {}).get("rows") or 0)
+        rows = [
+            [self._expand_row_formula(v, first_data_row, last_row) for v in row]
+            for row in rows
+        ]
+        table = {**table, "rows": rows}
         if fd and fd.get("rows"):
             rows = rows + [None] * fd["rows"]  # type: ignore[list-item]
         exclude_cols = set(fd.get("exclude_columns") or []) if fd else set()
@@ -3667,8 +4061,11 @@ class _SheetWriter:
                     number_format=nf,
                 )
         last_data_row = first_data_row + len(rows) - 1 if rows else first_data_row - 1
-        self.table_last_rows.append(last_data_row)
         table_end_row = last_data_row
+
+        self.table_spans.append(
+            (start_col, start_col + ncols - 1, first_data_row, last_data_row)
+        )
 
         # Total row
         total_row = table.get("total_row")
@@ -3751,6 +4148,13 @@ class _SheetWriter:
                 out.append(shifted)
                 continue
 
+            following = next_label(
+                prev[ci] if prev and ci < len(prev) else None, value, row - origin_row
+            )
+            if following is not None:
+                out.append(following)
+                continue
+
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 if ci not in seq_diffs:
                     diff: Optional[float] = None
@@ -3779,6 +4183,15 @@ class _SheetWriter:
         return start_col
 
     @staticmethod
+    def _expand_row_formula(value: Any, first_row: int, last_row: int) -> Any:
+        """Row placeholders in a data row, fixed so that fill-down keeps them."""
+        if not isinstance(value, str) or not value.startswith("="):
+            return value
+        for name, row in (("first_row", first_row), ("last_row", last_row)):
+            value = re.sub(rf"\$?\{{{name}\}}", f"${row}", value)
+        return value
+
+    @staticmethod
     def _expand_row_placeholders(value: str, first_row: int, last_row: int) -> str:
         if "{" not in value:
             return value
@@ -3790,9 +4203,8 @@ class _SheetWriter:
         for cell_ref, formula in self.spec.get("formulas", []):
             row, col = cell_to_indices(cell_ref)
             # placeholder support relative to the last table on the sheet
-            first_row = 1
-            last_row = (
-                self.table_last_rows[-1] if self.table_last_rows else self.max_row
+            first_row, last_row = (
+                self.table_spans[-1][2:] if self.table_spans else (1, self.max_row)
             )
             formula = self._expand_row_placeholders(formula, first_row, last_row)
             self._put(row, col, formula)
@@ -3837,13 +4249,25 @@ class _SheetWriter:
         raise ValueError(f"chart references unknown sheet {sheet_name!r}")
 
     def _parse_spec_range(self, range_str: str):
-        """Parse a range string, expanding {last_row} placeholders."""
-        last_row = self.table_last_rows[-1] if self.table_last_rows else self.max_row
-        first_row = 1
-        expanded = range_str.replace("{last_row}", str(max(last_row, 1))).replace(
-            "{first_row}", str(max(first_row, 1))
+        """Parse a chart range, expanding {first_row} / {last_row}.
+
+        The rows are those of the table that holds the range's column, on the
+        range's own sheet. A range that also takes in the header or the total
+        row is corrected.
+        """
+        sheet, r1, r2, c1, c2 = parse_range(
+            _expand_placeholder(range_str, 1), self.sheet_name
         )
-        return parse_range(expanded, self.sheet_name)
+        writer = self.book.get(sheet.lower(), self)
+        spans = [span for span in writer.table_spans if span[0] <= c1 <= span[1]]
+        if "{" in range_str:
+            first, last = spans[-1][2:] if spans else (1, max(writer.max_row, 1))
+            expanded = self._expand_row_placeholders(range_str, first, max(last, 1))
+            sheet, r1, r2, c1, c2 = parse_range(expanded, self.sheet_name)
+        for _c1, _c2, first, last in spans:
+            if r1 < first or r2 > last:
+                r1, r2 = _full_rows(r1, r2, first, last)
+        return sheet, r1, r2, c1, c2
 
     def _write_chart(self, chart_spec: dict) -> None:
         ctype = chart_spec["type"]
@@ -4176,10 +4600,13 @@ def _build_xlsx(spec: dict, output_path: Path) -> None:
     wb.remove(default_ws)
 
     writers = []
+    book: Dict[str, _SheetWriter] = {}
     for sheet_spec in spec["sheets"]:
         ws = wb.create_sheet(title=sheet_spec["name"])
         writer = _SheetWriter(ws, sheet_spec, sheet_spec["name"])
         writers.append(writer)
+        writer.book = book
+        book[sheet_spec["name"].lower()] = writer
         writer.write_tables()  # tables first (structural backbone)
         writer.write_text_blocks()  # labels/headings
         writer.write_formulas()  # override anything beneath
@@ -4284,6 +4711,20 @@ def _workbook_summary_text(spec: dict, pattern_name: Optional[str]) -> str:
     return summary
 
 
+async def _build_checked(spec: dict, path: Path, warnings: List[str]) -> None:
+    """Write the workbook and report the formulas that give an error."""
+    await asyncio.to_thread(_build_xlsx, spec, path)
+    results = await calculate(path) or {}
+    errors = [cell for cell, value in results.items() if is_error(value)]
+    if errors:
+        sheet, cell = errors[0]
+        count = f"{len(errors)} formulas show" if len(errors) > 1 else "One formula shows"
+        warnings.append(
+            f"{count} an error in the spreadsheet, for example in cell {cell} of "
+            f"sheet {sheet!r}, and must be corrected by hand."
+        )
+
+
 async def generate_spreadsheet(
     brief: str,
     requirements: str = "",
@@ -4343,9 +4784,9 @@ async def generate_spreadsheet(
             notes=warnings,
         )
 
-    # 2. Deterministic conversion (sync/CPU-bound → thread pool)
+    # 2. Deterministic conversion, then a check of every formula
     output_path = reports_dir / f"{report_id}.xlsx"
-    await asyncio.to_thread(_build_xlsx, spec, output_path)
+    await _build_checked(spec, output_path, warnings)
 
     if not output_path.exists():
         raise RuntimeError(f"Excel file was not created: {output_path}")

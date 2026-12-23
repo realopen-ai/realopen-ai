@@ -1,0 +1,156 @@
+"""Mistakes that small models make in workbook replies."""
+
+from datetime import date
+
+import pytest
+
+from app.services.artifacts import excel_gen
+from app.services.artifacts.excel_series import can_continue, next_label
+
+
+def tables(*items, **sheet):
+    spec = excel_gen._post_process_spec(
+        {"sheets": [{"name": "S", "tables": list(items), **sheet}]}
+    )
+    errors, _warnings = excel_gen.validate_workbook_spec(spec)
+    assert errors == []
+    return excel_gen._normalize_spec(spec)["sheets"][0]
+
+
+def test_rows_that_start_without_a_bracket():
+    reply = (
+        '{"sheets":[{"name":"S","tables":[{"headers":["Name","Units"],"rows":'
+        '[["Widget A",120],"Widget B",85],"Widget C",-3],7,8]],"total_row":["Total",null]}]}]}'
+    )
+    spec = excel_gen._extract_json_object(reply)
+    assert spec["sheets"][0]["tables"][0] == {
+        "headers": ["Name", "Units"],
+        "rows": [["Widget A", 120], ["Widget B", 85], ["Widget C", -3], [7, 8]],
+        "total_row": ["Total", None],
+    }
+
+
+def test_number_format_without_quotes():
+    reply = '{"sheets":[],"f":{"B":"0","C":#,##0.00,"D":#,##0}}'
+    assert excel_gen._extract_json_object(reply) == {"sheets": [], "f": {"B": "0", "C": "#,##0.00", "D": "#,##0"}}
+
+
+def test_sheet_written_inside_another_sheet():
+    spec = {
+        "sheets": [
+            {
+                "name": "Sales",
+                "tables": [
+                    {"headers": ["a"], "rows": [[1]]},
+                    {"name": "Chart", "tables": [{"headers": ["b"], "rows": [[2]]}]},
+                ],
+            },
+            {"name": "Notes", "tables": []},
+        ]
+    }
+    sheets = excel_gen._post_process_spec(spec)["sheets"]
+    assert [s["name"] for s in sheets] == ["Sales", "Chart", "Notes"]
+    assert [len(s["tables"]) for s in sheets] == [1, 1, 0]
+
+
+@pytest.mark.parametrize(
+    "total, expected",
+    [
+        # One place too far to the left, and past the last row.
+        (["Total", "=SUM(C2:C6)", "=SUM(D2:D6)"], ["Total", None, "=SUM(C2:C5)", "=SUM(D2:D5)"]),
+        # Two totals of one column: the first is kept.
+        (["Total", "=SUM(D2:D5)", "=AVERAGE(D2:D5)", None], ["Total", None, None, "=SUM(D2:D5)"]),
+        # A sum of text shows 0; a count is fine.
+        (["Total", "=SUM(B2:B5)", None, None], ["Total", None, None, None]),
+        (["Total", "=COUNTA(B2:B5)", None, None], ["Total", "=COUNTA(B2:B5)", None, None]),
+        # Correct totals and other formulas stay where they are.
+        (["Total", None, "=SUM(C2:C5)", "=C6*2"], ["Total", None, "=SUM(C2:C5)", "=C6*2"]),
+    ],
+)
+def test_totals_stand_under_their_column(total, expected):
+    rows = [[name, "x", 1, 2] for name in "abcd"]
+    table = {"headers": ["Item", "Type", "Q1", "Q2"], "rows": rows, "total_row": total}
+    # The shortcut for empty cells is not under test here.
+    spec = {"sheets": [{"name": "S", "tables": [table]}]}
+    assert excel_gen._normalize_spec(spec)["sheets"][0]["tables"][0]["total_row"] == expected
+
+
+def test_a_list_of_items_is_never_copied_down():
+    lines = [[1, "Consulting", 3, 450, "=C2*D2"], [2, "Licence", 1, 120, "=C3*D3"]]
+    headers = ["No", "Description", "Quantity", "Price", "Total"]
+    table = tables({"headers": headers, "rows": lines, "fill_down": {"rows": 10}})["tables"][0]
+    assert table["fill_down"] is None
+    months = [["Jan", 300, "=B2*2"], ["Feb", 315, "=B3*2"]]
+    table = tables({"headers": ["M", "U", "R"], "rows": months, "fill_down": {"rows": 10}})
+    assert table["tables"][0]["fill_down"]["rows"] == 10
+
+
+@pytest.mark.parametrize(
+    "rows, answer",
+    [
+        ([[1, "=A1"], [2, "=A2"]], True),
+        ([["x", 5]], False),
+        ([["x", 5], ["x", 5]], False),
+        ([["Product A", 5], ["Product B", 6]], False),
+        ([["Week 1", 5], ["Week 2", 6]], True),
+        ([], False),
+    ],
+)
+def test_can_continue(rows, answer):
+    assert can_continue(rows) is answer
+
+
+@pytest.mark.parametrize(
+    "previous, value, steps, expected",
+    [
+        ("Jan", "Feb", 2, "Apr"),
+        ("novembre", "décembre", 1, "janvier"),
+        ("يناير", "فبراير", 1, "مارس"),
+        ("Month 1", "Month 2", 3, "Month 5"),
+        ("Q1", "Q1", 1, None),
+        ("Rent", "Food", 1, None),
+        (date(2026, 1, 31), date(2026, 3, 31), 1, date(2026, 5, 31)),
+        (date(2026, 1, 1), date(2026, 2, 1), 2, date(2026, 4, 1)),
+        (date(2026, 1, 1), date(2026, 1, 8), 1, date(2026, 1, 15)),
+        (1, 2, 1, None),
+    ],
+)
+def test_next_label(previous, value, steps, expected):
+    assert next_label(previous, value, steps) == expected
+
+
+def test_loose_formulas_never_replace_table_values():
+    table = {"start_cell": "A1", "headers": ["No", "Total"], "rows": [[1, None], [2, "=A3"]]}
+    formulas = [
+        {"cell": cell, "formula": "=TODAY()"} for cell in ("A1", "A2", "B2", "B3", "D9")
+    ]
+    kept = tables(table, formulas=formulas)["formulas"]
+    assert [cell for cell, _formula in kept] == ["B2", "B3", "D9"]
+
+
+def test_dates_from_formulas_are_shown_as_dates():
+    for formula in ("=TODAY()", "=DATE(2026,1,2)", "=EDATE(TODAY(),1)"):
+        assert excel_gen._default_date_format(formula) == "yyyy-mm-dd"
+    assert excel_gen._default_date_format("=TODAY()-A1") is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "request_text, asks",
+    [
+        ("Break-even file with two sheets: Inputs and Projection", False),
+        ("Un budget en 3 feuilles", False),
+        ("Monthly budget: rent 900, food 400", True),
+        ("Budget for 2 people, one sheet", True),
+    ],
+)
+async def test_templates_respect_the_requested_sheets(monkeypatch, request_text, asks):
+    calls = []
+
+    async def classify(messages, **kwargs):
+        calls.append(messages)
+        return '{"pattern": "none"}'
+
+    monkeypatch.setattr(excel_gen, "_call_llm", classify)
+    assert await excel_gen._try_pattern_spec(request_text, "") is None
+    assert bool(calls) is asks
