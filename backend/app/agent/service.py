@@ -2170,10 +2170,27 @@ async def run_agent_stream(
             # nothing to show. Never present that as a finished answer.
             if not blank_reply_retried:
                 blank_reply_retried = True
+                feedback = format_prompt("agent_blank_reply")
+                # The model often picked a tool from the catalog while thinking,
+                # but cannot call it before its schema is loaded.
+                named = [
+                    name
+                    for name in sorted(set(available_tools) - set(selected_tools))
+                    if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", thinking_content)
+                ]
+                if named:
+                    try:
+                        loaded = await load_tools(named[:3])
+                    except ToolArgumentError:
+                        loaded = []
+                    if loaded:
+                        feedback += "\n" + format_prompt(
+                            "agent_blank_reply_tools", tool_names=", ".join(loaded)
+                        )
                 messages.append(
                     {
                         "role": "user",
-                        "content": format_prompt("agent_blank_reply"),
+                        "content": feedback,
                         "metadata": {"agent_context": True, "trusted": True},
                     }
                 )
