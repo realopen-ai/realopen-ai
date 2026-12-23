@@ -235,6 +235,7 @@ from app.services.chat.temporary import report_output_directory
 from app.services.inference import model_prefs
 from app.services.inference import providers
 from app.services.agent_runtime.context_compactor import context_budget
+from app.services.artifacts.excel_columns import can_be_summed, read_column
 from app.services.artifacts.report_evidence import fit_evidence
 from app.services.artifacts.sources import capture_source, workbook_json
 from app.services.patterns import PATTERN_BUILDERS, PATTERN_FILLABLE, PATTERN_KEYWORDS
@@ -1484,6 +1485,58 @@ def _shift_band_refs(text: str, own_sheet: str, bands: List[_HealBand]) -> str:
     return _FORMULA_RANGE_RE.sub(repl, text)
 
 
+def _full_rows(r1: int, r2: int, first: int, last: int) -> Tuple[int, int]:
+    """Correct a range meant to cover all data rows but off by one at an end."""
+    if last - first >= 2 and abs(r1 - first) <= 1 and abs(r2 - last) <= 1:
+        return first, last
+    return r1, r2
+
+
+def _cover_all_rows_in_totals(spec: dict) -> None:
+    """Make total formulas cover every data row: =AVERAGE(B3:B7) → B3:B8."""
+    for sheet in spec["sheets"]:
+        for table in sheet.get("tables") or []:
+            geometry = _table_geometry(table)
+            if geometry is None or not table.get("total_row"):
+                continue
+            _header, first, last, col_lo, col_hi = geometry
+
+            def fix(m: "re.Match") -> str:
+                c1, r1, c2, r2 = m.groups()
+                letter = c1.replace("$", "").upper()
+                if "!" in m[0] or not c2 or letter != c2.replace("$", "").upper():
+                    return m[0]
+                if not col_lo <= column_index_from_string(letter) <= col_hi:
+                    return m[0]
+                start, end = _full_rows(int(r1), int(r2), first, last)
+                return f"{c1}{start}:{c2}{end}"
+
+            table["total_row"] = [
+                _FORMULA_RANGE_RE.sub(fix, v)
+                if isinstance(v, str) and v.startswith("=")
+                else v
+                for v in table["total_row"]
+            ]
+
+
+def _drop_overlapping_titles(tables: List[dict]) -> None:
+    """Drop a table title that would replace a cell of the table above it.
+
+    The table itself stays in place, so formulas and charts are still right.
+    """
+    for table in tables:
+        if not table.get("title"):
+            continue
+        row, col = cell_to_indices(table["start_cell"])
+        for other in tables:
+            rect = _table_rect(other) if other is not table else None
+            if rect and rect[0] <= row <= rect[2] and rect[1] <= col <= rect[3]:
+                _log("title %r dropped: it overlaps another table", table["title"])
+                del table["title"]
+                table["start_cell"] = f"{get_column_letter(col)}{row + 1}"
+                break
+
+
 def _heal_off_by_one_formula_rows(spec: dict) -> None:
     """Detect and repair one-row-low formula references (see above).
 
@@ -1633,6 +1686,10 @@ def _clamp(value: Any, lo: float, hi: float, default: float) -> float:
     return max(lo, min(hi, v))
 
 
+class _Text(str):
+    """A cell that looks like a number but must stay text."""
+
+
 def _coerce_cell_value(value: Any) -> Any:
     """Coerce LLM cell values into openpyxl-friendly values.
 
@@ -1650,6 +1707,8 @@ def _coerce_cell_value(value: Any) -> Any:
     """
     if isinstance(value, (_date, _datetime)):
         return value
+    if isinstance(value, _Text):
+        return _sanitize_cell_text(str(value))
     if isinstance(value, str):
         s = value.strip()
         if s and _INT_STR_RE.match(s) and len(s) < 16:
@@ -2014,9 +2073,29 @@ def _normalize_spec(spec: dict) -> dict:
             nrows = len(headers)
             rows_raw = (table.get("rows") or [])[:MAX_ROWS_PER_TABLE]
             rows = []
+            start_col = _start_column(table)
+            # number formats: resolve header names → column letters
+            formats: Dict[int, str] = {}
+            numfmts: Dict[str, str] = {}
+            nf = table.get("number_formats")
+            for key, fmt in (nf if isinstance(nf, dict) else {}).items():
+                if not valid_number_format(fmt):
+                    continue
+                position = _column_position(key, headers, start_col)
+                if position is not None:
+                    formats[position] = fmt
+                elif re.match(r"^[A-Za-z]{1,3}$", str(key)):
+                    numfmts[str(key).upper()] = fmt
+            tr = table.get("total_row")
+            rows_raw, tr = _read_table_values(
+                headers,
+                [row if isinstance(row, list) else [row] for row in rows_raw],
+                tr,
+                formats,
+            )
+            for position, fmt in formats.items():
+                numfmts[get_column_letter(start_col + position)] = fmt
             for row in rows_raw:
-                if not isinstance(row, list):
-                    row = [row]
                 row = row[:nrows] + [None] * (nrows - len(row[:nrows]))  # pad/truncate
                 rows.append([_coerce_cell_value(v) for v in row])
 
@@ -2048,23 +2127,6 @@ def _normalize_spec(spec: dict) -> dict:
                     ):
                         aligns[str(key).upper()] = align
 
-            # number formats: resolve header names → column letters
-            numfmts: Dict[str, str] = {}
-            nf = table.get("number_formats")
-            if isinstance(nf, dict):
-                for key, fmt in nf.items():
-                    if not valid_number_format(fmt):
-                        continue
-                    k = str(key)
-                    if re.match(r"^[A-Za-z]{1,3}$", k):
-                        numfmts[k.upper()] = fmt
-                    else:
-                        # header-name lookup (case-insensitive)
-                        for hi, h in enumerate(headers):
-                            if h.strip().lower() == k.strip().lower():
-                                numfmts[get_column_letter(hi + 1)] = fmt
-                                break
-
             tnorm: Dict[str, Any] = {
                 "start_cell": (
                     table["start_cell"].upper()
@@ -2086,8 +2148,7 @@ def _normalize_spec(spec: dict) -> dict:
             }
             if isinstance(table.get("title"), str) and table["title"].strip():
                 tnorm["title"] = _sanitize_cell_text(table["title"])[:300]
-            tr = table.get("total_row")
-            if isinstance(tr, list) and tr:
+            if tr:
                 tr = tr[:nrows] + [None] * (nrows - len(tr[:nrows]))
                 tnorm["total_row"] = [_coerce_cell_value(v) for v in tr]
             hs = table.get("header_style")
@@ -2194,6 +2255,7 @@ def _normalize_spec(spec: dict) -> dict:
                 s.pop("text_blocks", None)
         elif blocks:
             s["text_blocks"] = blocks
+        _drop_overlapping_titles(tables)
 
         out["sheets"].append(s)
 
@@ -2203,6 +2265,7 @@ def _normalize_spec(spec: dict) -> dict:
     # and shift the model's in-band refs down 1 row — including
     # cross-sheet refs, sheet formulas, charts and freeze panes.
     _heal_off_by_one_formula_rows(out)
+    _cover_all_rows_in_totals(out)
 
     return out
 
@@ -2444,16 +2507,74 @@ def _sum_placeholder(col_letter: str) -> str:
     return f"=SUM({col_letter}{{first_row}}:{col_letter}{{last_row}})"
 
 
-def _table_numeric_columns(headers: List[Any], rows: List[Any]) -> set:
-    """Column indices (0-based) that carry numeric data in any row."""
-    numeric: set = set()
-    for row in rows:
-        if not isinstance(row, list):
-            row = [row]
-        for i, v in enumerate(row[: len(headers)]):
-            if isinstance(v, (int, float)) and not isinstance(v, bool):
-                numeric.add(i)
-    return numeric
+def _summable_columns(headers: List[Any], rows: List[Any]) -> set:
+    """Column indices (0-based) whose numbers can be added up."""
+    return {
+        i
+        for i, header in enumerate(headers)
+        if can_be_summed(header, [row[i] for row in rows if i < len(row)], i == 0)
+    }
+
+
+def _start_column(table: dict) -> int:
+    start = table.get("start_cell")
+    return cell_to_indices(start)[1] if is_valid_cell(start) else 1
+
+
+def _column_position(key: Any, headers: List[Any], start_col: int) -> Optional[int]:
+    """A column named by letter or header → its position in the table.
+
+    Letters are the sheet's; a table that starts further right also accepts
+    letters counted from its own first column.
+    """
+    key = str(key).strip()
+    index = None
+    if re.match(r"^[A-Za-z]{1,3}$", key):
+        index = column_index_from_string(key.upper())
+        if 0 <= index - start_col < len(headers):
+            return index - start_col
+    for i, header in enumerate(headers):
+        if str(header).strip().lower() == key.lower():
+            return i
+    return index - 1 if index is not None and index <= len(headers) else None
+
+
+def _drop_row_numbers(headers: List[Any], rows: List[Any]) -> List[Any]:
+    """Remove a leading 1, 2, 3… that has no header.
+
+    It moves every value one column to the right, and the last one is lost.
+    """
+    if (
+        rows
+        and all(isinstance(row, list) and len(row) == len(headers) + 1 for row in rows)
+        and [row[0] for row in rows] == list(range(1, len(rows) + 1))
+        and not any(isinstance(v, str) and v.startswith("=") for row in rows for v in row)
+    ):
+        return [row[1:] for row in rows]
+    return rows
+
+
+def _read_table_values(headers, rows, total_row, formats: Dict[int, str]):
+    """Read text numbers column by column → (rows, total row).
+
+    *formats* maps column positions to number formats and gets the units found.
+    Values that must stay text are wrapped in _Text.
+    """
+    rows = [list(row) for row in rows]
+    total_row = list(total_row) if isinstance(total_row, list) else None
+    for i, header in enumerate(headers):
+        cells = [row for row in rows if i < len(row)]
+        if total_row and i < len(total_row):
+            cells.append(total_row)
+        column = read_column(header, [row[i] for row in cells])
+        for row, value in zip(cells, column.values):
+            if column.keep_text and isinstance(value, str) and not value.startswith("="):
+                value = _Text(value)
+            row[i] = value
+        found = column.number_format
+        if found and (i not in formats or ("%" in found and "%" not in formats[i])):
+            formats[i] = found
+    return rows, total_row
 
 
 def _expand_total_row_shortcut(table: dict) -> None:
@@ -2463,27 +2584,46 @@ def _expand_total_row_shortcut(table: dict) -> None:
       for the remaining non-numeric columns]
     - ``{"sum_columns": ["C", "Price"]}`` → sums only the listed
       columns (letters OR header names, case-insensitive)
+    - columns whose sum means nothing (years, unit prices, rates) are left empty
     - a list → empty cells ("", null) in numeric columns are
       auto-filled with =SUM(...); non-empty values are preserved
       (a "Target"/"Budget" number must NOT be replaced by a sum)
     """
     tr = table.get("total_row")
-    if tr is None or not isinstance(table, dict):
-        return
     headers = table.get("headers")
     rows = table.get("rows")
     if not isinstance(headers, list) or not headers:
         return
     if not isinstance(rows, list) or not rows:
         return
+    rows = table["rows"] = _drop_row_numbers(headers, rows)
+    # Values beyond the last header keep a column without a name.
+    filled = [
+        i + 1
+        for row in rows
+        if isinstance(row, list)
+        for i, value in enumerate(row)
+        if value not in (None, "")
+    ]
+    if filled and max(filled) > len(headers):
+        headers = [*headers, *[""] * (max(filled) - len(headers))]
+        table["headers"] = headers
+    if tr is None:
+        return
     n = len(headers)
-    numeric = _table_numeric_columns(headers, rows)
+    start_col = _start_column(table)
+    formats: Dict[int, str] = {}
+    values, _total = _read_table_values(
+        headers, [row if isinstance(row, list) else [row] for row in rows], None, formats
+    )
+    numeric = _summable_columns(headers, values)
+    numeric -= {i for i, fmt in formats.items() if "%" in fmt}
 
     if tr is True:
         total: List[Any] = []
         for i in range(n):
             if i in numeric:
-                total.append(_sum_placeholder(get_column_letter(i + 1)))
+                total.append(_sum_placeholder(get_column_letter(start_col + i)))
             elif i == 0:
                 total.append("Total")
             else:
@@ -2496,24 +2636,13 @@ def _expand_total_row_shortcut(table: dict) -> None:
         cols = tr.get("sum_columns")
         if isinstance(cols, list):
             for c in cols:
-                cs = str(c).strip()
-                if re.match(r"^[A-Za-z]{1,3}$", cs):
-                    try:
-                        idx = column_index_from_string(cs.upper()) - 1
-                    except ValueError:
-                        continue
-                    if 0 <= idx < n:
-                        sum_idx.add(idx)
-                else:
-                    # header-name lookup (case-insensitive)
-                    for hi, h in enumerate(headers):
-                        if str(h).strip().lower() == cs.lower():
-                            sum_idx.add(hi)
-                            break
+                position = _column_position(c, headers, start_col)
+                if position is not None:
+                    sum_idx.add(position)
         total = []
         for i in range(n):
             if i in sum_idx:
-                total.append(_sum_placeholder(get_column_letter(i + 1)))
+                total.append(_sum_placeholder(get_column_letter(start_col + i)))
             elif i == 0:
                 total.append("Total")
             else:
@@ -2527,7 +2656,7 @@ def _expand_total_row_shortcut(table: dict) -> None:
             v = out[i]
             empty = v is None or (isinstance(v, str) and not v.strip())
             if empty and i in numeric:
-                out[i] = _sum_placeholder(get_column_letter(i + 1))
+                out[i] = _sum_placeholder(get_column_letter(start_col + i))
         table["total_row"] = out
 
 
@@ -3602,7 +3731,9 @@ class _SheetWriter:
         self.sheet_name = sheet_name
         self.max_row = 0
         self.max_col = 0
-        self.table_last_rows: List[int] = []  # last DATA row per table
+        # (first column, last column, first data row, last data row) per table
+        self.table_spans: List[Tuple[int, int, int, int]] = []
+        self.book: Dict[str, _SheetWriter] = {}  # every sheet, by lowercase name
         self.table_end_rows: List[int] = []  # last row incl. total row (filters)
         # column → max content length (for auto width)
         self.col_widths: Dict[int, int] = {}
@@ -3730,6 +3861,12 @@ class _SheetWriter:
         rows: List[list] = table["rows"]
         n_explicit = len(rows)
         fd = table.get("fill_down")
+        last_row = first_data_row + n_explicit - 1 + ((fd or {}).get("rows") or 0)
+        rows = [
+            [self._expand_row_formula(v, first_data_row, last_row) for v in row]
+            for row in rows
+        ]
+        table = {**table, "rows": rows}
         if fd and fd.get("rows"):
             rows = rows + [None] * fd["rows"]  # type: ignore[list-item]
         exclude_cols = set(fd.get("exclude_columns") or []) if fd else set()
@@ -3769,8 +3906,11 @@ class _SheetWriter:
                     number_format=nf,
                 )
         last_data_row = first_data_row + len(rows) - 1 if rows else first_data_row - 1
-        self.table_last_rows.append(last_data_row)
         table_end_row = last_data_row
+
+        self.table_spans.append(
+            (start_col, start_col + ncols - 1, first_data_row, last_data_row)
+        )
 
         # Total row
         total_row = table.get("total_row")
@@ -3881,6 +4021,15 @@ class _SheetWriter:
         return start_col
 
     @staticmethod
+    def _expand_row_formula(value: Any, first_row: int, last_row: int) -> Any:
+        """Row placeholders in a data row, fixed so that fill-down keeps them."""
+        if not isinstance(value, str) or not value.startswith("="):
+            return value
+        for name, row in (("first_row", first_row), ("last_row", last_row)):
+            value = re.sub(rf"\$?\{{{name}\}}", f"${row}", value)
+        return value
+
+    @staticmethod
     def _expand_row_placeholders(value: str, first_row: int, last_row: int) -> str:
         if "{" not in value:
             return value
@@ -3892,9 +4041,8 @@ class _SheetWriter:
         for cell_ref, formula in self.spec.get("formulas", []):
             row, col = cell_to_indices(cell_ref)
             # placeholder support relative to the last table on the sheet
-            first_row = 1
-            last_row = (
-                self.table_last_rows[-1] if self.table_last_rows else self.max_row
+            first_row, last_row = (
+                self.table_spans[-1][2:] if self.table_spans else (1, self.max_row)
             )
             formula = self._expand_row_placeholders(formula, first_row, last_row)
             self._put(row, col, formula)
@@ -3939,13 +4087,25 @@ class _SheetWriter:
         raise ValueError(f"chart references unknown sheet {sheet_name!r}")
 
     def _parse_spec_range(self, range_str: str):
-        """Parse a range string, expanding {last_row} placeholders."""
-        last_row = self.table_last_rows[-1] if self.table_last_rows else self.max_row
-        first_row = 1
-        expanded = range_str.replace("{last_row}", str(max(last_row, 1))).replace(
-            "{first_row}", str(max(first_row, 1))
+        """Parse a chart range, expanding {first_row} / {last_row}.
+
+        The rows are those of the table that holds the range's column, on the
+        range's own sheet. A range that also takes in the header or the total
+        row is corrected.
+        """
+        sheet, r1, r2, c1, c2 = parse_range(
+            _expand_placeholder(range_str, 1), self.sheet_name
         )
-        return parse_range(expanded, self.sheet_name)
+        writer = self.book.get(sheet.lower(), self)
+        spans = [span for span in writer.table_spans if span[0] <= c1 <= span[1]]
+        if "{" in range_str:
+            first, last = spans[-1][2:] if spans else (1, max(writer.max_row, 1))
+            expanded = self._expand_row_placeholders(range_str, first, max(last, 1))
+            sheet, r1, r2, c1, c2 = parse_range(expanded, self.sheet_name)
+        for _c1, _c2, first, last in spans:
+            if r1 < first or r2 > last:
+                r1, r2 = _full_rows(r1, r2, first, last)
+        return sheet, r1, r2, c1, c2
 
     def _write_chart(self, chart_spec: dict) -> None:
         ctype = chart_spec["type"]
@@ -4278,10 +4438,13 @@ def _build_xlsx(spec: dict, output_path: Path) -> None:
     wb.remove(default_ws)
 
     writers = []
+    book: Dict[str, _SheetWriter] = {}
     for sheet_spec in spec["sheets"]:
         ws = wb.create_sheet(title=sheet_spec["name"])
         writer = _SheetWriter(ws, sheet_spec, sheet_spec["name"])
         writers.append(writer)
+        writer.book = book
+        book[sheet_spec["name"].lower()] = writer
         writer.write_tables()  # tables first (structural backbone)
         writer.write_text_blocks()  # labels/headings
         writer.write_formulas()  # override anything beneath
