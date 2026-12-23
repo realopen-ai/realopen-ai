@@ -1469,8 +1469,8 @@ def _content(*titles):
     [
         # The rest is requested again until the deck is complete.
         (
-            ["Café", "Origine"],
-            [_content("Café", "3/5 Commerce"), _content("4: Culture", "5/5 Points clés")],
+            ["Café", "Origine", "Commerce"],
+            [_content("Café", "4: Culture"), _content("5/5 Points clés")],
             ["Café", "Origine", "Commerce", "Culture", "Points clés"],
         ),
         # New slides go before an ending that is already there.
@@ -1486,8 +1486,8 @@ def _content(*titles):
             ["Café", "Origine", "Commerce", "Culture", "Points clés"],
         ),
         # Nothing usable: the deck stays as it is, and the user is told.
-        (["Café", "Origine"], [_content("Origine")], ["Café", "Origine"]),
-        (["Café", "Origine"], [RuntimeError("model stopped")], ["Café", "Origine"]),
+        (["Café", "Origine", "Prix"], [_content("Origine")], ["Café", "Origine", "Prix"]),
+        (["Café", "Origine", "Prix"], [RuntimeError("stopped")], ["Café", "Origine", "Prix"]),
     ],
 )
 async def test_missing_slides_are_written(monkeypatch, tmp_path, draft, replies, expected):
@@ -1530,3 +1530,41 @@ def test_the_ending_title_follows_the_language_of_the_deck(bullets, title):
     parts = pg._translate_ending([f"# Café\n{bullets}", f"# Key takeaways\n{bullets}"])
     assert parts[0].startswith("# Café") and parts[1].startswith(f"# {title}\n")
     assert pg._is_closing_slide(pg._parse_slides(parts[1])[0], 4, 5)
+
+
+def _draft(count, body="- Un\n- Deux"):
+    titles = [f"Partie {n}" for n in range(1, count - 1)]
+    return "\n---\n".join(
+        ["# Café\nHistoire", *(f"# {title}\n{body}" for title in titles), "# Points clés\n- Un\n- Deux"]
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "first, second, calls, kept",
+    [
+        # Nearly empty slides: the better of two drafts is kept.
+        (_draft(6, "Une phrase."), _draft(6), 2, "- Deux"),
+        (_draft(6, "Une phrase."), _draft(6, "Une autre."), 2, "Une phrase."),
+        (_draft(6, "Une phrase."), RuntimeError("model stopped"), 2, "Une phrase."),
+        # Fewer than half of the slides: a complete second draft is better.
+        (_draft(3, "- Court\n- Bref"), _draft(6), 2, "- Deux"),
+        # A usable draft is never written twice.
+        (_draft(6), None, 1, "- Deux"),
+        (_draft(6).replace("- Un\n- Deux", "Une phrase.", 1), None, 1, "- Deux"),
+    ],
+)
+async def test_a_thin_draft_is_written_again(monkeypatch, tmp_path, first, second, calls, kept):
+    write = AsyncMock(
+        side_effect=[
+            draft if isinstance(draft, Exception) else (draft, False) for draft in (first, second)
+        ]
+    )
+    monkeypatch.setattr(pg, "_generate_slide_markdown", write)
+    monkeypatch.setattr(pg, "_get_reports_dir", lambda: tmp_path)
+    saved = []
+    monkeypatch.setattr(pg, "capture_source", lambda *args: saved.append(args[2]))
+    result = await pg.generate_presentation("Café", model="m", slide_count=6)
+    assert write.await_count == calls
+    assert result["slide_count"] == 6
+    assert kept in saved[0].split("\n---\n")[2]
