@@ -1470,7 +1470,7 @@ def _content(*titles):
         # The rest is requested again until the deck is complete.
         (
             ["Café", "Origine"],
-            [_content("Café", "3/5 Commerce"), _content("4/5 Culture", "5/5 Points clés")],
+            [_content("Café", "3/5 Commerce"), _content("4: Culture", "5/5 Points clés")],
             ["Café", "Origine", "Commerce", "Culture", "Points clés"],
         ),
         # New slides go before an ending that is already there.
@@ -1514,3 +1514,19 @@ async def test_missing_slides_are_written(monkeypatch, tmp_path, draft, replies,
     told = [note for note in result["warnings"] if "were requested" in note]
     assert bool(told) is (len(expected) != 5)
     assert all("not a limit of the tool" in note for note in told)
+
+
+@pytest.mark.parametrize(
+    "bullets, title",
+    [
+        ("- Le café est une boisson pour les amis\n- La récolte et le commerce", "Points clés"),
+        ("- Der Kaffee ist ein Getränk für die Familie", "Das Wichtigste"),
+        ("- القهوة مشروب شائع في العالم", "أهم النقاط"),
+        ("- The history of coffee is a story of trade in the Middle East", "Key takeaways"),
+        ("- Visit Las Vegas and Los Angeles\n- Eat in El Paso", "Key takeaways"),
+    ],
+)
+def test_the_ending_title_follows_the_language_of_the_deck(bullets, title):
+    parts = pg._translate_ending([f"# Café\n{bullets}", f"# Key takeaways\n{bullets}"])
+    assert parts[0].startswith("# Café") and parts[1].startswith(f"# {title}\n")
+    assert pg._is_closing_slide(pg._parse_slides(parts[1])[0], 4, 5)

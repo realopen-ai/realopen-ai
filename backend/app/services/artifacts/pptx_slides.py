@@ -197,10 +197,10 @@ def _parse_slides(markdown_content: str) -> list[Slide]:
 
 _CLOSING_RE = re.compile(
     r"thank\s*you|questions\b|conclusion|key\s*takeaways?|summary|q&a"
-    r"|points?\s+cl[ée]s?\b|à\s+retenir|en\s+résumé|\bmerci\b|شكرا|الخلاصة|الخاتمة",
+    r"|points?\s+cl[ée]s?\b|à\s+retenir|en\s+résumé|\bmerci\b|شكرا|الخلاصة|الخاتمة|أهم\s+النقاط|puntos\s+clave|das\s+wichtigste",
     re.IGNORECASE,
 )
-_SOURCES_RE = re.compile(r"^(sources|r[eé]f[eé]rences|المصادر|المراجع)(\s*:.*| (used|cited|consulted)\b.*| and references)?$", re.IGNORECASE)
+_SOURCES_RE = re.compile(r"^(sources|r[eé]f[eé]rences|fuentes|quellen|المصادر|المراجع)(\s*:.*| (used|cited|consulted)\b.*| and references)?$", re.IGNORECASE)
 
 
 def _is_sources_slide(slide: Slide) -> bool:

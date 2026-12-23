@@ -382,6 +382,35 @@ def _strip_slide_numbers(markdown: str, total: int) -> str:
     )
 
 
+_ENDING_TITLES = (
+    # Common words of the language, then its title for the takeaways slide.
+    (re.compile(r"\b(?:le|la|les|des|une?|est|et|pour|dans)\b", re.I), "Points clés"),
+    (re.compile(r"\b(?:el|los|las|una?|es|y|para|con)\b", re.I), "Puntos clave"),
+    (re.compile(r"\b(?:der|die|das|und|ist|ein|eine|für|mit)\b", re.I), "Das Wichtigste"),
+    (re.compile(r"[\u0600-\u06ff]{2,}"), "أهم النقاط"),
+)
+_ENGLISH_RE = re.compile(r"\b(?:the|and|of|to|is|are|for|with|in|a)\b", re.I)
+
+
+def _translate_ending(parts: list[str]) -> list[str]:
+    """Replace the "Key takeaways" title copied from the prompt in other languages."""
+    text = " ".join(
+        text
+        for part in parts
+        for slide in _parse_slides(part)
+        for text in (slide.title, slide.notes, *slide.texts())
+    )
+    count, title = max(
+        ((len(words.findall(text)), title) for words, title in _ENDING_TITLES),
+        key=lambda found: found[0],
+    )
+    if count <= 2 * len(_ENGLISH_RE.findall(text)):
+        return parts
+    return [
+        re.sub(r"^# +key takeaways[ ]*$", f"# {title}", part, flags=re.I | re.M) for part in parts
+    ]
+
+
 async def _generate_slide_markdown(
     topic: str,
     outline: Optional[str],
@@ -788,6 +817,13 @@ async def _add_missing_slides(
         titles = {slide.title.casefold() for slide in slides}
         added = []
         for part in written:
+            # The writer may number titles as "4: Title" instead of "4/10 Title".
+            part = re.sub(
+                r"^(#{1,2} +)(\d{1,3})(?: ?[:.)–—-])+ +(?=\S)",
+                lambda match: match[1] if end < int(match[2]) <= slide_count else match[0],
+                part,
+                flags=re.MULTILINE,
+            )
             parsed = _parse_slides(part)
             if not parsed or not parsed[0].has_content:
                 continue
@@ -865,6 +901,7 @@ async def generate_presentation(
         warnings.append(f"The deck was shortened from {len(parts)} to {cap} slides.")
         # Keep the ending (takeaways or sources) rather than stopping mid-topic.
         parts = [*parts[: cap - 1], parts[-1]] if cap > 1 else parts[:1]
+    parts = _translate_ending(parts)
     # The saved source is precisely what is rendered, including any cap.
     rendered_source = "\n---\n".join(parts)
     slides = _parse_slides(rendered_source)
