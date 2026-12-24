@@ -213,7 +213,16 @@ export function ChatArea({
   }, [urlConvId]);
 
   // ── Scroll to bottom on new messages ──
+  // Not while the user reads further up: they come back by scrolling down,
+  // with the button, by sending a message or by opening another conversation.
+  const followRef = useRef(true);
+  const userMessageCount = messages.filter((m) => m.role === "user").length;
   useEffect(() => {
+    followRef.current = true;
+  }, [effectiveConvId, userMessageCount]);
+
+  useEffect(() => {
+    if (!followRef.current) return;
     // wait 100ms to allow the new message to render before scrolling
     const timeout = setTimeout(() => {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -245,9 +254,15 @@ export function ChatArea({
       "[data-radix-scroll-area-viewport]",
     );
     if (!viewport) return;
+    let lastTop = viewport.scrollTop;
     const onScroll = () => {
       const distanceFromBottom =
         viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+      if (viewport.scrollTop < lastTop && distanceFromBottom > 4)
+        followRef.current = false;
+      else if (viewport.scrollTop > lastTop && distanceFromBottom < 40)
+        followRef.current = true;
+      lastTop = viewport.scrollTop;
       setShowScrollButton(distanceFromBottom > 320);
     };
     onScroll();
@@ -256,6 +271,7 @@ export function ChatArea({
   }, [showMessagesArea, effectiveConvId]);
 
   const scrollToBottom = useCallback(() => {
+    followRef.current = true;
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, []);
 
