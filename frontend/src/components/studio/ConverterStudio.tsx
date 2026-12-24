@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   ArrowRightLeft,
   Download,
@@ -32,6 +38,7 @@ import {
 } from "@/lib/converterBatch";
 import { ConvertedResultCards } from "./ConvertedResultCards";
 import { ConverterBatchList } from "./ConverterBatchList";
+import { ConverterPresets } from "./ConverterPresets";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/store/settingsStore";
 const field =
@@ -462,6 +469,28 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   }
                   onFocus={() => setFocusedPreview("source")}
                 />
+                {!!source.details?.length && (
+                  <div className="mt-3 rounded-xl border border-border/70 p-3 text-xs">
+                    <h4 className="font-medium">
+                      {t("studio.convert.details")}
+                    </h4>
+                    <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+                      {source.details.map((item) => (
+                        <Fragment key={item.kind}>
+                          <dt className="text-muted-foreground">
+                            {t(`studio.convert.details.${item.kind}`)}
+                          </dt>
+                          <dd className="line-clamp-2 break-words" dir="auto">
+                            {item.value}
+                          </dd>
+                        </Fragment>
+                      ))}
+                    </dl>
+                    <p className="mt-2 text-muted-foreground">
+                      {t("studio.convert.detailsHint")}
+                    </p>
+                  </div>
+                )}
                 <fieldset
                   disabled={uploading || zipBusy}
                   className="mt-3 disabled:opacity-60"
@@ -513,6 +542,21 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   disabled={uploading || zipBusy}
                   className="space-y-4 disabled:opacity-60"
                 >
+                  <ConverterPresets
+                    options={requestOptions(options, source)}
+                    formats={formats
+                      .filter((item) => item.available)
+                      .map((item) => item.id)}
+                    canSave={targetSizeValid(options, source)}
+                    onApply={(preset) =>
+                      setOptions((previous) => ({
+                        ...initial,
+                        ...preset,
+                        trim_start: previous.trim_start,
+                        trim_end: previous.trim_end,
+                      }))
+                    }
+                  />
                   <label
                     className="block text-xs font-medium"
                     htmlFor="convert-format"
@@ -826,7 +870,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   className="w-full"
                 >
                   <ArrowRightLeft className="size-4" />
-                  {eligible.length
+                  {eligible.length > 1
                     ? t("studio.batch.convertCount", { count: eligible.length })
                     : t("studio.convert.action")}
                 </Button>
