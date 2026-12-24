@@ -15,6 +15,7 @@ from app.services.artifacts.excel_labels import (
     TRANSLATED_PATTERNS,
 )
 from app.services.artifacts.excel_translate import (
+    english_choices,
     request_language,
     translate_categories,
     translate_template,
@@ -280,6 +281,49 @@ def test_common_english_categories_are_translated_unless_the_user_wrote_them(lan
     assert [row["category"] for row in result["expenses"]] == expected
     assert params["expenses"][0]["category"] == "Accommodation"
     assert translate_categories(params, "en", "") is params
+
+
+@pytest.mark.parametrize(
+    "cycle,status,expected",
+    [
+        ("annuel", "résilié", ("yearly", False)),
+        ("Annuelle", "Actif", ("yearly", True)),
+        ("hebdomadaire", "non", ("weekly", False)),
+        ("par mois", None, ("monthly", True)),
+        ("سنوي", "ملغى", ("yearly", False)),
+        ("أسبوعي", "نشط", ("weekly", True)),
+        ("yearly", "cancelled", ("yearly", False)),
+    ],
+)
+@pytest.mark.asyncio
+async def test_choices_written_in_french_or_arabic_are_understood(
+    monkeypatch, cycle, status, expected
+):
+    entry = {"name": "annuel", "amount": 300, "cycle": cycle, "active": status}
+
+    async def reply(messages, **kwargs):
+        params = {"subscriptions": [entry]}
+        return json.dumps({"pattern": "subscription_tracker", "params": params})
+
+    monkeypatch.setattr(excel_gen, "_call_llm", reply)
+    spec, _ = await excel_gen._try_pattern_spec("Track my subscriptions", "")
+    row = spec["sheets"][0]["tables"][0]["rows"][0]
+    # The name is the user's own word.
+    assert (row[0], row[3], row[8]) == (
+        "annuel",
+        expected[0],
+        "Active" if expected[1] else "Cancelled",
+    )
+
+
+def test_every_translated_choice_is_understood():
+    """What the app writes in a dropdown is also what it can read back."""
+    keys = {"weekly": "cycle", "monthly": "cycle", "quarterly": "cycle", "yearly": "cycle"}
+    keys |= {"Active": "status", "Cancelled": "status", "in": "direction", "out": "direction"}
+    keys |= {"Personal": "paid_by", "Company": "paid_by", "Yes": "billable", "No": "billable"}
+    for choice, key in keys.items():
+        for word in CHOICES[choice]:
+            assert english_choices({key: word})[key].lower() == choice.lower(), word
 
 
 def test_tables_are_complete():
