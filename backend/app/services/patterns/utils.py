@@ -16,6 +16,7 @@ every pattern (current and future) can rely on it.
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import date, timedelta
 from typing import Any, Dict, Optional, Tuple
 
@@ -46,38 +47,98 @@ CURRENCY_SYMBOLS: Dict[str, str] = {
     "ZAR": '"R"#,##0.00',
 }
 
-_NUM_CLEAN_RE = re.compile(r"[^\d.\-]")
-_PERCENT_RE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*%\s*$")
-_ISO_DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
+# "$" and "dollar" are read as US dollars, "dirham" as Moroccan dirhams.
+_CURRENCY_NAMES = {
+    name: code
+    for code, names in {
+        "USD": ("$", "us$", "dollar", "dollars", "دولار"),
+        "EUR": ("€", "euro", "euros", "يورو", "اورو", "أورو"),
+        "GBP": ("£", "pound", "pounds", "livre sterling", "livres sterling"),
+        "MAD": ("dh", "dhs", "dirham", "dirhams", "درهم", "دراهم", "درهم مغربي"),
+        "JPY": ("yen", "yens"),
+        "INR": ("₹", "rupee", "rupees"),
+        "BRL": ("r$",),
+    }.items()
+    for name in names
+}
+
+# Arabic-Indic and Persian digits, with the Arabic decimal and thousands marks.
+_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٬٪", "01234567890123456789.,%")
+_NUMBER_RE = re.compile(r"-?\d+(?:[.,'’]\d+|\s\d{3}(?!\d))*|-?[.,]\d+")
+_THOUSAND_RE = re.compile(r"\s*k(?![a-z])", re.IGNORECASE)
+_ISO_DATE_RE = re.compile(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:T[\d:.Z+-]*)?$")
+_NUMERIC_DATE_RE = re.compile(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$")
+_NAMED_DATE_RE = re.compile(
+    r"^(?:(\d{1,2})(?:er|st|nd|rd|th)?\s+(?:de\s+)?([^\W\d_]{3,})\.?|([^\W\d_]{3,})\.?\s+(\d{1,2})(?:st|nd|rd|th)?)"
+    r",?\s+(\d{4})$",
+    re.IGNORECASE,
+)
+# English, French (without accents) and Arabic, as used in Morocco and elsewhere.
+_MONTH_NAMES = (
+    ("january", "janvier", "يناير"),
+    ("february", "fevrier", "فبراير"),
+    ("march", "mars", "مارس"),
+    ("april", "avril", "ابريل"),
+    ("may", "mai", "مايو", "ماي"),
+    ("june", "juin", "يونيو"),
+    ("july", "juillet", "يوليو", "يوليوز"),
+    ("august", "aout", "اغسطس", "غشت"),
+    ("september", "septembre", "سبتمبر", "شتنبر"),
+    ("october", "octobre", "اكتوبر"),
+    ("november", "novembre", "نوفمبر", "نونبر"),
+    ("december", "decembre", "ديسمبر", "دجنبر"),
+)
 
 
 # ── Param coercion (models quote numbers, add %, currency…) ──────────
+
+
+def _parse_number(text: str) -> Optional[float]:
+    """One number written in the English, French or Arabic way: "1,200.50", "1 200,50"."""
+    spaced = bool(re.search(r"\d\s\d", text))
+    text = re.sub(r"[\s'’]", "", text)
+    if "," in text and "." in text:
+        # The last mark is the decimal one.
+        thousands = "," if text.rindex(".") > text.rindex(",") else "."
+        text = text.replace(thousands, "").replace(",", ".")
+    elif text.count(",") == 1:
+        whole, decimals = text.split(",")
+        # "1,200" is a thousand; "13,49", "0,500" and "1 200,500" have decimals.
+        grouped = len(decimals) == 3 and not spaced and whole.lstrip("-") not in ("", "0")
+        text = whole + ("" if grouped else ".") + decimals
+    elif text.count(".") > 1:
+        text = text.replace(".", "")
+    text = text.replace(",", "")
+    try:
+        return float(text)
+    except ValueError:
+        return None
 
 
 def to_number(value: Any) -> Optional[float]:
     """Coerce a classifier param to float; None when not numeric.
 
     Accepts ints/floats, numeric strings, currency strings
-    ("$25,000", "25 000 €"), and keeps percents as their face value
-    (caller decides the /100 semantics).
+    ("$25,000", "25 000 €", "1 200,50 DH"), and keeps percents as their
+    face value (caller decides the /100 semantics). A text with several
+    numbers ("2 x 45") has no single value: None.
     """
     if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
         return float(value)
     if isinstance(value, str):
-        s = value.strip()
-        m = _PERCENT_RE.match(s)
-        if m:
-            return float(m.group(1))
-        s = s.replace("\u00a0", "").replace(" ", "")
-        s = _NUM_CLEAN_RE.sub("", s)
-        if not s or s in ("-", ".", "-."):
+        text = value.translate(_DIGITS).replace("\u2212", "-").strip()
+        found = list(_NUMBER_RE.finditer(text))
+        if len(found) != 1:
             return None
-        try:
-            return float(s)
-        except ValueError:
-            return None
+        number = _parse_number(found[0][0])
+        if number is not None and _THOUSAND_RE.match(text, found[0].end()):
+            number *= 1000
+        # "-$50": the sign stands before the currency.
+        if number and number > 0 and re.match(r"-\s*\D", text):
+            number = -number
+        return number
     return None
 
 
@@ -88,7 +149,7 @@ def to_rate(value: Any) -> Optional[float]:
     as percent (a rate of 100%+ doesn't occur in practice); ≤ 1 stays
     a decimal fraction.
     """
-    had_percent = isinstance(value, str) and "%" in value
+    had_percent = isinstance(value, str) and "%" in value.translate(_DIGITS)
     n = to_number(value)
     if n is None:
         return None
@@ -104,17 +165,49 @@ def to_int(value: Any) -> Optional[int]:
     return int(round(n))
 
 
+def _month_number(name: str) -> Optional[int]:
+    name = "".join(
+        char
+        for char in unicodedata.normalize("NFKD", name.casefold())
+        if not unicodedata.combining(char)
+    )
+    return next(
+        (
+            number
+            for number, names in enumerate(_MONTH_NAMES, 1)
+            if any(name == full or (len(name) >= 3 and full.startswith(name)) for full in names)
+        ),
+        None,
+    )
+
+
 def to_iso_date(value: Any) -> Optional[str]:
-    if isinstance(value, str):
-        m = _ISO_DATE_RE.match(value.strip())
-        if m:
-            y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
-            try:
-                date(y, mo, d)
-                return f"{y:04d}-{mo:02d}-{d:02d}"
-            except ValueError:
-                return None
-    return None
+    """A full date as YYYY-MM-DD: ISO, "4 mars 2026", "March 4, 2026" or "31/12/2026".
+
+    "03/04/2026" can be read in two ways, so it is not guessed.
+    """
+    if not isinstance(value, str):
+        return None
+    text = value.translate(_DIGITS).strip()
+    if m := _ISO_DATE_RE.match(text):
+        y, mo, d = map(int, m.groups())
+    elif m := _NUMERIC_DATE_RE.match(text):
+        d, mo, y = map(int, m.groups())
+        if mo > 12:
+            d, mo = mo, d
+        elif d <= 12 and d != mo:
+            return None
+    elif m := _NAMED_DATE_RE.match(text):
+        d, y = int(m[1] or m[4]), int(m[5])
+        mo = _month_number(m[2] or m[3])
+        if mo is None:
+            return None
+    else:
+        return None
+    try:
+        return date(y, mo, d).isoformat()
+    except ValueError:
+        return None
 
 
 def pick(params: dict, *keys: str) -> Any:
@@ -134,7 +227,9 @@ def currency_fmt(currency: Any) -> Optional[str]:
     """Currency code ("USD", "MAD"…) → Excel number format string."""
     if not isinstance(currency, str) or not currency.strip():
         return None
-    return CURRENCY_SYMBOLS.get(currency.strip().upper())
+    name = currency.strip()
+    code = _CURRENCY_NAMES.get(name.casefold().rstrip("."), name.upper())
+    return CURRENCY_SYMBOLS.get(code)
 
 
 # Backwards-compatible private alias.
