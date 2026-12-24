@@ -10,9 +10,10 @@ export const outputFormats = [
   "mp4",
   "webm",
   "gif",
+  "pdf",
 ] as const;
 export type OutputFormat = (typeof outputFormats)[number];
-export type MediaKind = "image" | "audio" | "video" | "animation";
+export type MediaKind = "image" | "audio" | "video" | "animation" | "document";
 export interface ConverterConfig {
   ready: boolean;
   max_upload_bytes: number;
@@ -28,6 +29,8 @@ export interface ConverterSource {
   height: number;
   duration: number;
   audio: boolean;
+  /** Only for PDF files. */
+  pages?: number;
 }
 export interface ConvertOptions {
   format: OutputFormat;
@@ -35,6 +38,8 @@ export interface ConvertOptions {
   max_edge: number;
   bitrate: number;
   fps: number;
+  /** Resolution of images made from PDF pages. */
+  dpi?: number;
   gif_seconds: number;
   trim_start?: number;
   trim_end?: number | null;
@@ -45,15 +50,20 @@ export const TARGET_MIN_MB = 0.05;
 export const TARGET_MAX_MB = 200;
 export const supportsTargetSize = (format: OutputFormat) =>
   ["jpeg", "webp", "mp4", "webm"].includes(format);
-/** Keep the target only for formats that accept one. */
-export const requestOptions = (options: ConvertOptions): ConvertOptions => ({
-  ...options,
-  target_mb: supportsTargetSize(options.format)
-    ? (options.target_mb ?? null)
-    : null,
-});
-export const targetSizeValid = (options: ConvertOptions) => {
-  const { target_mb } = requestOptions(options);
+/** Drop the target for files and formats that do not accept one. */
+export const requestOptions = (
+  options: ConvertOptions,
+  source?: ConverterSource | null,
+): ConvertOptions =>
+  options.target_mb == null ||
+  (supportsTargetSize(options.format) && source?.kind !== "document")
+    ? { ...options }
+    : { ...options, target_mb: null };
+export const targetSizeValid = (
+  options: ConvertOptions,
+  source?: ConverterSource | null,
+) => {
+  const { target_mb } = requestOptions(options, source);
   return (
     target_mb == null ||
     (Number.isFinite(target_mb) &&
@@ -79,7 +89,7 @@ export interface ConversionEvent {
   percent?: number | null;
 }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const kinds = ["image", "audio", "video", "animation"];
+const kinds = ["image", "audio", "video", "animation", "document"];
 const finite = (n: unknown): n is number =>
   typeof n === "number" && Number.isFinite(n) && n >= 0;
 export function parseSource(value: unknown): ConverterSource {
@@ -93,7 +103,8 @@ export function parseSource(value: unknown): ConverterSource {
     !finite(v.width) ||
     !finite(v.height) ||
     !finite(v.duration) ||
-    typeof v.audio !== "boolean"
+    typeof v.audio !== "boolean" ||
+    (v.kind === "document" && !(finite(v.pages) && v.pages >= 1))
   )
     throw new Error("Invalid uploaded media response.");
   return v;
@@ -117,7 +128,9 @@ export function compatible(source: ConverterSource, kind: MediaKind): boolean {
     ? source.audio
     : kind === "image"
       ? source.kind !== "audio"
-      : source.kind === "video" || source.kind === "animation";
+      : kind === "document"
+        ? source.kind === "image"
+        : source.kind === "video" || source.kind === "animation";
 }
 async function checked(response: Response) {
   if (!response.ok) {
@@ -251,6 +264,22 @@ export const converterClient = {
       throw new Error("Invalid batch download response.");
     return response.blob();
   },
+  /** Put uploaded images into one PDF, in the given order. */
+  async combine(ids: string[], signal: AbortSignal) {
+    const response = await checked(
+      await fetch("/api/studio/converter/combine", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+        signal,
+      }),
+    );
+    if (
+      response.headers.get("content-type")?.split(";")[0] !== "application/pdf"
+    )
+      throw new Error("Invalid PDF response.");
+    return response.blob();
+  },
   async remove(id: string) {
     await checked(
       await fetch(`/api/studio/converter/${encodeURIComponent(id)}`, {
@@ -268,3 +297,9 @@ export function conversionPreviewKind(
   if (["mp4", "webm"].includes(format)) return "video";
   return null;
 }
+const isZip = (result: ConverterResult) => result.filename.endsWith(".zip");
+/** Several PDF pages are delivered as a ZIP, which cannot be previewed. */
+export const resultPreviewKind = (result: ConverterResult) =>
+  isZip(result) ? null : conversionPreviewKind(result.format);
+export const resultLabel = (result: ConverterResult) =>
+  result.format.toUpperCase() + (isZip(result) ? " · ZIP" : "");
