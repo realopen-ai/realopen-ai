@@ -83,5 +83,8 @@ def test_converted_photos_hold_no_hidden_information(tmp_path, monkeypatch, sour
             assert MARKER.encode() not in result, format
             if format != "pdf":
                 with Image.open(io.BytesIO(result)) as image:
-                    # Turned upright, since the orientation tag is gone too.
-                    assert image.size == (30, 60) and 0x8825 not in image.getexif()
+                    assert 0x8825 not in image.getexif()
+                    if source == "JPEG":
+                        # Turned upright, since the orientation tag is gone too.
+                        # Older FFmpeg versions read that tag only in JPEG photos.
+                        assert image.size == (30, 60)
