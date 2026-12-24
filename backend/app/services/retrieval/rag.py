@@ -61,7 +61,13 @@ from app.core.times import epoch_ms
 from app.config import settings
 from app.db.models import Document, DocumentChunk
 from app.db.session import async_session_factory
-from app.services.documents.file_check import DAMAGED, UnreadableFile, check_file
+from app.services.documents.file_check import (
+    DAMAGED,
+    OLD_FORMAT,
+    OLD_OFFICE,
+    UnreadableFile,
+    check_file,
+)
 from app.services.documents.file_text import (
     decode_text,
     slide_text,
@@ -657,8 +663,8 @@ async def extract_content_async(buf: bytes, filename: str) -> ExtractionResult:
     asyncio.to_thread() so the FastAPI event loop keeps serving other
     requests. Legacy binary formats (.doc/.xls/.ppt — no Python reader)
     are first converted to their modern equivalent by LibreOffice when
-    it is available; without LibreOffice they fall back to the plain-text
-    path like any other unknown extension.
+    it is available; without LibreOffice the user is told what to do. Files
+    that only have such a name (RTF, HTML) are read as text.
     """
     await asyncio.to_thread(check_file, buf, filename)
     ext = get_file_extension(filename)
@@ -668,6 +674,11 @@ async def extract_content_async(buf: bytes, filename: str) -> ExtractionResult:
         if converted_buf is not None:
             _log("legacy .%s converted to .%s for extraction", ext, target)
             buf, filename = converted_buf, converted_name
+        elif buf.startswith(OLD_OFFICE):
+            # Read as text, its binary content would be saved as gibberish.
+            from app.services.documents import libreoffice
+
+            raise UnreadableFile(DAMAGED if libreoffice.is_available() else OLD_FORMAT)
         else:
             _log(
                 "legacy .%s could not be converted (LibreOffice missing or "
