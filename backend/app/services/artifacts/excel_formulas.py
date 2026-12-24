@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from difflib import get_close_matches
-from typing import Dict, List
+from typing import Dict, List, Optional, Tuple
 
 _FRENCH_FUNCTIONS = {
     "SOMME": "SUM",
@@ -95,3 +95,51 @@ def correct_formula(formula: str, names: List[str]) -> str:
         if separators:
             parts[i] = parts[i].replace(";", ",")
     return correct_sheet_names("".join(parts), names)
+
+
+_SHARE_HEADER_RE = re.compile(
+    r"%|\b(?:share|percent(?:age)?|proportion|weight|part|pourcentage|poids|r[ée]partition)\b"
+    r"|الحصة|حصة|النسبة|نسبة",
+    re.IGNORECASE,
+)
+# Percentages that do not compare a row with the total of the table.
+_OTHER_PERCENTAGE_RE = re.compile(
+    r"\b(?:growth|change|margin|markup|rate|discount|tax|vat|yield|return|progress|completed?|"
+    r"croissance|[ée]volution|variation|marge|taux|remise|tva|rendement|avancement)\b"
+    r"|نمو|تغير|هامش|معدل|خصم|ضريبة|إنجاز",
+    re.IGNORECASE,
+)
+# "=B3:D3*100/300": cells added up without SUM, over a number typed by the model.
+_BARE_SHARE_RE = re.compile(
+    r"^=\s*\(?\s*([A-Z]{1,3})(\d+):([A-Z]{1,3})(\d+)\s*\)?\s*"
+    r"(?:\*\s*100\s*)?/\s*\d+(?:\.\d+)?\s*(?:\*\s*100\s*)?$",
+    re.IGNORECASE,
+)
+
+
+def share_of_total(
+    header: str, formulas: List[object], first: int
+) -> Optional[Tuple[str, str, List[str]]]:
+    """Correct a column of shares that Excel cannot calculate.
+
+    Gives the first and last column added up and the new formulas, which are
+    fractions of 1. None unless every row adds up the same cells of its own
+    row. The typed total is not used: without a SUM it is a guess as well.
+    """
+    if not _SHARE_HEADER_RE.search(header) or _OTHER_PERCENTAGE_RE.search(header):
+        return None
+    if len(formulas) < 2:
+        return None
+    columns = set()
+    for row, formula in enumerate(formulas, first):
+        match = isinstance(formula, str) and _BARE_SHARE_RE.match(formula.replace("$", ""))
+        if not match or int(match[2]) != row or int(match[4]) != row:
+            return None
+        columns.add((match[1].upper(), match[3].upper()))
+    if len(columns) != 1:
+        return None
+    left, right = columns.pop()
+    last = first + len(formulas) - 1
+    total = f"SUM(${left}${first}:${right}${last})"
+    rows = range(first, last + 1)
+    return left, right, [f"=SUM(${left}{row}:${right}{row})/{total}" for row in rows]
