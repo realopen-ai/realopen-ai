@@ -29,6 +29,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
+/** Answers left without saving, by attempt. They come back with the quiz. */
+const unsavedAnswers = new Map<string, QuizAttempt["answers"]>();
+
+function currentAnswers(attempt: QuizAttempt): QuizAttempt["answers"] {
+  if (attempt.submitted_at) return attempt.answers;
+  return unsavedAnswers.get(attempt.id) ?? attempt.answers;
+}
+
 export function QuizSession({
   quizId,
   initial,
@@ -49,7 +57,7 @@ export function QuizSession({
   const requested = fullPage ? params.get("attempt") : resumeAttemptId;
   const [attempt, setAttempt] = useState<QuizAttempt | null>(initial ?? null);
   const [answers, setAnswers] = useState<QuizAttempt["answers"]>(
-    initial?.answers ?? {},
+    initial ? currentAnswers(initial) : {},
   );
   const [busy, setBusy] = useState(false);
   const submitButton = useRef<HTMLButtonElement>(null);
@@ -73,7 +81,7 @@ export function QuizSession({
       .then((a) => {
         if (alive) {
           setAttempt(a);
-          setAnswers(a.answers);
+          setAnswers(currentAnswers(a));
         }
       })
       .catch((e) => {
@@ -104,6 +112,7 @@ export function QuizSession({
     setError("");
     try {
       const next = await operation();
+      if (attempt) unsavedAnswers.delete(attempt.id);
       setAttempt(next);
       setAnswers(next.answers);
       if (
@@ -130,7 +139,9 @@ export function QuizSession({
     }
   }
   function change(id: string, value: string | number) {
-    setAnswers((previous) => ({ ...previous, [id]: value }));
+    const next = { ...answers, [id]: value };
+    setAnswers(next);
+    if (attempt) unsavedAnswers.set(attempt.id, next);
   }
   return (
     <div className="p-5 space-y-5 overflow-y-auto h-full">
