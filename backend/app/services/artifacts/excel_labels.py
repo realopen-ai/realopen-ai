@@ -28,6 +28,7 @@ TRANSLATED_PATTERNS = frozenset(
         "sales_tracker",
         "payroll",
         "crm_pipeline",
+        "kpi_report",
     }
 )
 
@@ -52,6 +53,7 @@ KEYWORDS: Dict[str, Tuple[str, ...]] = {
         "مشروعي",
         "مهام",
     ),
+    "kpi_report": ("indicateurs clés", "tableau de bord kpi", "مؤشرات الأداء"),
     "crm_pipeline": ("pipeline commercial", "affaires en cours", "مسار المبيعات", "مسار الصفقات"),
     "sales_tracker": ("vente", "vendu", "chiffre d'affaires", "مبيعات", "مبيعاتي"),
     "payroll": (
@@ -139,6 +141,7 @@ SHEETS: Dict[str, Pair] = {
     "Analysis": ("Analyse", "التحليل"),
     "Pipeline": ("Affaires", "الصفقات"),
     "Stages": ("Étapes", "المراحل"),
+    "Scorecard": ("Indicateurs", "المؤشرات"),
     "Payroll": ("Paie", "الرواتب"),
     "Plan": ("Plan", "الخطة"),
     "Receivables": ("Créances", "المستحقات"),
@@ -273,6 +276,13 @@ CHOICES: Dict[str, Pair] = {
 
 # Choices whose words mean something else in the other templates.
 PATTERN_CHOICES: Dict[str, Dict[str, Pair]] = {
+    "kpi_report": {
+        "On Track": ("Atteint", "محقق"),
+        "Watch": ("À surveiller", "تحت المراقبة"),
+        "Miss": ("Non atteint", "غير محقق"),
+        "Higher": ("Plus haut", "الأعلى"),
+        "Lower": ("Plus bas", "الأدنى"),
+    },
     "crm_pipeline": {
         "Lead": ("Piste", "عميل محتمل"),
         "Qualified": ("Qualifié", "مؤهل"),
@@ -449,6 +459,43 @@ LABELS: Dict[str, Pair] = {
     "Pick Active or Cancelled (the SUMIF totals key on it).": (
         "Choisissez Actif ou Résilié : les totaux en dépendent.",
         "اختر نشط أو ملغى: تعتمد المجاميع على هذه الكلمة.",
+    ),
+    # KPI report
+    "KPI Scorecard": ("Tableau de bord des indicateurs", "لوحة مؤشرات الأداء"),
+    "KPI": ("Indicateur", "المؤشر"),
+    "Actual": ("Réel", "الفعلي"),
+    "Variance": ("Écart", "الفرق"),
+    "Variance %": ("Écart %", "الفرق %"),
+    "Attainment": ("Atteinte", "نسبة التحقيق"),
+    "Better When": ("Mieux si", "الأفضل"),
+    "KPIs On Track": ("Indicateurs atteints", "مؤشرات محققة"),
+    "KPIs on Watch": ("Indicateurs à surveiller", "مؤشرات تحت المراقبة"),
+    "KPIs Missed": ("Indicateurs non atteints", "مؤشرات غير محققة"),
+    "Average Attainment": ("Atteinte moyenne", "متوسط نسبة التحقيق"),
+    "Currency KPIs": ("Indicateurs en montant", "مؤشرات مالية"),
+    "Percentage KPIs": ("Indicateurs en pourcentage", "مؤشرات بالنسبة المئوية"),
+    "Duration KPIs (days)": ("Indicateurs de durée (jours)", "مؤشرات المدة (أيام)"),
+    "Duration KPIs (hours)": ("Indicateurs de durée (heures)", "مؤشرات المدة (ساعات)"),
+    "Number KPIs": ("Indicateurs en nombre", "مؤشرات عددية"),
+    "Target vs Actual — Currency KPIs": (
+        "Objectif et réel — montants",
+        "الهدف والفعلي — مؤشرات مالية",
+    ),
+    "Target vs Actual — Percentage KPIs": (
+        "Objectif et réel — pourcentages",
+        "الهدف والفعلي — النسب المئوية",
+    ),
+    "Target vs Actual — Duration KPIs (days)": (
+        "Objectif et réel — durées (jours)",
+        "الهدف والفعلي — المدة (أيام)",
+    ),
+    "Target vs Actual — Duration KPIs (hours)": (
+        "Objectif et réel — durées (heures)",
+        "الهدف والفعلي — المدة (ساعات)",
+    ),
+    "Target vs Actual — Number KPIs": (
+        "Objectif et réel — nombres",
+        "الهدف والفعلي — مؤشرات عددية",
     ),
     # Sales pipeline
     "Sales Pipeline": ("Pipeline commercial", "مسار المبيعات"),
@@ -772,6 +819,14 @@ VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
 
 # Explanations under the tables, found by their first and last words.
 NOTES: Tuple[Tuple[str, str, Pair], ...] = (
+    (
+        "Variance = Actual - Target.",
+        "counts as good for that KPI.",
+        (
+            "Écart = réel - objectif. L’atteinte compare le réel à l’objectif, ou l’inverse quand une valeur basse est meilleure (coûts, délais). Statut : atteint à partir de 100 %, à surveiller à partir de 90 %, sinon non atteint. Les indicateurs sont regroupés par unité.",
+            "الفرق = الفعلي - الهدف. تقارن نسبة التحقيق الفعلي بالهدف، أو العكس عندما تكون القيمة الأقل أفضل (التكاليف، المدد). الحالة: محقق من 100%، تحت المراقبة من 90%، وإلا غير محقق. المؤشرات مجمعة حسب الوحدة.",
+        ),
+    ),
     (
         "Blank pipeline template",
         "pick a stage for every deal.",
@@ -1101,6 +1156,7 @@ NOTES: Tuple[Tuple[str, str, Pair], ...] = (
 )
 
 FILENAMES: Dict[str, str] = {  # French only: Arabic keeps the English file names.
+    "kpi_report.xlsx": "indicateurs.xlsx",
     "crm_pipeline.xlsx": "pipeline_commercial.xlsx",
     "receivables.xlsx": "creances.xlsx",
     "project_plan.xlsx": "plan_de_projet.xlsx",
