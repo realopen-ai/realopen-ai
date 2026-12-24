@@ -1,5 +1,8 @@
 """Markdown as models write it, in the Word file and in the PDF."""
 
+import html
+import re
+
 import pytest
 from docx import Document
 from docx.oxml.ns import qn
@@ -105,3 +108,41 @@ def test_repeated_titles_have_their_own_anchor():
 def test_table_columns_follow_the_reading_direction():
     html = markdown_to_html("| A | B |\n|:--|--:|\n| 1 | 2 |")
     assert html.count("text-align:start") == 2 and html.count("text-align:end") == 2
+
+
+@pytest.mark.parametrize(
+    "markdown, address",
+    [
+        ("See https://example.com/a.", "https://example.com/a"),
+        ("(source: https://example.com/a_b_c?x=1&y=2), then", "https://example.com/a_b_c?x=1&y=2"),
+        ("- https://en.wikipedia.org/wiki/Tea_(meal)", "https://en.wikipedia.org/wiki/Tea_(meal)"),
+        ("| Site |\n|---|\n| http://example.com/ |", "http://example.com/"),
+        ("**https://example.com/a**", "https://example.com/a"),
+        ("انظر https://example.com/a، ثم", "https://example.com/a"),
+    ],
+)
+def test_plain_addresses_are_links(markdown, address):
+    links = re.findall(r'<a href="([^"]*)">([^<]*)</a>', markdown_to_html(markdown))
+    assert [(html.unescape(href), html.unescape(text)) for href, text in links] == [(address, address)]
+
+
+@pytest.mark.parametrize(
+    "markdown, links",
+    [
+        ("`https://example.com`", 0),
+        ("```\nhttps://example.com\n```", 0),
+        ("https:// and example.com", 0),
+        ("[https://example.com](https://example.com/a)", 1),
+        ("<https://example.com>", 1),
+        ("https://a.com and https://b.com!", 2),
+    ],
+)
+def test_other_text_is_left_alone(markdown, links):
+    assert markdown_to_html(markdown).count("<a ") == links
+
+
+def test_plain_addresses_are_links_in_word(tmp_path):
+    doc = word(tmp_path, "1. Tea board, https://example.com/a.")
+    (link,) = [link for paragraph in doc.paragraphs for link in paragraph.hyperlinks]
+    assert (link.text, link.address) == ("https://example.com/a", "https://example.com/a")
+    assert any(p.text == "Tea board, https://example.com/a." for p in doc.paragraphs)

@@ -22,6 +22,7 @@ _TASK_RE = re.compile(r"^\[([ xX])\]\s+")
 # Bold marks without their other half, but not the power in "2 ** 3".
 _UNCLOSED_RE = re.compile(r"\*\*(?=\S)|(?<=\S)\*\*")
 _REFERENCE_RE = re.compile(r"^\[\d+\]")
+_ADDRESS_RE = re.compile(r"""\bhttps?://[^\s<>"“”«»|\\^`{}]+""", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,50 @@ def _clean_inline(children: List[Token]) -> List[Token]:
     return cleaned
 
 
+def _address_end(address: str) -> int:
+    """Length of an address without the punctuation of its sentence."""
+    end = len(address)
+    while end:
+        last = address[end - 1]
+        if last in ".,;:!?'’*_…،؛؟":
+            end -= 1
+        elif last in ")]" and address.count(last, 0, end) > address.count(
+            "(" if last == ")" else "[", 0, end
+        ):
+            end -= 1
+        else:
+            break
+    return end
+
+
+def _link_addresses(children: List[Token]) -> List[Token]:
+    """Make the web addresses typed as plain text clickable."""
+    linked: List[Token] = []
+    inside = 0
+    for token in children:
+        inside += {"link_open": 1, "link_close": -1}.get(token.type, 0)
+        if token.type != "text" or inside:
+            linked.append(token)
+            continue
+        text, start = token.content, 0
+        for match in _ADDRESS_RE.finditer(text):
+            address = match[0][: _address_end(match[0])]
+            if not address.partition("://")[2]:
+                continue
+            if match.start() > start:
+                linked.append(Token("text", "", 0, content=text[start : match.start()]))
+            href = {"href": _PARSER.normalizeLink(address)}
+            linked += [
+                Token("link_open", "a", 1, attrs=href),
+                Token("text", "", 0, content=address),
+                Token("link_close", "a", -1),
+            ]
+            start = match.start() + len(address)
+        if start < len(text):
+            linked.append(Token("text", "", 0, content=text[start:]) if start else token)
+    return linked
+
+
 def _slug(text: str, used: set) -> str:
     base = re.sub(r"[^\w]+", "-", text.casefold()).strip("-") or "section"
     slug, number = base, 1
@@ -106,6 +151,7 @@ def _tokens(markdown: str) -> List[Token]:
                 if first.type == "text" and task:
                     box = "☐" if task[1] == " " else "☑"
                     first.content = f"{box} {first.content[task.end() :]}"
+            token.children = _link_addresses(token.children)
         tokens.append(token)
     return tokens
 
