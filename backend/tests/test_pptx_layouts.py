@@ -198,3 +198,48 @@ def test_an_uploaded_template_keeps_its_look_over_a_builtin(tmp_path, monkeypatc
     Presentation().save(str(tmp_path / "midnight.pptx"))
     assert not pptx_gen.is_builtin_template("midnight")
     assert pptx_gen._resolve_theme("midnight")[1].decor != "rings"
+
+
+def test_a_long_opening_paragraph_becomes_a_list():
+    sentence = "Coffee is one of the most popular drinks in the whole world today."
+    long = pptx_gen._parse_slides("# Coffee\n" + " ".join([sentence] * 6))[0]
+    assert long.bullets == [sentence] * 6
+    # A short text is the subtitle of the cover, and stays whole.
+    short = pptx_gen._parse_slides("# Coffee\n" + " ".join([sentence] * 2))[0]
+    assert short.bullets == [f"{sentence} {sentence}"]
+
+
+def test_card_text_is_not_tiny_next_to_its_heading(tmp_path):
+    text = "This place soon became a public space where people met, read and shared their thoughts freely."
+    source = "# Coffee\nHistory\n---\n# Cafés\n" + "\n".join(
+        f"- {label}: {text}" for label in ("Meeting", "Reading", "Debate", "Freedom")
+    )
+    output = tmp_path / "cards.pptx"
+    pptx_gen._render_deck(
+        pptx_gen._parse_slides(source), pptx_gen.BUILTIN_THEMES["corporate"], "Coffee", output
+    )
+    sizes = {
+        run.text: run.font.size.pt
+        for shape in Presentation(output).slides[1].shapes
+        if shape.has_text_frame
+        for paragraph in shape.text_frame.paragraphs
+        for run in paragraph.runs
+    }
+    assert sizes[text] >= 14
+    assert sizes["Meeting"] <= 1.4 * sizes[text]
+
+
+@pytest.mark.parametrize(
+    "text, count",
+    [
+        ("Elle s'appela le « béèl ». Les Arabes la buvaient.", 2),
+        ("They called it “coffee.” Everyone drank it.", 2),
+        ("It spread quickly (by sea). Ports grew.", 2),
+        ("هل تحب القهوة؟ الجميع يشربها.", 2),
+        ("We met Dr. Lee in the café.", 1),
+        ("The “U.S.” Navy drank it.", 1),
+    ],
+)
+def test_sentences_of_a_paragraph(text, count):
+    slide = pptx_gen._parse_slides(f"# Deck\nIntro\n---\n# Coffee\n{text}")[1]
+    assert len(slide.bullets) == count
