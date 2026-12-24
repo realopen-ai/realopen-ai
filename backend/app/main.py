@@ -23,6 +23,7 @@ from app.agent.tracing import flush_traces  # noqa: E402
 from app.api.health import router as health_router  # noqa: E402
 from app.api.frontend import install_frontend  # noqa: E402
 from app.api.coder_tasks import router as coder_tasks_router  # noqa: E402
+from app.services.retrieval.rag import recover_interrupted_documents  # noqa: E402
 from app.services.sandbox.coder_tasks import recover_interrupted_tasks  # noqa: E402
 from app.api.chat import router as chat_router  # noqa: E402
 from app.api.images import router as images_router  # noqa: E402
@@ -274,6 +275,11 @@ async def lifespan(app: FastAPI):
         # An outdated schema causes confusing failures later, so refuse to start.
         logger.error("Database migration on startup failed: %s", e)
         raise RuntimeError("Database migration failed; refusing to start") from e
+
+    try:
+        await recover_interrupted_documents()
+    except Exception:
+        logger.exception("Could not recover interrupted documents")
 
     try:
         async with async_session_factory() as db:

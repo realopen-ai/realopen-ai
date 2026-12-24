@@ -1091,6 +1091,20 @@ def resolve_document_path(relative_path: str) -> Path:
 NOT_SEARCHABLE = "embedding_unavailable"
 
 
+INTERRUPTED = "Processing was interrupted. Re-index this document to finish."
+
+
+async def recover_interrupted_documents() -> None:
+    """Processing ends with the server, so nothing is still running at startup."""
+    async with async_session_factory() as db:
+        await db.execute(
+            update(Document)
+            .where(Document.digestion_status == "digesting")
+            .values(digestion_status="failed", digestion_error=INTERRUPTED)
+        )
+        await db.commit()
+
+
 async def digest_document(
     db: AsyncSession,
     *,
