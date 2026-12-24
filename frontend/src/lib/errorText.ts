@@ -34,6 +34,12 @@ const SERVER_MESSAGES = new Map(
     "Choose an image under 20 MiB.": "errors.imageTooLarge",
     "Upload a supported image under 20 megapixels.": "errors.imageTooDetailed",
     "Choose a file under 100 MiB.": "errors.fileTooLarge",
+    "This file is empty.": "errors.fileEmpty",
+    "This file is protected by a password. Remove the password, then add it again.":
+      "errors.fileLocked",
+    "This file is damaged or has the wrong type. Save a new copy, then add it again.":
+      "errors.fileDamaged",
+    "Document processing failed. Check server logs.": "errors.documentFailed",
     "This upload has expired. Choose the file again.": "errors.uploadExpired",
     "Voice sample must be a .wav file": "errors.voiceSampleType",
     "Voice sample is larger than 20 MB": "errors.voiceSampleSize",

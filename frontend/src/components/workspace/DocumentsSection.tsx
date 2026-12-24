@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -197,7 +198,7 @@ function RagStatus({ doc }: { doc: DocumentDTO }) {
     return (
       <span
         className="inline-flex items-center gap-1 text-xs text-danger"
-        title={doc.digestion_error ?? ""}
+        title={errorText(doc.digestion_error)}
       >
         <AlertCircle className="h-3 w-3" />{" "}
         {t("workspace.documents.rag.failed")}
@@ -835,7 +836,7 @@ export function DocumentsSection() {
         refresh();
       },
       onError: (err) => {
-        setUpload((u) => ({ ...u, isUploading: false, error: err }));
+        setUpload((u) => ({ ...u, isUploading: false, error: errorText(err) }));
       },
     });
   };

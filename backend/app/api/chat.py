@@ -50,6 +50,7 @@ from app.services.chat.command_sources import (
     saved_selection_blocks,
     selection_blocks,
 )
+from app.services.documents.file_check import UnreadableFile
 from app.services.safe_paths import confined_path
 from app.services.documents.previews import render_document_thumbnail
 from app.services.inference import model_prefs
@@ -652,7 +653,8 @@ async def _chat_stream(
                         files, len(messages) - 1, message_id=request.user_message_id
                     )
                 except Exception as exc:
-                    for filename in filenames:
+                    faulty = getattr(exc, "filename", None)
+                    for filename in [faulty] if faulty else filenames:
                         yield "data: " + json.dumps(
                             {
                                 "event": "document_digest_error",
@@ -1247,7 +1249,11 @@ async def chat_stream_multipart(
                             {
                                 "event": "document_digest_error",
                                 "filename": fname,
-                                "error": "Document processing failed. Check server logs.",
+                                "error": (
+                                    str(e)
+                                    if isinstance(e, UnreadableFile)
+                                    else "Document processing failed. Check server logs."
+                                ),
                             }
                         )
                         + "\n\n"

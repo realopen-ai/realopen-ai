@@ -60,6 +60,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db.models import Document, DocumentChunk
 from app.db.session import async_session_factory
+from app.services.documents.file_check import DAMAGED, UnreadableFile, check_file
 from app.services.documents.file_text import (
     decode_text,
     slide_text,
@@ -658,6 +659,7 @@ async def extract_content_async(buf: bytes, filename: str) -> ExtractionResult:
     it is available; without LibreOffice they fall back to the plain-text
     path like any other unknown extension.
     """
+    await asyncio.to_thread(check_file, buf, filename)
     ext = get_file_extension(filename)
     target = _LEGACY_CONVERSIONS.get(ext)
     if target is not None:
@@ -671,7 +673,11 @@ async def extract_content_async(buf: bytes, filename: str) -> ExtractionResult:
                 "conversion failed) — falling back to text extraction",
                 ext,
             )
-    return await asyncio.to_thread(extract_content, buf, filename)
+    try:
+        return await asyncio.to_thread(extract_content, buf, filename)
+    except Exception as e:
+        _log("%s could not be read: %s: %s", filename, type(e).__name__, e)
+        raise UnreadableFile(DAMAGED) from e
 
 
 async def _convert_legacy_bytes(
