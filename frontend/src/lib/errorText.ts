@@ -94,6 +94,8 @@ const SERVER_MESSAGES = new Map(
     "This file is damaged or has the wrong type. Save a new copy, then add it again.":
       "errors.fileDamaged",
     "Document processing failed. Check server logs.": "errors.documentFailed",
+    "Processing was interrupted. Re-index this document to finish.":
+      "errors.documentInterrupted",
     "This upload has expired. Choose the file again.": "errors.uploadExpired",
     "Voice sample must be a .wav file": "errors.voiceSampleType",
     "Voice sample is larger than 20 MB": "errors.voiceSampleSize",

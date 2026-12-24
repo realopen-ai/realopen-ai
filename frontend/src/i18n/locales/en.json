@@ -471,6 +471,7 @@
   "errors.fileLocked": "This file is protected by a password. Remove the password, then add it again.",
   "errors.fileDamaged": "This file is damaged or has the wrong type. Save a new copy, then add it again.",
   "errors.documentFailed": "This document could not be processed. Try again.",
+  "errors.documentInterrupted": "Processing was interrupted. Re-index this document to finish.",
   "errors.uploadExpired": "This upload has expired. Choose the file again.",
   "errors.voiceSampleType": "The voice sample must be a .wav file.",
   "errors.voiceSampleSize": "The voice sample must be under 20 MB.",

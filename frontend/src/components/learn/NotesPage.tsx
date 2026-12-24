@@ -212,6 +212,9 @@ export function NotesPage({ id }: { id?: string }) {
   );
 }
 
+/** Changes left without saving, by note. They come back with the note. */
+const unsavedNotes = new Map<string, { title: string; content: string }>();
+
 function NoteDetail({ id }: { id: string }) {
   const t = useT();
   const navigate = useNavigate();
@@ -244,9 +247,10 @@ function NoteDetail({ id }: { id: string }) {
       .get(id, controller.signal)
       .then((n) => {
         setNote(n);
-        setTitle(n.title);
-        setContent(n.content);
-        setPreview(!!n.content);
+        const unsaved = unsavedNotes.get(id);
+        setTitle(unsaved?.title ?? n.title);
+        setContent(unsaved?.content ?? n.content);
+        setPreview(!unsaved && !!n.content);
       })
       .catch((e) => {
         if (!controller.signal.aborted) setError(errorText(e));
@@ -254,6 +258,11 @@ function NoteDetail({ id }: { id: string }) {
     return () => controller.abort();
   }, [id]);
   const dirty = !!note && (title !== note.title || content !== note.content);
+  useEffect(() => {
+    if (!note) return;
+    if (dirty) unsavedNotes.set(id, { title, content });
+    else unsavedNotes.delete(id);
+  }, [id, note, dirty, title, content]);
   useEffect(() => {
     if (!dirty) return;
     const listener = (e: BeforeUnloadEvent) => {
@@ -607,6 +616,7 @@ function NoteDetail({ id }: { id: string }) {
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
             await notesApi.delete(id);
+            unsavedNotes.delete(id);
             navigate("/learn/notes");
           }}
         />
@@ -626,7 +636,10 @@ function NoteDetail({ id }: { id: string }) {
               </Button>
               <Button
                 variant="destructive"
-                onClick={() => navigate("/learn/notes")}
+                onClick={() => {
+                  unsavedNotes.delete(id);
+                  navigate("/learn/notes");
+                }}
               >
                 {t("learn.discard")}
               </Button>

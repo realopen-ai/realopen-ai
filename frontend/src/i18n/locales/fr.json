@@ -471,6 +471,7 @@
   "errors.fileLocked": "Ce fichier est protégé par un mot de passe. Retirez le mot de passe, puis ajoutez-le à nouveau.",
   "errors.fileDamaged": "Ce fichier est endommagé ou ne correspond pas à son extension. Enregistrez-en une nouvelle copie, puis ajoutez-la.",
   "errors.documentFailed": "Ce document n’a pas pu être traité. Réessayez.",
+  "errors.documentInterrupted": "Le traitement a été interrompu. Réindexez ce document pour le terminer.",
   "errors.uploadExpired": "Cet envoi a expiré. Choisissez à nouveau le fichier.",
   "errors.voiceSampleType": "L’échantillon de voix doit être un fichier .wav.",
   "errors.voiceSampleSize": "L’échantillon de voix doit faire moins de 20 Mo.",
