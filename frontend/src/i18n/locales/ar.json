@@ -1183,6 +1183,7 @@
   "workspace.templates.pptxFile": "ملف PPTX",
   "workspace.templates.uploadPptx": "انقر لرفع ملف .pptx",
   "workspace.templates.displayName": "اسم العرض",
+  "workspace.templates.nameFixed": "لا يمكن تغيير اسم القالب المدمج. يمكنك تعديل الباقي.",
   "workspace.templates.namePlaceholder": "مثال: قالب بحث",
   "workspace.templates.descriptionPlaceholder": "من كلمة إلى أربع كلمات",
   "workspace.templates.tagsOptional": "الوسوم (اختياري)",

@@ -285,6 +285,7 @@ async def test_list_templates_serializes_rows(db, client):
     assert row["slug"] == "quarterly_review"
     assert row["tags"] == ["finance"]
     assert row["path"] == "quarterly_review.pptx"
+    assert row["builtin"] is False
     assert row["created_at"] == int(t.created_at.replace(tzinfo=timezone.utc).timestamp() * 1000)
 
 
@@ -467,7 +468,9 @@ async def test_update_template_default_template_never_renamed(db, client, dirs):
     )
     assert r.status_code == 200
     body = r.json()
-    # slug in AVAILABLE_TEMPLATES → display_name/slug/path stay untouched
+    # slug in AVAILABLE_TEMPLATES → display_name/slug/path stay untouched,
+    # and the page is told so it does not offer to rename it
+    assert body["builtin"] is True
     assert body["slug"] == "corporate"
     assert body["display_name"] == "Corporate"
 

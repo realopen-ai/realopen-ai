@@ -34,6 +34,7 @@ interface Template {
   tags: string[];
   thumbnail: string | null;
   path: string;
+  builtin?: boolean;
   created_at: number;
   updated_at: number;
 }
@@ -615,24 +616,38 @@ function TemplateForm({
 
           {/* Display Name */}
           <div>
-            <label className={fieldLabelClass}>
+            <label htmlFor="template-displayName" className={fieldLabelClass}>
               {t("workspace.templates.displayName")}
             </label>
             <input
+              id="template-displayName"
               type="text"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder={t("workspace.templates.namePlaceholder")}
-              className={fieldInputClass}
+              disabled={template?.builtin}
+              aria-describedby={
+                template?.builtin ? "template-fixed" : undefined
+              }
+              className={cn(fieldInputClass, "disabled:opacity-60")}
             />
+            {template?.builtin && (
+              <p
+                id="template-fixed"
+                className="mt-1 text-[11px] text-muted-foreground"
+              >
+                {t("workspace.templates.nameFixed")}
+              </p>
+            )}
           </div>
 
           {/* Description */}
           <div>
-            <label className={fieldLabelClass}>
+            <label htmlFor="template-description" className={fieldLabelClass}>
               {t("workspace.templates.descriptionLabel")}
             </label>
             <input
+              id="template-description"
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -643,10 +658,11 @@ function TemplateForm({
 
           {/* Tags */}
           <div>
-            <label className={fieldLabelClass}>
+            <label htmlFor="template-tags" className={fieldLabelClass}>
               {t("workspace.templates.tagsOptional")}
             </label>
             <input
+              id="template-tags"
               type="text"
               value={tags}
               onChange={(e) => setTags(e.target.value)}
