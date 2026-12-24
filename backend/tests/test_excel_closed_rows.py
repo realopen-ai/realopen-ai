@@ -32,6 +32,23 @@ LEAVE = {
         {"employee": "Sara", "start": "2030-07-01", "end": "2030-07-02"},
     ],
 }
+ITEMS = {
+    "items": [
+        {"name": "Desk", "quantity": 1, "purchase_price": 200, "current_value": 150},
+        {"name": "Lamp", "quantity": 1, "min_stock": 2, "purchase_price": 30, "current_value": 20},
+        *(
+            {
+                "name": f"Phone {status}",
+                "quantity": 1,
+                "min_stock": 1,
+                "purchase_price": 900,
+                "current_value": 500,
+                "status": status,
+            }
+            for status in ("Sold", "Lost", "Retired")
+        ),
+    ]
+}
 
 
 @pytest.mark.asyncio
@@ -44,6 +61,12 @@ LEAVE = {
         ("crm_pipeline", DEALS, {"Stages": {"B4": 1000, "B6": 1}, "Pipeline": {"F5": 0}}),
         # Booked 3 + 2, planned 2, remaining 15.
         ("leave_tracker", LEAVE, {"Balances": {"E5": 5, "F5": 3, "G5": 2, "H5": 15}}),
+        # Values and gain of the desk and the lamp. Only the lamp is low.
+        (
+            "inventory",
+            ITEMS,
+            {"Dashboard": {"B6": 5, "B8": 230, "B9": 170, "B10": -60, "B12": 1, "B18": "Desk"}},
+        ),
     ],
 )
 @pytest.mark.skipif(not libreoffice.is_available(), reason="needs LibreOffice")
