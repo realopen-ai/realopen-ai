@@ -13,6 +13,7 @@ import {
   resultPreviewKind,
   requestOptions,
   savedPercent,
+  sourcePreviewKind,
   supportsTargetSize,
   targetSizeValid,
   TARGET_MAX_MB,
@@ -450,13 +451,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                       ? previewPosition
                       : undefined
                   }
-                  kind={
-                    source.kind === "animation"
-                      ? "image"
-                      : source.kind === "document"
-                        ? null
-                        : source.kind
-                  }
+                  kind={sourcePreviewKind(source, job.file)}
                   label={source.name}
                   active={active && !resultPreviewOpen}
                   shortcutsEnabled={

@@ -158,6 +158,7 @@ test("converter previews browser-friendly images, animation, audio and video, le
     assert.equal(conversionPreviewKind(format), "audio");
   for (const format of ["mp4", "webm"] as const)
     assert.equal(conversionPreviewKind(format), "video");
+  assert.equal(conversionPreviewKind("pdf"), "pdf");
   assert.equal(conversionPreviewKind("tiff"), null);
 });
 
@@ -240,4 +241,15 @@ test("converter combines images in order and accepts only a PDF back", async () 
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test("converter frames a source only when it is really a PDF", async () => {
+  const { sourcePreviewKind } = await import("../src/api/converterClient.ts");
+  const pdf = { ...source, kind: "document" as const, pages: 1 };
+  assert.equal(sourcePreviewKind(pdf, { type: "application/pdf" }), "pdf");
+  for (const type of ["text/html", "image/svg+xml", ""])
+    assert.equal(sourcePreviewKind(pdf, { type }), null);
+  const animation = { ...source, kind: "animation" as const };
+  assert.equal(sourcePreviewKind(animation, { type: "image/gif" }), "image");
+  assert.equal(sourcePreviewKind(source, { type: "image/png" }), "image");
 });
