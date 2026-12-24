@@ -1138,6 +1138,7 @@
   "workspace.documents.removeKnowledge": "Retirer des connaissances de l’IA",
   "workspace.documents.indexFailed": "Échec de l’indexation",
   "workspace.documents.retryIndex": "Réessayer l’indexation",
+  "workspace.documents.reindexKept": "La réindexation n’a pas abouti. L’index précédent est toujours utilisé. Vérifiez que le modèle d’embedding est disponible, puis réessayez.",
   "workspace.documents.notIndexed": "Non indexé",
   "workspace.documents.notIndexedDescription": "Le fichier est stocké mais n’est pas consultable par l’IA.",
   "workspace.documents.indexForRag": "Indexer pour le RAG",

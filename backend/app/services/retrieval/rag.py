@@ -54,7 +54,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import httpx
-from sqlalchemy import and_, delete, or_, select, text, update
+from sqlalchemy import and_, delete, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -1099,9 +1099,11 @@ async def digest_document(
     serving other requests while a large PDF is being processed.
 
     REINDEX MODE — when `reuse_doc_id` is provided, the document row with
-    that ID is re-digested IN PLACE: its chunks are deleted first, the
-    row is flipped back to "digesting", and the raw file on disk is
-    reused (no re-save, same ID, same scope/conversation/collections).
+    that ID is re-digested IN PLACE: the raw file on disk is reused (no
+    re-save, same ID, same scope/conversation/collections). A document
+    that is already searchable stays "ready" with its old chunks until
+    the new ones replace them in one transaction, so a failure or a
+    restart leaves it as it was.
     This is what POST /documents/{id}/reindex/stream uses.
 
     DB SESSION DISCIPLINE — the caller's `db` session is used ONLY for
@@ -1184,29 +1186,27 @@ async def digest_document(
     # connection goes back to the pool. All subsequent phases either
     # need no DB (extraction/chunking/embedding) or open a fresh
     # session (chunk persistence, error marking).
+    old_embedded = old_missing = 0
     if reuse_doc_id is not None:
-        # REINDEX MODE — reuse the existing row in place: delete old
-        # chunks, reset counters, flip back to "digesting". The raw file
-        # on disk is reused as-is (no re-save); scope / conversation /
+        # REINDEX MODE — reuse the existing row in place. The raw file on
+        # disk is reused as-is (no re-save); scope / conversation /
         # collections are preserved.
-        await db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == doc_id))
-        await db.execute(
-            update(Document)
-            .where(Document.id == doc_id)
-            .values(
-                filename=os.path.basename(filename),
-                original_filename=os.path.basename(filename),
-                mime_type=mime,
-                file_size_bytes=len(file_bytes),
-                content_hash=content_hash,
-                total_chunks=0,
-                total_images=0,
-                digestion_status="digesting",
-                digestion_error=None,
+        old_embedded, old_missing = (
+            await db.execute(
+                select(
+                    func.count(DocumentChunk.embedding),
+                    func.count() - func.count(DocumentChunk.embedding),
+                ).where(DocumentChunk.document_id == doc_id)
             )
-        )
+        ).one()
+        if not old_embedded:
+            await db.execute(
+                update(Document)
+                .where(Document.id == doc_id)
+                .values(digestion_status="digesting", digestion_error=None)
+            )
         await db.commit()
-        _log("digest: reindex reset for doc %s (chunks dropped)", doc_id)
+        _log("digest: reindex of doc %s (%d searchable chunks kept)", doc_id, old_embedded)
         rel_path = None  # reuse the on-disk file — resolved below
     else:
         doc = Document(
@@ -1403,6 +1403,12 @@ async def digest_document(
         _log("digest: embedded %d chunks in %.2fs", len(all_chunks), time.time() - t1)
         for chunk, emb in zip(all_chunks, embeddings):
             chunk._embedding = emb  # type: ignore[attr-defined]
+        missing = sum(emb is None for emb in embeddings)
+        if old_embedded and missing > max(old_missing, len(all_chunks) // 10):
+            raise RuntimeError(
+                "The embedding model did not answer, so the previous index was kept. "
+                "Check that the model is available and try again."
+            )
 
         # ── 6. Persist chunks in BATCHES (fresh session, 10 per INSERT) ─
         # Batching is defensive: if one batch fails (e.g. a sanitization
@@ -1426,22 +1432,37 @@ async def digest_document(
         BATCH_SIZE = 10
         total_persisted = 0
         t1 = time.time()
-        for batch_start in range(0, len(all_chunks), BATCH_SIZE):
-            batch = all_chunks[batch_start : batch_start + BATCH_SIZE]
-            chunk_rows: List[DocumentChunk] = []
-            for c in batch:
-                row = DocumentChunk(
-                    document_id=doc_id,
-                    chunk_index=c.chunk_index,
-                    text=_sanitize_text_for_pg(c.text),  # defense-in-depth
-                    page_number=c.page_number,
-                    line_start=c.line_start,
-                    line_end=c.line_end,
-                    chunk_type=c.chunk_type,
-                    image_path=c.image_path,
-                    embedding=getattr(c, "_embedding", None),  # type: ignore[attr-defined]
+
+        def chunk_row(c: Chunk) -> DocumentChunk:
+            return DocumentChunk(
+                document_id=doc_id,
+                chunk_index=c.chunk_index,
+                text=_sanitize_text_for_pg(c.text),  # defense-in-depth
+                page_number=c.page_number,
+                line_start=c.line_start,
+                line_end=c.line_end,
+                chunk_type=c.chunk_type,
+                image_path=c.image_path,
+                embedding=getattr(c, "_embedding", None),  # type: ignore[attr-defined]
+            )
+
+        if reuse_doc_id is not None:
+            # Old and new chunks change places together, or not at all.
+            async with async_session_factory() as db_swap:
+                # Two runs for the same document must not both add their chunks.
+                await db_swap.execute(
+                    select(Document.id).where(Document.id == doc_id).with_for_update()
                 )
-                chunk_rows.append(row)
+                await db_swap.execute(
+                    delete(DocumentChunk).where(DocumentChunk.document_id == doc_id)
+                )
+                db_swap.add_all([chunk_row(c) for c in all_chunks])
+                await db_swap.commit()
+            total_persisted = len(all_chunks)
+        batches = () if reuse_doc_id is not None else range(0, len(all_chunks), BATCH_SIZE)
+        for batch_start in batches:
+            batch = all_chunks[batch_start : batch_start + BATCH_SIZE]
+            chunk_rows = [chunk_row(c) for c in batch]
             try:
                 async with async_session_factory() as db_batch:
                     db_batch.add_all(chunk_rows)
@@ -1529,7 +1550,8 @@ async def digest_document(
             e,
             time.time() - t0,
         )
-        # Mark the doc as failed using a FRESH session. The caller's
+        # A document that was searchable before still is: only report the error.
+        # Otherwise mark the doc as failed using a FRESH session. The caller's
         # session is likely poisoned (rolled back due to the exception
         # during flush), so we can't reuse it. The original production
         # crash showed this exact failure mode:
@@ -1539,17 +1561,16 @@ async def digest_document(
         # Using a brand-new session sidesteps the whole problem.
         try:
             async with async_session_factory() as db_err:
-                stmt = (
-                    Document.__table__.update()
-                    .where(Document.id == doc_id)
-                    .values(
-                        digestion_status="failed",
-                        digestion_error=_sanitize_text_for_pg(str(e))[:2000],
-                    )
-                )
+                values = {
+                    "digestion_status": "failed",
+                    "digestion_error": _sanitize_text_for_pg(str(e))[:2000],
+                }
+                if old_embedded:
+                    values = {"digestion_status": "ready", "digestion_error": None}
+                stmt = Document.__table__.update().where(Document.id == doc_id).values(**values)
                 await db_err.execute(stmt)
                 await db_err.commit()
-            _log("digest: marked doc %s as failed", doc_id)
+            _log("digest: marked doc %s as %s", doc_id, values["digestion_status"])
         except Exception as inner:
             _log("failed to mark doc as failed: %s", inner)
             # Last-resort: try to rollback the caller's session so it
@@ -2155,8 +2176,8 @@ async def reindex_document(
     """Re-digest an existing document in place (same ID, same scope).
 
     Reads the raw file back from disk and runs the full digestion
-    pipeline with `reuse_doc_id` — chunks are dropped first, the row is
-    reset to "digesting", and all stats are recomputed. Used by
+    pipeline with `reuse_doc_id` — the old chunks are replaced once the
+    new ones are complete, and all stats are recomputed. Used by
     POST /documents/{id}/reindex/stream from the Workspace detail modal.
     """
     doc = await get_document(db, doc_id)

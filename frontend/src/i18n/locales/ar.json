@@ -1138,6 +1138,7 @@
   "workspace.documents.removeKnowledge": "إزالة من معرفة الذكاء الاصطناعي",
   "workspace.documents.indexFailed": "فشلت الفهرسة",
   "workspace.documents.retryIndex": "إعادة محاولة الفهرسة",
+  "workspace.documents.reindexKept": "لم تكتمل إعادة الفهرسة. الفهرس السابق ما زال مستخدمًا. تأكد من توفر نموذج التضمين ثم حاول مرة أخرى.",
   "workspace.documents.notIndexed": "غير مفهرس",
   "workspace.documents.notIndexedDescription": "الملف محفوظ لكنه غير قابل للبحث بواسطة الذكاء الاصطناعي.",
   "workspace.documents.indexForRag": "فهرسة للاسترجاع المعزز",
