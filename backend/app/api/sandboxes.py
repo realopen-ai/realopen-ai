@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Conversation, Sandbox, SandboxCommand, SandboxTask
 from app.db.session import get_db
+from app.services.download_names import attachment
 from app.services.sandbox import host as sandbox_host
 from app.services.sandbox.manager import provision_sandbox
 
@@ -373,7 +374,7 @@ async def download_file(
     return Response(
         data,
         media_type="application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers=attachment(filename),
     )
 
 
