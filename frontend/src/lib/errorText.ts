@@ -140,6 +140,94 @@ const SERVER_MESSAGES = new Map(
       "errors.modelService",
     "Model runtime unavailable. Check host runtime logs.":
       "errors.modelService",
+    "Deck not found": "errors.itemMissing",
+    "Card not found": "errors.itemMissing",
+    "Quiz not found": "errors.itemMissing",
+    "Note not found": "errors.itemMissing",
+    "Notebook not found": "errors.itemMissing",
+    "Sandbox not found": "errors.itemMissing",
+    "Automation not found.": "errors.itemMissing",
+    "Artifact not found": "errors.itemMissing",
+    "Attempt not found": "errors.itemMissing",
+    "Source document not found": "errors.itemMissing",
+    "Notebook item not found": "errors.itemMissing",
+    "Uploaded file not found": "errors.itemMissing",
+    "This job is unavailable.": "errors.itemMissing",
+    "Quiz changed; reload before editing": "errors.changedElsewhere",
+    "Artifact changed; read the latest version before editing":
+      "errors.changedElsewhere",
+    "Artifact changed; retry against the latest version":
+      "errors.changedElsewhere",
+    "Card was reviewed elsewhere. Reload the study session.":
+      "errors.changedElsewhere",
+    "The selected conversation branch has changed": "errors.changedElsewhere",
+    "The local model is unavailable. Nothing was changed.":
+      "errors.modelUnavailable",
+    "Card editing is unavailable. Nothing was changed.":
+      "errors.modelUnavailable",
+    "Local quiz generation unavailable. Nothing was saved.":
+      "errors.modelUnavailable",
+    "The local chat model could not enhance this prompt. Please try again.":
+      "errors.modelUnavailable",
+    "The model returned an invalid proposal. Nothing was changed.":
+      "errors.modelInvalid",
+    "The model returned an invalid quiz. Nothing was saved.":
+      "errors.modelInvalid",
+    "The model returned an invalid card proposal. Nothing was changed.":
+      "errors.modelInvalid",
+    "Configure a local chat model to generate quizzes":
+      "errors.chooseChatModel",
+    "Write some note content first": "errors.noteEmpty",
+    "A deck can contain at most 100 cards": "errors.deckFull",
+    "Attempt already submitted": "errors.quizSubmitted",
+    "A message cannot be empty": "errors.messageEmpty",
+    "The message has not changed": "errors.messageSame",
+    "Too many temporary chats": "errors.tooManyTemporary",
+    "Too many temporary chat attachments": "errors.temporaryFull",
+    "Temporary chat attachments exceed 64 MiB": "errors.temporaryFull",
+    "Temporary chat staging is no longer available": "errors.temporaryExpired",
+    "Wait for the active run to finish before deleting this automation.":
+      "errors.waitForRun",
+    "Host sandbox runtime failed. Check server logs.": "errors.workspaceFailed",
+    "Sandbox deletion failed. Check server logs.": "errors.workspaceFailed",
+    "Media inspection is unavailable. Run runtime setup to install FFmpeg, then retry.":
+      "errors.ffmpegMissing",
+    "Audio enhancement could not finish. Check the FFmpeg installation and retry.":
+      "errors.ffmpegMissing",
+    "Thumbnail unavailable — LibreOffice is not installed.":
+      "errors.libreOfficeMissing",
+    "PDF view unavailable — LibreOffice is not installed.":
+      "errors.libreOfficeMissing",
+    "PDF export requires LibreOffice": "errors.libreOfficeMissing",
+    "Speech unavailable": "errors.voiceFailed",
+    "Could not prepare voice. Check server logs.": "errors.voiceFailed",
+    "Could not import voice. Check server logs.": "errors.voiceFailed",
+    "This voice could not be prepared. Check your connection and Hugging Face access, then retry.":
+      "errors.voiceFailed",
+    "The custom voice could not be updated. Please retry.":
+      "errors.voiceFailed",
+    "The converted file has expired. Convert the source again.":
+      "errors.resultExpired",
+    "A result is unavailable or expired. Upload and convert it again before downloading the ZIP.":
+      "errors.resultExpired",
+    "An image is unavailable or expired. Upload it again before combining.":
+      "errors.resultExpired",
+    "This image could not be read. Choose a valid image file.":
+      "errors.imageUnreadable",
+    "The image could not be read for text extraction.":
+      "errors.imageUnreadable",
+    "Paste a Hugging Face access token starting with hf_.":
+      "errors.tokenInvalid",
+    "This token is invalid or expired. Create a new read token and try again.":
+      "errors.tokenInvalid",
+    "Hugging Face is temporarily unavailable. Please try again shortly.":
+      "errors.huggingFaceOffline",
+    "Could not reach Hugging Face. Check your connection and try again.":
+      "errors.huggingFaceOffline",
+    "Failed to apply setup. Check server logs.": "errors.settingsFailed",
+    "Could not save search provider preferences": "errors.settingsFailed",
+    "Could not store the credential": "errors.settingsFailed",
+    "Could not save the configuration": "errors.settingsFailed",
     "Voice is disabled": "errors.voiceOff",
     "Enable Voice before preparing a voice.": "errors.voiceOff",
     "Enable Image Generation to create images.": "errors.imagesOff",
