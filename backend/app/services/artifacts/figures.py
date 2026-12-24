@@ -5,12 +5,12 @@ import re
 from itertools import permutations
 
 # Two digits or more, or any number with a unit. Counts such as "3 steps" and
-# numbers inside names and links are left out: they are rarely claims.
+# numbers inside names, versions and links are left out: they are rarely claims.
 _CLAIM_RE = re.compile(
     r"(?<![\w.,/-])(?P<currency>[$€£¥]\s?)?"
     r"(?P<numbers>\d[\d,]*(?:\.\d+)?(?:\s?[–—-]\s?\d[\d,]*(?:\.\d+)?)?)"
     r"(?P<unit>\s?(?:[%$€£¥]|°[CF]?|percent\b|pour cent\b|(?:million|billion|trillion|milliard)s?\b"
-    r"|(?:مليون|مليار)\b))?(?![\w/])"
+    r"|(?:مليون|مليار)\b))?(?![\w/]|\.\d)"
 )
 LINK_RE = re.compile(r"https?://\S+|\b[\w-]+(?:\.[\w-]+)+/\S*")
 # French and Arabic ways to write numbers: "1 200,50", "1.200.000", "١٢٫٥".

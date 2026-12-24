@@ -52,3 +52,8 @@ def test_other_figures_are_shown_as_written(written, shown):
 def test_lists_of_numbers_stay_apart():
     assert unsupported_figures([("p", "13,49 €")], "1349") == ["13,49 € (p)"]
     assert unsupported_figures([("p", "pages 10,20,30")], "10,20,30") == []
+
+
+def test_identifiers_are_not_figures():
+    text = "See [2406.15736v2](http://arxiv.org/abs/2406.15736) and version 12.4.1 of 2026."
+    assert unsupported_figures([("p", text)], "in 2026") == []
