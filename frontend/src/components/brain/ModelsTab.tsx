@@ -27,7 +27,6 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { fetchModels } from "@/api/client";
 import { useChatStore } from "@/store/chatStore";
 import { useAiStore } from "@/store/aiStore";
 import { useT } from "@/store/settingsStore";
@@ -77,8 +76,7 @@ export function ModelsTab() {
         : (listing.catalogs[0]?.id ?? ""),
     );
     await useAiStore.getState().load();
-    const models = await fetchModels();
-    useChatStore.getState().setModels(models.models);
+    await useChatStore.getState().loadModels();
   }, []);
 
   useEffect(() => {

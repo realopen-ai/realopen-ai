@@ -17,6 +17,7 @@ import {
   fetchConversationMessages,
   importTemporaryConversation,
   fetchConversationDetail,
+  fetchModels as apiFetchModels,
   fetchModules as apiFetchModules,
   toggleModule as apiToggleModule,
   type ConversationDTO,
@@ -265,6 +266,7 @@ interface ChatState {
   selectedModel: string;
   profileName: string;
   profileLabel: string;
+  modelsError: string | null;
   isStreaming: boolean;
   isChangingBranch: boolean;
   isLoadingConversations: boolean;
@@ -272,6 +274,7 @@ interface ChatState {
   // Module state
   modules: ModuleInfo[];
   isLoadingModules: boolean;
+  modulesError: string | null;
 
   // Actions
   loadConversations: () => Promise<void>;
@@ -327,9 +330,8 @@ interface ChatState {
   togglePinConversation: (id: string) => Promise<void>;
   toggleArchiveConversation: (id: string) => Promise<void>;
   setConversationTitle: (conversationId: string, title: string) => void;
-  setModels: (models: ModelOption[]) => void;
-  setProfileName: (name: string) => void;
-  setProfileLabel: (label: string) => void;
+  /** Loads the model list and hardware profile. Keeps the last ones on failure. */
+  loadModels: () => Promise<void>;
   setSelectedModel: (model: string) => void;
 
   // ── Block-based actions (replace the old toolCalls/thinking actions) ──
@@ -575,11 +577,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
   selectedModel: "default",
   profileName: "",
   profileLabel: "",
+  modelsError: null,
   isStreaming: false,
   isChangingBranch: false,
   isLoadingConversations: false,
   modules: [],
   isLoadingModules: false,
+  modulesError: null,
 
   conversationLimits: { active: 50, archived: 100 },
   hasMoreConversations: { active: false, archived: false },
@@ -1446,9 +1450,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }));
   },
 
-  setModels: (models) => set({ models }),
-  setProfileName: (name) => set({ profileName: name }),
-  setProfileLabel: (label) => set({ profileLabel: label }),
+  loadModels: async () => {
+    try {
+      const { models, profile, label } = await apiFetchModels();
+      set({
+        models,
+        profileName: profile,
+        profileLabel: label,
+        modelsError: null,
+      });
+    } catch (error) {
+      set({ modelsError: (error as Error).message });
+    }
+  },
   setSelectedModel: (model) => set({ selectedModel: model }),
 
   /**
@@ -1527,9 +1541,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({ isLoadingModules: true });
     try {
       const modules = await apiFetchModules();
-      set({ modules, isLoadingModules: false });
-    } catch {
-      set({ isLoadingModules: false });
+      set({ modules, isLoadingModules: false, modulesError: null });
+    } catch (error) {
+      set({ isLoadingModules: false, modulesError: (error as Error).message });
     }
   },
   toggleModule: async (moduleName: string, enabled: boolean) => {
@@ -1548,9 +1562,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         ),
       }));
       // Also reload models to include/exclude module models
-      const { fetchModels: fm } = await import("@/api/client");
-      const { models } = await fm();
-      set({ models });
+      await get().loadModels();
       return true;
     }
     return false;

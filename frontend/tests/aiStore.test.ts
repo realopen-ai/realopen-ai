@@ -311,3 +311,49 @@ test("disconnectGroq() reloads only on success", async () => {
     mock.restore();
   }
 });
+
+test("failed loads are reported and keep what was known", async () => {
+  reset();
+  useAiStore.setState({ modelsError: null, providersError: null });
+  useChatStore.setState({
+    models: [],
+    profileLabel: "",
+    modelsError: null,
+    modules: [],
+    modulesError: null,
+  });
+  let down = true;
+  const mock = installFetch((url) => {
+    if (down) return jsonResponse({}, 503);
+    if (url === "/api/models/available")
+      return jsonResponse(modelsPayload("m"));
+    if (url === "/api/providers") return jsonResponse({ providers: [] });
+    if (url === "/api/modules") return jsonResponse({ modules: [] });
+    return jsonResponse({ models: [], profile: "p", label: "Real computer" });
+  });
+  try {
+    const load = async () => {
+      await useAiStore.getState().load();
+      await useChatStore.getState().loadModels();
+      await useChatStore.getState().loadModules();
+    };
+    await load();
+    assert.equal(useAiStore.getState().modelsError, "HTTP 503");
+    assert.equal(useAiStore.getState().providersError, "HTTP 503");
+    assert.equal(useAiStore.getState().tasks.length, 1);
+    assert.equal(useChatStore.getState().modelsError, "HTTP 503");
+    assert.equal(useChatStore.getState().modulesError, "HTTP 503");
+    assert.deepEqual(useChatStore.getState().models, []);
+    assert.equal(useChatStore.getState().profileLabel, "");
+
+    down = false;
+    await load();
+    assert.equal(useAiStore.getState().modelsError, null);
+    assert.equal(useAiStore.getState().providersError, null);
+    assert.equal(useChatStore.getState().modelsError, null);
+    assert.equal(useChatStore.getState().modulesError, null);
+    assert.equal(useChatStore.getState().profileLabel, "Real computer");
+  } finally {
+    mock.restore();
+  }
+});

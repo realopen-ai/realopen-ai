@@ -32,6 +32,7 @@ import { useChatStore } from "@/store/chatStore";
 import { installModuleModels } from "@/api/client";
 import type { ModuleInfo } from "@/api/client";
 import { serverText, useT } from "@/store/settingsStore";
+import { LoadError } from "@/components/ui/LoadError";
 import { errorText } from "@/lib/errorText";
 import { cn } from "@/lib/utils";
 import {
@@ -407,6 +408,7 @@ export function SettingsModal({
   const modules = useChatStore((s) => s.modules);
   const toggleModule = useChatStore((s) => s.toggleModule);
   const loadModules = useChatStore((s) => s.loadModules);
+  const modulesError = useChatStore((s) => s.modulesError);
 
   // Module install state
   const [installingModule, setInstallingModule] = useState<string | null>(null);
@@ -740,6 +742,9 @@ export function SettingsModal({
                     title={t("settings.modules")}
                     description={t("modules.description")}
                   />
+                  {modulesError && (
+                    <LoadError error={modulesError} onRetry={loadModules} />
+                  )}
                   {modules.length > 0 ? (
                     <div className="divide-y divide-border/50">
                       {modules.map((module) => (
@@ -754,7 +759,7 @@ export function SettingsModal({
                         />
                       ))}
                     </div>
-                  ) : (
+                  ) : modulesError ? null : (
                     <EmptyState
                       icon={<Puzzle />}
                       title={t("modules.noModules")}
