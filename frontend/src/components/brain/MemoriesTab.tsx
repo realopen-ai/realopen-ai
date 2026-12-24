@@ -489,7 +489,8 @@ export function MemoriesTab() {
 
   // Get count for a category
   const getCategoryCount = (cat: string): number => {
-    if (cat === "all") return memories.length;
+    if (cat === "all")
+      return categories.reduce((sum, item) => sum + item.count, 0);
     const found = categories.find((c) => c.category === cat);
     return found?.count ?? 0;
   };

@@ -72,7 +72,7 @@ def _memory_to_dict(m) -> dict:
 
 @router.get("/memory")
 async def list_memories(
-    category: Optional[str] = None, limit: int = 100, offset: int = 0
+    category: Optional[str] = None, limit: Optional[int] = None, offset: int = 0
 ):
     """List all memories with optional category filter."""
     async with async_session_factory() as db:

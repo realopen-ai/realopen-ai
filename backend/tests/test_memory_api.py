@@ -479,3 +479,10 @@ async def test_audit_hard_error_502(api):
         r = await http.post("/api/memory/audit")
     assert r.status_code == 502
     assert "no_model" in r.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_every_memory_is_listed_unless_a_limit_is_asked(api):
+    http, mgr, _ = api
+    await http.get("/api/memory")
+    assert mgr.get_all_memories.call_args.kwargs["limit"] is None

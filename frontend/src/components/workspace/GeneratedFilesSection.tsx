@@ -110,6 +110,8 @@ function FileThumbnail({
 const rowActionClass =
   "flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60";
 
+const PAGE_SIZE = 100;
+
 export function GeneratedFilesSection({
   onOpenConversation,
 }: {
@@ -119,6 +121,9 @@ export function GeneratedFilesSection({
   const [files, setFiles] = useState<GeneratedFile[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState<string>("all");
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [hasMore, setHasMore] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [libreOfficeAvailable, setLibreOfficeAvailable] = useState(false);
   const [viewingPptx, setViewingPptx] = useState<{
     reportId: string;
@@ -133,23 +138,28 @@ export function GeneratedFilesSection({
   }, []);
 
   const loadFiles = useCallback(async () => {
-    setIsLoading(true);
+    // The files already shown stay in place while more are loaded.
+    if (limit === PAGE_SIZE) setIsLoading(true);
+    else setIsLoadingMore(true);
     try {
       const params = new URLSearchParams();
       if (filter !== "all") params.set("file_type", filter);
-      params.set("limit", "100");
+      params.set("limit", String(limit));
       const res = await fetch(
         `/api/workspace/generated-files?${params.toString()}`,
       );
       if (res.ok) {
         const data = await res.json();
-        setFiles(data.files ?? []);
+        const found: GeneratedFile[] = data.files ?? [];
+        setFiles(found);
+        setHasMore(found.length >= limit);
       }
     } catch {
       /* ignore */
     }
     setIsLoading(false);
-  }, [filter]);
+    setIsLoadingMore(false);
+  }, [filter, limit]);
 
   useEffect(() => {
     loadFiles();
@@ -173,7 +183,10 @@ export function GeneratedFilesSection({
               <FilterChip
                 key={btn.key}
                 active={filter === btn.key}
-                onClick={() => setFilter(btn.key)}
+                onClick={() => {
+                  setFilter(btn.key);
+                  setLimit(PAGE_SIZE);
+                }}
               >
                 {btn.label}
               </FilterChip>
@@ -185,7 +198,7 @@ export function GeneratedFilesSection({
               files.length === 1
                 ? "workspace.generated.fileCount"
                 : "workspace.generated.fileCountPlural",
-              { count: files.length },
+              { count: hasMore ? `${files.length}+` : files.length },
             )}
           </p>
         </div>
@@ -307,6 +320,18 @@ export function GeneratedFilesSection({
                   );
                 })}
               </ul>
+              {hasMore && (
+                <button
+                  onClick={() => setLimit((current) => current + PAGE_SIZE)}
+                  disabled={isLoadingMore}
+                  className="flex h-11 w-full items-center justify-center gap-2 border-t border-border/50 text-[13px] text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-60"
+                >
+                  {isLoadingMore && (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  )}
+                  {t("lens.loadMore")}
+                </button>
+              )}
             </div>
           )}
         </div>
