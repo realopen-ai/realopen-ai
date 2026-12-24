@@ -139,7 +139,7 @@ function SectionShell({
             aria-label={t("workspace.back")}
             className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
           >
-            <ChevronLeft className="h-5 w-5" />
+            <ChevronLeft className="rtl:rotate-180 h-5 w-5" />
           </button>
           <div className="min-w-0">
             <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.01em] text-foreground">
@@ -238,7 +238,7 @@ export function WorkspacePage() {
               <button
                 key={folder.key}
                 onClick={() => navigate(workspaceSectionPath(folder.key))}
-                className="group flex items-center gap-4 rounded-xl border border-border/60 bg-card p-5 text-left transition-all hover:border-border hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                className="group flex items-center gap-4 rounded-xl border border-border/60 bg-card p-5 text-start transition-all hover:border-border hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
               >
                 <div
                   className={cn(
@@ -256,7 +256,7 @@ export function WorkspacePage() {
                     {t(folder.descKey)}
                   </p>
                 </div>
-                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/70 transition-all group-hover:translate-x-0.5 group-hover:text-muted-foreground" />
+                <ChevronRight className="rtl:rotate-180 h-4 w-4 shrink-0 text-muted-foreground/70 transition-all group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 group-hover:text-muted-foreground" />
               </button>
             );
           })}

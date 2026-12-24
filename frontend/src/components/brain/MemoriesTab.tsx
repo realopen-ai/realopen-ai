@@ -212,13 +212,13 @@ function MemoryCard({
   }
 
   return (
-    <div className="group flex items-start gap-3 rounded-lg py-3 pl-2 pr-1 transition-colors hover:bg-surface-hover">
+    <div className="group flex items-start gap-3 rounded-lg py-3 ps-2 pe-1 transition-colors hover:bg-surface-hover">
       {/* Content */}
       <div className="flex-1 min-w-0">
         <p className="text-[13.5px] text-foreground leading-relaxed wrap-break-word">
           {memory.pinned && (
             <Pin
-              className="mr-1.5 -mt-0.5 inline h-3 w-3 text-warning"
+              className="me-1.5 -mt-0.5 inline h-3 w-3 text-warning"
               aria-label={t("brain.memories.unpin")}
             />
           )}
@@ -241,7 +241,7 @@ function MemoryCard({
       <div className="flex shrink-0 items-center gap-0.5 pt-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
         {confirmDelete ? (
           <div className="flex items-center gap-1">
-            <span className="mr-1 hidden text-xs text-muted-foreground sm:inline">
+            <span className="me-1 hidden text-xs text-muted-foreground sm:inline">
               {t("brain.memories.deleteConfirm")}
             </span>
             <Button
@@ -501,19 +501,19 @@ export function MemoriesTab() {
         {/* Search bar + Add/Audit buttons */}
         <div className="flex items-center gap-2">
           <div className="relative w-full sm:max-w-sm">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/80" />
+            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/80" />
             <input
               type="text"
               value={localSearch}
               onChange={(e) => handleSearchChange(e.target.value)}
               placeholder={t("brain.memories.search")}
-              className="h-9 w-full rounded-lg border border-border/60 bg-transparent pl-9 pr-8 text-[13px] text-foreground placeholder:text-muted-foreground/80 transition-colors focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-8 text-[13px] text-foreground placeholder:text-muted-foreground/80 transition-colors focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20"
             />
             {localSearch && (
               <button
                 onClick={handleClearSearch}
                 aria-label={t("brain.memories.search")}
-                className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground/80 transition-colors hover:bg-surface-hover hover:text-foreground"
+                className="absolute end-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground/80 transition-colors hover:bg-surface-hover hover:text-foreground"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -567,7 +567,7 @@ export function MemoriesTab() {
             onClick={() => setActiveCategory("all")}
           >
             {t("brain.memories.all")}
-            <span className="ml-1 tabular-nums opacity-60">
+            <span className="ms-1 tabular-nums opacity-60">
               {getCategoryCount("all")}
             </span>
           </FilterChip>
@@ -581,7 +581,7 @@ export function MemoriesTab() {
               >
                 {categoryLabel(cat)}
                 {count > 0 && (
-                  <span className="ml-1 tabular-nums opacity-60">{count}</span>
+                  <span className="ms-1 tabular-nums opacity-60">{count}</span>
                 )}
               </FilterChip>
             );

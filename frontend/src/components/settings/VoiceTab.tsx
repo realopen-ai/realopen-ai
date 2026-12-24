@@ -286,7 +286,7 @@ export function VoiceTab() {
               </p>
               <p>
                 {t("settings.voice.cloneLogin")}
-                <code className="ml-1 rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                <code className="ms-1 rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">
                   uvx hf auth login
                 </code>
               </p>
@@ -339,8 +339,8 @@ export function VoiceTab() {
                 title={persona.prompt}
                 onClick={() => void save({ persona: persona.id })}
                 className={cn(
-                  "w-full p-3 text-left text-[13px]",
-                  persona.custom && "pr-16",
+                  "w-full p-3 text-start text-[13px]",
+                  persona.custom && "pe-16",
                   settings.persona === persona.id
                     ? "font-medium text-primary"
                     : "text-foreground",
@@ -349,7 +349,7 @@ export function VoiceTab() {
                 {persona.name}
               </button>
               {persona.custom && (
-                <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
+                <div className="absolute end-1.5 top-1.5 flex items-center gap-0.5">
                   {deleteConfirmId === persona.id ? (
                     <>
                       <button

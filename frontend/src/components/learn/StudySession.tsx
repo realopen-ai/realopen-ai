@@ -228,7 +228,7 @@ export function StudySession({
     <div className="flex h-full flex-col overflow-y-auto bg-background p-5 sm:p-7">
       <header className="flex items-center justify-between gap-2 mb-5">
         <Button variant="ghost" size="sm" onClick={close}>
-          <ArrowLeft className="size-4" />
+          <ArrowLeft className="rtl:rotate-180 size-4" />
           {t("learn.return")}
         </Button>
         <span className="text-xs tabular-nums text-muted-foreground">

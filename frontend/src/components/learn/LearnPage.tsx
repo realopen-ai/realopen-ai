@@ -158,7 +158,7 @@ function DeckDetail({ id }: { id: string }) {
         size="sm"
         onClick={() => navigate("/learn/flashcards")}
       >
-        <ArrowLeft className="size-4" />
+        <ArrowLeft className="rtl:rotate-180 size-4" />
         {t("learn.flashcards")}
       </Button>
       <PageHeader
