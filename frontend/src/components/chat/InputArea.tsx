@@ -1,3 +1,4 @@
+import { chatModelGroups } from "@/lib/chatModels";
 import { textDirection } from "@/lib/textDirection";
 import type { ArtifactChatDraft, PinnedArtifact } from "@/api/artifactsClient";
 import {
@@ -825,13 +826,7 @@ export function InputArea({
       : selectedModel;
   };
 
-  const modelGroups = models.reduce<Record<string, typeof models>>((acc, m) => {
-    if (m.id.startsWith("diffusers:") || m.type === "image") return acc;
-    const type = m.type || "other";
-    if (!acc[type]) acc[type] = [];
-    acc[type].push(m);
-    return acc;
-  }, {});
+  const modelGroups = chatModelGroups(models);
 
   const hasImages = canAttach && attachments.some((a) => a.type === "image");
 
@@ -1029,10 +1024,10 @@ export function InputArea({
                       <LoadError error={modelsError} onRetry={loadModels} />
                     </div>
                   )}
-                  {Object.entries(modelGroups).map(([type, groupModels]) => (
-                    <div key={type}>
+                  {modelGroups.map(([group, groupModels]) => (
+                    <div key={group}>
                       <div className="px-3 pt-1.5 pb-1 text-[11px] font-semibold text-muted-foreground/80 uppercase tracking-wider">
-                        {type}
+                        {t(`input.models.${group}`)}
                       </div>
                       {groupModels.map((m) => {
                         const isSelected = selectedModel === (m.role || m.id);

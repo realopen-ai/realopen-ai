@@ -1,3 +1,4 @@
+import { isEmbeddingModel } from "@/lib/chatModels";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search, Sparkles } from "lucide-react";
 
@@ -146,7 +147,9 @@ export function ModelSelect({
     const matches = (m: AvailableModel) =>
       (task === "image"
         ? m.type === "image" || ["diffusers", "mflux"].includes(m.provider)
-        : m.type !== "image" && !["diffusers", "mflux"].includes(m.provider)) &&
+        : m.type !== "image" &&
+          !isEmbeddingModel(m) &&
+          !["diffusers", "mflux"].includes(m.provider)) &&
       (!q ||
         m.description.toLowerCase().includes(q) ||
         m.id.toLowerCase().includes(q));
