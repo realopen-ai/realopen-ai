@@ -154,7 +154,10 @@ class TestPptxGenExecute:
     async def test_happy_path_with_valid_template(self):
         db_slugs = ["corporate", "modern", "elegant", "brand-x"]
         generate_patch, generate = _patched_service(
-            _service_result(warnings=["6 slides were requested, 4 were made."])
+            _service_result(
+                warnings=["6 slides were requested, 4 were made."],
+                slide_titles=["Why now", "What it costs"],
+            )
         )
         with (
             generate_patch,
@@ -193,6 +196,9 @@ class TestPptxGenExecute:
         assert "4 slides" in result.output
         assert "ready for download" in result.output
         assert "6 slides were requested, 4 were made." in result.output
+        # The model describes the real slides in a short reply.
+        assert "Slides: Why now; What it costs." in result.output
+        assert "at most three short sentences" in result.output
 
     @pytest.mark.asyncio
     async def test_unknown_template_falls_back_to_configured_default(self):

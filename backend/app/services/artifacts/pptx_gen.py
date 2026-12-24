@@ -1188,6 +1188,7 @@ async def generate_presentation(
         "report_id": report_id,
         "created_at": int(time.time()),
         "slide_count": len(slides),
+        "slide_titles": [_sanitize_text(slide.title) for slide in slides],
         "template": slug,
         "warnings": warnings,
     }

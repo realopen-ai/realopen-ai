@@ -24,6 +24,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
+from app.agent.results import file_reply
 from app.agent.base import (
     BaseTool,
     ToolCall,
@@ -243,8 +244,6 @@ class ReportGenTool(BaseTool):
 
             output_msg = (
                 f"Report generated successfully: {result['filename']} ({result['format'].upper()})."
-                f" The user can download it using the deliverable badge shown in the chat."
-                f" Tell the user the report is ready for download."
             )
             if result.get("statistics"):
                 output_msg += (
@@ -255,8 +254,7 @@ class ReportGenTool(BaseTool):
                 output_msg += "\nSource draft statistics: " + json.dumps(
                     result["source_statistics"]
                 )
-            if result.get("warnings"):
-                output_msg += "\nAlso tell them: " + " ".join(result["warnings"])
+            output_msg += "\n" + file_reply("report", result.get("warnings"))
 
             _log(
                 "execute DONE topic=%r format=%s time=%.1fs",

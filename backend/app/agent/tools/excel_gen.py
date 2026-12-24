@@ -32,6 +32,7 @@ import logging
 import time
 from typing import Any, Dict, List, Optional
 
+from app.agent.results import file_reply
 from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
 from app.agent.tools.config_base import (
     ConfigField,
@@ -191,13 +192,11 @@ class ExcelGenTool(BaseTool):
                 f"{result.get('sheet_count', 0)} sheets"
             )
 
-            warnings = result.get("warnings") or []
             output_msg = (
                 f"Excel workbook generated successfully: {result['filename']} "
                 f"— {summary_fragment}."
-                " The user can download it using the deliverable badge shown in the chat."
-                " Tell the user the spreadsheet is ready for download."
-                + (" Also tell them: " + " ".join(warnings) if warnings else "")
+                + " "
+                + file_reply("spreadsheet", result.get("warnings"))
             )
 
             _log(
