@@ -7,6 +7,7 @@ from sqlalchemy import select
 from app.db.session import async_session_factory
 from app.db.models import ArtifactVersion
 from app.services.artifacts import store as service
+from app.services.download_names import download_name
 from app.services.artifacts.schemas import RestoreArtifact, UpdateArtifact
 
 router = APIRouter(prefix="/artifacts", tags=["artifacts"])
@@ -140,5 +141,5 @@ async def download(
         if not path.is_file():
             raise HTTPException(404, "Artifact output not found")
         await db.commit()
-        filename = artifact.title.rsplit(".", 1)[0] + path.suffix
+        filename = download_name(artifact.title, path.suffix)
         return FileResponse(path, filename=filename)
