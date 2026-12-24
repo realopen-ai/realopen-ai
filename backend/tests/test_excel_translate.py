@@ -182,6 +182,7 @@ CASES = [
         },
     ),
     ("travel_planner", {"activities": ["~a"]}),
+    ("travel_planner", {"destination": "~d", "bookings": [{"provider": "~p", "cost": 5}]}),
     (
         "travel_planner",
         {
@@ -198,7 +199,6 @@ CASES = [
             "activities": [{"day": 1, "time": "~9", "activity": "~a", "estimated_cost": 40}],
         },
     ),
-    ("travel_planner", {"destination": "~d", "bookings": [{"provider": "~p", "cost": 5}]}),
     ("timesheet", {}),
     (
         "timesheet",
@@ -510,7 +510,8 @@ async def test_booking_statuses_match_the_dropdown(monkeypatch, language, status
     assert spec["filename"] == expected[5]
     # The amount already paid is found with the translated word.
     formulas = [text for _, text in texts(spec["sheets"][0]) if "SUMIF" in text]
-    assert f'"{expected[3]}"' in formulas[0]
+    assert f'"{expected[2]}"' in formulas[0] and f'"<>{expected[3]}"' in formulas[0]
+    assert f'"{expected[3]}"' in formulas[1]
 
 
 def test_every_translated_choice_is_understood():
@@ -577,6 +578,8 @@ def test_only_arabic_sheets_open_from_the_right(tmp_path):
                 ("project_plan", 1),
                 ("sales_tracker", 18),
                 ("payroll", 3000),
+                # 300 booked and 40 of activities: the cancelled 200 do not count.
+                ("travel_planner", 340),
             )
         ),
     ],

@@ -921,7 +921,10 @@ class TestTravelPlannerBuilder:
         assert _block(trip, "B10") == "=$B$6-TODAY()"
 
         assert _block(trip, "A12") == "Cost Summary"
-        assert _block(trip, "B13") == "=SUM(Bookings!$D$4:$D$13)"
+        assert _block(trip, "B13") == (
+            "=SUM(Bookings!$D$4:$D$13)-SUMIFS(Bookings!$D$4:$D$13,"
+            'Bookings!$E$4:$E$13,"Cancelled",Bookings!$F$4:$F$13,"<>Yes")'
+        )
         assert _block(trip, "B14") == "=SUM(Itinerary!$E$4:$E$13)"
         assert _block(trip, "B15") == "=B13+B14"
         assert _block(trip, "B16") == (
@@ -968,7 +971,10 @@ class TestTravelPlannerBuilder:
         assert rows[0] == ["Flight", "TAP", date(2026, 5, 4), 320, "Confirmed", "Yes"]
         assert rows[1][5] == "No"  # paid only when stated
         assert rows[2][4] is None  # status only when stated
-        assert table["total_row"][3] == "=SUM(D{first_row}:D{last_row})"
+        assert table["total_row"][3] == (
+            "=SUM(D{first_row}:D{last_row})-SUMIFS(D{first_row}:D{last_row},"
+            'E{first_row}:E{last_row},"Cancelled",F{first_row}:F{last_row},"<>Yes")'
+        )
 
         dvs = {d["range"]: d for d in bookings["data_validation"]}
         assert set(dvs) == {"E4:E13", "F4:F13"}
@@ -998,7 +1004,9 @@ class TestTravelPlannerBuilder:
         assert len(itinerary._charts) == 1
 
         bookings = wb["Bookings"]
-        assert bookings["D14"].value == "=SUM(D4:D13)"
+        assert bookings["D14"].value == (
+            '=SUM(D4:D13)-SUMIFS(D4:D13,E4:E13,"Cancelled",F4:F13,"<>Yes")'
+        )
         assert bookings["F4"].value == "Yes"
         assert len(list(bookings.conditional_formatting)) == 2
         assert len(bookings.data_validations.dataValidation) == 2
@@ -1071,7 +1079,10 @@ class TestTravelPlannerBuilder:
         assert _block(trip, "B4") == "Fez Weekend"
         assert _block(trip, "B5") == 3
         assert _block(trip, "A7") == "Cost Summary"
-        assert _block(trip, "B8") == "=SUM(Bookings!$D$4:$D$13)"
+        assert _block(trip, "B8") == (
+            "=SUM(Bookings!$D$4:$D$13)-SUMIFS(Bookings!$D$4:$D$13,"
+            'Bookings!$E$4:$E$13,"Cancelled",Bookings!$F$4:$F$13,"<>Yes")'
+        )
         assert _block(trip, "B13") == '=IF($B$5=0,"n/a",B10/$B$5)'
         assert not trip.get("charts")  # bookings have no chart of their own
 

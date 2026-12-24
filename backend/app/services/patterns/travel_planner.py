@@ -16,7 +16,8 @@ Three sheets:
                       with a SUM total row and a day-by-day estimated
                       cost bar chart (when activities carry costs)
   Bookings    (steel) Type | Provider | Date | Cost | Status | Paid
-                      ("Yes"/"No") with a SUM total row, status colors
+                      ("Yes"/"No") with a total row (cancelled and
+                      unpaid bookings do not count), status colors
                       and dropdowns
 
 Lists only ever contain what the request gives (never invented); thin
@@ -385,7 +386,10 @@ def build_travel_planner_spec(params: dict) -> dict:
     blocks += _pair(
         r_book,
         "Total Bookings",
-        "=SUM(Bookings!$D${f}:$D${l})".format(f=bfirst, l=blast),
+        (
+            "=SUM(Bookings!$D${f}:$D${l})-SUMIFS(Bookings!$D${f}:$D${l},"
+            'Bookings!$E${f}:$E${l},"Cancelled",Bookings!$F${f}:$F${l},"<>Yes")'
+        ).format(f=bfirst, l=blast),
         money,
     )
     blocks += _pair(
@@ -557,7 +561,9 @@ def build_travel_planner_spec(params: dict) -> dict:
                     "Total",
                     "",
                     "",
-                    "=SUM(D{first_row}:D{last_row})",
+                    # A cancelled booking only counts when it was paid.
+                    "=SUM(D{first_row}:D{last_row})-SUMIFS(D{first_row}:D{last_row},"
+                    'E{first_row}:E{last_row},"Cancelled",F{first_row}:F{last_row},"<>Yes")',
                     "",
                     "",
                 ],
@@ -621,7 +627,7 @@ def build_travel_planner_spec(params: dict) -> dict:
             "One row per flight/hotel/train/car rental — flip Paid to Yes "
             "when settled and the Trip sheet's Paid/Outstanding figures "
             "update. Status colors: Confirmed green, Pending amber, "
-            "Cancelled red."
+            "Cancelled red. A cancelled booking only counts when it was paid."
         ),
     }
 

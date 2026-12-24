@@ -292,6 +292,7 @@ PATTERN_CHOICES: Dict[str, Dict[str, Pair]] = {
 
 # Text produced by a formula.
 FORMULA_TEXTS: Dict[str, Pair] = {
+    "<>Yes": ("<>Oui", "<>نعم"),
     "<>Completed": ("<>Terminé", "<>مكتمل"),
     " active / ": (" actif(s) / ", " نشطة / "),
     " cancelled": (" résilié(s)", " ملغاة"),
@@ -806,10 +807,10 @@ NOTES: Tuple[Tuple[str, str, Pair], ...] = (
     ),
     (
         "One row per flight/hotel",
-        "Cancelled red.",
+        "only counts when it was paid.",
         (
-            "Une ligne par vol, hôtel, train ou location de voiture. Passez Payé à Oui après le règlement : les montants de la feuille Voyage sont mis à jour. Confirmé est en vert, En attente en jaune, Annulé en rouge.",
-            "سطر لكل رحلة طيران أو فندق أو قطار أو سيارة. غيّر مدفوع إلى نعم بعد الدفع لتُحدَّث المبالغ في ورقة الرحلة. المؤكد بالأخضر وقيد الانتظار بالأصفر والملغى بالأحمر.",
+            "Une ligne par vol, hôtel, train ou location de voiture. Passez Payé à Oui après le règlement : les montants de la feuille Voyage sont mis à jour. Confirmé est en vert, En attente en jaune, Annulé en rouge. Une réservation annulée ne compte que si elle a été payée.",
+            "سطر لكل رحلة طيران أو فندق أو قطار أو سيارة. غيّر مدفوع إلى نعم بعد الدفع لتُحدَّث المبالغ في ورقة الرحلة. المؤكد بالأخضر وقيد الانتظار بالأصفر والملغى بالأحمر. لا يُحسب الحجز الملغى إلا إذا دُفع.",
         ),
     ),
     (
