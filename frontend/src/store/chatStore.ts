@@ -273,6 +273,9 @@ interface ChatState {
   /** False until the server has answered once: an empty list is only a guess. */
   conversationsLoaded: boolean;
   conversationsError: string | null;
+  /** The chat whose last change was undone because it could not be saved. */
+  failedChange: { title: string; deleting: boolean } | null;
+  dismissFailedChange: () => void;
 
   // Module state
   modules: ModuleInfo[];
@@ -586,6 +589,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
   isLoadingConversations: false,
   conversationsLoaded: false,
   conversationsError: null,
+  failedChange: null,
+  dismissFailedChange: () => set({ failedChange: null }),
   modules: [],
   isLoadingModules: false,
   modulesError: null,
@@ -806,6 +811,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (conv?.saving) return;
     // Optimistically remove from local state
     set((s) => ({
+      failedChange: null,
       conversations: s.conversations.filter((c) => c.id !== id),
       // Always clear active when deleting the active conversation.
       // The Sidebar's handleDelete will navigate to "/" to match.
@@ -820,6 +826,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     } else if (!(await apiDeleteConversation(id)) && conv) {
       // Still on the server: show it again instead of hiding it.
       set((s) => ({
+        failedChange: { title: conv.title, deleting: true },
         conversations: s.conversations.some((c) => c.id === id)
           ? s.conversations
           : [...s.conversations, conv],
@@ -1051,6 +1058,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!conv || conv.saving || conv.title === clean) return;
     // Optimistic local update
     set((s) => ({
+      failedChange: null,
       conversations: s.conversations.map((c) =>
         c.id === id ? { ...c, title: clean } : c,
       ),
@@ -1060,6 +1068,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!ok) {
       // Revert on failure
       set((s) => ({
+        failedChange: { title: conv.title, deleting: false },
         conversations: s.conversations.map((c) =>
           c.id === id ? { ...c, title: conv.title } : c,
         ),
@@ -1079,6 +1088,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     };
     // Optimistic local update (pin implies unarchive — mirrors the backend)
     set((s) => ({
+      failedChange: null,
       conversations: s.conversations.map((c) =>
         c.id === id
           ? {
@@ -1095,6 +1105,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!ok) {
       // Revert on failure
       set((s) => ({
+        failedChange: { title: conv.title, deleting: false },
         conversations: s.conversations.map((c) =>
           c.id === id ? { ...c, ...prev } : c,
         ),
@@ -1114,6 +1125,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     };
     // Optimistic local update (archive implies unpin — mirrors the backend)
     set((s) => ({
+      failedChange: null,
       conversations: s.conversations.map((c) =>
         c.id === id
           ? {
@@ -1130,6 +1142,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!ok) {
       // Revert on failure
       set((s) => ({
+        failedChange: { title: conv.title, deleting: false },
         conversations: s.conversations.map((c) =>
           c.id === id ? { ...c, ...prev } : c,
         ),
