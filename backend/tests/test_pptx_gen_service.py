@@ -1549,7 +1549,8 @@ def _draft(count, body="- Un\n- Deux"):
         (_draft(6, "Une phrase."), RuntimeError("model stopped"), 2, "Une phrase."),
         # Fewer than half of the slides: a complete second draft is better.
         (_draft(3, "- Court\n- Bref"), _draft(6), 2, "- Deux"),
-        # A usable draft is never written twice.
+        # A usable draft is never written twice, even when it is made of paragraphs.
+        (_draft(6, "Une phrase ici. Une autre phrase."), None, 1, "Une autre phrase."),
         (_draft(6), None, 1, "- Deux"),
         (_draft(6).replace("- Un\n- Deux", "Une phrase.", 1), None, 1, "- Deux"),
     ],
