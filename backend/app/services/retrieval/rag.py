@@ -40,7 +40,6 @@ so the frontend can show a thumbnail of the original image.
 from __future__ import annotations
 
 import asyncio
-from docx.text.paragraph import Paragraph
 import base64
 import hashlib
 import io
@@ -61,6 +60,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db.models import Document, DocumentChunk
 from app.db.session import async_session_factory
+from app.services.documents.file_text import (
+    decode_text,
+    slide_text,
+    word_text,
+    workbook_pages,
+)
 from app.services.retrieval.embeddings import get_embedding, get_embeddings
 from app.services.inference import model_prefs
 from app.services.inference import providers
@@ -300,10 +305,7 @@ def get_file_extension(filename: str) -> str:
 
 def _extract_txt(buf: bytes) -> ExtractionResult:
     """Plain text — entire content becomes one page."""
-    try:
-        text = buf.decode("utf-8")
-    except UnicodeDecodeError:
-        text = buf.decode("latin-1", errors="replace")
+    text = decode_text(buf)
     # Sanitize: strip NUL bytes and lone surrogates that would crash the
     # subsequent INSERT (PostgreSQL TEXT rejects 0x00).
     text = _sanitize_text_for_pg(text)
@@ -320,10 +322,7 @@ def _extract_markdown(buf: bytes) -> ExtractionResult:
 
 def _extract_csv(buf: bytes) -> ExtractionResult:
     """CSV — kept as text. The chunker will split it sensibly."""
-    try:
-        text = buf.decode("utf-8")
-    except UnicodeDecodeError:
-        text = buf.decode("latin-1", errors="replace")
+    text = decode_text(buf)
     text = _sanitize_text_for_pg(text)
     return ExtractionResult(
         pages=[ExtractedPage(page_number=1, text=text)],
@@ -332,19 +331,11 @@ def _extract_csv(buf: bytes) -> ExtractionResult:
 
 
 def _extract_xlsx(buf: bytes) -> ExtractionResult:
-    """XLSX — flatten each sheet to CSV text, one page per sheet."""
-    import openpyxl
-
-    wb = openpyxl.load_workbook(io.BytesIO(buf), data_only=True)
-    pages: List[ExtractedPage] = []
-    for i, sheet_name in enumerate(wb.sheetnames, start=1):
-        ws = wb[sheet_name]
-        lines: List[str] = []
-        for row in ws.iter_rows(values_only=True):
-            row_str = ",".join("" if v is None else str(v) for v in row)
-            lines.append(row_str)
-        page_text = _sanitize_text_for_pg(f"# Sheet: {sheet_name}\n" + "\n".join(lines))
-        pages.append(ExtractedPage(page_number=i, text=page_text))
+    """XLSX — each sheet as CSV text, one page per sheet."""
+    pages = [
+        ExtractedPage(page_number=number, text=_sanitize_text_for_pg(text))
+        for number, text in enumerate(workbook_pages(buf), start=1)
+    ]
     return ExtractionResult(
         pages=pages,
         mime_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -365,27 +356,8 @@ def _extract_docx(buf: bytes) -> ExtractionResult:
 
     doc = _DocxDocument(io.BytesIO(buf))
 
-    # Text — all paragraphs in document order, one page (DOCX has no
-    # native page concept). Sanitize each paragraph because python-docx
-    # can emit NUL bytes for malformed XML.
-    lines: List[str] = []
-
-    for block in doc.iter_inner_content():
-        if isinstance(block, Paragraph):
-            value = _sanitize_text_for_pg(block.text)
-            style = block.style.name if block.style else ""
-            match = re.match(r"Heading (\d+)", style)
-            lines.append(("#" * min(6, int(match.group(1))) + " " if match else "") + value)
-        else:
-            for index, row in enumerate(block.rows):
-                values = [
-                    _sanitize_text_for_pg(cell.text).replace("|", "\\|").replace("\n", " ")
-                    for cell in row.cells
-                ]
-                lines.append("| " + " | ".join(values) + " |")
-                if index == 0:
-                    lines.append("| " + " | ".join("---" for _ in values) + " |")
-    full_text = "\n".join(lines)
+    # One page: DOCX has no native page concept. Malformed XML can hold NUL bytes.
+    full_text = _sanitize_text_for_pg(word_text(doc))
 
     # Images — pull every image part referenced by the document.
     images: List[ExtractedImage] = []
@@ -572,8 +544,8 @@ def _extract_pdf(buf: bytes) -> ExtractionResult:
 def _extract_pptx(buf: bytes) -> ExtractionResult:
     """PPTX — slide text, notes and embedded pictures, one page per slide.
 
-    Walks every shape on every slide (text frames + tables) plus the
-    speaker-notes pane, so presentations become searchable with per-slide
+    Walks every shape on every slide (text, groups, tables, charts and
+    SmartArt) plus the speaker-notes pane, so presentations become searchable with per-slide
     page numbers for citations.
     """
     from pptx import Presentation
@@ -592,16 +564,7 @@ def _extract_pptx(buf: bytes) -> ExtractionResult:
     for i, slide in enumerate(prs.slides, start=1):
         lines: List[str] = []
         try:
-            for shape in slide.shapes:
-                if getattr(shape, "has_text_frame", False) and shape.has_text_frame:
-                    for para in shape.text_frame.paragraphs:
-                        text = "".join(run.text for run in para.runs)
-                        if text.strip():
-                            lines.append(text)
-                if getattr(shape, "has_table", False) and shape.has_table:
-                    for row in shape.table.rows:
-                        cells = [cell.text.strip() for cell in row.cells]
-                        lines.append(" | ".join(cells))
+            lines.append(slide_text(slide))
         except Exception as inner:
             _log("pptx shape walk failed on slide %d: %s", i, inner)
         for picture in pictures(slide.shapes):

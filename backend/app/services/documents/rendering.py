@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 from app.services.documents import preview_cache
+from app.services.documents.file_text import decode_text
 
 
 def _resize_to_jpeg(png_path: Path, max_width: int) -> Optional[bytes]:
@@ -246,13 +247,8 @@ def _load_text_font(size: int):
 
 
 def _read_text_bytes(buf: bytes) -> str:
-    """Decode text-ish bytes (utf-8 first, latin-1 fallback) with a size cap."""
-    if len(buf) > 400_000:  # cap at ~400 KB for preview purposes
-        buf = buf[:400_000]
-    try:
-        return buf.decode("utf-8")
-    except UnicodeDecodeError:
-        return buf.decode("latin-1", errors="replace")
+    """Decode the start of a text file, up to 400 KB, for its preview."""
+    return decode_text(buf[:400_000])
 
 
 def _paginate_text_lines(
