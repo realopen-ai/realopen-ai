@@ -27,6 +27,7 @@ const SERVER_MESSAGES = new Map(
     "Wait for the current response to finish": "errors.waitForResponse",
     "Finish the current turn before saving this chat": "errors.waitForResponse",
     "Workspace quota exceeded": "errors.workspaceFull",
+    "Upload exceeds the 25 MB limit": "errors.sandboxFileTooLarge",
     "This does not look like a Groq API key":
       "settings.ai.providers.connectError",
     "Invalid API key — Groq rejected it (401)":
