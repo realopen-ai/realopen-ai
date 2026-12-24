@@ -135,6 +135,23 @@ test("loadHardwareInfo() adopts the recommended profile", async () => {
   }
 });
 
+test("checking the prerequisites again keeps the picked profile", async () => {
+  reset({
+    hardwareInfo: { ...hardwareInfo, ollama_running: false },
+    selectedProfile: "cpu_small",
+    loadError: "HTTP 500",
+  });
+  const mock = installFetch(() => jsonResponse(hardwareInfo));
+  try {
+    await useSetupStore.getState().loadHardwareInfo();
+    assert.equal(useSetupStore.getState().hardwareInfo?.ollama_running, true);
+    assert.equal(useSetupStore.getState().selectedProfile, "cpu_small");
+    assert.equal(useSetupStore.getState().loadError, null);
+  } finally {
+    mock.restore();
+  }
+});
+
 test("loadHardwareInfo() keeps the profile when the probe fails", async () => {
   reset({ selectedProfile: "cpu_small" });
   const mock = installFetch(() => jsonResponse({}, 500));

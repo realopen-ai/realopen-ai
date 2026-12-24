@@ -181,14 +181,17 @@ export const useSetupStore = create<SetupState>((set, get) => ({
   },
 
   loadHardwareInfo: async () => {
-    set({ isLoadingHardware: true });
+    set({ isLoadingHardware: true, loadError: null });
     try {
       const info = await fetchHardwareInfo();
-      set({
+      set((s) => ({
         hardwareInfo: info,
-        selectedProfile: info.recommended_profile,
+        // Checking again keeps the profile the user picked.
+        selectedProfile: s.hardwareInfo
+          ? s.selectedProfile
+          : info.recommended_profile,
         isLoadingHardware: false,
-      });
+      }));
     } catch (error) {
       set({ isLoadingHardware: false, loadError: (error as Error).message });
     }

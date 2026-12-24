@@ -46,6 +46,7 @@ from pydantic import BaseModel, StrictBool
 from app.agent.base import get_tool_registry
 from app.config import settings, VALID_PROFILES
 from app.services.images import diffusion
+from app.services.inference import providers
 from app.services.voice import model_installer as voice_model_installer
 from app.services.web import search_services
 from app.services.lens.install import lens_setup_entries, stream_install_lens
@@ -165,6 +166,11 @@ def _load_hardware_info() -> Optional[dict]:
             except (json.JSONDecodeError, OSError) as e:
                 logger.warning("Failed to load hardware.json from %s: %s", p, e)
     return None
+
+
+def _in_container() -> bool:
+    """Whether this server itself runs in Docker, which is then running."""
+    return Path("/.dockerenv").exists()
 
 
 def _mark_setup_complete() -> None:
@@ -364,14 +370,10 @@ async def get_hardware_info():
     """Get hardware information for the setup wizard.
 
     Reads from data/hardware.json (written by the host-side detection script).
-    Falls back to minimal info if the file doesn't exist.
+    Falls back to minimal info if the file doesn't exist. The file is only
+    written at installation, so what may have been started since is checked now.
     """
-    hw_info = _load_hardware_info()
-    if hw_info:
-        return hw_info
-
-    # Fallback: basic info from current settings
-    return {
+    hw_info = _load_hardware_info() or {
         "platform": "unknown",
         "platform_display": "Unknown",
         "ram_gb": 8,
@@ -386,6 +388,13 @@ async def get_hardware_info():
         "ollama_running": False,
         "docker_available": True,
     }
+    running = await providers.ollama_reachable()
+    hw_info["ollama_running"] = running
+    if running:
+        hw_info["ollama_installed"] = True
+    if _in_container():
+        hw_info["docker_available"] = True
+    return hw_info
 
 
 @router.get("/setup/profiles")

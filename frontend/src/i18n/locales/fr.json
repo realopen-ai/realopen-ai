@@ -2221,6 +2221,7 @@
   "setup.error.search": "Impossible de charger les fournisseurs de recherche. Cliquez pour réessayer.",
   "setup.error.apply": "Impossible d’appliquer la configuration. Veuillez réessayer.",
   "setup.prerequisites.ollamaServer": "Serveur Ollama",
+  "setup.prerequisites.checkAgain": "Vérifier à nouveau",
   "setup.prerequisites.dockerOk": "Docker est installé et en cours d’exécution",
   "setup.prerequisites.dockerMissing": "Docker n’est pas lancé — démarrez Docker Desktop",
   "setup.prerequisites.ollamaOk": "Ollama est installé",
