@@ -266,7 +266,7 @@ from app.services.artifacts.excel_translate import (
 from app.services.artifacts.report_evidence import fit_evidence
 from app.services.artifacts.sources import capture_source, workbook_json
 from app.services.patterns import PATTERN_BUILDERS, PATTERN_FILLABLE, PATTERN_KEYWORDS
-from app.services.patterns.utils import to_iso_date
+from app.services.patterns.utils import read_day_first, to_iso_date
 from app.prompts import get_prompt
 
 logger = logging.getLogger(__name__)
@@ -3927,6 +3927,8 @@ async def _try_pattern_spec(
     if not isinstance(params, dict):
         params = {}
 
+    if language != "en":
+        params = read_day_first(params)
     if pattern in TRANSLATED_PATTERNS:
         params = english_choices(params)
 
