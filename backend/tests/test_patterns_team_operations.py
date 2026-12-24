@@ -156,9 +156,9 @@ class TestLeaveTrackerBuilder:
 
         # log duration = end − start + 1, guarded blank on the filler
         # rows (blank, not a column of zeros)
-        assert log_table["rows"][0][4] == '=IF(OR(C5="",D5=""),"",D5-C5+1)'
-        assert log_table["rows"][3][4] == '=IF(OR(C8="",D8=""),"",D8-C8+1)'
-        assert log_table["rows"][9][4] == '=IF(OR(C14="",D14=""),"",D14-C14+1)'
+        assert log_table["rows"][0][4] == '=IF(OR(C5="",D5=""),"",IF(F5="Cancelled",0,D5-C5+1))'
+        assert log_table["rows"][3][4] == '=IF(OR(C8="",D8=""),"",IF(F8="Cancelled",0,D8-C8+1))'
+        assert log_table["rows"][9][4] == '=IF(OR(C14="",D14=""),"",IF(F14="Cancelled",0,D14-C14+1))'
         assert log_table["total_row"][4] == "=SUM(E5:E14)"
 
     def test_booked_days_math_independently(self):
@@ -211,7 +211,7 @@ class TestLeaveTrackerBuilder:
         )
         assert bal["H5"].value == '=IF($A5="","",C5+D5-E5)'
         assert bal["E8"].value == "=SUM(E5:E7)"
-        assert log["E5"].value == '=IF(OR(C5="",D5=""),"",D5-C5+1)'
+        assert log["E5"].value == '=IF(OR(C5="",D5=""),"",IF(F5="Cancelled",0,D5-C5+1))'
         assert log["E15"].value == "=SUM(E5:E14)"
         # dates render as real dates with the shared date format
         assert log["C5"].value.date() == date(2026, 3, 2)
@@ -227,7 +227,7 @@ class TestLeaveTrackerBuilder:
         assert len(log_dvs) == 3
         sources = {str(dv.sqref): dv.formula1 for dv in log_dvs}
         assert sources["A5:A14"] == "Balances!$A$5:$A$7"
-        assert sources["F5:F14"] == '"Taken,Planned"'
+        assert sources["F5:F14"] == '"Taken,Planned,Cancelled"'
         assert len(log.conditional_formatting._cf_rules) == 1
         assert len(bal.conditional_formatting._cf_rules) == 1
         # one chart on the main sheet
@@ -262,7 +262,7 @@ class TestLeaveTrackerBuilder:
         # 10 blank log rows, guarded duration + dropdowns over them
         log_table = log["tables"][0]
         assert len(log_table["rows"]) == 10
-        assert log_table["rows"][4][4] == '=IF(OR(C9="",D9=""),"",D9-C9+1)'
+        assert log_table["rows"][4][4] == '=IF(OR(C9="",D9=""),"",IF(F9="Cancelled",0,D9-C9+1))'
         assert log_table["total_row"][4] == "=SUM(E5:E14)"
         dvs = {d["range"] for d in log["data_validation"]}
         assert dvs == {"A5:A14", "B5:B14", "F5:F14"}

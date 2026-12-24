@@ -588,8 +588,8 @@ class TestEventPlannerBuilder:
         vendors = self.norm["sheets"][2]
         rows = vendors["tables"][0]["rows"]
         # balance due = cost - deposit_paid, guarded for blank rows
-        assert rows[0][4] == '=IF($A4="","",C4-D4)'
-        assert rows[9][4] == '=IF($A13="","",C13-D13)'
+        assert rows[0][4] == '=IF($A4="","",IF($F4="Cancelled",0,C4-D4))'
+        assert rows[9][4] == '=IF($A13="","",IF($F13="Cancelled",0,C13-D13))'
         assert rows[0][2] == 12000 and rows[0][3] == 6000
 
         # SUM total row directly below the data (row 14)
@@ -597,7 +597,7 @@ class TestEventPlannerBuilder:
         assert total == [
             "Total",
             "",
-            "=SUM(C{first_row}:C{last_row})",
+            "=SUM(D{first_row}:D{last_row})+SUM(E{first_row}:E{last_row})",
             "=SUM(D{first_row}:D{last_row})",
             "=SUM(E{first_row}:E{last_row})",
             "",
@@ -650,8 +650,8 @@ class TestEventPlannerBuilder:
         assert guests.data_validations.dataValidation[0].formula1 == '"Yes,No,Pending"'
 
         vendors = wb["Vendors"]
-        assert vendors["C14"].value == "=SUM(C4:C13)"
-        assert vendors["E4"].value == '=IF($A4="","",C4-D4)'
+        assert vendors["C14"].value == "=SUM(D4:D13)+SUM(E4:E13)"
+        assert vendors["E4"].value == '=IF($A4="","",IF($F4="Cancelled",0,C4-D4))'
         assert len(vendors._charts) == 1
         assert vendors.freeze_panes == "A4"
 
