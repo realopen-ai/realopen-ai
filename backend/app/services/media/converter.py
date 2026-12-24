@@ -20,7 +20,7 @@ from app.config import settings
 from app.services.media import ffmpeg as media_ffmpeg
 from app.services.media import image_metadata
 from app.services.media import media_details
-from PIL import features
+from PIL import Image, features
 
 logger = logging.getLogger(__name__)
 MAX_UPLOAD = 100 * 1024**2
@@ -467,6 +467,26 @@ def target_bitrates(info, options, limit):
     return video, audio
 
 
+# Filters that turn a photo upright, by its EXIF orientation.
+UPRIGHT = {
+    2: "hflip",
+    3: "hflip,vflip",
+    4: "vflip",
+    5: "transpose=cclock_flip",
+    6: "transpose=clock",
+    7: "transpose=clock_flip",
+    8: "transpose=cclock",
+}
+
+
+def _orientation(source):
+    try:
+        with Image.open(source, formats=("JPEG", "PNG", "WEBP", "TIFF")) as image:
+            return image.getexif().get(0x0112, 1)
+    except Exception:  # The picture is converted as it is.
+        return 1
+
+
 def arguments(info, options, *, image_quality=None, bitrates=None):
     _, _, encoder, muxer, kind = FORMATS[options.format]
     args = [
@@ -487,6 +507,10 @@ def arguments(info, options, *, image_quality=None, bitrates=None):
         "-filter_complex_threads",
         "1",
     ]
+    if info["kind"] == "image":
+        # FFmpeg versions differ in the photo formats whose orientation they apply.
+        index = args.index("-i")
+        args[index:index] = ["-noautorotate"]
     start, length = trim_range(info, options)
     if start:
         index = args.index("-i")
@@ -513,6 +537,10 @@ def arguments(info, options, *, image_quality=None, bitrates=None):
             else "null"
         )
         scale = f"{label},{scale}"
+        if info["kind"] == "image":
+            turn = UPRIGHT.get(info.get("orientation"), "null")
+            # Newer versions would otherwise write the old orientation again.
+            scale = f"sidedata=mode=delete:type=DISPLAYMATRIX,{turn},{scale}"
         args += ["-map", "0:V:0", "-c:v", encoder]
         if kind == "image":
             if frames:
@@ -741,6 +769,8 @@ async def convert(ident, options, progress):
             progress(None)
             if info["kind"] in ("video", "animation"):
                 info["colors"] = await probe_colors(target / "source")
+            if info["kind"] == "image":
+                info["orientation"] = await asyncio.to_thread(_orientation, target / "source")
             if info["kind"] == "document" and options.format == "pdf":
                 await _compress_pdf(target / "source", temporary, options)
             elif info["kind"] == "document":
