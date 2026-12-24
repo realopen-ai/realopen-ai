@@ -19,6 +19,7 @@ import {
 } from "@/components/chat/FileViewerModal";
 import { cn } from "@/lib/utils";
 import { useT } from "@/store/settingsStore";
+import { formatBytes, formatDate } from "@/lib/format";
 
 interface GeneratedFile {
   filename: string;
@@ -65,22 +66,6 @@ const fileTypeConfig: Record<
     label: "Image",
   },
 };
-
-function formatFileSize(bytes: number | null): string {
-  if (!bytes) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function formatDate(epoch: number): string {
-  if (!epoch) return "—";
-  return new Date(epoch * 1000).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
 
 /** Thumbnail with onError fallback to a file-type icon.
  */
@@ -224,8 +209,10 @@ export function GeneratedFilesSection({
             <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
               <ul className="divide-y divide-border/50">
                 {files.map((file, i) => {
-                  const date = formatDate(file.created_at);
-                  const size = formatFileSize(file.file_size);
+                  const date = formatDate(file.created_at * 1000);
+                  const size = file.file_size
+                    ? formatBytes(file.file_size)
+                    : "";
                   return (
                     <li
                       key={i}

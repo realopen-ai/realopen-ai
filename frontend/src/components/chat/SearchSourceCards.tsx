@@ -6,7 +6,8 @@ import { documentThumbnailUrl } from "@/api/documentsClient";
 import { SourceAction } from "@/components/learn/SourceAction";
 import { cn } from "@/lib/utils";
 import { useChatStore } from "@/store/chatStore";
-import { useSettingsStore, useT } from "@/store/settingsStore";
+import { useT } from "@/store/settingsStore";
+import { formatBytes, formatDate } from "@/lib/format";
 
 interface SearchSource {
   id: string;
@@ -84,8 +85,6 @@ export function SearchSourceCards({
   conversationId: string;
 }) {
   const t = useT();
-  const language = useSettingsStore((store) => store.language);
-  const dateFormat = new Intl.DateTimeFormat(language, { dateStyle: "medium" });
   const temporary = useChatStore((store) =>
     store.conversations.some(
       (chat) => chat.id === conversationId && chat.temporary,
@@ -114,11 +113,7 @@ export function SearchSourceCards({
             : undefined;
           const size =
             typeof source.size === "number"
-              ? source.size < 1024
-                ? `${source.size} B`
-                : source.size < 1024 ** 2
-                  ? `${(source.size / 1024).toFixed(1)} KB`
-                  : `${(source.size / 1024 ** 2).toFixed(1)} MB`
+              ? formatBytes(source.size)
               : undefined;
           const counts = [
             source.pages
@@ -143,7 +138,7 @@ export function SearchSourceCards({
           const uploaded =
             typeof source.createdAt === "number" &&
             Number.isFinite(source.createdAt)
-              ? dateFormat.format(source.createdAt)
+              ? formatDate(source.createdAt)
               : undefined;
           const details = [extension, size, counts, uploaded].filter(Boolean);
           return (

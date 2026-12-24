@@ -26,19 +26,15 @@ import {
   DeleteSandboxDialog,
 } from "@/components/workspace/SandboxDialogs";
 import { useT } from "@/store/settingsStore";
+import { formatBytes } from "@/lib/format";
 
 function formatBytesShort(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "—";
-  if (bytes < 1073741824)
-    return `${Math.max(1, Math.round(bytes / 1048576))} MB`;
-  return `${(bytes / 1073741824).toFixed(1)} GB`;
+  return formatBytes(Math.max(bytes, 1048576));
 }
 
 function formatRam(memoryMb: number): string {
-  if (!Number.isFinite(memoryMb) || memoryMb <= 0) return "—";
-  if (memoryMb < 1024) return `${memoryMb} MB`;
-  const gb = memoryMb / 1024;
-  return `${Number.isInteger(gb) ? gb : gb.toFixed(1)} GB`;
+  return formatBytesShort(memoryMb * 1048576);
 }
 
 function relativeActivity(iso: string | null | undefined): string | null {

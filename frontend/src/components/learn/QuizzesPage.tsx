@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { SourceAction } from "./SourceAction";
 import { QuizSession } from "./QuizSession";
+import { formatDateTime } from "@/lib/format";
 
 const blank = (): QuizQuestion => ({
   id: crypto.randomUUID(),
@@ -439,7 +440,7 @@ export function QuizzesPage() {
                     : navigate(`/learn/quizzes/${quiz.id}/take`)
                 }
               >
-                {new Date(a.created_at).toLocaleString()} ·{" "}
+                {formatDateTime(a.created_at)} ·{" "}
                 {a.submitted_at
                   ? `${a.score} / ${a.snapshot.questions.length}`
                   : t("quiz.resume")}

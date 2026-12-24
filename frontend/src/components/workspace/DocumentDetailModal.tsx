@@ -37,22 +37,7 @@ import {
   type DocumentDTO,
   type DigestProgress,
 } from "@/api/documentsClient";
-
-function formatSize(bytes: number): string {
-  if (!Number.isFinite(bytes)) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function formatDate(ms: number): string {
-  if (!ms) return "—";
-  return new Date(ms).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
+import { formatBytes, formatDate } from "@/lib/format";
 
 function fileExt(name: string): string {
   return name.split(".").pop()?.toLowerCase() || "";
@@ -490,7 +475,7 @@ export function DocumentDetailModal({
                       {t("workspace.documents.infoSize")}
                     </dt>
                     <dd className="font-medium text-foreground">
-                      {formatSize(doc.file_size_bytes)}
+                      {formatBytes(doc.file_size_bytes)}
                     </dd>
                   </div>
                   <div className="flex justify-between gap-3">

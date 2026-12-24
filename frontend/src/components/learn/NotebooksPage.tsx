@@ -16,6 +16,7 @@ import { useT } from "@/store/settingsStore";
 import { LearnNav } from "./NotesPage";
 import { fieldClass } from "./LearnDialogs";
 import { MobileMenuButton } from "@/components/layout/Sidebar";
+import { formatDate } from "@/lib/format";
 
 export function NotebooksList({ recent = false }: { recent?: boolean }) {
   const t = useT();
@@ -94,7 +95,7 @@ export function NotebooksList({ recent = false }: { recent?: boolean }) {
               </p>
               <p className="text-xs text-muted-foreground mt-5">
                 {t("notebooks.items", { count: n.items.length })} ·{" "}
-                {new Date(n.updated_at).toLocaleDateString()}
+                {formatDate(n.updated_at)}
               </p>
             </Link>
           ))}

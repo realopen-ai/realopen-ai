@@ -15,6 +15,7 @@ import { useT } from "@/store/settingsStore";
 import { studyQueue, shuffled, ratingForKey } from "@/lib/flashcardStudy";
 import { CardSpeaker } from "./CardSpeaker";
 import { SourceAction } from "./SourceAction";
+import { formatDateTime } from "@/lib/format";
 
 export function StudySession({
   deckId,
@@ -187,9 +188,9 @@ export function StudySession({
             </div>
             <p className="text-sm text-muted-foreground">
               {t("learn.nextReview")}:{" "}
-              {new Date(
+              {formatDateTime(
                 Math.min(...results.map((item) => Date.parse(item.due))),
-              ).toLocaleString()}
+              )}
             </p>
           </>
         )}

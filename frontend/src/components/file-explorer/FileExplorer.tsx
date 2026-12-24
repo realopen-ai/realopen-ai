@@ -22,6 +22,7 @@ import { useSandboxStore, type FileNode } from "@/store/sandboxStore";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import { HighlightedCode } from "@/components/ui/HighlightedCode";
+import { formatBytes } from "@/lib/format";
 
 function getFileIcon(name: string) {
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
@@ -63,10 +64,7 @@ function getFileColor(name: string): string {
 }
 
 function formatSize(size?: number): string {
-  if (!size) return "";
-  if (size < 1024) return `${size}B`;
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)}KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)}MB`;
+  return size ? formatBytes(size) : "";
 }
 
 function FileTreeItem({
