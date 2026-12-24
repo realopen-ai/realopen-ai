@@ -240,7 +240,7 @@ from app.services.artifacts.excel_series import can_continue, next_label
 from app.services.artifacts.excel_formulas import correct_formula, correct_sheet_names
 from app.services.artifacts.excel_labels import KEYWORDS as TRANSLATED_KEYWORDS
 from app.services.artifacts.excel_labels import TRANSLATED_PATTERNS
-from app.services.artifacts.excel_recalc import calculate, is_error
+from app.services.artifacts.excel_recalc import calculate, is_error, start_bars_at_zero
 from app.services.artifacts.excel_translate import (
     is_arabic,
     english_choices,
@@ -4792,6 +4792,10 @@ async def _build_checked(spec: dict, path: Path, warnings: List[str]) -> None:
     """Write the workbook and report the formulas that give an error."""
     await asyncio.to_thread(_build_xlsx, spec, path)
     results = await calculate(path) or {}
+    try:
+        await asyncio.to_thread(start_bars_at_zero, path, results)
+    except Exception as e:  # noqa: BLE001 — the workbook itself is fine
+        _log("could not adjust the chart axes: %s", e)
     errors = [cell for cell, value in results.items() if is_error(value)]
     if errors:
         sheet, cell = errors[0]

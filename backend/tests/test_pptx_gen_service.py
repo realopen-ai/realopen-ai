@@ -1424,7 +1424,7 @@ Why shade matters
 )
 async def test_extra_slides_are_combined(monkeypatch, tmp_path, reply, titles):
     chat = AsyncMock(
-        side_effect=[reply if isinstance(reply, Exception) else {"message": {"content": reply}}]
+        side_effect=[reply if isinstance(reply, Exception) else {"message": {"content": reply}}] * 3
     )
     monkeypatch.setattr(pg.providers, "chat_once", chat)
     monkeypatch.setattr(
@@ -1437,7 +1437,7 @@ async def test_extra_slides_are_combined(monkeypatch, tmp_path, reply, titles):
     result = await pg.generate_presentation("Trees", model="m", slide_count=5)
 
     # The shortest neighbours are combined, never the cover or the ending.
-    sent = chat.await_args.args[1][1]["content"]
+    sent = chat.await_args_list[0].args[1][1]["content"]
     assert "# Shade" in sent and "# Evaporation" in sent and "Planting" not in sent
     middle = ["How trees cool"] if titles else ["Shade", "Evaporation"]
     assert [slide.title for slide in pg._parse_slides(saved[0])] == [
@@ -1448,6 +1448,34 @@ async def test_extra_slides_are_combined(monkeypatch, tmp_path, reply, titles):
         "Sources",
     ]
     assert any("were requested" in note for note in result["warnings"]) is not titles
+
+
+@pytest.mark.asyncio
+async def test_another_pair_is_combined_when_the_first_reply_is_not_usable(monkeypatch):
+    parts = ["# Cover\nIntro", *(f"# Part {n}\n- {'word ' * n}\n- Two" for n in range(1, 5))]
+    parts.append("# Key takeaways\n- One\n- Two")
+    # The second reply is a paragraph, which is shown as a list.
+    replies = ["# Only a title", "# Parts\nTrees give shade. Leaves release water."]
+    chat = AsyncMock(side_effect=[{"message": {"content": reply}} for reply in replies])
+    monkeypatch.setattr(pg.providers, "chat_once", chat)
+    result = await pg._combine_extra_slides(parts, 5, "m")
+    assert [slide.title for slide in pg._parse_slides("\n---\n".join(result))] == [
+        "Cover",
+        "Part 1",
+        "Parts",
+        "Part 4",
+        "Key takeaways",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_combining_stops_after_a_few_unusable_replies(monkeypatch):
+    parts = ["# Cover\nIntro", *(f"# Part {n}\n- One\n- Two" for n in range(1, 8))]
+    chat = AsyncMock(return_value={"message": {"content": "# Only a title"}})
+    monkeypatch.setattr(pg.providers, "chat_once", chat)
+    assert await pg._combine_extra_slides(parts, 7, "m") == parts
+    sent = [call.args[1][1]["content"] for call in chat.await_args_list]
+    assert len(sent) == len(set(sent)) == 1 + pg.MAX_COMBINE_RETRIES
 
 
 @pytest.mark.asyncio
