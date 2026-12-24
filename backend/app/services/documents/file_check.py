@@ -5,9 +5,10 @@ from __future__ import annotations
 EMPTY = "This file is empty."
 LOCKED = "This file is protected by a password. Remove the password, then add it again."
 DAMAGED = "This file is damaged or has the wrong type. Save a new copy, then add it again."
+OLD_FORMAT = "This is an old Office format. Save it as docx, xlsx or pptx, or install LibreOffice in Settings, then add it again."
 
 # Office files with a password are stored in the container of the old formats.
-_OLD_OFFICE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+OLD_OFFICE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 _ENCRYPTED = "EncryptedPackage".encode("utf-16-le")
 
 
@@ -20,7 +21,7 @@ def check_file(buf: bytes, filename: str) -> None:
     if not buf:
         raise UnreadableFile(EMPTY)
     extension = filename.lower().rpartition(".")[2]
-    if extension in {"docx", "xlsx", "pptx"} and buf.startswith(_OLD_OFFICE):
+    if extension in {"docx", "xlsx", "pptx"} and buf.startswith(OLD_OFFICE):
         raise UnreadableFile(LOCKED if _ENCRYPTED in buf else DAMAGED)
     if extension == "pdf":
         import pymupdf
