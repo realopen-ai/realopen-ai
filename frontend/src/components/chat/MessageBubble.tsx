@@ -1,4 +1,4 @@
-import { errorText } from "@/lib/errorText";
+import { digestText } from "@/lib/digestProgress";
 import { textDirection } from "@/lib/textDirection";
 import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { chatVideoResult } from "@/lib/chatVideoResult";
@@ -322,7 +322,7 @@ function DigestProgressIndicator({
                 !isError && "truncate",
               )}
             >
-              {isError ? errorText(p.error || p.details) : p.details || p.stage}
+              {digestText({ ...p, details: p.error || p.details })}
             </div>
           </div>
         );

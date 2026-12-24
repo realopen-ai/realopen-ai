@@ -1,3 +1,4 @@
+import { digestText } from "@/lib/digestProgress";
 import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -351,19 +352,22 @@ export function NotebookWorkspace({ id }: { id: string }) {
             e.target.value = "";
             if (!file) return;
             let documentId = "";
+            let problem = "";
             await perform(async () => {
               await uploadDocumentStream(file, {
                 scope: "private",
                 conversationId: notebook.conversation_id,
-                onProgress: (p) => setProgress(`${p.percent}% · ${p.details}`),
+                onProgress: (p) =>
+                  setProgress(`${p.percent}% · ${digestText(p)}`),
                 onDone: (doc) => {
                   documentId = doc.id;
                 },
                 onError: (message) => {
-                  throw new Error(message);
+                  problem = message;
                 },
               });
-              if (!documentId) throw new Error(t("notebooks.uploadFailed"));
+              if (!documentId)
+                throw new Error(problem || t("notebooks.uploadFailed"));
               await notebooksApi.attach(id, "document", documentId);
             });
             setProgress("");

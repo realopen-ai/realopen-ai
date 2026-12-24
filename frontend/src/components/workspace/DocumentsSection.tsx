@@ -1,3 +1,4 @@
+import { digestText } from "@/lib/digestProgress";
 import { errorText } from "@/lib/errorText";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useState, useEffect, useCallback } from "react";
@@ -543,11 +544,9 @@ function UploadDialog({
           <div className="rounded-lg bg-secondary px-3.5 py-3">
             <div className="mb-1.5 flex items-center justify-between">
               <span className="text-xs font-medium text-foreground">
-                {progress.stage === "done"
-                  ? t("workspace.documents.done")
-                  : progress.stage === "error"
-                    ? t("workspace.documents.error")
-                    : progress.stage.replace(/_/g, " ")}
+                {progress.stage === "error"
+                  ? t("workspace.documents.error")
+                  : digestText(progress)}
               </span>
               <span className="text-xs text-muted-foreground">
                 {progress.percent}%
@@ -566,11 +565,6 @@ function UploadDialog({
                 style={{ width: `${progress.percent}%` }}
               />
             </div>
-            {progress.details && (
-              <p className="mt-1.5 text-[11px] text-muted-foreground">
-                {progress.details}
-              </p>
-            )}
           </div>
         )}
 
