@@ -1,3 +1,4 @@
+import { digestText } from "@/lib/digestProgress";
 import { errorText } from "@/lib/errorText";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -529,9 +530,7 @@ export function DocumentDetailModal({
                     <div className="flex items-center gap-2 text-[13px] font-medium text-foreground">
                       <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
                       {progress
-                        ? progress.stage === "done"
-                          ? t("workspace.documents.done")
-                          : progress.stage.replace(/_/g, " ")
+                        ? digestText(progress)
                         : t("workspace.documents.digesting")}
                       {progress && (
                         <span className="ms-auto text-xs text-muted-foreground">
@@ -546,11 +545,6 @@ export function DocumentDetailModal({
                           style={{ width: `${progress.percent}%` }}
                         />
                       </div>
-                    )}
-                    {progress?.details && (
-                      <p className="mt-1.5 text-[11px] text-muted-foreground">
-                        {progress.details}
-                      </p>
                     )}
                   </div>
                 ) : isReady && !isSearchable(doc) ? (
