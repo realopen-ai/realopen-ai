@@ -128,7 +128,9 @@ class _Translator:
         if key == "filename":
             if not self.french:
                 return value
-            return FILENAMES.get(value) or re.sub(r"^invoice_", "facture_", value)
+            name = FILENAMES.get(value) or re.sub(r"^invoice_", "facture_", value)
+            name = re.sub(r"^leave_tracker_", "suivi_des_conges_", name)
+            return re.sub(r"_?expense_split\.xlsx$", "_depenses_partagees.xlsx", name).lstrip("_")
         if key in _FORMULA_KEYS or _FORMULA_RE.match(value):
             return self.formula(value)
         return self.text(value)

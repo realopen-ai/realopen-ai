@@ -242,6 +242,37 @@ CASES = [
             ]
         },
     ),
+    ("leave_tracker", {"year": 2030}),
+    (
+        "leave_tracker",
+        {
+            "year": 2030,
+            "employees": [{"name": "~a", "department": "~d", "annual_leave_days": 20}],
+            "leave_log": [
+                {"employee": "~a", "start": "2030-03-04", "end": "2030-03-06", "status": "Taken"},
+                {"employee": "~a", "type": "Sick", "start": "2030-05-06", "status": "Cancelled"},
+            ],
+        },
+    ),
+    (
+        "expense_split",
+        {
+            "group_name": "~g",
+            "members": ["~a", "~b"],
+            "expenses": [{"description": "~x", "paid_by": "~a", "amount": 9}],
+        },
+    ),
+    (
+        "expense_split",
+        {
+            "group_name": "~g",
+            "members": ["~a", "~b"],
+            "expenses": [
+                {"description": "~x", "paid_by": "~a", "amount": 9, "shares": {"~a": 2, "~b": 1}},
+                {"description": "~y", "paid_by": "~b", "amount": 3},
+            ],
+        },
+    ),
     ("crm_pipeline", {}),
     ("crm_pipeline", {"notes": "~n", "deals": [{"name": "~a", "value": 5, "owner": "~o"}]}),
     (
@@ -277,7 +308,9 @@ SAME = {
     "Description",
     "Source",
     "Total",
+    "Type",
     "center",
+    "right",
     "mmm yyyy",
     "yyyy-mm-dd",
 }
@@ -426,6 +459,10 @@ def test_request_language(text, language):
         ("جدول لمتابعة الاشتراكات", "subscription_tracker"),
         ("Fais un plan de projet avec 5 tâches", "project_plan"),
         ("Suivi des ventes de ma boutique", "sales_tracker"),
+        ("Suivi des congés de mon équipe", "leave_tracker"),
+        ("جدول إجازات الموظفين", "leave_tracker"),
+        ("Partager les dépenses de la colocation", "expense_split"),
+        ("تقسيم المصاريف بين الأصدقاء", "expense_split"),
         ("Un tableau des indicateurs clés du trimestre", "kpi_report"),
         ("جدول مؤشرات الأداء", "kpi_report"),
         ("Un pipeline commercial avec mes affaires", "crm_pipeline"),

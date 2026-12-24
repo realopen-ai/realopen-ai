@@ -29,6 +29,8 @@ TRANSLATED_PATTERNS = frozenset(
         "payroll",
         "crm_pipeline",
         "kpi_report",
+        "leave_tracker",
+        "expense_split",
     }
 )
 
@@ -52,6 +54,26 @@ KEYWORDS: Dict[str, Tuple[str, ...]] = {
         "مشروع",
         "مشروعي",
         "مهام",
+    ),
+    "leave_tracker": (
+        "congés",
+        "congé",
+        "absences",
+        "solde de congés",
+        "إجازات",
+        "الإجازات",
+        "إجازات الموظفين",
+    ),
+    "expense_split": (
+        "dépenses partagées",
+        "dépenses communes",
+        "partager les dépenses",
+        "partage des dépenses",
+        "colocation",
+        "colocataire",
+        "تقسيم المصاريف",
+        "المصاريف المشتركة",
+        "مصاريف مشتركة",
     ),
     "kpi_report": ("indicateurs clés", "tableau de bord kpi", "مؤشرات الأداء"),
     "crm_pipeline": ("pipeline commercial", "affaires en cours", "مسار المبيعات", "مسار الصفقات"),
@@ -141,6 +163,9 @@ SHEETS: Dict[str, Pair] = {
     "Analysis": ("Analyse", "التحليل"),
     "Pipeline": ("Affaires", "الصفقات"),
     "Stages": ("Étapes", "المراحل"),
+    "Balances": ("Soldes", "الأرصدة"),
+    "Leave Log": ("Congés", "الإجازات"),
+    "Calc": ("Calculs", "الحسابات"),
     "Scorecard": ("Indicateurs", "المؤشرات"),
     "Payroll": ("Paie", "الرواتب"),
     "Plan": ("Plan", "الخطة"),
@@ -217,10 +242,17 @@ CHOICE_WORDS: Dict[Tuple[str, ...], Dict[str, Tuple[str, ...]]] = {
             "ملغي",
             "ملغاة",
         ),
+        "taken": ("pris", "prise", "deja pris", "مستهلكة", "منتهية"),
+        "planned": ("prevu", "prevue", "planifie", "planifiee", "مخططة", "مخطط"),
         "not started": ("a faire", "pas commence", "non commence", "لم يبدا"),
         "completed": ("termine", "terminee", "fini", "finie", "fait", "مكتمل", "مكتملة", "منجز"),
         "blocked": ("bloque", "bloquee", "متوقف"),
         "on hold": ("en pause", "en attente", "معلق"),
+    },
+    ("type", "leave_type"): {
+        "Vacation": ("vacances", "conge paye", "conges payes", "conge annuel", "اجازة سنوية"),
+        "Sick": ("maladie", "arret maladie", "conge maladie", "اجازة مرضية"),
+        "Unpaid": ("sans solde", "conge sans solde", "بدون راتب", "اجازة بدون راتب"),
     },
     ("stage", "phase", "stages", "stage_list"): {
         "Lead": ("piste", "عميل محتمل"),
@@ -276,6 +308,21 @@ CHOICES: Dict[str, Pair] = {
 
 # Choices whose words mean something else in the other templates.
 PATTERN_CHOICES: Dict[str, Dict[str, Pair]] = {
+    "leave_tracker": {
+        "Taken": ("Pris", "مستهلكة"),
+        "Planned": ("Prévu", "مخططة"),
+        "Cancelled": ("Annulé", "ملغاة"),
+        "Vacation": ("Congés payés", "إجازة سنوية"),
+        "Sick": ("Maladie", "إجازة مرضية"),
+        "Unpaid": ("Sans solde", "بدون راتب"),
+    },
+    "expense_split": {
+        "Is owed": ("À recevoir", "له"),
+        "Owes": ("Doit", "عليه"),
+        "Settled": ("Réglé", "مسدد"),
+        "equal": ("égal", "متساوٍ"),
+        "no members": ("aucun membre", "لا يوجد أعضاء"),
+    },
     "kpi_report": {
         "On Track": ("Atteint", "محقق"),
         "Watch": ("À surveiller", "تحت المراقبة"),
@@ -459,6 +506,80 @@ LABELS: Dict[str, Pair] = {
     "Pick Active or Cancelled (the SUMIF totals key on it).": (
         "Choisissez Actif ou Résilié : les totaux en dépendent.",
         "اختر نشط أو ملغى: تعتمد المجاميع على هذه الكلمة.",
+    ),
+    # Leave tracker
+    "Department": ("Service", "القسم"),
+    "Entitlement (Days)": ("Droits (jours)", "الرصيد السنوي (أيام)"),
+    "Carried Over (Days)": ("Reportés (jours)", "المرحّلة (أيام)"),
+    "Booked (Days)": ("Réservés (jours)", "المحجوزة (أيام)"),
+    "Taken (Days)": ("Pris (jours)", "المستهلكة (أيام)"),
+    "Planned (Days)": ("Prévus (jours)", "المخططة (أيام)"),
+    "Remaining (Days)": ("Restants (jours)", "المتبقية (أيام)"),
+    "Booked Days": ("Jours réservés", "الأيام المحجوزة"),
+    "Remaining Days": ("Jours restants", "الأيام المتبقية"),
+    "Utilization": ("Utilisation", "نسبة الاستخدام"),
+    "Duration (Days)": ("Durée (jours)", "المدة (أيام)"),
+    "Type": ("Type", "النوع"),
+    "Leave type": ("Type de congé", "نوع الإجازة"),
+    "Edit Entitlement and Carried Over, and log bookings on the Leave Log tab — Booked, "
+    "Taken, Planned, Remaining and Utilization update automatically.": (
+        "Modifiez les droits et les jours reportés, et ajoutez les congés dans la feuille Congés.",
+        "عدّل الرصيد السنوي والأيام المرحّلة، وأضف الإجازات في ورقة الإجازات.",
+    ),
+    "One row per booking — Duration and the Balances tab fill themselves in. Status: Taken "
+    "(already happened), Planned or Cancelled (uses no days).": (
+        "Une ligne par congé. Statut : Pris (déjà passé), Prévu ou Annulé (ne compte pas).",
+        "صف لكل إجازة. الحالة: مستهلكة (انتهت) أو مخططة أو ملغاة (لا تُحسب).",
+    ),
+    "Pick the person taking the leave.": (
+        "Choisissez la personne en congé.",
+        "اختر الشخص صاحب الإجازة.",
+    ),
+    "Not on the Balances tab": ("Absent de la feuille Soldes", "غير موجود في ورقة الأرصدة"),
+    "Add the employee on the Balances tab first — the dropdown picks them up automatically.": (
+        "Ajoutez d’abord la personne dans la feuille Soldes.",
+        "أضف الموظف أولًا في ورقة الأرصدة.",
+    ),
+    "Vacation, Sick, Unpaid — or the request's own words.": (
+        "Congés payés, maladie, sans solde ou les types de la demande.",
+        "إجازة سنوية أو مرضية أو بدون راتب، أو الأنواع المذكورة في الطلب.",
+    ),
+    "Pick Taken, Planned or Cancelled.": (
+        "Choisissez Pris, Prévu ou Annulé.",
+        "اختر مستهلكة أو مخططة أو ملغاة.",
+    ),
+    "Taken = the leave already happened · Planned = booked ahead · Cancelled = uses no days.": (
+        "Pris = déjà passé · Prévu = à venir · Annulé = ne compte pas.",
+        "مستهلكة = انتهت · مخططة = قادمة · ملغاة = لا تُحسب.",
+    ),
+    # Shared expenses
+    "Balance": ("Solde", "الرصيد"),
+    "Balances & Settlement": ("Soldes et remboursements", "الأرصدة والتسوية"),
+    "Balances by Member (positive = is owed)": (
+        "Solde par membre (positif = à recevoir)",
+        "الرصيد حسب العضو (الموجب = له)",
+    ),
+    "Member": ("Membre", "العضو"),
+    "Member Balances": ("Soldes des membres", "أرصدة الأعضاء"),
+    "From (owes)": ("De (doit)", "من (عليه)"),
+    "To (receives)": ("À (reçoit)", "إلى (له)"),
+    "Settlement Suggestions": ("Remboursements proposés", "التسويات المقترحة"),
+    "Share Owed": ("Part due", "الحصة المستحقة"),
+    "Shares": ("Parts", "الحصص"),
+    "Unknown member": ("Membre inconnu", "عضو غير معروف"),
+    "Pick the group member who paid.": ("Choisissez la personne qui a payé.", "اختر من دفع."),
+    "Pick one of the members listed on the Summary sheet.": (
+        "Choisissez un membre de la feuille Résumé.",
+        "اختر عضوًا من ورقة الملخص.",
+    ),
+    "Add or edit shared costs below — pick the payer from the dropdown. The Summary sheet "
+    "recalculates who owes whom instantly.": (
+        "Ajoutez les dépenses communes et choisissez qui a payé : la feuille Résumé calcule qui doit combien à qui.",
+        "أضف المصاريف المشتركة واختر من دفع: تحسب ورقة الملخص من عليه لمن وكم.",
+    ),
+    "Hidden helpers — rows run 1:1 with the Expenses sheet.": (
+        "Calculs masqués : une ligne par ligne de la feuille Dépenses.",
+        "حسابات مخفية: صف مقابل كل صف في ورقة المصاريف.",
     ),
     # KPI report
     "KPI Scorecard": ("Tableau de bord des indicateurs", "لوحة مؤشرات الأداء"),
@@ -778,6 +899,19 @@ MONTHS: Dict[str, Pair] = {
 
 VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
     (r"(.+) — Project Plan", (r"\1 — Plan de projet", r"\1 — خطة المشروع")),
+    (r"Leave Tracker — (.+)", (r"Suivi des congés — \1", r"متابعة الإجازات — \1")),
+    (
+        r"Leave Days by Employee — (.+)",
+        (r"Jours de congé par employé — \1", r"أيام الإجازة لكل موظف — \1"),
+    ),
+    (
+        r"[A-Z.]+ = raw per-member weights .+",  # The columns depend on the members.
+        (
+            "À gauche, les parts de chaque membre par dépense (1 = égal) ; à droite, la fraction du montant qui lui revient.",
+            "على جهة، حصص كل عضو لكل مصروف (1 = متساوٍ)، وعلى الجهة الأخرى نسبته من المبلغ.",
+        ),
+    ),
+    (r"(.+) — Expense Split", (r"\1 — Dépenses partagées", r"\1 — المصاريف المشتركة")),
     (r"Sales Log — (.+)", (r"Journal des ventes — \1", r"سجل المبيعات — \1")),
     (r"Payroll — (.+)", (r"Paie — \1", r"الرواتب — \1")),
     (
@@ -819,6 +953,54 @@ VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
 
 # Explanations under the tables, found by their first and last words.
 NOTES: Tuple[Tuple[str, str, Pair], ...] = (
+    (
+        "Type people into the Employee column",
+        "amber when five days or fewer are left.",
+        (
+            "Saisissez les personnes dans la colonne Employé(e) : les calculs se remplissent seuls. Les droits et les jours reportés sont à saisir. Restant = droits + reportés - réservés. Ajoutez les congés dans la feuille Congés. Le restant passe en rouge en cas de dépassement et en orange à partir de cinq jours.",
+            "أدخل الأشخاص في عمود الموظف: تُملأ الحسابات تلقائيًا. الرصيد السنوي والأيام المرحّلة قابلة للتعديل. المتبقي = الرصيد + المرحّلة - المحجوزة. أضف الإجازات في ورقة الإجازات. يظهر المتبقي بالأحمر عند تجاوز الرصيد وبالبرتقالي عند بقاء خمسة أيام أو أقل.",
+        ),
+    ),
+    (
+        "Duration = End − Start + 1 (inclusive calendar days) and stays blank",
+        "Taken vs Planned per employee.",
+        (
+            "Durée = fin - début + 1, en jours calendaires, premier et dernier jours compris. Un congé annulé compte 0 jour. Les noms viennent de la feuille Soldes, le type et le statut des listes déroulantes.",
+            "المدة = النهاية - البداية + 1 بالأيام التقويمية، مع احتساب اليوم الأول والأخير. الإجازة الملغاة تُحسب 0. تأتي الأسماء من ورقة الأرصدة، والنوع والحالة من القوائم المنسدلة.",
+        ),
+    ),
+    (
+        "One row per shared cost.",
+        "live balances on the Summary sheet.",
+        (
+            "Une ligne par dépense commune. Le payeur se choisit dans la liste des membres de la feuille Résumé. La colonne Parts indique les parts inégales de la demande, sinon « égal ». Les soldes sont recalculés dans la feuille Résumé.",
+            "صف لكل مصروف مشترك. يُختار الدافع من قائمة الأعضاء في ورقة الملخص. يبين عمود الحصص الحصص غير المتساوية المذكورة في الطلب. تُحسب الأرصدة في ورقة الملخص.",
+        ),
+    ),
+    (
+        "Paid = SUMIF over the expenses by payer.",
+        "The Total row proves the balances sum to zero.",
+        (
+            "Payé = total des dépenses réglées par la personne. Part due = sa part du total. Solde = payé - part due : positif, elle doit recevoir de l’argent ; négatif, elle en doit. Le total des soldes est toujours zéro.",
+            "المدفوع = مجموع ما دفعه الشخص. الحصة المستحقة = نصيبه من المجموع. الرصيد = المدفوع - الحصة: الموجب يعني أن له مالًا، والسالب يعني أن عليه مالًا. مجموع الأرصدة دائمًا صفر.",
+        ),
+    ),
+    (
+        "Settlement suggestions: the fewest",
+        "after editing expenses.",
+        (
+            "Remboursements proposés : le moins de virements possible pour tout solder. Ils sont calculés à la création du fichier ; vérifiez-les après une modification des dépenses.",
+            "التسويات المقترحة: أقل عدد من التحويلات لتسوية الجميع. حُسبت عند إنشاء الملف، فراجعها بعد تعديل المصاريف.",
+        ),
+    ),
+    (
+        "Hidden calculation sheet for the unequal split.",
+        "Unhide to inspect.",
+        (
+            "Feuille de calcul masquée pour les parts inégales. Modifiez une part et tous les soldes sont recalculés.",
+            "ورقة حساب مخفية للحصص غير المتساوية. عدّل حصة لتُحسب كل الأرصدة من جديد.",
+        ),
+    ),
     (
         "Variance = Actual - Target.",
         "counts as good for that KPI.",
