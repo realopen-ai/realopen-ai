@@ -88,6 +88,27 @@ CASES = [
     ("price_list", {}),
     ("price_list", {"vat_rate": 0.2, "products": [{"name": "~n", "cost": 5, "price": 9}]}),
     ("savings_goal", {"target_amount": 900, "current_saved": 100, "monthly_contribution": 300}),
+    ("timesheet", {}),
+    (
+        "timesheet",
+        {
+            "employee": "~e",
+            "hourly_rate": 20,
+            "week_start": "2026-01-05",
+            "entries": [{"project": "~p", "mon": 9, "tue": 13}, {"project": "~q", "wed": 30}],
+        },
+    ),
+    ("subscription_tracker", {}),
+    (
+        "subscription_tracker",
+        {
+            "subscriptions": [
+                {"name": "~a", "category": "~c", "amount": 90, "cycle": "yearly"},
+                {"name": "~b", "amount": 5, "active": False},
+                {"name": "~d", "amount": 5, "cycle": "weekly", "next_renewal": "2030-01-05"},
+            ]
+        },
+    ),
 ]
 SETTINGS = {"type", "fill", "operator", "number_format", "error_style", "cell", "start_cell"}
 # Same spelling in French, formats and alignments.
@@ -201,6 +222,10 @@ def test_request_language(text, language):
         ("أنشئ فاتورة للعميل أطلس", "invoice"),
         ("جدول سداد القرض", "amortization"),
         ("ميزانية شهرية", "budget"),
+        ("Fais une feuille d'heures pour cette semaine", "timesheet"),
+        ("Un tableau pour suivre mes abonnements", "subscription_tracker"),
+        ("جدول لتسجيل ساعات العمل", "timesheet"),
+        ("جدول لمتابعة الاشتراكات", "subscription_tracker"),
     ],
 )
 def test_french_and_arabic_requests_reach_the_templates(request_text, pattern):
@@ -295,19 +320,27 @@ def test_only_arabic_sheets_open_from_the_right(tmp_path):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "pattern,params,known",
+    [
+        ("expense_report", {"expenses": TRIP}, 50),
+        (*CASES[-3], 24),
+        (*CASES[-1], 90),
+    ],
+)
 @pytest.mark.skipif(not libreoffice.is_available(), reason="needs LibreOffice")
 async def test_translated_workbooks_calculate_the_same_numbers(
-    tmp_path, monkeypatch, excel_calculation
+    tmp_path, monkeypatch, excel_calculation, pattern, params, known
 ):
     monkeypatch.setattr(excel_recalc, "convert_legacy_document", excel_calculation)
-    params = {"expenses": TRIP}
     results = {}
     for language in ("en", "fr", "ar"):
         path = tmp_path / f"{language}.xlsx"
-        spec = spec_of("expense_report", params)
-        excel_gen._build_xlsx(translate_template(spec, "expense_report", language, params), path)
-        results[language] = list((await excel_recalc.calculate(path)).values())
-    assert 50 in results["en"]
+        spec = spec_of(pattern, params)
+        excel_gen._build_xlsx(translate_template(spec, pattern, language, params), path)
+        values = (await excel_recalc.calculate(path)).values()
+        results[language] = [value for value in values if not isinstance(value, str)]
+    assert known in results["en"]
     assert results["en"] == results["fr"] == results["ar"]
 
 

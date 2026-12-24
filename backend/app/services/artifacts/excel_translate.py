@@ -13,9 +13,11 @@ from typing import Any, Iterator, Optional, Set
 from app.services.artifacts.excel_labels import (
     CATEGORIES,
     CHOICES,
+    DAYS,
     FILENAMES,
     FORMULA_TEXTS,
     LABELS,
+    MONTHS,
     NOTES,
     SHEETS,
     TRANSLATED_PATTERNS,
@@ -41,6 +43,7 @@ _SKIPPED_KEYS = {"type", "operator", "number_format", "error_style", "start_cell
 _SHEET_REF_RE = re.compile(
     r"'(" + "|".join(SHEETS) + r")'!|(?<![\w'.])(" + "|".join(SHEETS) + r")!"
 )
+_DAY_RE = re.compile(rf"({'|'.join(DAYS)}) (\d\d?) ({'|'.join(MONTHS)})")
 _STRING_RE = re.compile(r'"((?:[^"]|"")*)"')
 
 
@@ -93,6 +96,9 @@ class _Translator:
         pair = LABELS.get(text) or SHEETS.get(text)
         if pair:
             return pair[self.index]
+        day = _DAY_RE.fullmatch(text)
+        if day:
+            return f"{DAYS[day[1]][self.index]} {day[2]} {MONTHS[day[3]][self.index]}"
         for pattern, pair in VARIABLE_LABELS:
             match = re.fullmatch(pattern, text)
             if match:
