@@ -177,8 +177,8 @@ async def test_exported_colors_match_the_preview(isolated, color, matrix):
     result = await video.edit(saved["id"], options)
     assert result["recipe"]["color"] == dict(zip(names, color))
     exported = await media_converter.probe_colors(video.file(result["id"]))
-    assert video.color_labels(exported) == (matrix or "smpte170m",) * 3
-    assert "unknown" not in exported.values() and len(exported) == 5
+    assert media_converter.color_labels(exported) == (matrix or "smpte170m",) * 3
+    assert "unknown" not in exported.values() and len(exported) == 6
     # Encoders differ slightly between FFmpeg versions, so the source is measured too.
     before = one_pixel(source)
     assert before == pytest.approx([170, 100, 60], abs=8)
@@ -207,7 +207,7 @@ def test_neutral_colors_add_no_conversion():
     ],
 )
 def test_color_labels_are_kept_and_completed(stream, labels):
-    assert video.color_labels(stream) == labels
+    assert media_converter.color_labels(stream) == labels
 
 
 @pytest.mark.asyncio

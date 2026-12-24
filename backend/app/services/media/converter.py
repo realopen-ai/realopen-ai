@@ -231,11 +231,58 @@ async def _ffprobe(source, entries):
 
 async def probe_colors(source):
     """How the first video stream says its colors are encoded."""
-    entries = (
-        "stream=height,color_space,color_primaries,color_transfer:stream_disposition=attached_pic"
-    )
+    entries = "stream=height,pix_fmt,color_space,color_primaries,color_transfer:stream_disposition=attached_pic"
     streams = (await _ffprobe(source, entries)).get("streams", [])
     return next(s for s in streams if s.get("height") and not s["disposition"]["attached_pic"])
+
+
+def color_labels(stream):
+    """The matrix, primaries and transfer of a video, completed when some are missing.
+
+    A video without a label is read as browsers read it, by its height.
+    """
+    matrix = stream.get("color_space")
+    if matrix not in ("bt709", "smpte170m", "bt470bg", "bt2020nc"):
+        matrix = "smpte170m" if stream["height"] < 720 else "bt709"
+    usual = {"bt470bg": ("bt470bg", "smpte170m"), "bt2020nc": ("bt2020", "bt2020-10")}
+    names = zip(("color_primaries", "color_transfer"), usual.get(matrix, (matrix, matrix)))
+    given = [
+        default if stream.get(name) in (None, "unknown", "reserved") else stream[name]
+        for name, default in names
+    ]
+    return (matrix, *given)
+
+
+def label_filter(stream, *, video=False):
+    """Name the colors of the frames before any other filter.
+
+    FFmpeg and browsers guess differently when a video has no label, and the
+    guess changes with its height. `video` is True when the result is a video.
+    """
+    if stream is None or stream.get("pix_fmt", "").startswith(
+        ("rgb", "bgr", "gbr", "pal", "argb", "abgr")
+    ):
+        # Animations hold RGB pixels, which need a matrix only inside a video.
+        if stream is None or not video:
+            return "null"
+        convert, labels = (
+            "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,",
+            ("bt709",) * 3,
+        )
+    else:
+        convert, labels = "", color_labels(stream)
+    return convert + "setparams=colorspace={}:color_primaries={}:color_trc={}".format(*labels)
+
+
+def picture_options(filters, extension):
+    """Options for an image taken from a video, whose matrix may not be the one images use."""
+    # An explicit scale step reads the label; an automatic conversion does not.
+    filters = [*filters, "scale", "format=rgb24"]
+    if extension in ("jpg", "jpeg"):
+        filters += ["scale=out_color_matrix=smpte170m:out_range=pc", "format=yuvj420p"]
+    elif extension == "webp":
+        filters += ["scale=out_color_matrix=smpte170m:out_range=tv", "format=yuv420p"]
+    return ["-vf", ",".join(filters)]
 
 
 async def probe(source, *, oriented=False):
@@ -437,12 +484,14 @@ def arguments(info, options, *, image_quality=None, bitrates=None):
         if options.format in ("mp3", "ogg"):
             args += ["-b:a", f"{options.bitrate}k"]
     else:
+        label = label_filter(info.get("colors"), video=kind == "video")
         edge = options.max_edge
         scale = (
             f"scale='min(iw,{edge})':'min(ih,{edge})':force_original_aspect_ratio=decrease"
             if edge
             else "null"
         )
+        scale = f"{label},{scale}"
         args += ["-map", "0:V:0", "-c:v", encoder]
         if kind == "image":
             if frames:
@@ -450,9 +499,14 @@ def arguments(info, options, *, image_quality=None, bitrates=None):
                 chosen = (
                     f"isnan(prev_selected_t)+gte(t-prev_selected_t,{options.frame_every}-0.001)"
                 )
-                args += ["-an", "-fps_mode", "vfr", "-vf", f"select='{chosen}',{scale}"]
+                args += ["-an", "-fps_mode", "vfr"]
+                scale = f"select='{chosen}',{scale}"
             else:
-                args += ["-an", "-frames:v", "1", "-vf", scale]
+                args += ["-an", "-frames:v", "1"]
+            if info["kind"] == "video":
+                args += picture_options([scale], options.format)
+            else:
+                args += ["-vf", scale]
             if options.format == "jpeg":
                 args += ["-q:v", str(image_quality or JPEG_QUALITY[options.quality])]
             if options.format == "webp":
@@ -462,7 +516,7 @@ def arguments(info, options, *, image_quality=None, bitrates=None):
             args += [
                 "-an",
                 "-filter_complex",
-                f"[0:V:0]fps={options.fps},{scale},split[a][b];[a]palettegen[p];[b][p]paletteuse[v]",
+                f"[0:V:0]fps={options.fps},{scale},scale,format=bgra,split[a][b];[a]palettegen[p];[b][p]paletteuse[v]",
                 "-map",
                 "[v]",
                 "-loop",
@@ -664,6 +718,8 @@ async def convert(ident, options, progress):
         async with media_ffmpeg.slots:
             _, duration = trim_range(info, options)
             progress(None)
+            if info["kind"] in ("video", "animation"):
+                info["colors"] = await probe_colors(target / "source")
             if info["kind"] == "document" and options.format == "pdf":
                 await _compress_pdf(target / "source", temporary, options)
             elif info["kind"] == "document":
