@@ -270,6 +270,9 @@ interface ChatState {
   isStreaming: boolean;
   isChangingBranch: boolean;
   isLoadingConversations: boolean;
+  /** False until the server has answered once: an empty list is only a guess. */
+  conversationsLoaded: boolean;
+  conversationsError: string | null;
 
   // Module state
   modules: ModuleInfo[];
@@ -581,6 +584,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
   isStreaming: false,
   isChangingBranch: false,
   isLoadingConversations: false,
+  conversationsLoaded: false,
+  conversationsError: null,
   modules: [],
   isLoadingModules: false,
   modulesError: null,
@@ -639,10 +644,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
           archived: archivedDtos.length >= limits.archived,
         },
         isLoadingConversations: false,
+        conversationsLoaded: true,
+        conversationsError: null,
       }));
-    } catch {
+    } catch (error) {
       if (version === conversationLoadVersion)
-        set({ isLoadingConversations: false });
+        set({
+          isLoadingConversations: false,
+          conversationsError: (error as Error).message,
+        });
     }
   },
 

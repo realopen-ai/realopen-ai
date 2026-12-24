@@ -499,15 +499,13 @@ export async function fetchConversations(
     if (query) params.set("q", query);
     const res = await fetch(`/api/conversations?${params.toString()}`);
     log(`   response  status=${res.status}  ok=${res.ok}`);
-    if (res.ok) {
-      const data = await res.json();
-      return data.conversations ?? [];
-    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return data.conversations ?? [];
   } catch (err) {
     dbgError(`   ❌ fetchConversations error: ${err}`);
     throw err;
   }
-  throw new Error("Conversations could not be loaded");
 }
 
 export async function createConversation(
