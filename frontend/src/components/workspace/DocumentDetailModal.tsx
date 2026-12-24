@@ -107,6 +107,7 @@ export function DocumentDetailModal({
   const [artifact, setArtifact] = useState<ArtifactDetail>();
   const [artifactLoading, setArtifactLoading] = useState(false);
   const [artifactError, setArtifactError] = useState(false);
+  const [reindexFailed, setReindexFailed] = useState(false);
   const loadArtifact = async () => {
     setArtifactLoading(true);
     setArtifactError(false);
@@ -180,6 +181,7 @@ export function DocumentDetailModal({
   // ── Knowledge actions ─────────────────────────────────────────────
   const handleReindex = async () => {
     setAction("reindex");
+    setReindexFailed(false);
     setProgress(null);
     await reindexDocumentStream(doc.id, {
       onProgress: (p) => setProgress(p),
@@ -194,6 +196,7 @@ export function DocumentDetailModal({
       onError: () => {
         setAction(null);
         setProgress(null);
+        setReindexFailed(true);
         onChanged(null); // refresh the list to get the failed status
       },
     });
@@ -579,6 +582,11 @@ export function DocumentDetailModal({
                         ? t("workspace.documents.searchableAll")
                         : t("workspace.documents.searchableOne")}
                     </p>
+                    {reindexFailed && (
+                      <p role="alert" className="text-xs text-danger">
+                        {t("workspace.documents.reindexKept")}
+                      </p>
+                    )}
                     <div className="flex flex-wrap gap-2 pt-0.5">
                       <Button
                         variant="outline"
