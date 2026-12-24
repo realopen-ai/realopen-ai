@@ -236,6 +236,16 @@ def test_list_archived_false_filters():
     assert "archived IS false" in sql
 
 
+def test_list_searches_titles_literally():
+    db = FakeSession(results=[FakeResult([])])
+    run(conv_service.list_conversations(db, query=" 50% "))
+    params = db.executed[0].compile().params
+    assert any(value == "50/%" for value in params.values())
+    db = FakeSession(results=[FakeResult([])])
+    run(conv_service.list_conversations(db, query="  "))
+    assert "title" not in str(db.executed[0]).split("WHERE")[1]
+
+
 def test_list_applies_limit_and_offset():
     db = FakeSession(results=[FakeResult([])])
     run(conv_service.list_conversations(db, limit=7, offset=3))
@@ -301,7 +311,7 @@ def chat_api(monkeypatch):
     async def fake_get(db, conv_id):
         return calls.conv
 
-    async def fake_list(db, limit=50, offset=0, archived=None):
+    async def fake_list(db, limit=50, offset=0, archived=None, query=""):
         calls.listed = {"limit": limit, "offset": offset, "archived": archived}
         return [calls.conv]
 

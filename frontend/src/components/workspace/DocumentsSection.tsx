@@ -39,7 +39,7 @@ import {
   type DigestProgress,
   isSearchable,
 } from "@/api/documentsClient";
-import { fetchConversations, type ConversationDTO } from "@/api/client";
+import { ConversationPicker } from "@/components/workspace/ConversationPicker";
 import { DocumentDetailModal } from "@/components/workspace/DocumentDetailModal";
 import { t, useT } from "@/store/settingsStore";
 import { formatBytes, formatDate } from "@/lib/format";
@@ -415,7 +415,6 @@ function DialogChrome({
 
 function UploadDialog({
   state,
-  conversations,
   onFileSelect,
   onScopeChange,
   onConversationChange,
@@ -423,7 +422,6 @@ function UploadDialog({
   onClose,
 }: {
   state: UploadState;
-  conversations: ConversationDTO[];
   onFileSelect: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onScopeChange: (scope: DocumentScope) => void;
   onConversationChange: (cid: string) => void;
@@ -513,29 +511,11 @@ function UploadDialog({
             <label className="mb-1.5 block text-xs font-medium text-foreground">
               {t("workspace.documents.attachConversation")}
             </label>
-            {conversations.length === 0 ? (
-              <div className="flex items-center gap-1.5 text-[12px] text-warning">
-                <AlertCircle className="h-3.5 w-3.5" />
-                {t("workspace.documents.noConversations")}
-              </div>
-            ) : (
-              <select
-                value={conversationId}
-                onChange={(e) => onConversationChange(e.target.value)}
-                disabled={isUploading}
-                className="h-9 w-full cursor-pointer rounded-lg border border-border/60 bg-transparent px-2.5 text-[13px] text-foreground outline-none transition-colors focus:border-primary/50"
-              >
-                <option value="">
-                  {t("workspace.documents.pickConversationOption")}
-                </option>
-                {conversations.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.title || t("workspace.documents.untitled")} ·{" "}
-                    {formatDate(c.createdAt)}
-                  </option>
-                ))}
-              </select>
-            )}
+            <ConversationPicker
+              value={conversationId}
+              onChange={onConversationChange}
+              disabled={isUploading}
+            />
           </div>
         )}
 
@@ -655,12 +635,14 @@ function UploadDialog({
 
 function ScopeDialog({
   doc,
-  conversations,
+  busy,
+  error,
   onConfirm,
   onCancel,
 }: {
   doc: DocumentDTO;
-  conversations: ConversationDTO[];
+  busy: boolean;
+  error: string;
   onConfirm: (conversationId: string) => void;
   onCancel: () => void;
 }) {
@@ -677,34 +659,22 @@ function ScopeDialog({
             filename: doc.filename,
           })}
         </p>
-        {conversations.length === 0 ? (
-          <div className="flex items-center gap-1.5 text-[12px] text-warning">
-            <AlertCircle className="h-3.5 w-3.5" />
-            {t("workspace.documents.noConversations")}
-          </div>
-        ) : (
-          <select
-            value={cid}
-            onChange={(e) => setCid(e.target.value)}
-            className="h-9 w-full cursor-pointer rounded-lg border border-border/60 bg-transparent px-2.5 text-[13px] text-foreground outline-none transition-colors focus:border-primary/50"
-          >
-            <option value="">
-              {t("workspace.documents.pickConversationOption")}
-            </option>
-            {conversations.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title || t("workspace.documents.untitled")} ·{" "}
-                {formatDate(c.createdAt)}
-              </option>
-            ))}
-          </select>
+        <ConversationPicker value={cid} onChange={setCid} disabled={busy} />
+        {error && (
+          <p role="alert" className="text-[12.5px] text-danger">
+            {error}
+          </p>
         )}
       </div>
       <div className="flex h-12 shrink-0 items-center justify-end gap-2 border-t border-border/60 px-4">
         <Button variant="ghost" size="sm" onClick={onCancel}>
           {t("workspace.cancel")}
         </Button>
-        <Button size="sm" onClick={() => cid && onConfirm(cid)} disabled={!cid}>
+        <Button
+          size="sm"
+          onClick={() => cid && onConfirm(cid)}
+          disabled={!cid || busy}
+        >
           {t("workspace.documents.makePrivate")}
         </Button>
       </div>
@@ -726,7 +696,9 @@ export function DocumentsSection() {
   const [filterScope, setFilterScope] = useState<"all" | DocumentScope>("all");
   const [filterType, setFilterType] = useState("all");
   const [sortKey, setSortKey] = useState<SortKey>("newest");
-  const [conversations, setConversations] = useState<ConversationDTO[]>([]);
+  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [scopeError, setScopeError] = useState("");
   const [upload, setUpload] = useState<UploadState>(initialUpload);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [detailDoc, setDetailDoc] = useState<DocumentDTO | null>(null);
@@ -744,24 +716,19 @@ export function DocumentsSection() {
   const [scopeDialog, setScopeDialog] = useState<DocumentDTO | null>(null);
 
   const refresh = useCallback(async () => {
-    setLoading(true);
-    const list = await listDocuments();
-    setDocs(list);
-    setLoading(false);
+    try {
+      setDocs(await listDocuments());
+      setLoadError("");
+    } catch (reason) {
+      setLoadError(errorText(reason));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
     refresh();
   }, [refresh]);
-
-  // Load conversations for the upload + scope dialogs
-  useEffect(() => {
-    if ((upload.open || scopeDialog) && conversations.length === 0) {
-      fetchConversations(100, 0)
-        .then(setConversations)
-        .catch(() => {});
-    }
-  }, [upload.open, scopeDialog, conversations.length]);
 
   // ── Filtering: search + scope + type, then sorting ────────────────
   const typeGroupExts =
@@ -835,6 +802,21 @@ export function DocumentsSection() {
     });
   };
 
+  /** Run one change to a document and say so when it did not happen. */
+  const change = async (id: string, task: () => Promise<unknown>) => {
+    setBusyId(id);
+    setError("");
+    try {
+      await task();
+      return true;
+    } catch (reason) {
+      setError(errorText(reason));
+      return false;
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   // ── Delete / scope toggle ─────────────────────────────────────────
   const handleDelete = async (doc: DocumentDTO) => {
     if (
@@ -843,9 +825,7 @@ export function DocumentsSection() {
       ))
     )
       return;
-    setBusyId(doc.id);
-    await deleteDocument(doc.id);
-    setBusyId(null);
+    if (!(await change(doc.id, () => deleteDocument(doc.id)))) return;
     if (detailDoc?.id === doc.id) setDetailDoc(null);
     refresh();
   };
@@ -853,26 +833,31 @@ export function DocumentsSection() {
   const handleToggleScope = async (doc: DocumentDTO) => {
     if (doc.scope === "public") {
       // Public → private: pick a conversation via the scope dialog
+      setScopeError("");
       setScopeDialog(doc);
       return;
     }
     // Private → public: no picker needed
-    setBusyId(doc.id);
-    await updateDocument(doc.id, { scope: "public" });
-    setBusyId(null);
-    refresh();
+    if (await change(doc.id, () => updateDocument(doc.id, { scope: "public" })))
+      refresh();
   };
 
   const confirmScopeDialog = async (conversationId: string) => {
     if (!scopeDialog) return;
     setBusyId(scopeDialog.id);
-    await updateDocument(scopeDialog.id, {
-      scope: "private",
-      conversation_id: conversationId,
-    });
-    setBusyId(null);
-    setScopeDialog(null);
-    refresh();
+    setScopeError("");
+    try {
+      await updateDocument(scopeDialog.id, {
+        scope: "private",
+        conversation_id: conversationId,
+      });
+      setScopeDialog(null);
+      refresh();
+    } catch (reason) {
+      setScopeError(errorText(reason));
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const hasActiveFilters =
@@ -970,12 +955,31 @@ export function DocumentsSection() {
       {/* Document card grid */}
       <ScrollArea className="min-h-0 flex-1">
         <div className="mx-auto w-full max-w-300 px-6 pb-16 pt-4 lg:px-10">
+          {(error || loadError) && (
+            <div
+              role="alert"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/25 bg-danger/5 px-4 py-3 text-[13px] text-danger"
+            >
+              {error || loadError}
+              {loadError && (
+                <button
+                  onClick={() => {
+                    setError("");
+                    void refresh();
+                  }}
+                  className="font-medium underline underline-offset-4"
+                >
+                  {t("common.retry")}
+                </button>
+              )}
+            </div>
+          )}
           {loading ? (
             <div className="flex flex-col items-center justify-center gap-2 py-16 text-muted-foreground">
               <Loader2 className="h-5 w-5 animate-spin" />
               <p className="text-[13px]">{t("workspace.documents.loading")}</p>
             </div>
-          ) : filtered.length === 0 ? (
+          ) : docs.length === 0 && loadError ? null : filtered.length === 0 ? (
             <EmptyState
               icon={hasActiveFilters ? <FolderOpen /> : <Files />}
               title={
@@ -1058,7 +1062,6 @@ export function DocumentsSection() {
       {upload.open && (
         <UploadDialog
           state={upload}
-          conversations={conversations}
           onFileSelect={handleFileSelect}
           onScopeChange={(scope) =>
             setUpload((u) => ({ ...u, scope, error: null }))
@@ -1075,7 +1078,8 @@ export function DocumentsSection() {
       {scopeDialog && (
         <ScopeDialog
           doc={scopeDialog}
-          conversations={conversations}
+          busy={busyId === scopeDialog.id}
+          error={scopeError}
           onConfirm={confirmScopeDialog}
           onCancel={() => setScopeDialog(null)}
         />

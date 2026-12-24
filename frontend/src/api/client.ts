@@ -540,6 +540,7 @@ export async function fetchConversations(
   limit = 50,
   offset = 0,
   archived?: boolean,
+  query = "",
 ): Promise<ConversationDTO[]> {
   log(
     `➡️  fetchConversations  limit=${limit}  offset=${offset}  archived=${archived}`,
@@ -552,6 +553,7 @@ export async function fetchConversations(
     if (archived !== undefined) {
       params.set("archived", String(archived));
     }
+    if (query) params.set("q", query);
     const res = await fetch(`/api/conversations?${params.toString()}`);
     log(`   response  status=${res.status}  ok=${res.ok}`);
     if (res.ok) {
