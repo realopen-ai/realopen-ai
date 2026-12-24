@@ -3,6 +3,7 @@ import { File } from "lucide-react";
 import { mediaPreviewUrl } from "@/lib/mediaPreviewUrl";
 import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { AudioPlayer } from "@/components/ui/AudioPlayer";
+import type { PreviewKind } from "@/api/converterClient";
 import { useT } from "@/store/settingsStore";
 
 /** Inline media is optional: downloads remain usable when a browser lacks a codec. */
@@ -18,7 +19,7 @@ export function ConverterPreview({
   previewPosition,
 }: {
   src: string;
-  kind: "image" | "audio" | "video" | null;
+  kind: PreviewKind | null;
   label: string;
   active: boolean;
   shortcutsEnabled: boolean;
@@ -70,6 +71,12 @@ export function ConverterPreview({
             {t("studio.convert.previewUnavailable")}
           </p>
         </div>
+      ) : kind === "pdf" ? (
+        <iframe
+          src={mediaSrc}
+          title={label}
+          className="h-[min(60dvh,560px)] w-full rounded-xl border border-border/60 bg-white"
+        />
       ) : kind === "image" ? (
         <div className="overflow-hidden rounded-xl border border-border/60 bg-[conic-gradient(var(--color-secondary)_25%,transparent_0_50%,var(--color-secondary)_0_75%,transparent_0)] bg-size-[16px_16px]">
           <img

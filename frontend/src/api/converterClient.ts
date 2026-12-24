@@ -294,14 +294,28 @@ export const converterClient = {
   },
 };
 
+export type PreviewKind = "image" | "audio" | "video" | "pdf";
 export function conversionPreviewKind(
   format: OutputFormat,
-): "image" | "audio" | "video" | null {
+): PreviewKind | null {
   if (["png", "jpeg", "webp", "gif"].includes(format)) return "image";
   if (["wav", "mp3", "flac", "ogg"].includes(format)) return "audio";
   if (["mp4", "webm"].includes(format)) return "video";
+  if (format === "pdf") return "pdf";
   return null;
 }
+/** A PDF is framed only when the browser also treats the chosen file as one. */
+export const sourcePreviewKind = (
+  source: ConverterSource,
+  file: Pick<File, "type">,
+): PreviewKind | null =>
+  source.kind === "animation"
+    ? "image"
+    : source.kind !== "document"
+      ? source.kind
+      : file.type === "application/pdf"
+        ? "pdf"
+        : null;
 const isZip = (result: ConverterResult) => result.filename.endsWith(".zip");
 /** Several PDF pages are delivered as a ZIP, which cannot be previewed. */
 export const resultPreviewKind = (result: ConverterResult) =>
