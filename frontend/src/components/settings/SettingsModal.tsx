@@ -559,13 +559,13 @@ export function SettingsModal({
         {/* ── Body: section nav (desktop) + content ── */}
         <div className="flex min-h-0 flex-1">
           {/* Section nav */}
-          <nav className="hidden w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border/60 p-2.5 md:flex">
+          <nav className="hidden w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-e border-border/60 p-2.5 md:flex">
             {tabs.map((tabItem) => (
               <button
                 key={tabItem.key}
                 onClick={() => setTab(tabItem.key)}
                 className={cn(
-                  "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors",
+                  "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-start text-[13px] transition-colors",
                   tab === tabItem.key
                     ? "bg-primary/10 font-medium text-primary"
                     : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",

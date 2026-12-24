@@ -76,7 +76,7 @@ function ResultRow({
   t: (key: string) => string;
 }) {
   return (
-    <article className="group flex items-start gap-3 rounded-lg py-3.5 pl-2 pr-1 transition-colors hover:bg-surface-hover">
+    <article className="group flex items-start gap-3 rounded-lg py-3.5 ps-2 pe-1 transition-colors hover:bg-surface-hover">
       <div className="min-w-0 flex-1">
         {/* Title + metadata */}
         <div className="flex items-baseline justify-between gap-3">
@@ -105,7 +105,7 @@ function ResultRow({
         <Button
           variant="ghost"
           size="xs"
-          className="mt-2 -ml-1.5"
+          className="mt-2 -ms-1.5"
           onClick={() => onOpen(result.conversation_id)}
         >
           <ArrowUpRight />
@@ -172,20 +172,20 @@ export function HistoryTab({
       <div className="space-y-3 pb-5">
         <div className="flex items-center gap-2">
           <div className="flex-1 relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
+            <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
             <input
               type="text"
               value={query}
               onChange={(e) => handleSearch(e.target.value)}
               placeholder={t("brain.history.search")}
-              className="h-9 w-full rounded-lg border border-border/60 bg-transparent pl-9 pr-8 text-[13px] text-foreground placeholder:text-muted-foreground/80 transition-colors focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-8 text-[13px] text-foreground placeholder:text-muted-foreground/80 transition-colors focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20"
               autoFocus
             />
             {query && (
               <button
                 onClick={handleClear}
                 aria-label={t("brain.history.search")}
-                className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground/80 transition-colors hover:bg-surface-hover hover:text-foreground"
+                className="absolute end-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground/80 transition-colors hover:bg-surface-hover hover:text-foreground"
               >
                 <X className="h-3 w-3" />
               </button>

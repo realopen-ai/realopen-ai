@@ -104,7 +104,7 @@ function FileTreeItem({
         title={node.name}
         aria-expanded={isDir ? expanded : undefined}
         className={cn(
-          "group relative flex h-7.5 w-full cursor-pointer select-none items-center gap-1.5 rounded-md pl-1.5 pr-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+          "group relative flex h-7.5 w-full cursor-pointer select-none items-center gap-1.5 rounded-md ps-1.5 pe-2 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
           isActive
             ? "bg-primary/10 text-primary"
             : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
@@ -114,7 +114,7 @@ function FileTreeItem({
           expanded ? (
             <ChevronDown className="size-3 shrink-0 text-muted-foreground/70" />
           ) : (
-            <ChevronRight className="size-3 shrink-0 text-muted-foreground/70" />
+            <ChevronRight className="rtl:rotate-180 size-3 shrink-0 text-muted-foreground/70" />
           )
         ) : (
           <span className="w-3 shrink-0" />
@@ -140,7 +140,7 @@ function FileTreeItem({
         )}
       </button>
       {isDir && expanded && node.children && (
-        <div className="ml-4.5 border-l border-border/40 pl-1">
+        <div className="ms-4.5 border-s border-border/40 ps-1">
           {node.children
             .sort((a, b) => {
               if (a.type !== b.type) return a.type === "directory" ? -1 : 1;
@@ -322,7 +322,7 @@ export function FileEditorPane() {
           <button
             type="button"
             onClick={() => setActiveFile(null)}
-            className="ml-0.5 -mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-surface-hover hover:text-foreground"
+            className="ms-0.5 -me-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-surface-hover hover:text-foreground"
             aria-label={t("panel.closeFile")}
             title={t("panel.closeFile")}
           >

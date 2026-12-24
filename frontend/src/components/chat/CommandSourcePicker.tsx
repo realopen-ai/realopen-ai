@@ -15,7 +15,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useT } from "@/store/settingsStore";
+import { useDirection, useT } from "@/store/settingsStore";
 import { fetchChatCommandSources, type ChatCommandSource } from "@/api/client";
 import { chatSourceThumbnailUrl, SourceThumbnail } from "./SearchSourceCards";
 
@@ -37,6 +37,7 @@ export function CommandSourcePicker({
   onReturnToComposer: () => void;
 }) {
   const t = useT();
+  const composerKey = useDirection() === "rtl" ? "ArrowLeft" : "ArrowRight";
   const [open, setOpen] = useState(false);
   const [sources, setSources] = useState<ChatCommandSource[]>([]);
   const [status, setStatus] = useState<"loading" | "loaded" | "error">(
@@ -108,7 +109,7 @@ export function CommandSourcePicker({
           returnToComposer.current = true;
         }}
         onKeyDown={(event) => {
-          if (event.key !== "ArrowRight") return;
+          if (event.key !== composerKey) return;
           event.preventDefault();
           returnToComposer.current = true;
           setOpen(false);
@@ -157,7 +158,7 @@ export function CommandSourcePicker({
                   );
                 }}
               >
-                <span className="mr-2 w-9 shrink-0 overflow-hidden rounded">
+                <span className="me-2 w-9 shrink-0 overflow-hidden rounded">
                   <SourceThumbnail
                     url={
                       source.document_id
