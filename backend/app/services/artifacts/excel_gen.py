@@ -251,6 +251,7 @@ from app.services.artifacts.excel_translate import (
 from app.services.artifacts.report_evidence import fit_evidence
 from app.services.artifacts.sources import capture_source, workbook_json
 from app.services.patterns import PATTERN_BUILDERS, PATTERN_FILLABLE, PATTERN_KEYWORDS
+from app.services.patterns.utils import to_iso_date
 from app.prompts import get_prompt
 
 logger = logging.getLogger(__name__)
@@ -3756,6 +3757,31 @@ def _build_pattern_spec(
     return None
 
 
+_REPORT_DATE_RE = re.compile(
+    r"\bas (?:of|at)\b|\bà la date\b|\bà ce jour\b|\bau \d|\barrêtée?s? au\b|(?:حتى|في) تاريخ|بتاريخ",
+    re.IGNORECASE,
+)
+
+
+def _drop_copied_report_date(params: dict, words: str) -> dict:
+    """Use today when a model took an invoice's own date as the report date.
+
+    That would show late invoices as not due. A request that names a report
+    date ("as of 15 August") keeps it, even when an invoice has the same one.
+    """
+    invoices = params.get("invoices")
+    as_of = to_iso_date(params.get("as_of_date"))
+    if as_of is None or not isinstance(invoices, list) or _REPORT_DATE_RE.search(words):
+        return params
+    dates = {
+        to_iso_date(invoice.get(key))
+        for invoice in invoices
+        if isinstance(invoice, dict)
+        for key in ("date", "due_date")
+    }
+    return {**params, "as_of_date": None} if as_of in dates else params
+
+
 _LANGUAGE_NAMES = {"fr": "French", "ar": "Arabic"}
 
 
@@ -3876,6 +3902,9 @@ async def _try_pattern_spec(
         words = f"{brief}\n{requirements}"
         build_params = translate_categories(build_params, language, words)
         params = translate_categories(params, language, words)
+
+    if pattern == "receivables":
+        build_params = params = _drop_copied_report_date(params, f"{brief}\n{requirements}")
 
     spec = _build_pattern_spec(builder, pattern, build_params, params)
     if spec is None:

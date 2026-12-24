@@ -45,6 +45,7 @@ _SKIPPED_KEYS = {"type", "operator", "number_format", "error_style", "start_cell
 _SHEET_REF_RE = re.compile(
     r"'(" + "|".join(SHEETS) + r")'!|(?<![\w'.])(" + "|".join(SHEETS) + r")!"
 )
+_MONTH_RE = re.compile(rf"({'|'.join(MONTHS)}) (\d{{4}})")
 _DAY_RE = re.compile(rf"({'|'.join(DAYS)}) (\d\d?) ({'|'.join(MONTHS)})")
 _STRING_RE = re.compile(r'"((?:[^"]|"")*)"')
 
@@ -101,6 +102,9 @@ class _Translator:
         day = _DAY_RE.fullmatch(text)
         if day:
             return f"{DAYS[day[1]][self.index]} {day[2]} {MONTHS[day[3]][self.index]}"
+        month = _MONTH_RE.fullmatch(text)
+        if month:
+            return f"{MONTHS[month[1]][self.index]} {month[2]}"
         for pattern, pair in VARIABLE_LABELS:
             match = re.fullmatch(pattern, text)
             if match:

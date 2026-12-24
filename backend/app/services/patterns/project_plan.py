@@ -197,8 +197,11 @@ def _normalize_task_entry(entry: Any) -> Optional[dict]:
         _pick(entry, "progress", "percent_complete", "percent", "completion", "pct")
     )
     if progress is not None:
-        # stated 0-100 → fraction for the percent number format
-        progress = min(max(progress, 0.0), 100.0) / 100.0
+        # stated 0-100 → fraction for the percent number format. Models also
+        # write 0.5 for 50 %, and 1 for a finished task.
+        done = _normalize_status(_pick(entry, "status", "state")) == "Completed"
+        if not (0 < progress < 1 or (progress == 1 and done)):
+            progress = min(max(progress, 0.0), 100.0) / 100.0
 
     owner = str(
         _pick(entry, "owner", "assigned_to", "assignee", "responsible", "who") or ""
