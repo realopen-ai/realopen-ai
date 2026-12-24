@@ -51,7 +51,7 @@ import type { Message, ToolCallResult, MessageBlock } from "@/store/chatStore";
 import { formatWorkspaceTreeOutput } from "@/lib/workspaceTreeOutput";
 import { useChatStore } from "@/store/chatStore";
 import type { RetrievedSourceDTO } from "@/api/documentsClient";
-import { isLibreOfficeInstalled } from "@/api/depsClient";
+import { useLibreOffice } from "@/lib/useLibreOffice";
 import { t, useT } from "@/store/settingsStore";
 import {
   FileViewerModal,
@@ -2071,7 +2071,7 @@ export const MessageBubble = memo(function MessageBubble({
 
   const location = useLocation();
   const { pathname } = location;
-  const [libreOfficeAvailable, setLibreOfficeAvailable] = useState(false);
+  const libreOfficeAvailable = useLibreOffice();
   const [viewingPptx, setViewingPptx] = useState<FilePreview | null>(null);
   const openFilePreview = (file: FilePreview) => {
     if (
@@ -2083,11 +2083,6 @@ export const MessageBubble = memo(function MessageBubble({
         .openSideTab({ kind: "file", file }, sideTabRouteKey(location));
     } else setViewingPptx(file);
   };
-
-  // Check if LibreOffice is installed (cached in depsClient)
-  useEffect(() => {
-    isLibreOfficeInstalled().then(setLibreOfficeAvailable);
-  }, []);
 
   const handleCopy = useCallback(async () => {
     try {
