@@ -274,6 +274,34 @@ const SERVER_MESSAGES = new Map(
       "errors.indexDocumentFirst",
     "PDF conversion failed.": "errors.pdfFailed",
     "Image enhancement failed. Please try again.": "errors.enhanceFailed",
+    "Response generation failed. Check server logs.": "errors.responseFailed",
+    "This temporary chat is busy.": "errors.waitForResponse",
+    "This automation timed out.": "automations.errors.timed_out",
+    "This automation could not complete.":
+      "automations.errors.generation_failed",
+    "This check could not verify its findings. See the tool activity for details.":
+      "automations.errors.verification_failed",
+    "The trim range is outside this file or exceeds the 30-second GIF limit. Adjust the start/end times and retry.":
+      "errors.trimRange",
+    "This would export too many images. Choose a longer interval, a shorter segment, or smaller dimensions.":
+      "errors.tooManyFrames",
+    "This file cannot be made that small. Choose a larger target size, smaller dimensions, or a shorter segment.":
+      "errors.targetSize",
+    "Conversion could not finish. Try another format, a smaller size, or upload the file again.":
+      "errors.conversionFailed",
+    "Model preparation failed. Please try again.": "errors.modelPreparation",
+    "Image generation failed. Please try again.": "errors.imageFailed",
+    "Video runtime failed. Please retry.": "errors.videoFailed",
+    "Subtitle alignment setup failed. Check the native runtime log and retry.":
+      "errors.alignmentFailed",
+    "Subtitle alignment failed. Check the native runtime log.":
+      "errors.alignmentFailed",
+    "The download timed out. Retry to resume the saved download.":
+      "errors.downloadStopped",
+    "The connection was interrupted. Retry to resume the saved download.":
+      "errors.downloadStopped",
+    "There was a problem saving the model. Check free disk space and retry.":
+      "errors.modelSave",
   }),
 );
 
