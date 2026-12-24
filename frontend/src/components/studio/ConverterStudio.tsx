@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import {
   Fragment,
   useEffect,
@@ -147,7 +148,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
         setError("");
       })
       .catch((reason) => {
-        if (!request.signal.aborted) setError(reason.message);
+        if (!request.signal.aborted) setError(errorText(reason));
       })
       .finally(() => {
         if (!request.signal.aborted) setRefreshing(false);
@@ -211,9 +212,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
       batch.add(files, config.max_upload_bytes);
       setError("");
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : t("studio.convert.failed"),
-      );
+      setError(errorText(reason, t("studio.convert.failed")));
     }
   }
   function convert() {
@@ -275,9 +274,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     } catch (reason) {
       if (!request.signal.aborted)
-        setError(
-          reason instanceof Error ? reason.message : t("studio.convert.failed"),
-        );
+        setError(errorText(reason, t("studio.convert.failed")));
     } finally {
       if (!request.signal.aborted) setZipBusy(false);
     }

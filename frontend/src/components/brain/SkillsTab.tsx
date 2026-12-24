@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { InputHTMLAttributes, ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
@@ -81,9 +82,7 @@ export function SkillsTab() {
       setSkills(await skillsClient.list());
       setError(null);
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("brain.skills.loadFailed"),
-      );
+      setError(errorText(cause, t("brain.skills.loadFailed")));
     }
   };
 
@@ -115,9 +114,7 @@ export function SkillsTab() {
       setSelectedSkill(null);
       setError(null);
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("brain.skills.openFailed"),
-      );
+      setError(errorText(cause, t("brain.skills.openFailed")));
     } finally {
       setBusy(false);
     }
@@ -131,9 +128,7 @@ export function SkillsTab() {
       setResourceContent(null);
       setError(null);
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("brain.skills.openFailed"),
-      );
+      setError(errorText(cause, t("brain.skills.openFailed")));
     } finally {
       setBusy(false);
     }
@@ -147,11 +142,7 @@ export function SkillsTab() {
       setResourceContent(await skillsClient.resource(selectedSkill.id, path));
       setError(null);
     } catch (cause) {
-      setResourceContent(
-        cause instanceof Error
-          ? cause.message
-          : t("brain.skills.previewFailed"),
-      );
+      setResourceContent(errorText(cause, t("brain.skills.previewFailed")));
     }
   };
 
@@ -165,9 +156,7 @@ export function SkillsTab() {
       setEditingId(null);
       await refresh();
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("brain.skills.saveFailed"),
-      );
+      setError(errorText(cause, t("brain.skills.saveFailed")));
     } finally {
       setBusy(false);
     }
@@ -180,9 +169,7 @@ export function SkillsTab() {
       setDeletingId(null);
       await refresh();
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("brain.skills.deleteFailed"),
-      );
+      setError(errorText(cause, t("brain.skills.deleteFailed")));
     } finally {
       setBusy(false);
     }
@@ -203,9 +190,7 @@ export function SkillsTab() {
       await skillsClient.import(form);
       await refresh();
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("brain.skills.importFailed"),
-      );
+      setError(errorText(cause, t("brain.skills.importFailed")));
     } finally {
       setBusy(false);
       if (archiveRef.current) archiveRef.current.value = "";

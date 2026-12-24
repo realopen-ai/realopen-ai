@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useRef } from "react";
 import { ArrowLeft, ArrowRight, Trash2 } from "lucide-react";
 import type { ImageReference, ImageGeneration } from "@/api/imagesClient";
@@ -160,11 +161,7 @@ export function ReferenceImages({
                     onChange([...value, ...refs]);
                 } catch (error) {
                   if (current === version.current)
-                    onError(
-                      error instanceof Error
-                        ? error.message
-                        : t("images.sourceFailed"),
-                    );
+                    onError(errorText(error, t("images.sourceFailed")));
                 } finally {
                   if (current === version.current) onReading(false);
                 }

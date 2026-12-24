@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -81,7 +82,7 @@ export function NotesList({ recent = false }: { recent?: boolean }) {
           .list(search, controller.signal)
           .then(setNotes)
           .catch((e) => {
-            if (!controller.signal.aborted) setError(e.message);
+            if (!controller.signal.aborted) setError(errorText(e));
           })
           .finally(() => {
             if (!controller.signal.aborted) setLoading(false);
@@ -100,7 +101,7 @@ export function NotesList({ recent = false }: { recent?: boolean }) {
       const note = await notesApi.create(t("learn.untitledNote"));
       navigate(`/learn/notes/${note.id}`);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -247,7 +248,7 @@ function NoteDetail({ id }: { id: string }) {
         setPreview(!!n.content);
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
+        if (!controller.signal.aborted) setError(errorText(e));
       });
     return () => controller.abort();
   }, [id]);
@@ -269,7 +270,7 @@ function NoteDetail({ id }: { id: string }) {
     try {
       await task();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       inFlight.current = false;
       setBusy(false);

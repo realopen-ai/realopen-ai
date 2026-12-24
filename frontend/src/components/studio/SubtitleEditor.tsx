@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { useEffect, useState } from "react";
 import { Play, Plus, Trash2, Download, Save } from "lucide-react";
@@ -64,7 +65,7 @@ export function SubtitleEditor({
       setSaved(JSON.stringify(value.cues ?? []));
       onSaved(value);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }

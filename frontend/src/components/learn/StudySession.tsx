@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Pencil, Shuffle, Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -74,7 +75,7 @@ export function StudySession({
         );
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setError(error.message);
+        if (!controller.signal.aborted) setError(errorText(error));
       });
     return () => controller.abort();
   }, [load, daily]);
@@ -112,7 +113,7 @@ export function StudySession({
         setRevealed(false);
         reviewKey.current = null;
       } catch (error) {
-        setError(error instanceof Error ? error.message : t("learn.error"));
+        setError(errorText(error, t("learn.error")));
       } finally {
         inFlight.current = false;
         setBusy(false);

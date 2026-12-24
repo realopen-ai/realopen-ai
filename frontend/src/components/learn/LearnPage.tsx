@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams, Link } from "react-router-dom";
@@ -104,9 +105,7 @@ function DeckEditor({
                 onSaved(saved);
                 onClose();
               } catch (error) {
-                setError(
-                  error instanceof Error ? error.message : t("learn.error"),
-                );
+                setError(errorText(error, t("learn.error")));
               } finally {
                 setBusy(false);
               }
@@ -134,7 +133,7 @@ function DeckDetail({ id }: { id: string }) {
       .get(id, controller.signal)
       .then(setDeck)
       .catch((error) => {
-        if (!controller.signal.aborted) setError(error.message);
+        if (!controller.signal.aborted) setError(errorText(error));
       });
     return () => controller.abort();
   }, [id]);
@@ -373,7 +372,7 @@ function FlashcardsPage() {
       .list(controller.signal)
       .then(setDecks)
       .catch((error) => {
-        if (!controller.signal.aborted) setError(error.message);
+        if (!controller.signal.aborted) setError(errorText(error));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);

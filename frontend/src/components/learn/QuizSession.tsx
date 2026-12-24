@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   playQuizCelebrationSound,
@@ -76,7 +77,7 @@ export function QuizSession({
         }
       })
       .catch((e) => {
-        if (alive) setError(e.message);
+        if (alive) setError(errorText(e));
       });
     return () => {
       alive = false;
@@ -123,7 +124,7 @@ export function QuizSession({
         playQuizCelebrationSound();
       }
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -382,7 +383,7 @@ export function QuizSession({
                     quizzesApi
                       .mistakes(quizId, attempt.id)
                       .then(setCards)
-                      .catch((e) => setError(e.message))
+                      .catch((e) => setError(errorText(e)))
                   }
                 >
                   {t("quiz.mistakes")}
@@ -427,7 +428,7 @@ export function QuizSession({
                       );
                       setCards(null);
                     } catch (e) {
-                      setError((e as Error).message);
+                      setError(errorText(e));
                     } finally {
                       setBusy(false);
                     }

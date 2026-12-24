@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { VoicePreview, CustomVoices } from "./VoiceTools";
 import { voicesChanged } from "@/api/voiceClient";
@@ -57,7 +58,7 @@ export function VoiceTab() {
         setSettings(nextSettings);
         setVoices(nextVoices);
       })
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(errorText(e)));
   }, [loadModels]);
 
   const save = async (patch: Partial<VoiceSettings>) => {
@@ -76,7 +77,7 @@ export function VoiceTab() {
             ? { ...current, voice: settings.voice }
             : current,
         );
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setSaving(false);
     }
@@ -250,7 +251,7 @@ export function VoiceTab() {
                   await save({ voice: added.voice });
                   voicesChanged();
                 } catch (err) {
-                  setError(String(err));
+                  setError(errorText(err));
                 } finally {
                   setSaving(false);
                   e.target.value = "";

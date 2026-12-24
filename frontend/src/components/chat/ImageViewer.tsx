@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -163,11 +164,7 @@ export function ImageViewer() {
       setRotation(0);
     } catch (reason) {
       if (!controller.signal.aborted)
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : t("chat.image.enhanceError"),
-        );
+        setError(errorText(reason, t("chat.image.enhanceError")));
     } finally {
       if (operation.current === controller) setAction(null);
     }
@@ -222,11 +219,9 @@ export function ImageViewer() {
     } catch (reason) {
       if (!controller.signal.aborted)
         setError(
-          reason instanceof Error &&
-            reason.message !== "image-unavailable" &&
-            reason.message
-            ? reason.message
-            : t("chat.image.actionError"),
+          reason instanceof Error && reason.message === "image-unavailable"
+            ? t("chat.image.actionError")
+            : errorText(reason, t("chat.image.actionError")),
         );
     } finally {
       if (operation.current === controller) setAction(null);

@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useState, useCallback, useEffect, useRef } from "react";
 import {
   Download,
@@ -66,9 +67,7 @@ export function DependenciesTab() {
         });
       } catch (error) {
         setInstallError(
-          error instanceof Error
-            ? error.message
-            : t("settings.dependencies.installFailed"),
+          errorText(error, t("settings.dependencies.installFailed")),
         );
       } finally {
         setBusy(null);
@@ -104,9 +103,7 @@ export function DependenciesTab() {
         });
       } catch (error) {
         setInstallError(
-          error instanceof Error
-            ? error.message
-            : t("settings.dependencies.uninstallFailed"),
+          errorText(error, t("settings.dependencies.uninstallFailed")),
         );
       } finally {
         setBusy(null);

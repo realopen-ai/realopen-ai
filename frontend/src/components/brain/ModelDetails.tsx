@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
 import { Download, ExternalLink, Loader2, X } from "lucide-react";
 import {
@@ -197,7 +198,7 @@ export function ModelDetails({
                   revision: detail.revision,
                 })
                 .then(onStarted)
-                .catch((e: Error) => setError(e.message))
+                .catch((e: Error) => setError(errorText(e)))
                 .finally(() => setBusy(false));
             }}
           >

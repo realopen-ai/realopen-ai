@@ -1,0 +1,104 @@
+import { t } from "@/store/settingsStore";
+
+/** Server messages people can act on, grouped by what they mean. */
+const SERVER_MESSAGES = new Map(
+  Object.entries({
+    "Document not found": "errors.documentMissing",
+    "Document file not found on disk": "errors.documentMissing",
+    "File not found on disk": "errors.documentMissing",
+    "Image not found.": "errors.imageMissing",
+    "Image generation not found.": "errors.imageMissing",
+    "Image file not found on disk": "errors.imageMissing",
+    "Image file is unavailable.": "errors.imageMissing",
+    "The source image is no longer available.": "errors.imageMissing",
+    "The source generation is no longer available.": "errors.imageMissing",
+    "The saved edit mask is no longer available.": "errors.maskMissing",
+    "Conversation not found": "errors.chatMissing",
+    "Chat not found.": "errors.chatMissing",
+    "Project not found.": "errors.projectMissing",
+    "Template not found": "errors.templateMissing",
+    "Memory not found": "errors.memoryMissing",
+    "Skill not found": "errors.skillMissing",
+    "Audio clip is unavailable.": "errors.audioMissing",
+    "The original audio is unavailable.": "errors.audioMissing",
+    "This video is unavailable.": "errors.videoMissing",
+    "Transcript unavailable.": "errors.transcriptMissing",
+    "This transcript is active or unavailable.": "errors.transcriptMissing",
+    "Wait for the current response to finish": "errors.waitForResponse",
+    "Finish the current turn before saving this chat": "errors.waitForResponse",
+    "Workspace quota exceeded": "errors.workspaceFull",
+    "Voice is disabled": "errors.voiceOff",
+    "Enable Voice before preparing a voice.": "errors.voiceOff",
+    "Enable Image Generation to create images.": "errors.imagesOff",
+    "Upload a supported image under 20 MiB.": "errors.imageTooLarge",
+    "Choose an image under 20 MiB.": "errors.imageTooLarge",
+    "Upload a supported image under 20 megapixels.": "errors.imageTooDetailed",
+    "Choose a file under 100 MiB.": "errors.fileTooLarge",
+    "This upload has expired. Choose the file again.": "errors.uploadExpired",
+    "Voice sample must be a .wav file": "errors.voiceSampleType",
+    "Voice sample is larger than 20 MB": "errors.voiceSampleSize",
+    "Enter a voice name.": "errors.voiceName",
+    "Choose an available voice.": "errors.chooseVoice",
+    "Choose at least one enhancement.": "errors.chooseEnhancement",
+    "Describe the image you want to create.": "errors.describeImage",
+    "Choose one source image.": "errors.chooseSourceImage",
+    "Choose a source image before painting an edit mask.":
+      "errors.chooseSourceImage",
+    "Choose an image model supported by this hardware profile.":
+      "errors.chooseImageModel",
+    "Generate and save subtitle cues before exporting.":
+      "errors.subtitlesFirst",
+    "Wait for transcription to finish before exporting.":
+      "errors.waitForTranscription",
+    "Wait for conversion to stop before removing the file.":
+      "errors.waitForConversion",
+    "Wait for these images to finish converting.": "errors.waitForConversion",
+    "Wait for this video's export to finish before deleting it.":
+      "errors.waitForExport",
+    "Submit the quiz before creating flashcards": "errors.submitQuizFirst",
+    "Submit the quiz before retrying missed questions":
+      "errors.submitQuizFirst",
+    "No missed questions to retry": "errors.noMissedQuestions",
+    "Index this document in Workspace before adding it.":
+      "errors.indexDocumentFirst",
+    "PDF conversion failed.": "errors.pdfFailed",
+    "Image enhancement failed. Please try again.": "errors.enhanceFailed",
+  }),
+);
+
+const OFFLINE =
+  /^(failed to fetch|load failed|fetch failed|networkerror\b.*|network error)\.?$/i;
+const STATUS_NAMES = new Map(
+  Object.entries({
+    "not found": 404,
+    "internal server error": 500,
+    "bad gateway": 502,
+    "service unavailable": 503,
+    "gateway timeout": 504,
+  }),
+);
+const STATUS =
+  /^(?:HTTP|(?:[A-Za-z]+ )*request failed:?|error)\s*\(?(\d{3})\)?\.?$/i;
+const UNREADABLE =
+  /^(?:Invalid [a-z ]+ (?:response|inventory|options|progress|stream|settings)\.|Unexpected (?:token|end of JSON)\b.*|JSON\.parse:.*)$/;
+
+/** What went wrong, in the language of the interface. */
+export function errorText(error: unknown, fallback = ""): string {
+  const message = (
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : ""
+  ).trim();
+  if (OFFLINE.test(message)) return t("errors.offline");
+  const status =
+    STATUS_NAMES.get(message.toLowerCase()) ??
+    Number(STATUS.exec(message)?.[1] ?? 0);
+  if ([502, 503, 504].includes(status)) return t("errors.offline");
+  if (status === 404) return fallback || t("errors.notFound");
+  if (!message || status || UNREADABLE.test(message))
+    return fallback || t("errors.unexpected");
+  const key = SERVER_MESSAGES.get(message);
+  return key ? t(key) : message;
+}

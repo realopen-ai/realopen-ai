@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import test from "node:test";
+import "./helpers/viteCompat.ts";
+
+// The settings store needs a localStorage before it is loaded.
+(globalThis as { window?: unknown }).window = {
+  localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+};
+const { errorText } = await import("../src/lib/errorText.ts");
+const { useSettingsStore } = await import("../src/store/settingsStore.ts");
+
+const read = (path: string) =>
+  readFileSync(new URL(path, import.meta.url), "utf8");
+const locale = (language: string) =>
+  JSON.parse(read(`../src/i18n/locales/${language}.json`));
+
+const speak = (language: "en" | "fr" | "ar") =>
+  useSettingsStore.setState({ language });
+
+test("a server that does not answer is explained in every language", () => {
+  for (const language of ["en", "fr", "ar"] as const) {
+    speak(language);
+    for (const message of [
+      "Failed to fetch",
+      "Load failed",
+      "NetworkError when attempting to fetch resource.",
+      "Bad Gateway",
+      "HTTP 503",
+    ])
+      assert.equal(
+        errorText(new TypeError(message), "Other"),
+        locale(language)["errors.offline"],
+      );
+  }
+});
+
+test("bare statuses never reach the screen", () => {
+  speak("fr");
+  const fr = locale("fr");
+  assert.equal(errorText(new Error("Not Found")), fr["errors.notFound"]);
+  assert.equal(errorText(new Error("HTTP 404"), "Échec"), "Échec");
+  for (const message of [
+    "",
+    "HTTP 500",
+    "Internal Server Error",
+    "Request failed (422)",
+    "Agent settings request failed: 500",
+    "Invalid saved image response.",
+    "Unexpected end of JSON input",
+  ])
+    assert.equal(errorText(new Error(message)), fr["errors.unexpected"]);
+  assert.equal(errorText(undefined, "Échec"), "Échec");
+});
+
+test("known server messages are translated and others are kept", () => {
+  speak("ar");
+  assert.equal(
+    errorText(new Error("Workspace quota exceeded")),
+    locale("ar")["errors.workspaceFull"],
+  );
+  assert.equal(errorText(new Error("Disk 3 is full")), "Disk 3 is full");
+  assert.equal(errorText("constructor"), "constructor");
+  speak("en");
+});
+
+test("every translated server message still exists on the server", () => {
+  const table = read("../src/lib/errorText.ts").split("const OFFLINE")[0];
+  const messages = [...table.matchAll(/"([^"]+)":\s*"errors\.\w+"/g)].map(
+    (match) => match[1],
+  );
+  assert.ok(messages.length > 40);
+  const folder = new URL("../../backend/app/", import.meta.url);
+  const server = readdirSync(folder, { recursive: true })
+    .map(String)
+    .filter((name) => name.endsWith(".py"))
+    .map((name) => readFileSync(new URL(name, folder), "utf8"))
+    .join("\n");
+  assert.deepEqual(
+    messages.filter((message) => !server.includes(message)),
+    [],
+  );
+});
+
+test("screens do not show raw error messages", () => {
+  const folder = new URL("../src/components/", import.meta.url);
+  const raw = readdirSync(folder, { recursive: true })
+    .map(String)
+    .filter((name) => name.endsWith(".tsx"))
+    .filter((name) =>
+      /set\w*Error\((?:\(\w+ as Error\)|\w+)\.message\)|set\w*Error\(String\(/.test(
+        readFileSync(new URL(name, folder), "utf8"),
+      ),
+    );
+  assert.deepEqual(raw, []);
+});
