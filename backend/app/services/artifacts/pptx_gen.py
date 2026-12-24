@@ -62,6 +62,7 @@ from app.services.artifacts.pptx_slides import (
     _is_sources_slide,
     _parse_slides,
     _sanitize_text,
+    split_slides,
 )
 from app.prompts import format_prompt, get_prompt
 
@@ -788,7 +789,7 @@ async def _combine_extra_slides(
 def _split_deck(markdown: str) -> list[str]:
     return [
         part
-        for part in re.split(r"^\s*---\s*$", markdown, flags=re.MULTILINE)
+        for part in split_slides(markdown)
         if _parse_slides(part)
     ]
 
@@ -856,7 +857,7 @@ async def _add_missing_slides(
         except Exception as exc:  # The deck is usable as it is.
             _log("could not write the missing slides: %s", exc)
             break
-        written = re.split(r"^\s*---\s*$", markdown, flags=re.MULTILINE)
+        written = split_slides(markdown)
         if cut_off:
             written.pop()
         titles = {slide.title.casefold() for slide in slides}
