@@ -286,6 +286,7 @@ export function AppLayout() {
                   <ChatArea
                     notebookMode={showNotebook}
                     notebookConversationId={notebookConversationId}
+                    drawMessages={desktop}
                   />
                 </div>
                 {showNotebook && desktop && (
@@ -296,7 +297,7 @@ export function AppLayout() {
                     <LearnPage />
                   </div>
                 )}
-                {showWorkspacePage && (
+                {showWorkspacePage && desktop && (
                   <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
                     <WorkspacePage />
                   </div>
@@ -374,6 +375,7 @@ export function AppLayout() {
             <ChatArea
               notebookMode={showNotebook}
               notebookConversationId={notebookConversationId}
+              drawMessages={!desktop}
             />
           </div>
 
@@ -418,7 +420,7 @@ export function AppLayout() {
               </div>
             )}
 
-          {showWorkspacePage && (
+          {showWorkspacePage && !desktop && (
             <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
               <WorkspacePage />
             </div>

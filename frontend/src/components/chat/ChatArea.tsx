@@ -58,9 +58,12 @@ const DEMO_MODE = false; // Set to true to enable demo mode with fake streaming 
 export function ChatArea({
   notebookConversationId,
   notebookMode = false,
+  drawMessages = true,
 }: {
   notebookConversationId?: string;
   notebookMode?: boolean;
+  /** Off for the copy the screen size hides: it keeps running, undrawn. */
+  drawMessages?: boolean;
 }) {
   const { conversationId: routeConvId } = useParams<{
     conversationId: string;
@@ -217,6 +220,11 @@ export function ChatArea({
     }, 100);
     return () => clearTimeout(timeout);
   }, [messages, messages.length, messages[messages.length - 1]?.content]);
+
+  // A copy that was hidden until now opens on the latest message.
+  useEffect(() => {
+    if (drawMessages) messagesEndRef.current?.scrollIntoView();
+  }, [drawMessages]);
 
   // ── Floating "scroll to bottom" button ──
   // Appears only when the user has scrolled away from the bottom of the
@@ -1229,7 +1237,7 @@ export function ChatArea({
                   </p>
                 </div>
               )}
-              {messages.map((msg, i) => {
+              {(drawMessages ? messages : []).map((msg, i) => {
                 // Briefly flash the last assistant bubble when the user
                 // interrupted the assistant (barge-in feedback).
                 const isFlashTarget =
