@@ -433,7 +433,7 @@ async def test_update_template_rename_collision_409(db, client, dirs):
         f"/api/workspace/templates/{t.id}", data={"display_name": "New Name"}
     )
     assert r.status_code == 409
-    assert "already in use" in r.json()["detail"]
+    assert "already exists" in r.json()["detail"]
 
 
 @pytest.mark.asyncio
@@ -573,7 +573,7 @@ async def test_validate_rejects_empty_upload(client):
     assert r.status_code == 200
     body = r.json()
     assert body["valid"] is False
-    assert body["error"] == "Empty file upload"
+    assert body["error"] == "This file is empty."
 
 
 @pytest.mark.asyncio
@@ -585,7 +585,7 @@ async def test_validate_rejects_corrupt_file(client):
     assert r.status_code == 200
     body = r.json()
     assert body["valid"] is False
-    assert "Failed to open PPTX" in body["error"]
+    assert "damaged or has the wrong type" in body["error"]
 
 
 @pytest.mark.asyncio
@@ -601,7 +601,7 @@ async def test_validate_rejects_4x3_aspect_ratio(client):
     )
     body = r.json()
     assert body["valid"] is False
-    assert "aspect ratio" in body["error"].lower()
+    assert "16:9" in body["error"]
 
 
 @pytest.mark.asyncio
@@ -636,7 +636,7 @@ async def test_validate_rejects_deck_without_title_placeholder(client):
     )
     body = r.json()
     assert body["valid"] is False
-    assert "No layout has a title placeholder" in body["error"]
+    assert "a slide layout with a title." in body["error"]
 
 
 @pytest.mark.asyncio
@@ -653,7 +653,7 @@ async def test_validate_rejects_deck_without_content_layout(client):
     )
     body = r.json()
     assert body["valid"] is False
-    assert "content/body (idx=1)" in body["error"]
+    assert "a title and a text area" in body["error"]
 
 
 def _install_fake_pptx(monkeypatch, presentation_cls):
@@ -676,7 +676,7 @@ async def test_validate_rejects_deck_with_too_few_layouts(client, monkeypatch):
     )
     body = r.json()
     assert body["valid"] is False
-    assert "only 2 slide layouts" in body["error"]
+    assert "at least 3 slide layouts" in body["error"]
 
 
 @pytest.mark.asyncio
@@ -707,7 +707,7 @@ async def test_validate_reports_add_slide_failure(client, monkeypatch):
     )
     body = r.json()
     assert body["valid"] is False
-    assert "Failed to add a test slide (layout 0)" in body["error"]
+    assert "could not be used to make a slide" in body["error"]
     assert "layout corrupt" not in body["error"]
 
 

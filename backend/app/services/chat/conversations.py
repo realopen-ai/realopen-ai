@@ -233,9 +233,12 @@ async def add_message(
 
 
 async def get_messages(
-    db: AsyncSession, conversation_id: uuid.UUID, limit: int = 100
+    db: AsyncSession, conversation_id: uuid.UUID, limit: Optional[int] = None
 ) -> List[Message]:
-    """Get messages for a conversation, ordered by creation time."""
+    """Get messages for a conversation, oldest first.
+
+    ``limit`` keeps the latest ones: a long conversation must not lose its end.
+    """
     from app.services.chat.branches import active_message_ids
 
     result = await db.execute(
@@ -244,10 +247,10 @@ async def get_messages(
             Message.conversation_id == conversation_id,
             Message.id.in_(active_message_ids(conversation_id)),
         )
-        .order_by(Message.created_at.asc())
+        .order_by(Message.created_at.desc())
         .limit(limit)
     )
-    messages = list(result.scalars().all())
+    messages = list(result.scalars().all())[::-1]
     stream = get_stream(str(conversation_id))
     changed = False
     if stream is None or stream.done:

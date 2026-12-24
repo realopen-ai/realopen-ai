@@ -18,6 +18,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/primitives";
+import { errorText } from "@/lib/errorText";
 import { useSandboxStore, type FileNode } from "@/store/sandboxStore";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
@@ -166,10 +167,13 @@ export function FileExplorer() {
   const isLoadingTree = useSandboxStore((s) => s.isLoadingTree);
   const sandboxId = useSandboxStore((s) => s.sandboxId);
   const fetchFileTree = useSandboxStore((s) => s.fetchFileTree);
+  const uploadFile = useSandboxStore((s) => s.uploadFile);
   const uploadRef = useRef<HTMLInputElement>(null);
+  const [uploadError, setUploadError] = useState("");
   const t = useT();
 
   useEffect(() => {
+    setUploadError("");
     if (sandboxId) void fetchFileTree();
   }, [sandboxId, fetchFileTree]);
 
@@ -195,14 +199,14 @@ export function FileExplorer() {
               onChange={async (e) => {
                 const file = e.target.files?.[0];
                 if (!file) return;
-                const form = new FormData();
-                form.append("upload", file);
-                await fetch(`/api/sandboxes/${sandboxId}/upload`, {
-                  method: "POST",
-                  body: form,
-                });
-                await fetchFileTree();
+                // Cleared first so that the same file can be chosen again.
                 e.target.value = "";
+                setUploadError("");
+                try {
+                  await uploadFile(file);
+                } catch (error) {
+                  setUploadError(errorText(error, t("panel.uploadFailed")));
+                }
               }}
             />
             <button
@@ -225,6 +229,11 @@ export function FileExplorer() {
             )}
           </div>
         </div>
+      )}
+      {uploadError && (
+        <p role="alert" className="px-2 pb-1 text-xs text-destructive">
+          {uploadError}
+        </p>
       )}
       <div className="flex-1 min-h-0">
         <ScrollArea className="h-full">
@@ -266,19 +275,32 @@ export function FileExplorer() {
   );
 }
 
+/** Edits that are not saved yet, by workspace and file. */
+const unsavedEdits = new Map<string, string>();
+
 export function FileEditorPane() {
   const t = useT();
   const activeFile = useSandboxStore((s) => s.activeFile);
   const activeFileContent = useSandboxStore((s) => s.activeFileContent);
   const setActiveFile = useSandboxStore((s) => s.setActiveFile);
   const saveFileContent = useSandboxStore((s) => s.saveFileContent);
+  const sandboxId = useSandboxStore((s) => s.sandboxId);
+  const fileError = useSandboxStore((s) => s.fileError);
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const editKey = `${sandboxId}:${activeFile}`;
+  const shownKey = useRef(editKey);
+  shownKey.current = editKey;
 
   useEffect(() => {
-    setDraft(activeFileContent ?? "");
-    setEditing(false);
-  }, [activeFileContent, activeFile]);
+    const unsaved =
+      activeFileContent === null ? undefined : unsavedEdits.get(editKey);
+    setDraft(unsaved ?? activeFileContent ?? "");
+    setEditing(unsaved !== undefined);
+    setSaveError("");
+  }, [activeFileContent, editKey]);
 
   if (!activeFile) {
     return (
@@ -297,6 +319,24 @@ export function FileEditorPane() {
   const dirPath = activeFile.slice(0, activeFile.length - filename.length);
   const Icon = getFileIcon(filename);
   const changed = activeFileContent !== null && draft !== activeFileContent;
+  // Images and other binary files do not survive being shown as text.
+  const editable =
+    activeFileContent !== null && !activeFileContent.includes("\uFFFD");
+  const error = saveError || (fileError ? errorText(fileError) : "");
+
+  const save = async () => {
+    setSaving(true);
+    setSaveError("");
+    try {
+      await saveFileContent(activeFile, draft);
+      if (unsavedEdits.get(editKey) === draft) unsavedEdits.delete(editKey);
+    } catch (cause) {
+      if (shownKey.current === editKey)
+        setSaveError(errorText(cause, t("panel.saveFailed")));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-sandbox-bg">
@@ -333,6 +373,7 @@ export function FileEditorPane() {
             size="xs"
             className="h-6 px-2"
             onClick={() => setEditing((value) => !value)}
+            disabled={!editable}
           >
             <Pencil className="size-3" />
             {editing ? t("panel.preview") : t("panel.edit")}
@@ -341,17 +382,31 @@ export function FileEditorPane() {
             variant="default"
             size="xs"
             className="h-6 px-2.5"
-            onClick={() => void saveFileContent(activeFile, draft)}
-            disabled={!changed}
+            onClick={() => void save()}
+            disabled={!changed || saving}
           >
             {t("panel.save")}
           </Button>
         </div>
       </div>
-      {editing ? (
+      {error && (
+        <p role="alert" className="px-3 py-2 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+      {activeFileContent !== null && !editable ? (
+        <p className="p-4 text-[13px] text-muted-foreground">
+          {t("panel.notText")}
+        </p>
+      ) : editing ? (
         <textarea
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            const value = event.target.value;
+            setDraft(value);
+            if (value === activeFileContent) unsavedEdits.delete(editKey);
+            else unsavedEdits.set(editKey, value);
+          }}
           className="h-full min-h-0 w-full flex-1 resize-none bg-transparent p-4 font-mono text-[12.5px] leading-[1.7] text-foreground/90 outline-none"
           spellCheck={false}
           aria-label={`${t("panel.edit")} ${activeFile}`}

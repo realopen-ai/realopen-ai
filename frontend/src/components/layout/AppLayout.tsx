@@ -1,3 +1,4 @@
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { AutomationsPage } from "@/components/automations/AutomationsPage";
 import { ProjectsPage } from "@/components/projects/ProjectsPage";
 import { loadAutomationNotifications } from "@/lib/automationNotifications";
@@ -224,23 +225,31 @@ export function AppLayout() {
         {/* Keep model installs and readiness consistent when resizing Brain. */}
         {showBrainPage && (
           <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
-            <BrainPage />
+            <ErrorBoundary resetKey={pathname}>
+              <BrainPage />
+            </ErrorBoundary>
           </div>
         )}
         {/* A single Studio stays mounted across responsive layout changes. */}
         {showStudioPage && (
           <div className="absolute inset-0 z-30 bg-background">
-            <StudioPage />
+            <ErrorBoundary resetKey={pathname}>
+              <StudioPage />
+            </ErrorBoundary>
           </div>
         )}
         {showProjectsPage && (
           <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
-            <ProjectsPage />
+            <ErrorBoundary resetKey={pathname}>
+              <ProjectsPage />
+            </ErrorBoundary>
           </div>
         )}
         {showAutomationsPage && (
           <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
-            <AutomationsPage />
+            <ErrorBoundary resetKey={pathname}>
+              <AutomationsPage />
+            </ErrorBoundary>
           </div>
         )}
         {/* Desktop: resizable panes */}
@@ -283,23 +292,31 @@ export function AppLayout() {
                     undefined
                   }
                 >
-                  <ChatArea
-                    notebookMode={showNotebook}
-                    notebookConversationId={notebookConversationId}
-                    drawMessages={desktop}
-                  />
+                  <ErrorBoundary resetKey={pathname}>
+                    <ChatArea
+                      notebookMode={showNotebook}
+                      notebookConversationId={notebookConversationId}
+                      drawMessages={desktop}
+                    />
+                  </ErrorBoundary>
                 </div>
                 {showNotebook && desktop && (
-                  <NotebookWorkspace id={notebookId!} />
+                  <ErrorBoundary resetKey={pathname}>
+                    <NotebookWorkspace id={notebookId!} />
+                  </ErrorBoundary>
                 )}
                 {showLearnPage && !showNotebook && desktop && (
                   <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
-                    <LearnPage />
+                    <ErrorBoundary resetKey={pathname}>
+                      <LearnPage />
+                    </ErrorBoundary>
                   </div>
                 )}
                 {showWorkspacePage && desktop && (
                   <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
-                    <WorkspacePage />
+                    <ErrorBoundary resetKey={pathname}>
+                      <WorkspacePage />
+                    </ErrorBoundary>
                   </div>
                 )}
               </div>
@@ -335,10 +352,12 @@ export function AppLayout() {
                 className={fullWidthPage ? "hidden" : "h-full overflow-hidden"}
                 inert={fullWidthPage}
               >
-                <RightPanel
-                  routeKey={routeKey}
-                  visible={desktop && rightPanelOpen && !fullWidthPage}
-                />
+                <ErrorBoundary resetKey={pathname}>
+                  <RightPanel
+                    routeKey={routeKey}
+                    visible={desktop && rightPanelOpen && !fullWidthPage}
+                  />
+                </ErrorBoundary>
               </div>
             </Panel>
           </Group>
@@ -372,11 +391,13 @@ export function AppLayout() {
               undefined
             }
           >
-            <ChatArea
-              notebookMode={showNotebook}
-              notebookConversationId={notebookConversationId}
-              drawMessages={!desktop}
-            />
+            <ErrorBoundary resetKey={pathname}>
+              <ChatArea
+                notebookMode={showNotebook}
+                notebookConversationId={notebookConversationId}
+                drawMessages={!desktop}
+              />
+            </ErrorBoundary>
           </div>
 
           {!showLearnPage &&
@@ -394,7 +415,9 @@ export function AppLayout() {
                   </h2>
                 </div>
                 <div className="flex-1 overflow-hidden">
-                  <FileExplorer />
+                  <ErrorBoundary resetKey={pathname}>
+                    <FileExplorer />
+                  </ErrorBoundary>
                 </div>
               </div>
             )}
@@ -413,22 +436,32 @@ export function AppLayout() {
                   </h2>
                 </div>
                 <div className="flex-1 overflow-hidden">
-                  <Suspense fallback={<TerminalLoader />}>
-                    <TerminalPane />
-                  </Suspense>
+                  <ErrorBoundary resetKey={pathname}>
+                    <Suspense fallback={<TerminalLoader />}>
+                      <TerminalPane />
+                    </Suspense>
+                  </ErrorBoundary>
                 </div>
               </div>
             )}
 
           {showWorkspacePage && !desktop && (
             <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
-              <WorkspacePage />
+              <ErrorBoundary resetKey={pathname}>
+                <WorkspacePage />
+              </ErrorBoundary>
             </div>
           )}
-          {showNotebook && !desktop && <NotebookWorkspace id={notebookId!} />}
+          {showNotebook && !desktop && (
+            <ErrorBoundary resetKey={pathname}>
+              <NotebookWorkspace id={notebookId!} />
+            </ErrorBoundary>
+          )}
           {showLearnPage && !showNotebook && !desktop && (
             <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
-              <LearnPage />
+              <ErrorBoundary resetKey={pathname}>
+                <LearnPage />
+              </ErrorBoundary>
             </div>
           )}
           {!showLearnPage &&

@@ -245,14 +245,15 @@ def test_get_messages_orders_and_limits():
     db = FakeSession(results=[FakeResult([])])
     run(svc.get_messages(db, CONV_ID, limit=25))
     stmt = db.executed[0]
-    assert "ORDER BY messages.created_at ASC" in str(stmt)
+    # The latest ones are read first, then put back in order.
+    assert "ORDER BY messages.created_at DESC" in str(stmt)
     assert stmt._limit_clause.value == 25
 
 
 def test_get_messages_returns_list_in_order():
     m1 = SimpleNamespace(id=uuid.uuid4())
     m2 = SimpleNamespace(id=uuid.uuid4())
-    db = FakeSession(results=[FakeResult([m1, m2])])
+    db = FakeSession(results=[FakeResult([m2, m1])])
     msgs = run(svc.get_messages(db, CONV_ID))
     assert msgs == [m1, m2]
 

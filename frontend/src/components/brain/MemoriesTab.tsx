@@ -158,6 +158,7 @@ function MemoryCard({
   onEditCategoryChange,
   onSaveEdit,
   onCancelEdit,
+  error,
   t,
 }: {
   memory: MemoryItem;
@@ -171,6 +172,7 @@ function MemoryCard({
   onEditCategoryChange: (category: string) => void;
   onSaveEdit: () => void;
   onCancelEdit: () => void;
+  error: string;
   t: (key: string) => string;
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -186,6 +188,11 @@ function MemoryCard({
             className="w-full min-h-16 px-3 py-2 rounded-lg border border-border/60 bg-background text-[13.5px] text-foreground leading-relaxed placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20 transition-colors resize-none"
             autoFocus
           />
+          {error && (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          )}
           <div className="flex items-center gap-2">
             <select
               value={editCategory}
@@ -300,18 +307,23 @@ function MemoryCard({
 function AddMemoryForm({
   onSave,
   onCancel,
+  error,
   t,
 }: {
-  onSave: (text: string, category: string) => void;
+  onSave: (text: string, category: string) => Promise<void>;
   onCancel: () => void;
+  error: string;
   t: (key: string) => string;
 }) {
   const [text, setText] = useState("");
   const [category, setCategory] = useState("fact");
+  const [busy, setBusy] = useState(false);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!text.trim()) return;
-    onSave(text.trim(), category);
+    setBusy(true);
+    await onSave(text.trim(), category);
+    setBusy(false);
   };
 
   return (
@@ -325,6 +337,11 @@ function AddMemoryForm({
           className="w-full min-h-16 px-3 py-2 rounded-lg border border-border/60 bg-background text-[13.5px] text-foreground leading-relaxed placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20 transition-colors resize-none"
           autoFocus
         />
+        {error && (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        )}
         <div className="flex items-center gap-2">
           <select
             value={category}
@@ -345,7 +362,7 @@ function AddMemoryForm({
             variant="default"
             size="xs"
             onClick={handleSave}
-            disabled={!text.trim()}
+            disabled={busy || !text.trim()}
           >
             {t("brain.memories.save")}
           </Button>
@@ -385,6 +402,7 @@ export function MemoriesTab() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const [editCategory, setEditCategory] = useState("fact");
+  const [saveError, setSaveError] = useState("");
   const [auditResult, setAuditResult] = useState<{
     before: number;
     after: number;
@@ -429,11 +447,23 @@ export function MemoriesTab() {
   };
 
   const handleAddMemory = async (text: string, category: string) => {
-    await addMemory(text, category);
-    setShowAddForm(false);
+    // The form stays open with its text unless the memory was saved.
+    const result = await addMemory(text, category);
+    setSaveError(
+      result === "saved"
+        ? ""
+        : t(
+            result === "duplicate"
+              ? "brain.memories.duplicate"
+              : "brain.memories.saveError",
+          ),
+    );
+    if (result === "saved") setShowAddForm(false);
   };
 
   const handleStartEdit = (memory: MemoryItem) => {
+    setSaveError("");
+    setShowAddForm(false);
     setEditingId(memory.id);
     setEditText(memory.text);
     setEditCategory(memory.category);
@@ -441,7 +471,11 @@ export function MemoriesTab() {
 
   const handleSaveEdit = async () => {
     if (editingId && editText.trim()) {
-      await updateMemory(editingId, editText.trim(), editCategory);
+      if (!(await updateMemory(editingId, editText.trim(), editCategory))) {
+        setSaveError(t("brain.memories.saveError"));
+        return;
+      }
+      setSaveError("");
       setEditingId(null);
       setEditText("");
       setEditCategory("fact");
@@ -449,6 +483,7 @@ export function MemoriesTab() {
   };
 
   const handleCancelEdit = () => {
+    setSaveError("");
     setEditingId(null);
     setEditText("");
     setEditCategory("fact");
@@ -535,7 +570,10 @@ export function MemoriesTab() {
           <Button
             variant="default"
             size="sm"
-            onClick={() => setShowAddForm(true)}
+            onClick={() => {
+              handleCancelEdit();
+              setShowAddForm(true);
+            }}
           >
             <Plus />
             <span className="hidden sm:inline">{t("brain.memories.add")}</span>
@@ -597,7 +635,11 @@ export function MemoriesTab() {
           <div className="pb-4">
             <AddMemoryForm
               onSave={handleAddMemory}
-              onCancel={() => setShowAddForm(false)}
+              onCancel={() => {
+                setSaveError("");
+                setShowAddForm(false);
+              }}
+              error={saveError}
               t={t}
             />
           </div>
@@ -665,6 +707,7 @@ export function MemoriesTab() {
               onEditCategoryChange={setEditCategory}
               onSaveEdit={handleSaveEdit}
               onCancelEdit={handleCancelEdit}
+              error={saveError}
               t={t}
             />
           ))}

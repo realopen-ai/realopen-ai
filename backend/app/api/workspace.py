@@ -151,7 +151,7 @@ async def create_template(
     # Check for slug collision
     existing = await db.execute(select(Template).where(Template.slug == slug))
     if existing.scalar_one_or_none():
-        raise HTTPException(409, f"Template with slug '{slug}' already exists")
+        raise HTTPException(409, "A template with this name already exists.")
 
     # Save the file
     templates_dir = _get_templates_dir()
@@ -162,18 +162,13 @@ async def create_template(
 
     # Auto-generate a schematic thumbnail if none was uploaded
     final_thumbnail = thumbnail
-    print(f"Thumbnail provided: {final_thumbnail}")
     if not final_thumbnail:
         try:
             from app.services.artifacts.pptx_thumbnails import generate_schematic_thumbnail
 
-            print("generating thumbnail...")
             final_thumbnail = generate_schematic_thumbnail(file_path, display_name)
-            print(final_thumbnail)
         except Exception as e:
             logger.warning("Auto-thumbnail generation failed: %s", e)
-            print("Auto-thumb gen failed:")
-            print(e)
 
     # Parse tags
     tag_list = [t.strip() for t in tags.split(",") if t.strip()] if tags else []
@@ -226,7 +221,7 @@ async def update_template(
                 select(Template).where(Template.slug == new_slug, Template.id != tid)
             )
             if collision.scalar_one_or_none():
-                raise HTTPException(409, f"Slug '{new_slug}' already in use")
+                raise HTTPException(409, "A template with this name already exists.")
 
             # Rename file on disk
             old_path = templates_dir / t.path
@@ -303,7 +298,7 @@ async def validate_template(file: UploadFile = File(...)):
 
         content = await file.read()
         if not content:
-            return {"valid": False, "error": "Empty file upload"}
+            return {"valid": False, "error": "This file is empty."}
 
         # Load from bytes
         prs = Presentation(io.BytesIO(content))
@@ -312,7 +307,7 @@ async def validate_template(file: UploadFile = File(...)):
         if len(prs.slide_layouts) < 3:
             return {
                 "valid": False,
-                "error": f"Template has only {len(prs.slide_layouts)} slide layouts (need at least 3)",
+                "error": "This template needs at least 3 slide layouts.",
             }
 
         # Check 2: Scan ALL layouts for a title placeholder (idx=0)
@@ -345,12 +340,12 @@ async def validate_template(file: UploadFile = File(...)):
         if not has_title_layout:
             return {
                 "valid": False,
-                "error": "No layout has a title placeholder (idx=0). The template needs at least one layout with a title text placeholder.",
+                "error": "This template needs a slide layout with a title.",
             }
         if not has_content_layout:
             return {
                 "valid": False,
-                "error": "No layout has both a title (idx=0) and content/body (idx=1) placeholder. The template needs at least one content layout.",
+                "error": "This template needs a slide layout with a title and a text area.",
             }
 
         # Check 3: Slide dimensions are 16:9 (w/h ≈ 1.778)
@@ -358,7 +353,7 @@ async def validate_template(file: UploadFile = File(...)):
         if abs(aspect - 16 / 9) > 0.15:
             return {
                 "valid": False,
-                "error": f'Slide aspect ratio is {aspect:.3f} (expected 16:9 ≈ 1.778). Got {prs.slide_width/914400:.1f}" x {prs.slide_height/914400:.1f}"',
+                "error": "Only widescreen (16:9) templates are supported.",
             }
 
         # Check 4: Can add a slide using the content layout without error
@@ -373,7 +368,7 @@ async def validate_template(file: UploadFile = File(...)):
             logger.exception("PPTX layout validation failed")
             return {
                 "valid": False,
-                "error": f"Failed to add a test slide (layout {content_layout_idx}).",
+                "error": "This template could not be used to make a slide.",
             }
 
         # All checks passed
@@ -404,7 +399,7 @@ async def validate_template(file: UploadFile = File(...)):
         return {"valid": False, "error": "python-pptx is not installed"}
     except Exception:
         logger.exception("PPTX validation failed")
-        return {"valid": False, "error": "Failed to open PPTX file. Check the file format."}
+        return {"valid": False, "error": "This file is damaged or has the wrong type. Save a new copy, then add it again."}
 
 
 # ─── Generated Files ─────────────────────────────────────────────────

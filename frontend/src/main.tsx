@@ -4,11 +4,14 @@ import { BrowserRouter } from "react-router-dom";
 import "./index.css";
 import App from "./App";
 import { AppDialogs } from "@/components/ui/AppDialogs";
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <ErrorBoundary size="app">
+        <App />
+      </ErrorBoundary>
       <AppDialogs />
     </BrowserRouter>
   </StrictMode>,
