@@ -483,6 +483,7 @@ LABELS: Dict[str, Pair] = {
     "Final Balance": ("Solde final", "الرصيد النهائي"),
     "Loan Summary": ("Résumé du prêt", "ملخص القرض"),
     # Savings goal
+    "Savings Goal Growth": ("Progression de l’épargne", "تطور الادخار"),
     "Savings Goal": ("Objectif d’épargne", "هدف الادخار"),
     "Deposit": ("Versement", "الإيداع"),
     "% of Goal": ("% de l’objectif", "% من الهدف"),
