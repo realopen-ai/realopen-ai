@@ -24,13 +24,16 @@ async def enhance(
     clip_id: UUID | None = Form(None),
     noise: Literal["off", "light", "medium", "strong"] = Form("medium"),
     normalize: bool = Form(True),
+    pauses: Literal["off", "natural", "tight"] = Form("off"),
 ):
     if (file is None) == (clip_id is None):
         raise HTTPException(422, "Choose one audio file or saved clip.")
-    if noise == "off" and not normalize:
-        raise HTTPException(422, "Enable noise reduction or loudness normalization.")
+    if noise == "off" and not normalize and pauses == "off":
+        raise HTTPException(422, "Choose at least one enhancement.")
     task = asyncio.create_task(
-        audio_enhancement.enhance(file=file, clip_id=clip_id, noise=noise, normalize=normalize)
+        audio_enhancement.enhance(
+            file=file, clip_id=clip_id, noise=noise, normalize=normalize, pauses=pauses
+        )
     )
     try:
         while not task.done():
