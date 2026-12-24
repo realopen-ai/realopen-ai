@@ -281,13 +281,13 @@ test("deleteMemory() shows a memory again when it could not be deleted", async (
   let status = 500;
   const mock = installFetch(() => jsonResponse({}, status));
   try {
-    await useMemoryStore.getState().deleteMemory("m1");
+    assert.equal(await useMemoryStore.getState().deleteMemory("m1"), false);
     assert.equal(useMemoryStore.getState().memories[0]?.id, "m1");
     assert.equal(useMemoryStore.getState().searchResults[0]?.id, "m1");
 
     // Already gone on the server: nothing to show again.
     status = 404;
-    await useMemoryStore.getState().deleteMemory("m1");
+    assert.equal(await useMemoryStore.getState().deleteMemory("m1"), true);
     assert.deepEqual(useMemoryStore.getState().memories, []);
     assert.deepEqual(useMemoryStore.getState().searchResults, []);
   } finally {
@@ -305,7 +305,10 @@ test("pinMemory() is undone when it could not be saved", async () => {
   });
   try {
     for (transportError of [false, true]) {
-      await useMemoryStore.getState().pinMemory("m1", true);
+      assert.equal(
+        await useMemoryStore.getState().pinMemory("m1", true),
+        false,
+      );
       assert.equal(useMemoryStore.getState().memories[0].pinned, false);
       assert.equal(useMemoryStore.getState().searchResults[0].pinned, false);
     }
@@ -318,7 +321,7 @@ test("pinMemory() keeps the pinned state on success", async () => {
   reset({ memories: [memory("m1")], searchResults: [memory("m1")] });
   const mock = installFetch(() => jsonResponse({}, 200));
   try {
-    await useMemoryStore.getState().pinMemory("m1", true);
+    assert.equal(await useMemoryStore.getState().pinMemory("m1", true), true);
     assert.equal(useMemoryStore.getState().memories[0].pinned, true);
     assert.equal(useMemoryStore.getState().searchResults[0].pinned, true);
   } finally {

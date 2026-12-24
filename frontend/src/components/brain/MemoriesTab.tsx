@@ -394,6 +394,7 @@ export function MemoriesTab() {
   const [editText, setEditText] = useState("");
   const [editCategory, setEditCategory] = useState("fact");
   const [saveError, setSaveError] = useState("");
+  const [changeError, setChangeError] = useState("");
   // Duplicates removed by the last tidy-up; null when it failed.
   const [auditResult, setAuditResult] = useState<number | null>();
 
@@ -478,11 +479,15 @@ export function MemoriesTab() {
   };
 
   const handleDelete = async (id: string) => {
-    await deleteMemory(id);
+    setChangeError("");
+    if (!(await deleteMemory(id)))
+      setChangeError(t("brain.memories.deleteError"));
   };
 
   const handlePin = async (id: string, pinned: boolean) => {
-    await pinMemory(id, pinned);
+    setChangeError("");
+    if (!(await pinMemory(id, pinned)))
+      setChangeError(t("brain.memories.saveError"));
   };
 
   const handleAudit = async () => {
@@ -559,6 +564,15 @@ export function MemoriesTab() {
             <span className="hidden sm:inline">{t("brain.memories.add")}</span>
           </Button>
         </div>
+
+        {changeError && (
+          <p
+            role="alert"
+            className="rounded-lg bg-danger/10 px-3 py-2 text-[12.5px] text-danger"
+          >
+            {changeError}
+          </p>
+        )}
 
         {/* Audit result */}
         {auditResult === null && (
