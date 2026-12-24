@@ -5,6 +5,7 @@ import { useRef, useEffect, useCallback, useState } from "react";
 import { useLocation, useParams, useNavigate } from "react-router-dom";
 import { MobileMenuButton } from "@/components/layout/Sidebar";
 import { MessageBubble } from "@/components/chat/MessageBubble";
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { CoderTaskPanel } from "@/components/chat/CoderTaskPanel";
 import { InputArea, parseSlashCommand } from "@/components/chat/InputArea";
 import { VoiceCallPanel } from "@/components/chat/VoiceCallPanel";
@@ -1267,10 +1268,12 @@ export function ChatArea({
                       isFlashTarget && "voice-interrupt-flash rounded-2xl",
                     )}
                   >
-                    <MessageBubble
-                      message={msg}
-                      conversationId={effectiveConvId!}
-                    />
+                    <ErrorBoundary size="message" resetKey={msg}>
+                      <MessageBubble
+                        message={msg}
+                        conversationId={effectiveConvId!}
+                      />
+                    </ErrorBoundary>
                   </div>
                 );
               })}
