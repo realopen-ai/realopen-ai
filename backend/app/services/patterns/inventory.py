@@ -183,6 +183,15 @@ def _clean_list(raw: Any, limit: int) -> List[str]:
     return out
 
 
+def _add_missing(names: List[str], used: List[Optional[str]], limit: int) -> None:
+    """Add the names that items use, or the dashboard would not count them."""
+    known = {name.lower() for name in names}
+    for name in used:
+        if name and name.lower() not in known and len(names) < limit:
+            known.add(name.lower())
+            names.append(name)
+
+
 def _normalize_status(value: Any) -> Optional[str]:
     if not isinstance(value, str):
         return None
@@ -323,6 +332,9 @@ def coerce_inventory_params(params: dict) -> dict:
             normalized = _normalize_item_entry(entry)
             if normalized is not None:
                 items.append(normalized)
+
+    _add_missing(categories, [item["category"] for item in items], MAX_CATEGORY_ROWS)
+    _add_missing(locations, [item["location"] for item in items], MAX_LOCATION_ROWS)
 
     notes = _pick(params, "notes", "note")
     notes = notes.strip()[:1000] if isinstance(notes, str) and notes.strip() else None
