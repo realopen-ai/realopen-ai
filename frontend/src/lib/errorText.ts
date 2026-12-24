@@ -81,6 +81,65 @@ const SERVER_MESSAGES = new Map(
       "errors.modelRejected",
     "Ollama could not install this model. Check runtime logs for architecture, storage, or version requirements.":
       "errors.modelRejected",
+    "A model configuration file is invalid or too large.":
+      "errors.importDamaged",
+    "The Safetensors shard index is invalid.": "errors.importDamaged",
+    "A selected GGUF file has an invalid header or unsupported version.":
+      "errors.importDamaged",
+    "A selected Safetensors file has an invalid header.":
+      "errors.importDamaged",
+    "A selected Safetensors file has invalid metadata.": "errors.importDamaged",
+    "The model has invalid quantization metadata.": "errors.importDamaged",
+    "No complete model variant found. Include all model shards and companion files.":
+      "errors.importIncomplete",
+    "The Safetensors index references a missing or unsafe shard.":
+      "errors.importIncomplete",
+    "The model upload is incomplete. Include every selected file.":
+      "errors.importIncomplete",
+    "This model bundle is missing config.json.": "errors.importIncomplete",
+    "A selected model file is missing or is not a regular file.":
+      "errors.importIncomplete",
+    "No supported model files found. Choose a GGUF file or a model folder.":
+      "errors.importNoModel",
+    "Choose a GGUF file, or the folder containing Safetensors/MLX weights and tokenizer files.":
+      "errors.importNoModel",
+    "Select at least one nonempty model weight file.": "errors.importNoModel",
+    "No model files were selected for import.": "errors.importNoModel",
+    "That host path does not exist or cannot be read.": "errors.importPath",
+    "Cannot read that model path. Check its location and permissions on the host.":
+      "errors.importPath",
+    "Cannot read the local model files. Check their location and permissions on the host.":
+      "errors.importPath",
+    "Choose an absolute host file/folder path, not a symbolic link.":
+      "errors.importPath",
+    "Local import not found. Select the files or host path again.":
+      "errors.importAgain",
+    "The local model files changed. Inspect the source again before importing.":
+      "errors.importAgain",
+    "The selected local model variant is no longer available.":
+      "errors.importAgain",
+    "This upload is already closed.": "errors.importAgain",
+    "Upload position changed. Retry the file selection.": "errors.importAgain",
+    "This model exceeds the configured local import size limit.":
+      "errors.importTooLarge",
+    "Too many model files. Choose a single model folder.":
+      "errors.importTooMany",
+    "Local Ollama import failed. Check the host runtime log and model architecture compatibility.":
+      "errors.importRejected",
+    "Local MLX import is unavailable in this runtime.": "errors.importRejected",
+    "Only Ollama and Hugging Face model links are supported.":
+      "errors.modelLink",
+    "Use a model name such as qwen3:8b or my-model:q4.": "errors.modelLink",
+    "Use a Hugging Face repository such as publisher/model.":
+      "errors.modelLink",
+    "Paste a public HTTPS Ollama or Hugging Face model link without query parameters.":
+      "errors.modelLink",
+    "Use a repository link or a link to a model file.": "errors.modelLink",
+    "Invalid model link.": "errors.modelLink",
+    "Model manager unavailable. Start or restart the host runtime.":
+      "errors.modelService",
+    "Model runtime unavailable. Check host runtime logs.":
+      "errors.modelService",
     "Voice is disabled": "errors.voiceOff",
     "Enable Voice before preparing a voice.": "errors.voiceOff",
     "Enable Image Generation to create images.": "errors.imagesOff",
