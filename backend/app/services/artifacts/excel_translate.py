@@ -21,6 +21,7 @@ from app.services.artifacts.excel_labels import (
     LABELS,
     MONTHS,
     NOTES,
+    PATTERN_CHOICES,
     SHEETS,
     TRANSLATED_PATTERNS,
     VARIABLE_LABELS,
@@ -74,13 +75,14 @@ def _strings(value: Any) -> Iterator[str]:
 
 
 class _Translator:
-    def __init__(self, language: str, own_words: Set[str]):
+    def __init__(self, language: str, own_words: Set[str], pattern: str = ""):
+        self.choices = {**CHOICES, **PATTERN_CHOICES.get(pattern, {})}
         self.index = _LANGUAGES[language]
         self.french = language == "fr"
         self.own_words = own_words
 
     def formula(self, text: str) -> str:
-        texts = {**CHOICES, **FORMULA_TEXTS}
+        texts = {**self.choices, **FORMULA_TEXTS}
 
         def literal(match: re.Match) -> str:
             pair = texts.get(match[1])
@@ -92,8 +94,8 @@ class _Translator:
         return _SHEET_REF_RE.sub(sheet, _STRING_RE.sub(literal, text))
 
     def text(self, text: str) -> str:
-        if text in CHOICES:
-            return CHOICES[text][self.index]
+        if text in self.choices:
+            return self.choices[text][self.index]
         if text.strip() in self.own_words:
             return text  # The user's words, even when they match a label.
         pair = LABELS.get(text) or SHEETS.get(text)
@@ -156,6 +158,8 @@ def english_choices(value: Any) -> Any:
     return {
         key: _CHOICE_WORDS.get((key, _simplified(item)), item)
         if isinstance(item, str)
+        else [_CHOICE_WORDS.get((key, _simplified(name)), name) for name in item]
+        if isinstance(item, list) and item and all(isinstance(name, str) for name in item)
         else english_choices(item)
         for key, item in value.items()
     }
@@ -185,4 +189,4 @@ def translate_template(spec: dict, pattern: str, language: str, params: dict) ->
     """A normalized template spec in the given language, when it has a translation."""
     if language not in _LANGUAGES or pattern not in TRANSLATED_PATTERNS:
         return spec
-    return _Translator(language, set(_strings(params))).apply(spec)
+    return _Translator(language, set(_strings(params)), pattern).apply(spec)
