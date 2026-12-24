@@ -32,6 +32,7 @@ import { useChatStore } from "@/store/chatStore";
 import { installModuleModels } from "@/api/client";
 import type { ModuleInfo } from "@/api/client";
 import { serverText, useT } from "@/store/settingsStore";
+import { errorText } from "@/lib/errorText";
 import { cn } from "@/lib/utils";
 import {
   SectionHeader,
@@ -151,12 +152,14 @@ function ModuleRow({
   onInstall,
   installing,
   installProgress,
+  error,
 }: {
   module: ModuleInfo;
   onToggle: (name: string, enabled: boolean) => void;
   onInstall: (name: string) => void;
   installing: boolean;
   installProgress: Record<string, { percent: number; status: string }>;
+  error?: string;
 }) {
   const t = useT();
   const label = serverText(`modules.${module.name}.label`, module.label);
@@ -246,6 +249,12 @@ function ModuleRow({
             <StatusDot tone="success" label={t("modules.ready")} />
           )}
         </div>
+
+        {error && (
+          <p role="alert" className="mt-2 text-xs text-destructive">
+            {error}
+          </p>
+        )}
 
         {/* Install button + progress */}
         {module.enabled && !module.models_downloaded && isAvailable && (
@@ -405,22 +414,33 @@ export function SettingsModal({
     Record<string, { percent: number; status: string }>
   >({});
 
+  const [moduleErrors, setModuleErrors] = useState<Record<string, string>>({});
+  const setModuleError = useCallback(
+    (name: string, error: string) =>
+      setModuleErrors((prev) => ({ ...prev, [name]: error })),
+    [],
+  );
+
   const handleToggleModule = useCallback(
     async (name: string, enabled: boolean) => {
-      await toggleModule(name, enabled);
+      setModuleError(name, "");
+      if (!(await toggleModule(name, enabled)))
+        setModuleError(name, t("modules.toggleFailed"));
     },
-    [toggleModule],
+    [t, toggleModule, setModuleError],
   );
 
   const handleInstallModule = useCallback(
     async (moduleName: string) => {
+      let failure = "";
+      setModuleError(moduleName, "");
       setInstallingModule(moduleName);
       setInstallProgress((prev) => ({
         ...prev,
         [moduleName]: { percent: 0, status: t("modules.startingDownload") },
       }));
 
-      await installModuleModels(moduleName, (event) => {
+      const reached = await installModuleModels(moduleName, (event) => {
         const evt = event.event as string;
 
         if (evt === "pull_start") {
@@ -455,7 +475,8 @@ export function SettingsModal({
               status: `${event.model} ✓`,
             },
           }));
-        } else if (evt === "pull_error") {
+        } else if (evt === "pull_error" || evt === "error") {
+          failure = String(event.error ?? event.message ?? "");
           setInstallProgress((prev) => ({
             ...prev,
             [moduleName]: {
@@ -471,10 +492,15 @@ export function SettingsModal({
       });
 
       setInstallingModule(null);
+      if (!reached || failure)
+        setModuleError(
+          moduleName,
+          errorText(failure, t("modules.downloadFailed")),
+        );
       // Reload modules after install completes
       await loadModules();
     },
-    [t, loadModules],
+    [t, loadModules, setModuleError],
   );
 
   if (!open) return null;
@@ -724,6 +750,7 @@ export function SettingsModal({
                           onInstall={handleInstallModule}
                           installing={installingModule === module.name}
                           installProgress={installProgress}
+                          error={moduleErrors[module.name]}
                         />
                       ))}
                     </div>

@@ -27,6 +27,19 @@ const SERVER_MESSAGES = new Map(
     "Wait for the current response to finish": "errors.waitForResponse",
     "Finish the current turn before saving this chat": "errors.waitForResponse",
     "Workspace quota exceeded": "errors.workspaceFull",
+    "This does not look like a Groq API key":
+      "settings.ai.providers.connectError",
+    "Invalid API key — Groq rejected it (401)":
+      "settings.ai.providers.connectError",
+    "Timed out contacting Groq — check your connection": "errors.groqOffline",
+    "Cannot reach Groq — check your connection": "errors.groqOffline",
+    "Cannot connect to Ollama. Is it running?": "errors.ollamaOffline",
+    "Model pull timed out": "errors.modelDownload",
+    "Model installation failed. Check server logs.": "errors.modelDownload",
+    "Image installation failed. Check the runtime and retry.":
+      "errors.modelDownload",
+    "Video model setup failed. Check the runtime log and retry.":
+      "errors.modelDownload",
     "Voice is disabled": "errors.voiceOff",
     "Enable Voice before preparing a voice.": "errors.voiceOff",
     "Enable Image Generation to create images.": "errors.imagesOff",
@@ -73,7 +86,7 @@ const SERVER_MESSAGES = new Map(
 );
 
 const OFFLINE =
-  /^(failed to fetch|load failed|fetch failed|networkerror\b.*|network error)\.?$/i;
+  /^(failed to fetch|load failed|fetch failed|networkerror\b.*|network error|cannot reach the server)\.?$/i;
 const STATUS_NAMES = new Map(
   Object.entries({
     "not found": 404,
