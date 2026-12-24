@@ -295,3 +295,54 @@ test("partial frame at disconnect is replayed from the last completely dispatche
     mock.restore();
   }
 });
+
+for (const outage of ["network", "gateway"]) {
+  test(`an answer continues after a longer ${outage} outage and gives up in the end`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let failing = 7;
+    const mock = installFetch((url) => {
+      if (!url.includes("/events?"))
+        return sseResponse([
+          frame(1, { event: "message", message: { content: "first" } }),
+        ]);
+      if (failing-- > 0) {
+        if (outage === "network") throw new TypeError("Failed to fetch");
+        return new Response("", { status: 502 });
+      }
+      return sseResponse([
+        frame(2, { event: "message", message: { content: "second" } }),
+        "data: [DONE]\n\n",
+      ]);
+    });
+    const run = async () => {
+      const received = recorder();
+      let running = true;
+      const stream = streamChat([], "coder", received.callbacks, {
+        conversationId: "qa",
+      }).finally(() => (running = false));
+      let seconds = 0;
+      for (; running && seconds < 60; seconds++) {
+        await tick();
+        await tick();
+        t.mock.timers.tick(1000);
+      }
+      assert.equal(running, false);
+      await stream;
+      return { received, seconds };
+    };
+    try {
+      const { received } = await run();
+      assert.deepEqual(received.tokens, ["first", "second"]);
+      assert.deepEqual(received.errors, []);
+      assert.equal(received.done, 1);
+
+      failing = Infinity;
+      const lost = await run();
+      assert.equal(lost.received.done, 0);
+      assert.equal(lost.received.errors.length, 1);
+      assert.ok(lost.seconds > 15 && lost.seconds < 40, `${lost.seconds}`);
+    } finally {
+      mock.restore();
+    }
+  });
+}
