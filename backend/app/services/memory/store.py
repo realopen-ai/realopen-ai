@@ -429,7 +429,7 @@ class MemoryManager:
         self,
         db: AsyncSession,
         category: Optional[str] = None,
-        limit: int = 100,
+        limit: Optional[int] = None,
         offset: int = 0,
     ) -> List[Memory]:
         """List all memories with optional category filter, newest first."""
