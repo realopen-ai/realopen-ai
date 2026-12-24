@@ -166,7 +166,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
     setLoadingCandidates(true);
     const load = async () => {
       if (kind === "quiz")
-        return (await quizzesApi.list()).map((q) => ({
+        return (await quizzesApi.listAll()).map((q) => ({
           id: q.id,
           title: q.title,
         }));

@@ -1,8 +1,9 @@
 import { errorText } from "@/lib/errorText";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useLocation } from "react-router-dom";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 import {
+  QUIZ_PAGE,
   quizzesApi,
   type Quiz,
   type QuizQuestion,
@@ -235,23 +236,50 @@ export function QuizzesList({ recent = false }: { recent?: boolean }) {
   const [search, setSearch] = useState("");
   const [create, setCreate] = useState(false);
   const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // Changes with the search, so a late page never lands in another list.
+  const version = useRef(0);
   useEffect(() => {
-    let active = true;
+    const current = ++version.current;
     const timer = setTimeout(() => {
       quizzesApi
         .list(search)
         .then((rows) => {
-          if (active) setQuizzes(rows);
+          if (current !== version.current) return;
+          setQuizzes(rows);
+          setHasMore(rows.length === QUIZ_PAGE);
+          setLoaded(true);
+          setError("");
         })
         .catch((e) => {
-          if (active) setError(errorText(e));
+          if (current === version.current) setError(errorText(e));
         });
     }, 200);
     return () => {
-      active = false;
+      version.current++;
       clearTimeout(timer);
     };
   }, [search]);
+  async function loadMore() {
+    const current = version.current;
+    setLoadingMore(true);
+    try {
+      const rows = await quizzesApi.list(search, quizzes.length);
+      if (current !== version.current) return;
+      setQuizzes((shown) => [
+        ...shown,
+        ...rows.filter((row) => !shown.some((quiz) => quiz.id === row.id)),
+      ]);
+      setHasMore(rows.length === QUIZ_PAGE);
+      setError("");
+    } catch (e) {
+      if (current === version.current) setError(errorText(e));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
   return (
     <section className="space-y-5">
       {recent && (
@@ -277,8 +305,16 @@ export function QuizzesList({ recent = false }: { recent?: boolean }) {
           {error}
         </p>
       )}
-      {!quizzes.length && (
-        <p className="text-muted-foreground text-sm">{t("quiz.empty")}</p>
+      {!quizzes.length && !error && (
+        <p className="text-muted-foreground text-sm">
+          {t(
+            !loaded
+              ? "learn.loading"
+              : search.trim()
+                ? "quiz.noResults"
+                : "quiz.empty",
+          )}
+        </p>
       )}
       <div className="grid md:grid-cols-2 gap-4">
         {(recent ? quizzes.slice(0, 4) : quizzes).map((quiz) => (
@@ -310,6 +346,17 @@ export function QuizzesList({ recent = false }: { recent?: boolean }) {
           </div>
         ))}
       </div>
+      {!recent && hasMore && (
+        <Button
+          variant="outline"
+          className="w-full"
+          disabled={loadingMore}
+          onClick={() => void loadMore()}
+        >
+          {loadingMore && <Loader2 className="size-4 animate-spin" />}
+          {t("lens.loadMore")}
+        </Button>
+      )}
       {create && (
         <QuizEditor
           onClose={() => setCreate(false)}

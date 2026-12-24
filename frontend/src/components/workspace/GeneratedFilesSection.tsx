@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import {
   FileText,
   Image as ImageIcon,
@@ -17,6 +17,7 @@ import {
   FileViewerModal,
   type ViewerFormat,
 } from "@/components/chat/FileViewerModal";
+import { errorText } from "@/lib/errorText";
 import { cn } from "@/lib/utils";
 import { useT } from "@/store/settingsStore";
 import { formatBytes, formatDate } from "@/lib/format";
@@ -124,6 +125,8 @@ export function GeneratedFilesSection({
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [hasMore, setHasMore] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [libreOfficeAvailable, setLibreOfficeAvailable] = useState(false);
   const [viewingPptx, setViewingPptx] = useState<{
     reportId: string;
@@ -137,33 +140,40 @@ export function GeneratedFilesSection({
     isLibreOfficeInstalled().then(setLibreOfficeAvailable);
   }, []);
 
-  const loadFiles = useCallback(async () => {
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadFiles(controller.signal);
+    return () => controller.abort();
+  }, [filter, limit, attempt]);
+
+  async function loadFiles(signal: AbortSignal) {
     // The files already shown stay in place while more are loaded.
     if (limit === PAGE_SIZE) setIsLoading(true);
     else setIsLoadingMore(true);
+    setError("");
     try {
       const params = new URLSearchParams();
       if (filter !== "all") params.set("file_type", filter);
       params.set("limit", String(limit));
       const res = await fetch(
         `/api/workspace/generated-files?${params.toString()}`,
+        { signal },
       );
-      if (res.ok) {
-        const data = await res.json();
-        const found: GeneratedFile[] = data.files ?? [];
-        setFiles(found);
-        setHasMore(found.length >= limit);
-      }
-    } catch {
-      /* ignore */
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (signal.aborted) return;
+      const found: GeneratedFile[] = data.files ?? [];
+      setFiles(found);
+      setHasMore(found.length >= limit);
+    } catch (reason) {
+      // Another filter was chosen: its own request decides what is shown.
+      if (signal.aborted) return;
+      if (limit === PAGE_SIZE) setFiles([]);
+      setError(errorText(reason));
     }
     setIsLoading(false);
     setIsLoadingMore(false);
-  }, [filter, limit]);
-
-  useEffect(() => {
-    loadFiles();
-  }, [loadFiles]);
+  }
 
   const filterButtons = [
     { key: "all", label: t("workspace.common.all") },
@@ -207,11 +217,25 @@ export function GeneratedFilesSection({
       {/* File list */}
       <ScrollArea className="min-h-0 flex-1">
         <div className="mx-auto w-full max-w-300 px-6 pb-16 pt-4 lg:px-10">
+          {error && !isLoading && (
+            <div
+              role="alert"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/25 bg-danger/5 px-4 py-3 text-[13px] text-danger"
+            >
+              {error}
+              <button
+                onClick={() => setAttempt((current) => current + 1)}
+                className="font-medium underline underline-offset-4"
+              >
+                {t("common.retry")}
+              </button>
+            </div>
+          )}
           {isLoading ? (
             <div className="flex items-center justify-center py-16 text-muted-foreground">
               <Loader2 className="h-5 w-5 animate-spin" />
             </div>
-          ) : files.length === 0 ? (
+          ) : files.length === 0 && error ? null : files.length === 0 ? (
             <EmptyState
               icon={<FileImage />}
               title={t("workspace.generated.empty")}

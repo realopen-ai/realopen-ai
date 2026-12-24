@@ -63,6 +63,9 @@ async function request<T>(
   }
   return response.status === 204 ? (undefined as T) : response.json();
 }
+/** The server sends this many quizzes at a time. */
+export const QUIZ_PAGE = 100;
+
 export const quizzesApi = {
   fromNote: (id: string, preferences: unknown) =>
     request<Quiz>(`/from-note/${id}`, "POST", preferences),
@@ -81,7 +84,16 @@ export const quizzesApi = {
       "POST",
       { title, question_ids },
     ),
-  list: (q = "") => request<Quiz[]>(`?q=${encodeURIComponent(q)}`),
+  list: (q = "", offset = 0) =>
+    request<Quiz[]>(`?q=${encodeURIComponent(q)}&offset=${offset}`),
+  async listAll() {
+    const all: Quiz[] = [];
+    for (;;) {
+      const page = await quizzesApi.list("", all.length);
+      all.push(...page);
+      if (page.length < QUIZ_PAGE) return all;
+    }
+  },
   get: (id: string) => request<Quiz>(`/${id}`),
   editor: (id: string) => request<Quiz>(`/${id}/editor`),
   save: (body: unknown, id?: string) =>

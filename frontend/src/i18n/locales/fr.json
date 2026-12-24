@@ -152,6 +152,7 @@
   "quiz.history": "Historique des tentatives",
   "quiz.resume": "Reprendre le quiz",
   "quiz.empty": "Aucun quiz. Créez-en un ou demandez à l’assistant.",
+  "quiz.noResults": "Aucun quiz ne correspond à votre recherche.",
   "quiz.search": "Rechercher des quiz…",
   "quiz.open": "Ouvrir dans Apprendre",
   "quiz.created": "Quiz créé",
