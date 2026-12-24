@@ -507,7 +507,7 @@ class TestNetWorthBuilder:
         assert rows["Total Assets"] == "=C10"
         assert rows["Total Liabilities"] == "=C17"
         assert rows["Net Worth"] == "=C10-C17"
-        assert rows["Debt-to-Asset Ratio"] == ('=IF(C10>0,TEXT(C17/C10,"0.0%"),"n/a")')
+        assert rows["Debt-to-Asset Ratio"] == ('=IF(C10>0,C17/C10,"n/a")')
         # as-of date block
         blocks = {b["cell"]: b for b in sheet["text_blocks"]}
         assert blocks["A1"]["text"] == "Net Worth Statement"

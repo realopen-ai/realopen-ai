@@ -109,7 +109,9 @@ class TestProjectPlanBuilder:
         assert first[4] == '=IF(OR(C6="",D6=""),"",D6-C6+1)'
         assert second[4] == '=IF(OR(C7="",D7=""),"",D7-C7+1)'
         # Days Remaining = end - TODAY()
-        assert first[5] == '=IF(D6="","",D6-TODAY())'
+        assert first[5] == (
+            '=IF(OR(D6="",H6="Completed",H6="Cancelled"),"",D6-TODAY())'
+        )
         # raw spec keeps ISO dates; progress stored as a fraction
         raw_first = self.spec["sheets"][0]["tables"][0]["rows"][0]
         assert raw_first[2] == "2026-08-01" and raw_first[3] == "2026-08-15"
@@ -124,7 +126,7 @@ class TestProjectPlanBuilder:
         assert _block(sheet, "B14") == '=COUNTIF(H6:H9,"Completed")'
         assert _block(sheet, "B15") == '=COUNTIF(H6:H9,"In Progress")'
         assert (
-            _block(sheet, "B16") == '=COUNTIFS(D6:D9,"<"&TODAY(),H6:H9,"<>Completed")'
+            _block(sheet, "B16") == '=COUNTIFS(D6:D9,"<"&TODAY(),H6:H9,"<>Completed",H6:H9,"<>Cancelled")'
         )
         assert _block(sheet, "B17") == '=COUNTIF(I6:I9,"Yes")'
         assert _block(sheet, "B18") == '=IF(COUNT(G6:G9)=0,"n/a",AVERAGE(G6:G9))'
@@ -159,7 +161,7 @@ class TestProjectPlanBuilder:
         # the normalizer stores the expression under "value")
         overdue = status_rules[1]
         assert overdue["type"] == "formula"
-        assert overdue["value"] == 'AND($D6<>"",$D6<TODAY(),$H6<>"Completed")'
+        assert overdue["value"] == 'AND($D6<>"",$D6<TODAY(),$H6<>"Completed",$H6<>"Cancelled")'
         assert overdue["fill"] == "FFC7CE"
         assert status_rules[2]["value"] == "In Progress"
         assert status_rules[2]["fill"] == "FFF2CC"
@@ -253,9 +255,13 @@ class TestProjectPlanBuilder:
         # same guarded live formulas as data rows, pinned to the
         # rendered scaffold rows
         assert table["rows"][0][4] == '=IF(OR(C6="",D6=""),"",D6-C6+1)'
-        assert table["rows"][0][5] == '=IF(D6="","",D6-TODAY())'
+        assert table["rows"][0][5] == (
+            '=IF(OR(D6="",H6="Completed",H6="Cancelled"),"",D6-TODAY())'
+        )
         assert table["rows"][9][4] == '=IF(OR(C15="",D15=""),"",D15-C15+1)'
-        assert table["rows"][9][5] == '=IF(D15="","",D15-TODAY())'
+        assert table["rows"][9][5] == (
+            '=IF(OR(D15="",H15="Completed",H15="Cancelled"),"",D15-TODAY())'
+        )
 
         # dropdowns cover exactly the scaffold band
         dv = {d["range"]: d for d in sheet["data_validation"]}
@@ -280,7 +286,7 @@ class TestProjectPlanBuilder:
         assert blocks["A18"] == "Summary"
         assert blocks["B19"] == "=COUNTA(A6:A15)"
         assert blocks["B20"] == '=COUNTIF(H6:H15,"Completed")'
-        assert blocks["B22"] == ('=COUNTIFS(D6:D15,"<"&TODAY(),H6:H15,"<>Completed")')
+        assert blocks["B22"] == ('=COUNTIFS(D6:D15,"<"&TODAY(),H6:H15,"<>Completed",H6:H15,"<>Cancelled")')
         assert blocks["B23"] == '=COUNTIF(I6:I15,"Yes")'
         assert blocks["B24"] == '=IF(COUNT(G6:G15)=0,"n/a",AVERAGE(G6:G15))'
         # nothing to chart with zero tasks
@@ -295,7 +301,9 @@ class TestProjectPlanBuilder:
         assert ws.freeze_panes == "A6"
         assert ws.auto_filter.ref == "A5:I15"
         assert ws["E6"].value == '=IF(OR(C6="",D6=""),"",D6-C6+1)'
-        assert ws["F15"].value == '=IF(D15="","",D15-TODAY())'
+        assert ws["F15"].value == (
+            '=IF(OR(D15="",H15="Completed",H15="Cancelled"),"",D15-TODAY())'
+        )
         assert len(ws.data_validations.dataValidation) == 2
         assert len(list(ws.conditional_formatting)) == 4
         assert not ws._charts
