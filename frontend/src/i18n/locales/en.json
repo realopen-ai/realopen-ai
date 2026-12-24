@@ -1625,6 +1625,8 @@
   "studio.convert.targetHint": "The best quality that fits is used. Videos can take longer to convert.",
   "studio.convert.saved": "{percent}% smaller",
   "studio.convert.dpi": "PDF resolution",
+  "studio.convert.compressPdf": "PDF (compress)",
+  "studio.convert.pdfCompress": "Pictures are compressed; text stays sharp and searchable.",
   "studio.convert.pdfPages": "PDF pages: {count}. Each page becomes an image; several pages are delivered as a ZIP.",
   "studio.convert.bitrate": "Audio bitrate",
   "studio.convert.fps": "Frame rate",

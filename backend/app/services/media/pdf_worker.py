@@ -3,10 +3,12 @@
 Usage: pdf_worker.py info SOURCE OUTPUT
        pdf_worker.py render SOURCE OUTPUT FORMAT QUALITY DPI MAX_BYTES
        pdf_worker.py build OUTPUT IMAGE...
+       pdf_worker.py compress SOURCE OUTPUT LEVEL [MAX_BYTES]
 """
 
 import io
 import json
+import os
 import sys
 import zipfile
 
@@ -19,6 +21,8 @@ MAX_IMAGE_PIXELS = 40_000_000
 IMAGE_FORMATS = ("PNG", "JPEG", "WEBP", "TIFF", "BMP", "GIF")
 # Images carry no reliable print size, so pages use a common screen-document density.
 PAGE_DPI = 150
+# (resolution, JPEG quality) of the pictures in a compressed PDF, best first.
+COMPRESSION = {"high": (200, 85), "balanced": (150, 70), "small": (100, 50), "minimum": (72, 30)}
 
 
 def open_pdf(source):
@@ -106,6 +110,30 @@ def build(output, sources):
         document.save(output, garbage=3, deflate=True)
 
 
+def compress(source, output, level, limit=None):
+    """Shrink pictures; text and drawings stay sharp. A limit tries every level in turn.
+
+    The caller checks the final size: the smallest attempt can still exceed the limit.
+    """
+
+    def save(pictures=None):
+        with open_pdf(source) as document:
+            if pictures:
+                dpi, quality = pictures
+                document.rewrite_images(dpi_threshold=dpi + 1, dpi_target=dpi, quality=quality)
+            document.set_metadata({})
+            document.del_xml_metadata()
+            document.save(output, garbage=4, deflate=True, use_objstms=1)
+        return os.path.getsize(output)
+
+    for name in COMPRESSION if limit else (level,):
+        size = save(COMPRESSION[name])
+        if limit and size <= limit:
+            return
+    if size >= os.path.getsize(source):
+        save()  # The pictures were already compact: leave them as they are.
+
+
 if __name__ == "__main__":
     command, *values = sys.argv[1:]
     if command == "info":
@@ -115,5 +143,8 @@ if __name__ == "__main__":
         render(source, output, format, int(quality), int(dpi), int(limit))
     elif command == "build":
         build(values[0], values[1:])
+    elif command == "compress":
+        source, output, level, *limit = values
+        compress(source, output, level, *map(int, limit))
     else:
         raise SystemExit("Unknown command")

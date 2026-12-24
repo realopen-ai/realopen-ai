@@ -1625,6 +1625,8 @@
   "studio.convert.targetHint": "La meilleure qualité possible pour cette taille est utilisée. La conversion des vidéos peut être plus longue.",
   "studio.convert.saved": "{percent} % plus petit",
   "studio.convert.dpi": "Résolution du PDF",
+  "studio.convert.compressPdf": "PDF (compresser)",
+  "studio.convert.pdfCompress": "Les images sont compressées ; le texte reste net et consultable.",
   "studio.convert.pdfPages": "Pages du PDF : {count}. Chaque page devient une image ; plusieurs pages sont livrées dans un ZIP.",
   "studio.convert.bitrate": "Débit audio",
   "studio.convert.fps": "Fréquence d’images",

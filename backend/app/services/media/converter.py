@@ -38,7 +38,7 @@ FORMATS = {
     "gif": ("gif", "image/gif", "gif", "gif", "animation"),
     "pdf": ("pdf", "application/pdf", None, None, "document"),
 }
-TARGET_FORMATS = {"jpeg", "webp", "mp4", "webm"}
+TARGET_FORMATS = {"jpeg", "webp", "mp4", "webm", "pdf"}
 # Settings from the best quality to the smallest file. FFmpeg's JPEG scale is inverted.
 JPEG_QUALITY = {"small": 8, "balanced": 4, "high": 2}
 WEBP_QUALITY = {"small": 60, "balanced": 80, "high": 95}
@@ -301,6 +301,14 @@ async def _inspect_pdf(source):
     return {"kind": "document", "duration": 0, "audio": False, **value}
 
 
+async def _compress_pdf(source, temporary, options):
+    limit = None if options.target_mb is None else int(options.target_mb * 1024**2)
+    limits = [] if limit is None else [limit]
+    await _pdf_worker("compress", source, temporary, options.quality, *limits, timeout=600)
+    if limit is not None and temporary.stat().st_size > limit:
+        raise TargetSizeError("The target size is too small for this PDF")
+
+
 async def upload(file):
     async with _upload_lock:
         await asyncio.to_thread(cleanup)
@@ -344,7 +352,7 @@ def allowed(info, format):
     return (
         (kind == "audio" and info["audio"])
         or (kind == "image" and info["kind"] != "audio")
-        or (kind == "document" and info["kind"] == "image")
+        or (kind == "document" and info["kind"] in ("image", "document"))
         or (kind in ("video", "animation") and info["kind"] in ("video", "animation"))
     )
 
@@ -547,8 +555,8 @@ async def convert(ident, options, progress):
     info = load(ident)
     if not allowed(info, options.format):
         raise ValueError("Choose an output format suitable for this file.")
-    if info["kind"] == "document" and options.target_mb is not None:
-        raise ValueError("PDF pages do not support a target size.")
+    if options.target_mb is not None and (info["kind"] == "document") != (options.format == "pdf"):
+        raise ValueError("PDF pages and pictures saved as PDF do not support a target size.")
     _active.add(ident)
     target = folder(ident)
     temporary = target / "output.tmp"
@@ -561,7 +569,9 @@ async def convert(ident, options, progress):
         async with media_ffmpeg.slots:
             _, duration = trim_range(info, options)
             progress(None)
-            if info["kind"] == "document":
+            if info["kind"] == "document" and options.format == "pdf":
+                await _compress_pdf(target / "source", temporary, options)
+            elif info["kind"] == "document":
                 await _pdf_worker(
                     "render",
                     target / "source",
@@ -597,7 +607,8 @@ async def convert(ident, options, progress):
                 or "converted-media"
             )
             # A PDF with several pages becomes a ZIP with one image per page.
-            extension = "zip" if info.get("pages", 1) > 1 else FORMATS[options.format][0]
+            zipped = info.get("pages", 1) > 1 and options.format != "pdf"
+            extension = "zip" if zipped else FORMATS[options.format][0]
             result = {
                 "format": options.format,
                 "filename": title + "." + extension,

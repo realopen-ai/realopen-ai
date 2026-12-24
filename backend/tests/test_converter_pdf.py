@@ -12,7 +12,7 @@ from PIL import Image
 
 from app.api import converter as api
 from app.services.media import converter as media
-from tests.test_media_converter import convert, png, real, upload, wav
+from tests.test_media_converter import convert, photo, png, real, upload, wav
 
 
 @pytest.fixture
@@ -102,7 +102,6 @@ def test_documents_refuse_media_formats_and_target_sizes(client):
     for options in (
         {"format": "mp4"},
         {"format": "mp3"},
-        {"format": "pdf"},
         {"format": "jpeg", "target_mb": 1},
     ):
         response = client.post(f"/api/studio/converter/{info['id']}/convert", json=options)
@@ -151,3 +150,71 @@ def test_combining_refuses_other_files_duplicates_busy_and_missing_uploads(clien
         media._active.discard(image["id"])
     media.delete(image["id"])
     assert post_combine(client, image).status_code == 404
+
+
+def scanned_pdf(pages=2):
+    """Photographs with a line of real text, like a scanned report."""
+    with pymupdf.open() as document:
+        for number in range(pages):
+            page = document.new_page(width=595, height=842)
+            page.insert_image(pymupdf.Rect(40, 80, 555, 480), stream=photo())
+            page.insert_text((40, 60), f"Searchable title {number + 1}")
+        document.set_metadata({"author": "SecretAuthor"})
+        return document.tobytes()
+
+
+@real
+def test_compressing_a_pdf_shrinks_pictures_and_keeps_text_and_pages(client):
+    info = upload(client, scanned_pdf(), "Scan.pdf")
+    sizes = []
+    for quality in ("high", "balanced", "small"):
+        result, data = convert(client, info, "pdf", quality=quality)
+        assert result["filename"] == "scan.pdf" and result["source_size"] == info["size"]
+        assert b"SecretAuthor" not in data
+        with pymupdf.open(stream=data, filetype="pdf") as document:
+            assert document.metadata["author"] == ""
+            assert [page.get_text().strip() for page in document] == [
+                "Searchable title 1",
+                "Searchable title 2",
+            ]
+            assert all(page.get_images() for page in document)
+        sizes.append(len(data))
+    assert info["size"] > sizes[0] > sizes[1] > sizes[2]
+
+
+@real
+def test_compressing_a_pdf_to_a_target_size(client):
+    info = upload(client, scanned_pdf())
+    _, small = convert(client, info, "pdf", quality="small")
+    target = len(small) * 1.05 / 1024**2
+    _, data = convert(client, info, "pdf", target_mb=target)
+    assert len(data) <= target * 1024**2
+
+
+@real
+def test_an_unreachable_pdf_size_is_explained(client):
+    info = upload(client, scanned_pdf())
+    response = client.post(
+        f"/api/studio/converter/{info['id']}/convert", json={"format": "pdf", "target_mb": 0.05}
+    )
+    event = json.loads(response.text.splitlines()[-1])
+    assert event["event"] == "error" and "that small" in event["message"]
+
+
+@real
+def test_already_compact_pictures_are_left_alone(client):
+    with pymupdf.open() as document:
+        page = document.new_page()
+        page.insert_image(page.rect, stream=picture("navy", (8, 8), "JPEG", quality=5))
+        info = upload(client, document.tobytes(garbage=4, deflate=True, use_objstms=1))
+    _, data = convert(client, info, "pdf", quality="high")
+    assert len(data) <= info["size"] * 1.1
+
+
+@real
+def test_target_sizes_for_pdf_apply_only_to_pdf_sources(client):
+    info = upload(client, png())
+    response = client.post(
+        f"/api/studio/converter/{info['id']}/convert", json={"format": "pdf", "target_mb": 1}
+    )
+    assert json.loads(response.text.splitlines()[-1])["event"] == "error"

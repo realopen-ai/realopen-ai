@@ -1625,6 +1625,8 @@
   "studio.convert.targetHint": "تُستخدم أفضل جودة تناسب هذا الحجم. قد يستغرق تحويل الفيديو وقتًا أطول.",
   "studio.convert.saved": "أصغر بنسبة {percent}%",
   "studio.convert.dpi": "دقة ملف PDF",
+  "studio.convert.compressPdf": "PDF (ضغط)",
+  "studio.convert.pdfCompress": "تُضغط الصور ويبقى النص واضحًا وقابلًا للبحث.",
   "studio.convert.pdfPages": "عدد صفحات PDF: {count}. تتحول كل صفحة إلى صورة، وتُسلَّم الصفحات المتعددة في ملف ZIP.",
   "studio.convert.bitrate": "معدل بت الصوت",
   "studio.convert.fps": "معدل الإطارات",
