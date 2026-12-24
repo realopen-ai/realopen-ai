@@ -87,6 +87,7 @@ async def test_old_and_new_chunks_change_places_in_one_transaction(reindex):
     assert error is None
     (swap,) = [session for session in sessions if session.deleted or session.added]
     assert swap.deleted and swap.committed and len(swap.added) == 1
+    assert next(s.values for s in reversed(sessions) if s.values)["digestion_error"] is None
 
 
 @pytest.mark.asyncio
@@ -95,3 +96,6 @@ async def test_a_document_without_an_index_is_saved_without_the_model(reindex):
     assert error is None
     assert sessions[0].values["digestion_status"] == "digesting"
     assert sum(len(session.added) for session in sessions) == 1
+    assert {"digestion_status": "ready", "digestion_error": rag.NOT_SEARCHABLE}.items() <= (
+        next(s.values for s in reversed(sessions) if s.values).items()
+    )

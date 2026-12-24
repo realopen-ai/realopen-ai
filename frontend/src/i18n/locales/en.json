@@ -1139,6 +1139,8 @@
   "workspace.documents.indexFailed": "Indexing failed",
   "workspace.documents.retryIndex": "Retry indexing",
   "workspace.documents.reindexKept": "Re-indexing did not finish. The previous index is still in use. Check that the embedding model is available, then try again.",
+  "workspace.documents.notSearchable": "Not searchable yet",
+  "workspace.documents.notSearchableDescription": "The text is saved, but the embedding model did not answer, so search cannot find it. Check that the model is available, then re-index the document.",
   "workspace.documents.notIndexed": "Not indexed",
   "workspace.documents.notIndexedDescription": "The file is stored but not searchable by the AI.",
   "workspace.documents.indexForRag": "Index for RAG",

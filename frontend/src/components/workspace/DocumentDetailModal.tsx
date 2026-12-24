@@ -30,6 +30,8 @@ import {
   updateDocument,
   getDocumentPages,
   documentPageUrl,
+  getDocument,
+  isSearchable,
   reindexDocumentStream,
   removeDocumentKnowledge,
   type DocumentDTO,
@@ -197,7 +199,8 @@ export function DocumentDetailModal({
         setAction(null);
         setProgress(null);
         setReindexFailed(true);
-        onChanged(null); // refresh the list to get the failed status
+        // Show the current status; the window stays open for the message.
+        void getDocument(doc.id).then(onChanged);
       },
     });
   };
@@ -563,6 +566,25 @@ export function DocumentDetailModal({
                         {progress.details}
                       </p>
                     )}
+                  </div>
+                ) : isReady && !isSearchable(doc) ? (
+                  <div className="space-y-2.5 rounded-lg border border-warning/25 bg-warning/5 px-3.5 py-3">
+                    <div className="flex items-center gap-1.5 text-[13px] font-medium text-warning">
+                      <AlertCircle className="h-4 w-4" />{" "}
+                      {t("workspace.documents.notSearchable")}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {t("workspace.documents.notSearchableDescription")}
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      onClick={handleReindex}
+                      disabled={action !== null}
+                    >
+                      <RefreshCw />
+                      {t("workspace.documents.reindex")}
+                    </Button>
                   </div>
                 ) : isReady ? (
                   <div className="space-y-2.5 rounded-lg border border-success/25 bg-success/5 px-3.5 py-3">

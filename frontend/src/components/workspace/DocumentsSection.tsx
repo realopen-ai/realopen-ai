@@ -35,6 +35,7 @@ import {
   type DocumentDTO,
   type DocumentScope,
   type DigestProgress,
+  isSearchable,
 } from "@/api/documentsClient";
 import { fetchConversations, type ConversationDTO } from "@/api/client";
 import { DocumentDetailModal } from "@/components/workspace/DocumentDetailModal";
@@ -181,6 +182,17 @@ function sortDocs(docs: DocumentDTO[], key: SortKey): DocumentDTO[] {
 
 function RagStatus({ doc }: { doc: DocumentDTO }) {
   useT();
+  if (doc.digestion_status === "ready" && !isSearchable(doc)) {
+    return (
+      <span
+        className="inline-flex items-center gap-1 text-xs text-warning"
+        title={t("workspace.documents.notSearchableDescription")}
+      >
+        <AlertCircle className="h-3 w-3" />{" "}
+        {t("workspace.documents.notSearchable")}
+      </span>
+    );
+  }
   if (doc.digestion_status === "ready") {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-success">
@@ -577,7 +589,23 @@ function UploadDialog({
         )}
 
         {/* Done badge */}
-        {doneDoc && (
+        {doneDoc && !isSearchable(doneDoc) && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 px-3.5 py-2.5"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+            <div className="text-[12.5px]">
+              <p className="font-medium text-warning">
+                {t("workspace.documents.notSearchable")}
+              </p>
+              <p className="text-muted-foreground">
+                {t("workspace.documents.notSearchableDescription")}
+              </p>
+            </div>
+          </div>
+        )}
+        {doneDoc && isSearchable(doneDoc) && (
           <div className="flex items-start gap-2 rounded-lg border border-success/30 bg-success/5 px-3.5 py-2.5">
             <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
             <div className="text-[12.5px]">

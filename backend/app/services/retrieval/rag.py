@@ -1080,6 +1080,11 @@ def resolve_document_path(relative_path: str) -> Path:
 # ---------------------------------------------------------------------------
 
 
+# Stored as the error of a "ready" document: its text is saved, but search
+# cannot find it because the embedding model did not answer.
+NOT_SEARCHABLE = "embedding_unavailable"
+
+
 async def digest_document(
     db: AsyncSession,
     *,
@@ -1404,7 +1409,8 @@ async def digest_document(
         for chunk, emb in zip(all_chunks, embeddings):
             chunk._embedding = emb  # type: ignore[attr-defined]
         missing = sum(emb is None for emb in embeddings)
-        if old_embedded and missing > max(old_missing, len(all_chunks) // 10):
+        few_missing = len(all_chunks) // 10
+        if old_embedded and missing > max(old_missing, few_missing):
             raise RuntimeError(
                 "The embedding model did not answer, so the previous index was kept. "
                 "Check that the model is available and try again."
@@ -1501,7 +1507,7 @@ async def digest_document(
                     total_chunks=len(all_chunks),
                     total_images=len(image_chunks),
                     digestion_status="ready",
-                    digestion_error=None,
+                    digestion_error=NOT_SEARCHABLE if missing > few_missing else None,
                 )
             )
             await db3.execute(stmt)

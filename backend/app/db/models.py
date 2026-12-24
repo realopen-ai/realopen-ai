@@ -656,6 +656,7 @@ class Document(Base):
       digesting → extraction/chunking/embedding in progress
       ready    → chunks created, searchable
       failed   → see `digestion_error`
+    A "ready" document with a `digestion_error` is saved but not searchable.
     """
 
     __tablename__ = "documents"
