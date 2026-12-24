@@ -75,6 +75,7 @@ import { StudioLibrary } from "./StudioLibrary";
 import { audioQueue } from "@/lib/audioQueue";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { formatNumber } from "@/lib/format";
+import { jobText } from "@/lib/jobText";
 
 const field =
   "w-full min-w-0 rounded-lg border border-border/70 bg-background/70 px-3 py-2.5 text-[13px] outline-none transition-colors focus:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50";
@@ -638,7 +639,8 @@ function CreateImages({
       }
       if (model?.multi_reference) {
         await prepareImageModel(model.id, controller.signal, (message) => {
-          if (mounted.current && !controller.signal.aborted) setStatus(message);
+          if (mounted.current && !controller.signal.aborted)
+            setStatus(jobText(message));
         });
         const cfg = await imagesClient.config(controller.signal);
         if (mounted.current && !controller.signal.aborted) {
@@ -653,7 +655,8 @@ function CreateImages({
         (event) => {
           if (controller.signal.aborted || !mounted.current) return;
           if (event.event === "pull_error") failure = String(event.error);
-          if (event.event === "pull_status") setStatus(String(event.status));
+          if (event.event === "pull_status")
+            setStatus(jobText(String(event.status)));
         },
         controller.signal,
       );
@@ -1736,7 +1739,7 @@ function CreateImages({
                       <Loader2 className="size-3.5 animate-spin text-primary" />
                     )}
                     <span className="min-w-0 flex-1 break-words text-muted-foreground">
-                      {currentJob?.message ||
+                      {jobText(currentJob?.message ?? "") ||
                         (busy ? t("images.preparing") : status)}
                     </span>
                     {busy && (

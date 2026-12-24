@@ -17,6 +17,7 @@ import { AudioPlayer } from "@/components/ui/AudioPlayer";
 import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { Button } from "@/components/ui/button";
 import { confirmDialog } from "@/lib/appDialogs";
+import { jobText } from "@/lib/jobText";
 import { useT } from "@/store/settingsStore";
 
 export function TranscriptionStudio({ active }: { active: boolean }) {
@@ -507,7 +508,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
               {selected
                 ? transcriptionPending(selected)
                   ? t("transcribe.processing")
-                  : selected.message
+                  : jobText(selected.message)
                 : t("transcribe.empty")}
             </p>
             {selected && transcriptionPending(selected) && (
