@@ -27,6 +27,7 @@ const SERVER_MESSAGES = new Map(
     "Wait for the current response to finish": "errors.waitForResponse",
     "Finish the current turn before saving this chat": "errors.waitForResponse",
     "Workspace quota exceeded": "errors.workspaceFull",
+    "Upload exceeds the 25 MB limit": "errors.sandboxFileTooLarge",
     "Voice is disabled": "errors.voiceOff",
     "Enable Voice before preparing a voice.": "errors.voiceOff",
     "Enable Image Generation to create images.": "errors.imagesOff",
