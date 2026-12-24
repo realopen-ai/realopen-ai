@@ -789,7 +789,8 @@ def _draft_faults(parts: list[str], slide_count: Optional[int]) -> int:
     Small models sometimes write a whole deck of one-line slides, or stop after
     a few. A single thin slide can be deliberate, so it does not count.
     """
-    slides = [_parse_slides(part)[0] for part in parts]
+    # Parsed together: the sentences of a paragraph count, except on the first slide.
+    slides = _parse_slides("\n---\n".join(parts))
     end = _deck_end(slides)
     content = [
         slide
