@@ -34,23 +34,6 @@ class Crop(BaseModel):
         return self
 
 
-def color_labels(stream):
-    """The matrix, primaries and transfer of a video, completed when some are missing.
-
-    A video without a label is read as browsers read it, by its height.
-    """
-    matrix = stream.get("color_space")
-    if matrix not in ("bt709", "smpte170m", "bt470bg", "bt2020nc"):
-        matrix = "smpte170m" if stream["height"] < 720 else "bt709"
-    usual = {"bt470bg": ("bt470bg", "smpte170m"), "bt2020nc": ("bt2020", "bt2020-10")}
-    names = zip(("color_primaries", "color_transfer"), usual.get(matrix, (matrix, matrix)))
-    given = [
-        default if stream.get(name) in (None, "unknown", "reserved") else stream[name]
-        for name, default in names
-    ]
-    return (matrix, *given)
-
-
 class Color(BaseModel):
     """Adjustments with the meaning of the CSS filters used by the preview."""
 
@@ -200,6 +183,9 @@ async def publish(
         staged = Path(directory) / "asset"
         staged.mkdir()
         await asyncio.to_thread(shutil.copyfile, source, staged / "media")
+        label = media_converter.label_filter(
+            await media_converter.probe_colors(staged / "media"), video=False
+        )
         await media_ffmpeg.run(
             [
                 "-protocol_whitelist",
@@ -212,8 +198,9 @@ async def publish(
                 "0:V:0",
                 "-frames:v",
                 "1",
-                "-vf",
-                "scale=384:240:force_original_aspect_ratio=decrease",
+                *media_converter.picture_options(
+                    [label, "scale=384:240:force_original_aspect_ratio=decrease"], "jpg"
+                ),
                 "-threads",
                 "1",
                 str(staged / "poster.jpg"),
@@ -264,13 +251,13 @@ def delete(ident):
 
 
 def edit_arguments(
-    source, info, options, destination, replacement=None, subtitle_file=None, labels=None
+    source, info, options, destination, replacement=None, subtitle_file=None, colors=None
 ):
     end = min(options.end or info["duration"], info["duration"])
     if options.start >= end:
         raise ValueError("Trim range is outside the video")
     duration = (end - options.start) / options.speed
-    filters = []
+    filters = [media_converter.label_filter(colors, video=True)]
     if options.crop:
         crop = options.crop
         width = max(2, int(info["width"] * crop.width) // 2 * 2)
@@ -283,7 +270,7 @@ def edit_arguments(
         filters.append("scale=-2:720:flags=lanczos")
     filters.append("pad=ceil(iw/2)*2:ceil(ih/2)*2")
     if options.color:
-        filters.extend(options.color.filters(labels))
+        filters.extend(options.color.filters(media_converter.color_labels(colors)))
     if options.captions and options.captions.mode == "burn":
         filters.append("ass=filename=captions.ass")
     arguments = [
@@ -441,11 +428,9 @@ async def edit(ident, options, progress=None):
                         width / height,
                     )
             destination = staging / "output.mp4"
-            labels = None
-            if options.color:
-                labels = color_labels(await media_converter.probe_colors(file(ident)))
+            colors = await media_converter.probe_colors(file(ident))
             arguments, duration = edit_arguments(
-                file(ident), info, options, destination, replacement, subtitle_file, labels
+                file(ident), info, options, destination, replacement, subtitle_file, colors
             )
             await media_ffmpeg.run(
                 arguments,
@@ -492,6 +477,8 @@ async def extract_frame(ident, position, format="png"):
     async with media_ffmpeg.slots:
         with tempfile.TemporaryDirectory(prefix="studio-video-frame-") as directory:
             target = Path(directory) / ("frame.png" if format == "png" else "frame.jpg")
+            label = media_converter.label_filter(await media_converter.probe_colors(file(ident)))
+            picture = media_converter.picture_options([label], format)
             await media_ffmpeg.run(
                 [
                     "-protocol_whitelist",
@@ -506,6 +493,7 @@ async def extract_frame(ident, position, format="png"):
                     "0:V:0",
                     "-frames:v",
                     "1",
+                    *picture,
                     "-threads",
                     "1",
                     str(target),
@@ -530,6 +518,7 @@ async def extract_frame(ident, position, format="png"):
                         str(file(ident)),
                         "-map",
                         "0:V:0",
+                        *picture,
                         "-update",
                         "1",
                         "-threads",
