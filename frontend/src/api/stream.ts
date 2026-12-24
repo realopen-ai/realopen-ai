@@ -360,6 +360,12 @@ export async function streamChatWithFiles(
 }
 
 class StreamDisconnected extends Error {}
+/** The server could not be reached, as when a phone changes network. */
+class ServerUnreachable extends StreamDisconnected {}
+
+const MAX_RECONNECTS = 3;
+/** About 25 seconds: the answer continues on the server in the meantime. */
+const MAX_UNREACHABLE_RECONNECTS = 8;
 
 function reconnectDelay(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -399,21 +405,24 @@ async function consumeChatStream(
       if (controller.signal.aborted)
         throw new DOMException("Stream interrupted", "AbortError");
       if (reconnect) {
-        await reconnectDelay(250 * 2 ** (failures - 1), controller.signal);
+        await reconnectDelay(
+          Math.min(250 * 2 ** (failures - 1), 5000),
+          controller.signal,
+        );
         try {
           response = await fetch(
             `/api/chat/stream/${encodeURIComponent(conversationId!)}/events?after=${cursor.after}`,
             { signal: controller.signal },
           );
         } catch (error) {
-          throw new StreamDisconnected(
+          throw new ServerUnreachable(
             error instanceof Error ? error.message : "Connection lost",
           );
         }
         if (!response.ok) {
           const message = `Cannot resume chat stream: HTTP ${response.status}`;
           if (response.status >= 500 || response.status === 429)
-            throw new StreamDisconnected(message);
+            throw new ServerUnreachable(message);
           throw new Error(message);
         }
         if (
@@ -437,7 +446,11 @@ async function consumeChatStream(
         throw error;
       if (cursor.after > previous) failures = 0;
       previous = cursor.after;
-      if (++failures > 3) throw error;
+      const limit =
+        error instanceof ServerUnreachable
+          ? MAX_UNREACHABLE_RECONNECTS
+          : MAX_RECONNECTS;
+      if (++failures > limit) throw error;
       reconnect = true;
     }
   }
