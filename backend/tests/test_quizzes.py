@@ -14,6 +14,7 @@ from app.db.models import QuizAttempt
 from app.learn.quizzes import QuizInput, Question, attempt_dict
 from app.learn.quiz_grading import grade
 from app.services.inference import model_prefs, providers
+from app.api import quizzes as quizzes_api
 from app.api.quizzes import router
 from app.db.session import get_db
 from app.db.models import Flashcard, FlashcardProgress, FlashcardReview
@@ -580,3 +581,14 @@ async def test_no_cloud_grading(monkeypatch):
     monkeypatch.setattr(providers, "chat_once", mock)
     assert (await grade([q], {q["id"]: "4"}))[q["id"]]["correct"] is None
     mock.assert_not_called()
+
+
+def test_older_quizzes_stay_reachable_page_by_page(client, monkeypatch):
+    monkeypatch.setattr(quizzes_api, "PAGE_SIZE", 2)
+    created = {create(client)[0]["id"] for _ in range(5)}
+    pages = [
+        [quiz["id"] for quiz in client.get(f"/api/learn/quizzes?offset={offset}").json()]
+        for offset in (0, 2, 4, 6)
+    ]
+    assert [len(page) for page in pages] == [2, 2, 1, 0]
+    assert {quiz for page in pages for quiz in page} == created
