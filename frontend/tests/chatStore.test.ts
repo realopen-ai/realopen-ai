@@ -299,6 +299,52 @@ test("loadConversations() fetches active + archived lists and preserves loaded m
   }
 });
 
+test("older conversations are loaded on request and a failure keeps the list", async () => {
+  reset({ conversations: [] });
+  useChatStore.setState({
+    conversationLimits: { active: 50, archived: 100 },
+    hasMoreConversations: { active: false, archived: false },
+  });
+  const chats = Array.from({ length: 70 }, (_, i) => ({
+    id: `c${i}`,
+    title: `Chat ${i}`,
+    model: null,
+    createdAt: i,
+    updatedAt: i,
+  }));
+  let works = true;
+  const mock = installFetch((url) => {
+    if (!works) return jsonResponse({}, 500);
+    const query = new URL(url, "http://localhost").searchParams;
+    return jsonResponse({
+      conversations:
+        query.get("archived") === "true"
+          ? []
+          : chats.slice(0, Number(query.get("limit"))),
+    });
+  });
+  try {
+    const store = useChatStore.getState();
+    await store.loadConversations();
+    assert.equal(useChatStore.getState().conversations.length, 50);
+    assert.equal(useChatStore.getState().hasMoreConversations.active, true);
+
+    await store.loadMoreConversations("active");
+    assert.equal(useChatStore.getState().conversations.length, 70);
+    assert.equal(useChatStore.getState().hasMoreConversations.active, false);
+
+    // A refresh keeps the older ones, and so does one that fails.
+    await store.loadConversations();
+    assert.equal(useChatStore.getState().conversations.length, 70);
+    works = false;
+    await store.loadConversations();
+    assert.equal(useChatStore.getState().conversations.length, 70);
+    assert.equal(useChatStore.getState().isLoadingConversations, false);
+  } finally {
+    mock.restore();
+  }
+});
+
 test("createConversation() prefers the backend and falls back to a local id", async () => {
   reset({ selectedModel: "qwen3:4b" });
   let backendWorks = true;
