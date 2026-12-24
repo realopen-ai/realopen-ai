@@ -15,6 +15,7 @@ from app.services.artifacts.excel_labels import (
     TRANSLATED_PATTERNS,
 )
 from app.services.artifacts.excel_translate import (
+    english_choices,
     request_language,
     translate_categories,
     translate_template,
@@ -88,6 +89,27 @@ CASES = [
     ("price_list", {}),
     ("price_list", {"vat_rate": 0.2, "products": [{"name": "~n", "cost": 5, "price": 9}]}),
     ("savings_goal", {"target_amount": 900, "current_saved": 100, "monthly_contribution": 300}),
+    ("timesheet", {}),
+    (
+        "timesheet",
+        {
+            "employee": "~e",
+            "hourly_rate": 20,
+            "week_start": "2026-01-05",
+            "entries": [{"project": "~p", "mon": 9, "tue": 13}, {"project": "~q", "wed": 30}],
+        },
+    ),
+    ("subscription_tracker", {}),
+    (
+        "subscription_tracker",
+        {
+            "subscriptions": [
+                {"name": "~a", "category": "~c", "amount": 90, "cycle": "yearly"},
+                {"name": "~b", "amount": 5, "active": False},
+                {"name": "~d", "amount": 5, "cycle": "weekly", "next_renewal": "2030-01-05"},
+            ]
+        },
+    ),
 ]
 SETTINGS = {"type", "fill", "operator", "number_format", "error_style", "cell", "start_cell"}
 # Same spelling in French, formats and alignments.
@@ -201,6 +223,10 @@ def test_request_language(text, language):
         ("أنشئ فاتورة للعميل أطلس", "invoice"),
         ("جدول سداد القرض", "amortization"),
         ("ميزانية شهرية", "budget"),
+        ("Fais une feuille d'heures pour cette semaine", "timesheet"),
+        ("Un tableau pour suivre mes abonnements", "subscription_tracker"),
+        ("جدول لتسجيل ساعات العمل", "timesheet"),
+        ("جدول لمتابعة الاشتراكات", "subscription_tracker"),
     ],
 )
 def test_french_and_arabic_requests_reach_the_templates(request_text, pattern):
@@ -257,6 +283,49 @@ def test_common_english_categories_are_translated_unless_the_user_wrote_them(lan
     assert translate_categories(params, "en", "") is params
 
 
+@pytest.mark.parametrize(
+    "cycle,status,expected",
+    [
+        ("annuel", "résilié", ("yearly", False)),
+        ("Annuelle", "Actif", ("yearly", True)),
+        ("hebdomadaire", "non", ("weekly", False)),
+        ("par mois", None, ("monthly", True)),
+        ("سنوي", "ملغى", ("yearly", False)),
+        ("أسبوعي", "نشط", ("weekly", True)),
+        ("yearly", "cancelled", ("yearly", False)),
+    ],
+)
+@pytest.mark.asyncio
+async def test_choices_written_in_french_or_arabic_are_understood(
+    monkeypatch, cycle, status, expected
+):
+    entry = {"name": "annuel", "amount": 300, "cycle": cycle, "active": status}
+
+    async def reply(messages, **kwargs):
+        params = {"subscriptions": [entry]}
+        return json.dumps({"pattern": "subscription_tracker", "params": params})
+
+    monkeypatch.setattr(excel_gen, "_call_llm", reply)
+    spec, _ = await excel_gen._try_pattern_spec("Track my subscriptions", "")
+    row = spec["sheets"][0]["tables"][0]["rows"][0]
+    # The name is the user's own word.
+    assert (row[0], row[3], row[8]) == (
+        "annuel",
+        expected[0],
+        "Active" if expected[1] else "Cancelled",
+    )
+
+
+def test_every_translated_choice_is_understood():
+    """What the app writes in a dropdown is also what it can read back."""
+    keys = {"weekly": "cycle", "monthly": "cycle", "quarterly": "cycle", "yearly": "cycle"}
+    keys |= {"Active": "status", "Cancelled": "status", "in": "direction", "out": "direction"}
+    keys |= {"Personal": "paid_by", "Company": "paid_by", "Yes": "billable", "No": "billable"}
+    for choice, key in keys.items():
+        for word in CHOICES[choice]:
+            assert english_choices({key: word})[key].lower() == choice.lower(), word
+
+
 def test_tables_are_complete():
     assert set(KEYWORDS) == TRANSLATED_PATTERNS <= set(PATTERN_BUILDERS)
     for table in (CHOICES, LABELS, SHEETS):
@@ -295,19 +364,27 @@ def test_only_arabic_sheets_open_from_the_right(tmp_path):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "pattern,params,known",
+    [
+        ("expense_report", {"expenses": TRIP}, 50),
+        (*CASES[-3], 24),
+        (*CASES[-1], 90),
+    ],
+)
 @pytest.mark.skipif(not libreoffice.is_available(), reason="needs LibreOffice")
 async def test_translated_workbooks_calculate_the_same_numbers(
-    tmp_path, monkeypatch, excel_calculation
+    tmp_path, monkeypatch, excel_calculation, pattern, params, known
 ):
     monkeypatch.setattr(excel_recalc, "convert_legacy_document", excel_calculation)
-    params = {"expenses": TRIP}
     results = {}
     for language in ("en", "fr", "ar"):
         path = tmp_path / f"{language}.xlsx"
-        spec = spec_of("expense_report", params)
-        excel_gen._build_xlsx(translate_template(spec, "expense_report", language, params), path)
-        results[language] = list((await excel_recalc.calculate(path)).values())
-    assert 50 in results["en"]
+        spec = spec_of(pattern, params)
+        excel_gen._build_xlsx(translate_template(spec, pattern, language, params), path)
+        values = (await excel_recalc.calculate(path)).values()
+        results[language] = [value for value in values if not isinstance(value, str)]
+    assert known in results["en"]
     assert results["en"] == results["fr"] == results["ar"]
 
 
