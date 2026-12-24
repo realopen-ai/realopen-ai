@@ -308,10 +308,12 @@ def build_crm_pipeline_spec(params: dict) -> dict:
                 d["stage"],
                 d["value"],
                 d["probability"],
-                f'=IF(E{r}="",D{r},D{r}*E{r})',  # weighted = value x prob (else value)
+                # weighted = value x prob (else value); a lost deal is worth nothing
+                f'=IF(C{r}="Lost",0,IF(E{r}="",D{r},D{r}*E{r}))',
                 d["owner"],
                 d["expected_close"],
-                f'=IF(H{r}="","",H{r}-TODAY())',  # days to close (live TODAY() math)
+                # days to close (live TODAY() math), only for open deals
+                f'=IF(OR(H{r}="",C{r}="Won",C{r}="Lost"),"",H{r}-TODAY())',
             ]
         )
     if template_mode:
@@ -328,19 +330,19 @@ def build_crm_pipeline_spec(params: dict) -> dict:
                     None,
                     None,
                     None,
-                    f'=IF($D{r}="","",$D{r}*IF($E{r}="",1,$E{r}))',
+                    f'=IF($D{r}="","",IF($C{r}="Lost",0,$D{r}*IF($E{r}="",1,$E{r})))',
                     None,
                     None,
-                    f'=IF($H{r}="","",$H{r}-TODAY())',
+                    f'=IF(OR($H{r}="",$C{r}="Won",$C{r}="Lost"),"",$H{r}-TODAY())',
                 ]
             )
 
     log_notes = (
         "Weighted Value = Value x Probability when a probability is "
-        "given, otherwise the plain Value — type a probability into "
+        "given, otherwise the plain Value, and 0 for Lost deals — type a probability into "
         "column E and the weighted value recalculates. Days to Close = "
         "Expected Close - today (negative = overdue; overdue dates and "
-        "negative day counts turn red). Stage is chosen from the "
+        "negative day counts turn red; Won and Lost deals have none). Stage is chosen from the "
         "dropdown whose options live on the Stages sheet — edit or "
         "extend the list there and the dropdown grows with it. Won "
         "stages turn green and Lost stages red."
@@ -445,7 +447,10 @@ def build_crm_pipeline_spec(params: dict) -> dict:
                 "rules": [
                     {
                         "type": "formula",
-                        "formula": f'AND($H{first}<>"",$H{first}<TODAY())',
+                        "formula": (
+                            f'AND($H{first}<>"",$H{first}<TODAY(),'
+                            f'$C{first}<>"Won",$C{first}<>"Lost")'
+                        ),
                         "fill": "FFC7CE",
                         "font_color": "9C0006",
                     }
@@ -576,7 +581,7 @@ def build_crm_pipeline_spec(params: dict) -> dict:
             + "The stage labels in column A are also the "
             "dropdown list used by the Pipeline sheet's Stage column: "
             "add a row here and the dropdown grows with it. Overdue "
-            "counts deals whose expected close date is already in the "
+            "counts open deals whose expected close date is already in the "
             "past (live TODAY() comparison)."
         ),
     }

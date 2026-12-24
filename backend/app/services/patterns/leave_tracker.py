@@ -20,7 +20,8 @@ CALCULATION SEMANTICS (all LIVE formulas — nothing is frozen):
   planned(e)  = SUMIFS(duration, employee = e, status = "Planned")
   remaining(e)= entitlement + carried − booked (a blank entitlement
                 cell coerces to 0, so the row still computes)
-  duration(r) = IF(start or end blank, "", end − start + 1) — inclusive
+  duration(r) = IF(start or end blank, "", 0 when cancelled, else
+                end − start + 1) — inclusive
                 calendar days; a blank scaffold row stays blank
 
 TEMPLATE MODE: a request with no people yet ("create a leave tracker")
@@ -29,7 +30,7 @@ blank log rows, every formula already in place and guarded on the
 row's own key cell (`=IF($A5="","",…)`), dropdowns over all scaffold
 rows. Never invents employees or bookings (hard rule), never refuses
 for lack of data. Default reference values (Vacation / Sick / Unpaid
-leave types, Taken / Planned statuses) are vocabulary, not user data —
+leave types, Taken / Planned / Cancelled statuses) are vocabulary, not user data —
 they are always emitted.
 
 Every formula reference is computed from the actual layout rows this
@@ -87,6 +88,12 @@ MIN_EMPLOYEE_ROWS = 8  # blank Balances rows in template mode
 # Extra types offered in the Type dropdown on top of the request's own
 # words (deduped, comma-free — commas would corrupt the list source).
 DEFAULT_LEAVE_TYPES = ("Vacation", "Sick", "Unpaid")
+
+STATUSES = ("Taken", "Planned", "Cancelled")
+_STATUS_NAMES = {
+    **{status.lower(): status for status in STATUSES},
+    **dict.fromkeys(("canceled", "rejected", "declined", "refused", "denied"), "Cancelled"),
+}
 
 _LOG_SHEET = "Leave Log"
 _DATE_FMT = "yyyy-mm-dd"
@@ -157,11 +164,7 @@ def _normalize_log_entry(entry: Any) -> Optional[dict]:
         start, end = end, start
     leave_type = _clean_text(_pick(entry, "type", "leave_type", "category"), 30)
     status_raw = _pick(entry, "status", "state")
-    status = (
-        "Taken"
-        if isinstance(status_raw, str) and status_raw.strip().lower() == "taken"
-        else "Planned"
-    )
+    status = _STATUS_NAMES.get(str(status_raw).strip().lower(), "Planned")
     return {
         "employee": employee,
         "type": leave_type,
@@ -491,8 +494,9 @@ def build_leave_tracker_spec(params: dict) -> dict:
                 entry["end"] if entry else None,
                 # Duration = End − Start + 1 (inclusive); blank while
                 # Start or End is missing so empty scaffold rows show
-                # nothing instead of a column of zeros
-                '=IF(OR(C{r}="",D{r}=""),"",D{r}-C{r}+1)'.format(r=r),
+                # nothing instead of a column of zeros.
+                # A cancelled booking uses no days.
+                '=IF(OR(C{r}="",D{r}=""),"",IF(F{r}="Cancelled",0,D{r}-C{r}+1))'.format(r=r),
                 entry["status"] if entry else None,
             ]
         )
@@ -514,8 +518,8 @@ def build_leave_tracker_spec(params: dict) -> dict:
                 "cell": "A2",
                 "text": (
                     "One row per booking — Duration and the Balances tab "
-                    "fill themselves in. Status: Taken (already happened) "
-                    "or Planned."
+                    "fill themselves in. Status: Taken (already happened), "
+                    "Planned or Cancelled (uses no days)."
                 ),
                 "italic": True,
                 "font_color": MUTED,
@@ -579,12 +583,15 @@ def build_leave_tracker_spec(params: dict) -> dict:
             },
             {
                 "range": "F{r0}:F{rN}".format(r0=log_r0, rN=log_rN),
-                "values": ["Taken", "Planned"],
+                "values": list(STATUSES),
                 "allow_blank": True,
                 "prompt_title": "Status",
-                "prompt": "Taken = the leave already happened · Planned = booked ahead.",
+                "prompt": (
+                    "Taken = the leave already happened · Planned = booked ahead · "
+                    "Cancelled = uses no days."
+                ),
                 "error_title": "Invalid status",
-                "error": "Pick Taken or Planned.",
+                "error": "Pick Taken, Planned or Cancelled.",
                 "error_style": "stop",
             },
         ],
@@ -608,6 +615,14 @@ def build_leave_tracker_spec(params: dict) -> dict:
                         "font_color": CF_AMBER_TEXT,
                         "stop_if_true": False,
                     },
+                    {
+                        "type": "cell_is",
+                        "operator": "equal",
+                        "value": "Cancelled",
+                        "fill": CF_RED_FILL,
+                        "font_color": CF_RED_TEXT,
+                        "stop_if_true": False,
+                    },
                 ],
             },
         ],
@@ -620,7 +635,7 @@ def build_leave_tracker_spec(params: dict) -> dict:
         "notes": (
             "Duration = End − Start + 1 (inclusive calendar days) and "
             "stays blank while Start or End is missing, so empty rows "
-            "never inflate the totals. Employee names come live from the "
+            "never inflate the totals. A cancelled booking counts 0 days. Employee names come live from the "
             "Balances tab; Type and Status are dropdowns. The total row "
             "sums all booked days; the Balances tab splits them into "
             "Taken vs Planned per employee."
