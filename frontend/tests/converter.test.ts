@@ -158,6 +158,7 @@ test("converter previews browser-friendly images, animation, audio and video, le
     assert.equal(conversionPreviewKind(format), "audio");
   for (const format of ["mp4", "webm"] as const)
     assert.equal(conversionPreviewKind(format), "video");
+  assert.equal(conversionPreviewKind("pdf"), "pdf");
   assert.equal(conversionPreviewKind("tiff"), null);
 });
 
@@ -167,7 +168,7 @@ test("converter sends a target size only to formats that support one", async () 
   const target = { ...options, target_mb: 5 };
   assert.equal(requestOptions({ ...target, format: "mp4" }).target_mb, 5);
   assert.equal(requestOptions({ ...target, format: "png" }).target_mb, null);
-  assert.equal(requestOptions({ ...options, format: "mp4" }).target_mb, null);
+  assert.deepEqual(requestOptions(options), options);
   for (const [target_mb, valid] of [
     [null, true],
     [0.05, true],
@@ -196,4 +197,75 @@ test("converter reports the space saved, never an increase", async () => {
   assert.equal(saved(99.9, 100), null);
   assert.equal(saved(25), null);
   assert.throws(() => parseResult({ ...result, source_size: NaN }, id));
+});
+
+test("converter turns PDF pages into images and only images into PDFs", async () => {
+  const { requestOptions, resultLabel, resultPreviewKind } =
+    await import("../src/api/converterClient.ts");
+  const pdf = { ...source, kind: "document" as const, pages: 3 };
+  assert.deepEqual(parseSource(pdf), pdf);
+  assert.throws(() => parseSource({ ...pdf, pages: undefined }));
+  assert.throws(() => parseSource({ ...pdf, pages: 0 }));
+  assert.equal(compatible(pdf, "image"), true);
+  for (const kind of ["audio", "video", "animation"] as const)
+    assert.equal(compatible(pdf, kind), false);
+  assert.equal(compatible(pdf, "document"), true);
+  assert.equal(compatible(source, "document"), true);
+  assert.equal(compatible({ ...source, kind: "video" }, "document"), false);
+  const target = { ...options, format: "jpeg" as const, target_mb: 1 };
+  assert.equal(requestOptions(target, source).target_mb, 1);
+  assert.equal(requestOptions(target, pdf).target_mb, null);
+  const compress = { ...target, format: "pdf" as const };
+  assert.equal(requestOptions(compress, pdf).target_mb, 1);
+  assert.equal(requestOptions(compress, source).target_mb, null);
+  const zip = { ...parseResult(result, id), filename: "photo.zip" };
+  assert.equal(resultPreviewKind(zip), null);
+  assert.equal(resultLabel(zip), "PNG · ZIP");
+  assert.equal(resultPreviewKind(parseResult(result, id)), "image");
+});
+
+test("converter combines images in order and accepts only a PDF back", async () => {
+  const original = globalThis.fetch;
+  const ids = [id, id.replace(/1$/, "2")];
+  let type = "application/pdf";
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, "/api/studio/converter/combine");
+    assert.deepEqual(JSON.parse(String(init?.body)), { ids });
+    return new Response("%PDF-", { headers: { "Content-Type": type } });
+  };
+  try {
+    const signal = new AbortController().signal;
+    assert.equal((await converterClient.combine(ids, signal)).size, 5);
+    type = "text/html";
+    await assert.rejects(converterClient.combine(ids, signal));
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("converter frames a source only when it is really a PDF", async () => {
+  const { sourcePreviewKind } = await import("../src/api/converterClient.ts");
+  const pdf = { ...source, kind: "document" as const, pages: 1 };
+  assert.equal(sourcePreviewKind(pdf, { type: "application/pdf" }), "pdf");
+  for (const type of ["text/html", "image/svg+xml", ""])
+    assert.equal(sourcePreviewKind(pdf, { type }), null);
+  const animation = { ...source, kind: "animation" as const };
+  assert.equal(sourcePreviewKind(animation, { type: "image/gif" }), "image");
+  assert.equal(sourcePreviewKind(source, { type: "image/png" }), "image");
+});
+
+test("converter offers frame intervals only for images made from moving pictures", async () => {
+  const { canTakeFrames, requestOptions } =
+    await import("../src/api/converterClient.ts");
+  const video = { ...source, kind: "video" as const };
+  assert.equal(canTakeFrames("jpeg", video), true);
+  assert.equal(canTakeFrames("png", { ...source, kind: "animation" }), true);
+  assert.equal(canTakeFrames("mp4", video), false);
+  assert.equal(canTakeFrames("png", source), false);
+  const target = { ...options, format: "jpeg" as const, target_mb: 1 };
+  // A size limit applies to one image, not to a ZIP of frames.
+  const frames = { ...target, frame_every: 5 };
+  assert.equal(requestOptions(frames, video).target_mb, null);
+  assert.equal(requestOptions(frames, source).target_mb, 1);
+  assert.equal(requestOptions(target, video).target_mb, 1);
 });

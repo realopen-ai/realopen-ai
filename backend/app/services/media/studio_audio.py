@@ -45,7 +45,7 @@ def wav_duration(source):
     return duration
 
 
-def publish(staged, text, voice, duration, *, normalized=None):
+def publish(staged, text, voice, duration, *, normalized=None, original_duration=None):
     ident = uuid4()
     record = {
         "id": str(ident),
@@ -59,6 +59,7 @@ def publish(staged, text, voice, duration, *, normalized=None):
         record.update(
             original_url=f"/api/studio/audio-enhance/{ident}/original",
             normalized=normalized,
+            original_duration=original_duration or duration,
         )
     (staged / "clip.json").write_text(json.dumps(record), encoding="utf-8")
     staged.replace(folder(ident))

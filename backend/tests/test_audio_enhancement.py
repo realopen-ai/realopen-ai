@@ -103,3 +103,74 @@ def test_noise_reduction_keeps_a_transient_at_the_same_position(client):
         samples = list(struct.iter_unpack("<h", wav.readframes(frames)))
     assert frames == 48000
     assert max(range(frames), key=lambda index: abs(samples[index][0])) == 47500
+
+
+def tone(seconds, amplitude, hiss=0):
+    rate = 48000
+    return b"".join(
+        struct.pack(
+            "<h",
+            round(
+                amplitude * math.sin(2 * math.pi * 440 * index / rate)
+                + hiss * math.sin(2 * math.pi * 3111 * index / rate)
+            ),
+        )
+        for index in range(round(rate * seconds))
+    )
+
+
+def shorten(client, source, **options):
+    data = {"noise": "off", "normalize": "false", "pauses": "natural", **options}
+    response = client.post(
+        "/api/studio/audio-enhance/upload",
+        files={"file": ("talk.wav", source, "audio/wav")},
+        data=data,
+    )
+    assert response.status_code == 200, response.text
+    clip = response.json()
+    audio = client.get(clip["audio_url"])
+    with wave.open(io.BytesIO(audio.content)) as wav:
+        frames = wav.getnframes()
+        samples = [value for (value,) in struct.iter_unpack("<h", wav.readframes(frames))]
+    assert clip["duration"] == pytest.approx(frames / 48000)
+    return clip, samples
+
+
+# Loud and quiet recordings, both with room noise during the pauses.
+@pytest.mark.parametrize("voice,hiss", [(9000, 40), (600, 3)])
+@pytest.mark.parametrize("pauses,kept", [("natural", 0.7), ("tight", 0.3)])
+def test_long_pauses_are_shortened_and_speech_is_kept(client, voice, hiss, pauses, kept):
+    pcm = tone(1, voice, hiss) + tone(3, 0, hiss) + tone(1, voice, hiss) + tone(0.25, 0, hiss)
+    pcm += tone(1, voice, hiss)
+    clip, samples = shorten(client, make_wav(pcm), pauses=pauses)
+    assert clip["original_duration"] == pytest.approx(6.25)
+    assert clip["duration"] == pytest.approx(3.25 + kept, abs=0.12)
+    loud = sum(abs(value) > voice / 2 for value in samples)
+    source = [value for (value,) in struct.iter_unpack("<h", pcm)]
+    assert loud == pytest.approx(sum(abs(value) > voice / 2 for value in source), rel=0.02)
+
+
+def test_pauses_can_be_shortened_together_with_the_other_enhancements(client):
+    pcm = tone(1, 1200, 8) + tone(3, 0, 8) + tone(1, 1200, 8)
+    clip, samples = shorten(client, make_wav(pcm), noise="light", normalize="true")
+    assert clip["normalized"] is True and clip["duration"] < 3
+    assert max(samples) > 1200
+
+
+def test_silence_at_both_ends_is_shortened(client):
+    clip, _ = shorten(client, make_wav(tone(3, 0, 8) + tone(2, 3000, 8) + tone(3, 0, 8)))
+    assert clip["duration"] == pytest.approx(3.4, abs=0.15)
+
+
+def test_a_silent_recording_keeps_its_length(client):
+    clip, _ = shorten(client, make_wav(b"\0\0" * 96000))
+    assert clip["duration"] == clip["original_duration"] == 2
+
+
+def test_at_least_one_enhancement_is_required(client):
+    response = client.post(
+        "/api/studio/audio-enhance/upload",
+        files={"file": ("a.wav", sample_wav(100), "audio/wav")},
+        data={"noise": "off", "normalize": "false"},
+    )
+    assert response.status_code == 422

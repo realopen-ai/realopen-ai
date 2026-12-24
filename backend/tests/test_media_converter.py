@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import time
 import wave
+import zipfile
 
 import pytest
 from fastapi import FastAPI
@@ -530,3 +531,58 @@ def test_target_size_is_only_accepted_where_it_works():
     for format, target in (("png", 1), ("mp3", 1), ("gif", 1), ("mp4", 0), ("mp4", 500)):
         with pytest.raises(ValidationError):
             media.Options(format=format, target_mb=target)
+
+
+def frames_of(data):
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return {name: Image.open(io.BytesIO(archive.read(name))) for name in archive.namelist()}
+
+
+@real
+@pytest.mark.parametrize("format", ["png", "jpeg", "webp"])
+def test_video_frames_are_exported_at_the_chosen_interval(client, tmp_path, format):
+    info = upload(client, moving_video(tmp_path / "clip.mp4", 7), "Holiday.mp4")
+    result, data = convert(client, info, format, frame_every=2, max_edge=640)
+    assert result["filename"] == "holiday.zip"
+    frames = frames_of(data)
+    extension = {"jpeg": "jpg"}.get(format, format)
+    assert list(frames) == [
+        f"{number + 1:03}-00m{number * 2:02}s.{extension}" for number in range(4)
+    ]
+    assert {image.size for image in frames.values()} == {(640, 360)}
+    assert len({image.convert("RGB").tobytes() for image in frames.values()}) == 4
+    assert [path.name for path in media.folder(info["id"]).iterdir() if path.is_dir()] == []
+
+
+@real
+def test_video_frames_show_the_named_moment_of_the_chosen_segment(client, tmp_path):
+    source = tmp_path / "colors.mp4"
+    colors = ["red", "lime", "blue", "white"]
+    inputs = [
+        part
+        for color in colors
+        for part in ("-f", "lavfi", "-i", f"color={color}:s=64x48:r=10:d=1")
+    ]
+    joined = "".join(f"[{index}:v]" for index in range(4)) + "concat=n=4:v=1:a=0"
+    command = [shutil.which("ffmpeg"), "-v", "error", *inputs, "-filter_complex", joined]
+    subprocess.run([*command, "-pix_fmt", "yuv420p", str(source)], check=True, capture_output=True)
+    info = upload(client, source.read_bytes())
+    _, data = convert(client, info, "png", frame_every=1, trim_start=1, trim_end=2.9)
+    frames = frames_of(data)
+    assert list(frames) == ["001-00m01s.png", "002-00m02s.png"]
+    pixels = [image.convert("RGB").getpixel((9, 9)) for image in frames.values()]
+    assert pixels[0][1] > 200 and pixels[0][2] < 60
+    assert pixels[1][2] > 200 and pixels[1][1] < 60
+
+
+@real
+def test_too_many_frames_are_refused_and_images_ignore_the_interval(client, tmp_path, monkeypatch):
+    info = upload(client, moving_video(tmp_path / "clip.mp4", 5))
+    monkeypatch.setattr(media, "MAX_FRAMES", 3)
+    response = client.post(
+        f"/api/studio/converter/{info['id']}/convert", json={"format": "png", "frame_every": 1}
+    )
+    event = json.loads(response.text.splitlines()[-1])
+    assert event["event"] == "error" and "too many images" in event["message"]
+    result, _ = convert(client, upload(client, png()), "jpeg", frame_every=1)
+    assert result["filename"].endswith(".jpg")
