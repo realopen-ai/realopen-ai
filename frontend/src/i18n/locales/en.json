@@ -802,6 +802,7 @@
   "brain.memories.save": "Save",
   "brain.memories.duplicate": "This is already remembered.",
   "brain.memories.saveError": "Could not save the memory. Try again.",
+  "brain.memories.deleteError": "Could not delete the memory. Try again.",
   "brain.memories.cancel": "Cancel",
   "brain.memories.textPlaceholder": "Enter a fact to remember...",
   "brain.memories.category": "Category",
