@@ -869,3 +869,25 @@ class TestInventoryRouting:
         assert result["formula_count"] > 200
         assert "inventory template" in result["summary"]
         assert (tmp_path / f"{result['report_id']}.xlsx").exists()
+
+
+def test_categories_and_places_used_by_items_are_listed():
+    params = inv.coerce_inventory_params(
+        {
+            "items": [
+                {"name": "Ring", "category": "Jewelry", "location": "Safe"},
+                {"name": "Watch", "category": "jewelry", "location": "safe"},
+                {"name": "Saw", "category": "tools", "location": None},
+            ]
+        }
+    )
+    assert params["categories"] == [*inv.DEFAULT_CATEGORIES, "Jewelry"]
+    assert params["locations"] == [*inv.DEFAULT_LOCATIONS, "Safe"]
+
+
+def test_a_full_category_list_is_not_extended():
+    names = [f"Category {n}" for n in range(inv.MAX_CATEGORY_ROWS)]
+    params = inv.coerce_inventory_params(
+        {"categories": names, "items": [{"name": "Ring", "category": "Jewelry"}]}
+    )
+    assert params["categories"] == names
