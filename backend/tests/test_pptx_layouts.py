@@ -243,3 +243,55 @@ def test_card_text_is_not_tiny_next_to_its_heading(tmp_path):
 def test_sentences_of_a_paragraph(text, count):
     slide = pptx_gen._parse_slides(f"# Deck\nIntro\n---\n# Coffee\n{text}")[1]
     assert len(slide.bullets) == count
+
+
+ARABIC = (
+    "# الطاقة الشمسية\nدليل عملي\n---\n"
+    "# لماذا الطاقة الشمسية؟\n- الشمس متوفرة\n- API سريع\n- الصيانة بسيطة\n---\n"
+    "# مقارنة\n| النظام | السعر |\n|---|---|\n| متصل بالشبكة المحلية | 45000 |\n---\n"
+    "# مثال\n- نحسب الإنتاج\n```python\nprint(3)\n```\n---\n# الخلاصة\n- ابدأ الآن\n- قارن العروض"
+)
+
+
+@pytest.mark.parametrize("theme", sorted(pptx_gen.BUILTIN_THEMES))
+def test_arabic_decks_read_from_the_right(tmp_path, theme):
+    deck = draw(tmp_path, ARABIC, theme)
+    found = {}
+    for number, slide in enumerate(deck.slides):
+        for shape in slide.shapes:
+            assert shape.left + shape.width > 0 and shape.left < deck.slide_width
+            for paragraph in shape.text_frame.paragraphs if shape.has_text_frame else []:
+                found[number, paragraph.text] = (shape, paragraph)
+    title, paragraph = found[1, "لماذا الطاقة الشمسية؟"]
+    bullets, _ = found[1, "الشمس متوفرة"]
+    assert title.left > bullets.left + bullets.width
+    for text in ("الشمس متوفرة", "API سريع"):
+        properties = found[1, text][1]._p.pPr
+        assert (properties.get("rtl"), properties.get("algn")) == ("1", "r")
+    # Page numbers and code keep their order.
+    page = found[1, "2 / 5"][1]._p.pPr
+    assert (page.get("rtl"), page.get("algn")) == (None, "l")
+    code = found[3, "print(3)"][1]._p.pPr
+    assert (code.get("rtl"), code.get("algn")) == (None, "l")
+    table = next(shape.table for shape in deck.slides[2].shapes if shape.has_table)
+    assert [cell.text for cell in table.rows[0].cells] == ["السعر", "النظام"]
+    assert table.columns[1].width > table.columns[0].width
+    assert table.cell(1, 0).text_frame.paragraphs[0]._p.pPr.get("algn") == "r"
+
+
+def test_a_deck_with_a_few_arabic_words_stays_left_to_right(tmp_path):
+    deck = draw(tmp_path, COVER + "# Greetings\n- مرحبا means hello\n- شكرا means thank you")
+    properties = [
+        paragraph._p.pPr
+        for shape in deck.slides[1].shapes
+        if shape.has_text_frame
+        for paragraph in shape.text_frame.paragraphs
+    ]
+    assert all(item is None or item.get("rtl") is None for item in properties)
+
+
+def test_arabic_text_is_measured_wide_enough():
+    # Widths in Arial, relative to the font size.
+    for text, width in (("سنة", 1.62), ("شبكة الكهرباء", 6.08)):
+        assert width <= pptx_render._text_width(text, 72) <= 1.6 * width
+    assert pptx_render._text_width("سَنَة", 72) == pptx_render._text_width("سنة", 72)
