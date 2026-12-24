@@ -34,6 +34,40 @@ class Crop(BaseModel):
         return self
 
 
+class Color(BaseModel):
+    """Adjustments with the meaning of the CSS filters used by the preview."""
+
+    model_config = ConfigDict(extra="forbid")
+    brightness: float = Field(default=1, ge=0.5, le=1.5, allow_inf_nan=False)
+    contrast: float = Field(default=1, ge=0.5, le=1.5, allow_inf_nan=False)
+    saturation: float = Field(default=1, ge=0, le=2, allow_inf_nan=False)
+
+    def filters(self, labels):
+        """The same arithmetic as brightness(), contrast() and saturate() in CSS."""
+        if self.brightness == self.contrast == self.saturation == 1:
+            return []
+        matrix, primaries, transfer = labels
+        filters = [f"scale=in_color_matrix={matrix}", "format=gbrp"]
+        if self.brightness != 1 or self.contrast != 1:
+            level = f"(min(val*{self.brightness},255)-127.5)*{self.contrast}+127.5"
+            filters.append("lutrgb=" + ":".join(f"{c}='clip({level},0,255)'" for c in "rgb"))
+        if self.saturation != 1:
+            weights = {"r": 0.213, "g": 0.715, "b": 0.072}
+            mix = [
+                f"{out}{into}={weight * (1 - self.saturation) + (out == into) * self.saturation:.5f}"
+                for out in weights
+                for into, weight in weights.items()
+            ]
+            filters.append("colorchannelmixer=" + ":".join(mix))
+        # Browsers ignore labels that are incomplete, so all of them are written.
+        return [
+            *filters,
+            f"scale=out_color_matrix={matrix}:out_range=tv",
+            "format=yuv420p",
+            f"setparams=colorspace={matrix}:color_primaries={primaries}:color_trc={transfer}:range=tv",
+        ]
+
+
 class EditOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
     start: float = Field(default=0, ge=0, le=1800, allow_inf_nan=False)
@@ -46,6 +80,7 @@ class EditOptions(BaseModel):
     quality: Literal["balanced", "high"] = "high"
     scale: Literal["original", "720p"] = "original"
     captions: CaptionOptions | None = None
+    color: Color | None = None
 
     @model_validator(mode="after")
     def valid(self):
@@ -148,6 +183,9 @@ async def publish(
         staged = Path(directory) / "asset"
         staged.mkdir()
         await asyncio.to_thread(shutil.copyfile, source, staged / "media")
+        label = media_converter.label_filter(
+            await media_converter.probe_colors(staged / "media"), video=False
+        )
         await media_ffmpeg.run(
             [
                 "-protocol_whitelist",
@@ -160,8 +198,9 @@ async def publish(
                 "0:V:0",
                 "-frames:v",
                 "1",
-                "-vf",
-                "scale=384:240:force_original_aspect_ratio=decrease",
+                *media_converter.picture_options(
+                    [label, "scale=384:240:force_original_aspect_ratio=decrease"], "jpg"
+                ),
                 "-threads",
                 "1",
                 str(staged / "poster.jpg"),
@@ -211,12 +250,14 @@ def delete(ident):
     shutil.rmtree(folder(ident))
 
 
-def edit_arguments(source, info, options, destination, replacement=None, subtitle_file=None):
+def edit_arguments(
+    source, info, options, destination, replacement=None, subtitle_file=None, colors=None
+):
     end = min(options.end or info["duration"], info["duration"])
     if options.start >= end:
         raise ValueError("Trim range is outside the video")
     duration = (end - options.start) / options.speed
-    filters = []
+    filters = [media_converter.label_filter(colors, video=True)]
     if options.crop:
         crop = options.crop
         width = max(2, int(info["width"] * crop.width) // 2 * 2)
@@ -228,6 +269,8 @@ def edit_arguments(source, info, options, destination, replacement=None, subtitl
     if options.scale == "720p":
         filters.append("scale=-2:720:flags=lanczos")
     filters.append("pad=ceil(iw/2)*2:ceil(ih/2)*2")
+    if options.color:
+        filters.extend(options.color.filters(media_converter.color_labels(colors)))
     if options.captions and options.captions.mode == "burn":
         filters.append("ass=filename=captions.ass")
     arguments = [
@@ -385,8 +428,9 @@ async def edit(ident, options, progress=None):
                         width / height,
                     )
             destination = staging / "output.mp4"
+            colors = await media_converter.probe_colors(file(ident))
             arguments, duration = edit_arguments(
-                file(ident), info, options, destination, replacement, subtitle_file
+                file(ident), info, options, destination, replacement, subtitle_file, colors
             )
             await media_ffmpeg.run(
                 arguments,
@@ -433,6 +477,8 @@ async def extract_frame(ident, position, format="png"):
     async with media_ffmpeg.slots:
         with tempfile.TemporaryDirectory(prefix="studio-video-frame-") as directory:
             target = Path(directory) / ("frame.png" if format == "png" else "frame.jpg")
+            label = media_converter.label_filter(await media_converter.probe_colors(file(ident)))
+            picture = media_converter.picture_options([label], format)
             await media_ffmpeg.run(
                 [
                     "-protocol_whitelist",
@@ -447,6 +493,7 @@ async def extract_frame(ident, position, format="png"):
                     "0:V:0",
                     "-frames:v",
                     "1",
+                    *picture,
                     "-threads",
                     "1",
                     str(target),
@@ -471,6 +518,7 @@ async def extract_frame(ident, position, format="png"):
                         str(file(ident)),
                         "-map",
                         "0:V:0",
+                        *picture,
                         "-update",
                         "1",
                         "-threads",
