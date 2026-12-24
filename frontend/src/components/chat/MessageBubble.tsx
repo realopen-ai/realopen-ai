@@ -4,7 +4,7 @@ import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { chatVideoResult } from "@/lib/chatVideoResult";
 import { useImageViewerStore } from "@/store/imageViewerStore";
 import type { PinnedArtifact } from "@/api/artifactsClient";
-import { useState, useRef, useCallback, useEffect } from "react";
+import { memo, useState, useRef, useCallback, useEffect } from "react";
 import {
   Brain,
   ChevronDown,
@@ -2045,7 +2045,9 @@ function formatResponseTime(ms: number): string {
 
 // ─── Message Bubble ──────────────────────────────────────────────
 
-export function MessageBubble({
+/** Drawn again only when its own message changes: while an answer is written,
+ * the other messages of a long chat stay as they are. */
+export const MessageBubble = memo(function MessageBubble({
   message,
   conversationId,
 }: {
@@ -2841,4 +2843,4 @@ export function MessageBubble({
       )}
     </div>
   );
-}
+});
