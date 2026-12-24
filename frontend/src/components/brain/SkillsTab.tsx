@@ -40,6 +40,8 @@ import {
   StatusDot,
 } from "@/components/ui/primitives";
 import { SettingToggle } from "@/components/brain/ToolsTab";
+import { confirmDialog } from "@/lib/appDialogs";
+import { unsavedSkill } from "@/lib/unsavedWork";
 import { cn } from "@/lib/utils";
 import { t, useT } from "@/store/settingsStore";
 
@@ -66,8 +68,15 @@ export function SkillsTab() {
   useT();
   const [skills, setSkills] = useState<SkillSummary[]>([]);
   const [query, setQuery] = useState("");
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<SkillInput | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(
+    unsavedSkill.current?.id ?? null,
+  );
+  const [draft, setDraft] = useState<SkillInput | null>(
+    unsavedSkill.current?.draft ?? null,
+  );
+  const [original, setOriginal] = useState(
+    unsavedSkill.current?.original ?? "",
+  );
   const [selectedSkill, setSelectedSkill] = useState<SkillSummary | null>(null);
   const [selectedResource, setSelectedResource] = useState<string | null>(null);
   const [resourceContent, setResourceContent] = useState<string | null>(null);
@@ -99,12 +108,30 @@ export function SkillsTab() {
       : skills;
   }, [query, skills]);
 
+  const changed = draft !== null && JSON.stringify(draft) !== original;
+  useEffect(() => {
+    unsavedSkill.current = changed ? { id: editingId, original, draft } : null;
+  }, [changed, editingId, original, draft]);
+
+  /** Without an id, the draft becomes a new skill. */
+  const open = (id: string | null, skill: SkillInput) => {
+    setEditingId(id);
+    setDraft(skill);
+    setOriginal(JSON.stringify(skill));
+  };
+
+  const close = async () => {
+    if (changed && !(await confirmDialog(t("artifacts.discard")))) return;
+    setDraft(null);
+    setEditingId(null);
+    setError(null);
+  };
+
   const edit = async (id: string) => {
     setBusy(true);
     try {
       const skill = await skillsClient.get(id);
-      setEditingId(id);
-      setDraft({
+      open(id, {
         name: skill.name,
         description: skill.description,
         roles: skill.roles,
@@ -380,7 +407,7 @@ export function SkillsTab() {
             variant="ghost"
             size="icon-sm"
             aria-label={t("brain.skills.closeEditor")}
-            onClick={() => setDraft(null)}
+            onClick={() => void close()}
           >
             <X />
           </Button>
@@ -472,7 +499,7 @@ export function SkillsTab() {
 
         {error && <p className="text-[13px] text-danger">{error}</p>}
         <div className="sticky bottom-0 flex justify-end gap-2 border-t border-border/60 bg-background/95 py-4 backdrop-blur">
-          <Button variant="ghost" onClick={() => setDraft(null)}>
+          <Button variant="ghost" onClick={() => void close()}>
             {t("workspace.cancel")}
           </Button>
           <Button
@@ -531,7 +558,7 @@ export function SkillsTab() {
               {t("brain.skills.importFolder")}
             </span>
           </Button>
-          <Button onClick={() => setDraft({ ...EMPTY })}>
+          <Button onClick={() => open(null, { ...EMPTY })}>
             <Plus />
             <span className="hidden sm:inline">{t("brain.skills.new")}</span>
           </Button>
@@ -694,7 +721,7 @@ export function SkillsTab() {
             skills.length ? undefined : t("brain.skills.emptyDescription")
           }
           action={
-            <Button onClick={() => setDraft({ ...EMPTY })}>
+            <Button onClick={() => open(null, { ...EMPTY })}>
               <Plus />
               {t("brain.skills.new")}
             </Button>

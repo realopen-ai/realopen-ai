@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { forgetWorkspaceEdits } from "../lib/unsavedWork.ts";
 import {
   formatCodeExecOutput,
   generalCodeExecCommand,
@@ -403,6 +404,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   },
   deleteSandbox: async (id) => {
     await request(`/api/sandboxes/${id}`, { method: "DELETE" });
+    forgetWorkspaceEdits(id);
     set((s) => ({
       sandboxes: s.sandboxes.filter((x) => x.id !== id),
       sandboxId: s.sandboxId === id ? null : s.sandboxId,
