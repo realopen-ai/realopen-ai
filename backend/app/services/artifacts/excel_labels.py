@@ -23,11 +23,45 @@ TRANSLATED_PATTERNS = frozenset(
         "savings_goal",
         "subscription_tracker",
         "timesheet",
+        "receivables",
+        "project_plan",
+        "sales_tracker",
+        "payroll",
     }
 )
 
 # Words that route a request to a template. The English ones are in each pattern.
 KEYWORDS: Dict[str, Tuple[str, ...]] = {
+    "receivables": (
+        "créance",
+        "impayé",
+        "impayée",
+        "factures en retard",
+        "مستحقات",
+        "فواتير غير مدفوعة",
+        "الفواتير غير المدفوعة",
+    ),
+    "project_plan": (
+        "projet",
+        "jalon",
+        "tâche",
+        "planning",
+        "échéancier",
+        "مشروع",
+        "مشروعي",
+        "مهام",
+    ),
+    "sales_tracker": ("vente", "vendu", "chiffre d'affaires", "مبيعات", "مبيعاتي"),
+    "payroll": (
+        "fiche de paie",
+        "bulletin de paie",
+        "bulletin de salaire",
+        "registre de paie",
+        "salaires des employés",
+        "رواتب",
+        "كشف الرواتب",
+        "رواتب الموظفين",
+    ),
     "subscription_tracker": ("abonnement", "اشتراك", "اشتراكات", "اشتراكاتي"),
     "timesheet": (
         "feuille de temps",
@@ -100,6 +134,11 @@ KEYWORDS: Dict[str, Tuple[str, ...]] = {
 }
 
 SHEETS: Dict[str, Pair] = {
+    "Analysis": ("Analyse", "التحليل"),
+    "Payroll": ("Paie", "الرواتب"),
+    "Plan": ("Plan", "الخطة"),
+    "Receivables": ("Créances", "المستحقات"),
+    "Sales": ("Ventes", "المبيعات"),
     "Subscriptions": ("Abonnements", "الاشتراكات"),
     "Timesheet": ("Heures", "ساعات العمل"),
     "Amortization": ("Amortissement", "السداد"),
@@ -195,6 +234,17 @@ CHOICE_WORDS: Dict[Tuple[str, ...], Dict[str, Tuple[str, ...]]] = {
 }
 
 CHOICES: Dict[str, Pair] = {
+    "Current": ("Non échu", "غير مستحق"),
+    "Overdue": ("En retard", "متأخر"),
+    "Partial": ("Partiel", "جزئي"),
+    "Paid": ("Payé", "مدفوع"),
+    "Not Started": ("À faire", "لم يبدأ"),
+    "In Progress": ("En cours", "قيد التنفيذ"),
+    "Completed": ("Terminé", "مكتمل"),
+    "Blocked": ("Bloqué", "متوقف"),
+    "On Hold": ("En pause", "معلّق"),
+    "Hourly": ("Horaire", "بالساعة"),
+    "Monthly": ("Mensuel", "شهري"),
     "Active": ("Actif", "نشط"),
     "Cancelled": ("Résilié", "ملغى"),
     "weekly": ("hebdo", "أسبوعي"),
@@ -211,6 +261,7 @@ CHOICES: Dict[str, Pair] = {
 
 # Text produced by a formula.
 FORMULA_TEXTS: Dict[str, Pair] = {
+    "<>Completed": ("<>Terminé", "<>مكتمل"),
     " active / ": (" actif(s) / ", " نشطة / "),
     " cancelled": (" résilié(s)", " ملغاة"),
     "no renewal dates": ("aucune date", "لا توجد تواريخ"),
@@ -220,6 +271,81 @@ FORMULA_TEXTS: Dict[str, Pair] = {
 }
 
 LABELS: Dict[str, Pair] = {
+    # Receivables, project plan, sales and payroll
+    "Customer": ("Client", "العميل"),
+    "Outstanding": ("Reste dû", "المبلغ المتبقي"),
+    "Days Overdue": ("Jours de retard", "أيام التأخير"),
+    "Accounts Receivable": ("Créances clients", "مستحقات العملاء"),
+    "As Of": ("À la date du", "حتى تاريخ"),
+    "Bucket": ("Tranche", "الفترة"),
+    "Invoices": ("Factures", "الفواتير"),
+    "Current (not due)": ("Non échu", "غير مستحق بعد"),
+    "1-30 days": ("1-30 jours", "1-30 يومًا"),
+    "31-60 days": ("31-60 jours", "31-60 يومًا"),
+    "61-90 days": ("61-90 jours", "61-90 يومًا"),
+    "Over 90 days": ("Plus de 90 jours", "أكثر من 90 يومًا"),
+    "AR Summary": ("Résumé des créances", "ملخص المستحقات"),
+    "Billed": ("Facturé", "المفوتر"),
+    "Outstanding by Aging Bucket": (
+        "Reste dû par tranche de retard",
+        "المبلغ المتبقي حسب مدة التأخير",
+    ),
+    "Outstanding by Customer": ("Reste dû par client", "المبلغ المتبقي حسب العميل"),
+    "Task": ("Tâche", "المهمة"),
+    "Owner": ("Responsable", "المسؤول"),
+    "Start": ("Début", "البداية"),
+    "End": ("Fin", "النهاية"),
+    "Duration (days)": ("Durée (jours)", "المدة (أيام)"),
+    "Days Remaining": ("Jours restants", "الأيام المتبقية"),
+    "Progress": ("Progrès", "التقدم"),
+    "Milestone": ("Jalon", "مرحلة رئيسية"),
+    "Project Plan": ("Plan de projet", "خطة المشروع"),
+    "Total Tasks": ("Nombre de tâches", "عدد المهام"),
+    "Completed Tasks": ("Tâches terminées", "المهام المكتملة"),
+    "In Progress Tasks": ("Tâches en cours", "المهام قيد التنفيذ"),
+    "Overdue Tasks": ("Tâches en retard", "المهام المتأخرة"),
+    "Milestones": ("Jalons", "المراحل الرئيسية"),
+    "Overall Completion": ("Avancement global", "التقدم العام"),
+    "Task Durations (days)": ("Durée des tâches (jours)", "مدة المهام (أيام)"),
+    "Project Deadline": ("Échéance du projet", "الموعد النهائي للمشروع"),
+    "Days to Deadline": ("Jours avant l’échéance", "الأيام حتى الموعد النهائي"),
+    "Blank task plan — type your tasks into the rows below; Duration, Days Remaining and the Summary update as the dates come in. Pick Status and Milestone from the dropdowns; overdue tasks turn red.": (
+        "Saisissez vos tâches ci-dessous : durées et résumé sont calculés automatiquement. Les tâches en retard passent en rouge.",
+        "أدخل مهامك أدناه: تُحسب المدد والملخص تلقائيًا. تظهر المهام المتأخرة بالأحمر.",
+    ),
+    "Enter each task once — Duration, Days Remaining and the Summary update automatically. Pick Status and Milestone from the dropdowns; overdue tasks turn red.": (
+        "Saisissez chaque tâche une fois : durées et résumé sont calculés automatiquement. Les tâches en retard passent en rouge.",
+        "أدخل كل مهمة مرة واحدة: تُحسب المدد والملخص تلقائيًا. تظهر المهام المتأخرة بالأحمر.",
+    ),
+    "Channel": ("Canal", "القناة"),
+    "Quantity": ("Quantité", "الكمية"),
+    "Unit Cost": ("Coût unitaire", "تكلفة الوحدة"),
+    "Profit": ("Bénéfice", "الربح"),
+    "Sales Log": ("Journal des ventes", "سجل المبيعات"),
+    "Share of Revenue": ("Part du chiffre d’affaires", "الحصة من الإيرادات"),
+    "Revenue by Product": ("Chiffre d’affaires par produit", "الإيرادات حسب المنتج"),
+    "Revenue by Channel": ("Chiffre d’affaires par canal", "الإيرادات حسب القناة"),
+    "Revenue by Month": ("Chiffre d’affaires par mois", "الإيرادات حسب الشهر"),
+    "Sales Analysis": ("Analyse des ventes", "تحليل المبيعات"),
+    "Sales Logged": ("Ventes enregistrées", "المبيعات المسجلة"),
+    "Total Revenue": ("Chiffre d’affaires total", "مجموع الإيرادات"),
+    "Average Order Value": ("Panier moyen", "متوسط قيمة الطلب"),
+    "Total Profit": ("Bénéfice total", "مجموع الربح"),
+    "Role": ("Poste", "الوظيفة"),
+    "Basis": ("Base", "الأساس"),
+    "Rate": ("Taux", "الأجر"),
+    "Hours": ("Heures", "الساعات"),
+    "OT Hours": ("Heures sup.", "ساعات إضافية"),
+    "Gross Pay": ("Salaire brut", "الأجر الإجمالي"),
+    "Tax Rate": ("Taux d’impôt", "نسبة الضريبة"),
+    "Tax": ("Impôt", "الضريبة"),
+    "Deductions": ("Retenues", "الاقتطاعات"),
+    "Net Pay": ("Salaire net", "الأجر الصافي"),
+    "Totals": ("Totaux", "المجاميع"),
+    "Payroll Register": ("Registre de paie", "كشف الرواتب"),
+    "Gross Pay by Employee": ("Salaire brut par employé", "الأجر الإجمالي لكل موظف"),
+    "Pay Period": ("Période de paie", "فترة الأجر"),
+    "Pay Date": ("Date de paiement", "تاريخ الدفع"),
     # Timesheet
     "Project": ("Projet", "المشروع"),
     "Total Hours": ("Total des heures", "مجموع الساعات"),
@@ -559,6 +685,9 @@ MONTHS: Dict[str, Pair] = {
 }
 
 VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
+    (r"(.+) — Project Plan", (r"\1 — Plan de projet", r"\1 — خطة المشروع")),
+    (r"Sales Log — (.+)", (r"Journal des ventes — \1", r"سجل المبيعات — \1")),
+    (r"Payroll — (.+)", (r"Paie — \1", r"الرواتب — \1")),
     (
         r"Timesheet — Week of (.+)",
         (r"Feuille d’heures — semaine du \1", r"ساعات العمل — أسبوع \1"),
@@ -598,6 +727,102 @@ VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
 
 # Explanations under the tables, found by their first and last words.
 NOTES: Tuple[Tuple[str, str, Pair], ...] = (
+    (
+        "Blank tracker template",
+        "until invoices are logged).",
+        (
+            "Saisissez vos factures dans les lignes vides : le reste dû, les jours de retard et le statut sont calculés à partir de la date en B2. La feuille Résumé présente les retards par tranche.",
+            "أدخل فواتيرك في الصفوف الفارغة: يُحسب المبلغ المتبقي وأيام التأخير والحالة حسب التاريخ في B2. تعرض ورقة الملخص المبالغ حسب مدة التأخير.",
+        ),
+    ),
+    (
+        "Outstanding = Amount - Paid.",
+        "and per-customer rollups.",
+        (
+            "Reste dû = montant - payé. Les jours de retard et le statut sont calculés à partir de la date en B2 : remplacez-la pour figer une date. La feuille Résumé présente les retards par tranche et par client.",
+            "المبلغ المتبقي = المبلغ - المدفوع. تُحسب أيام التأخير والحالة حسب التاريخ في B2: غيّره لتثبيت تاريخ معيّن. تعرض ورقة الملخص المبالغ حسب مدة التأخير وحسب العميل.",
+        ),
+    ),
+    (
+        "Aging buckets count",
+        "on the Receivables sheet.",
+        (
+            "Les tranches regroupent le reste dû de la feuille Créances selon les jours de retard. Elles restent à 0 tant qu’aucune facture n’est saisie.",
+            "تجمع الفترات المبالغ المتبقية في ورقة المستحقات حسب أيام التأخير، وتبقى 0 حتى تُسجَّل الفواتير.",
+        ),
+    ),
+    (
+        "Aging buckets count",
+        "when the tracker changes.",
+        (
+            "Les tranches regroupent le reste dû de la feuille Créances selon les jours de retard. Tout est mis à jour avec cette feuille.",
+            "تجمع الفترات المبالغ المتبقية في ورقة المستحقات حسب أيام التأخير، ويُحدَّث كل شيء مع تلك الورقة.",
+        ),
+    ),
+    (
+        "Blank task plan — one row",
+        "update live from there.",
+        (
+            "Une ligne par tâche. Durée = fin - début + 1. Terminé est en vert, en cours en orange et en retard en rouge.",
+            "صف لكل مهمة. المدة = النهاية - البداية + 1. المكتمل بالأخضر، وقيد التنفيذ بالبرتقالي، والمتأخر بالأحمر.",
+        ),
+    ),
+    (
+        "One row per task.",
+        "update as you edit.",
+        (
+            "Une ligne par tâche. Durée = fin - début + 1. Terminé est en vert, en cours en orange et en retard en rouge.",
+            "صف لكل مهمة. المدة = النهاية - البداية + 1. المكتمل بالأخضر، وقيد التنفيذ بالبرتقالي، والمتأخر بالأحمر.",
+        ),
+    ),
+    (
+        "Blank sales-log template",
+        "inside the logged range.",
+        (
+            "Saisissez vos ventes dans les lignes vides. Chiffre d’affaires = quantité x prix unitaire. Le bénéfice et la marge apparaissent dès qu’un coût unitaire est saisi ; un bénéfice négatif est en rouge.",
+            "أدخل مبيعاتك في الصفوف الفارغة. الإيرادات = الكمية x سعر الوحدة. يظهر الربح والهامش عند إدخال تكلفة الوحدة، ويظهر الربح السالب بالأحمر.",
+        ),
+    ),
+    (
+        "Revenue = Quantity x Unit Price.",
+        "inside the logged range.",
+        (
+            "Chiffre d’affaires = quantité x prix unitaire. Le bénéfice et la marge apparaissent dès qu’un coût unitaire est saisi ; un bénéfice négatif est en rouge.",
+            "الإيرادات = الكمية x سعر الوحدة. يظهر الربح والهامش عند إدخال تكلفة الوحدة، ويظهر الربح السالب بالأحمر.",
+        ),
+    ),
+    (
+        "Blank-template mode: the topline",
+        "charts are generated.",
+        (
+            "Les totaux restent à 0 tant qu’aucune vente n’est saisie. Écrivez les noms des produits dans le tableau pour voir leur chiffre d’affaires.",
+            "تبقى المجاميع 0 حتى تُسجَّل المبيعات. اكتب أسماء المنتجات في الجدول لعرض إيراداتها.",
+        ),
+    ),
+    (
+        "Every breakdown is a live SUMIF",
+        "only the categorized sales.",
+        (
+            "Les tableaux et graphiques suivent les lignes de la feuille Ventes. Une vente sans canal ou sans date n’est pas comptée dans le tableau correspondant.",
+            "تتبع الجداول والرسوم صفوف ورقة المبيعات. لا تُحسب المبيعات بلا قناة أو بلا تاريخ في الجدول المقابل.",
+        ),
+    ),
+    (
+        "Blank payroll template",
+        "Hourly/Monthly dropdown.",
+        (
+            "Saisissez les employés dans les lignes vides. Salaire brut = taux x heures + heures supplémentaires x taux x majoration. Pour un salaire mensuel, le taux est le salaire brut. Impôt = brut x taux d’impôt. Net = brut - impôt - retenues.",
+            "أدخل الموظفين في الصفوف الفارغة. الأجر الإجمالي = الأجر x الساعات + الساعات الإضافية x الأجر x المعامل. للراتب الشهري، الأجر هو الراتب الإجمالي. الضريبة = الإجمالي x نسبة الضريبة. الصافي = الإجمالي - الضريبة - الاقتطاعات.",
+        ),
+    ),
+    (
+        "Gross Pay = Rate x Hours",
+        "Hourly/Monthly dropdown.",
+        (
+            "Salaire brut = taux x heures + heures supplémentaires x taux x majoration. Pour un salaire mensuel, le taux est le salaire brut. Impôt = brut x taux d’impôt. Net = brut - impôt - retenues.",
+            "الأجر الإجمالي = الأجر x الساعات + الساعات الإضافية x الأجر x المعامل. للراتب الشهري، الأجر هو الراتب الإجمالي. الضريبة = الإجمالي x نسبة الضريبة. الصافي = الإجمالي - الضريبة - الاقتطاعات.",
+        ),
+    ),
     (
         "Type the hours you worked",
         "over 12 red.",
@@ -807,6 +1032,10 @@ NOTES: Tuple[Tuple[str, str, Pair], ...] = (
 )
 
 FILENAMES: Dict[str, str] = {  # French only: Arabic keeps the English file names.
+    "receivables.xlsx": "creances.xlsx",
+    "project_plan.xlsx": "plan_de_projet.xlsx",
+    "sales_tracker.xlsx": "suivi_des_ventes.xlsx",
+    "payroll.xlsx": "paie.xlsx",
     "subscription_tracker.xlsx": "suivi_des_abonnements.xlsx",
     "timesheet.xlsx": "feuille_d_heures.xlsx",
     "annual_budget.xlsx": "budget_annuel.xlsx",
