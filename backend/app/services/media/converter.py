@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import time
 import sys
+import zipfile
 from contextlib import suppress
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -46,6 +47,8 @@ PDF_IMAGE_QUALITY = {"small": 60, "balanced": 82, "high": 95}
 IMAGE_QUALITIES = {"jpeg": tuple(range(2, 32)), "webp": tuple(range(95, 4, -5))}
 MIN_VIDEO_BITRATE = 60_000
 VIDEO_ATTEMPTS = 3
+MAX_FRAMES = 120
+MAX_FRAME_PIXELS = 500_000_000  # all exported frames together
 _active = set()
 _upload_lock = asyncio.Lock()
 
@@ -64,6 +67,8 @@ class Options(BaseModel):
     gif_seconds: int = Field(default=10, ge=1, le=30)
     trim_start: float = Field(default=0, ge=0, le=1800, allow_inf_nan=False)
     trim_end: float | None = Field(default=None, gt=0, le=1800, allow_inf_nan=False)
+    # Seconds between the images taken from a video; 0 takes a single one.
+    frame_every: Literal[0, 1, 2, 5, 10, 30, 60] = 0
     # Largest acceptable result in MiB. It replaces the quality setting.
     target_mb: float | None = Field(default=None, ge=0.05, le=200, allow_inf_nan=False)
 
@@ -81,6 +86,10 @@ class TrimRangeError(ValueError):
 
 
 class TargetSizeError(ValueError):
+    pass
+
+
+class FrameLimitError(ValueError):
     pass
 
 
@@ -397,8 +406,9 @@ def arguments(info, options, *, image_quality=None, bitrates=None):
     if start:
         index = args.index("-i")
         args[index:index] = ["-ss", f"{start:.6f}"]
+    frames = takes_frames(info, options)
     if (
-        kind != "image"
+        (kind != "image" or frames)
         and length is not None
         and (options.trim_start or options.trim_end is not None or options.format == "gif")
     ):
@@ -418,7 +428,14 @@ def arguments(info, options, *, image_quality=None, bitrates=None):
         )
         args += ["-map", "0:V:0", "-c:v", encoder]
         if kind == "image":
-            args += ["-an", "-frames:v", "1", "-vf", scale]
+            if frames:
+                # The first frame, then the next one after each interval.
+                chosen = (
+                    f"isnan(prev_selected_t)+gte(t-prev_selected_t,{options.frame_every}-0.001)"
+                )
+                args += ["-an", "-fps_mode", "vfr", "-vf", f"select='{chosen}',{scale}"]
+            else:
+                args += ["-an", "-frames:v", "1", "-vf", scale]
             if options.format == "jpeg":
                 args += ["-q:v", str(image_quality or JPEG_QUALITY[options.quality])]
             if options.format == "webp":
@@ -530,6 +547,65 @@ async def _encode_image(info, options, target, temporary):
         intermediate.unlink(missing_ok=True)
 
 
+def takes_frames(info, options):
+    return bool(
+        options.frame_every
+        and FORMATS[options.format][4] == "image"
+        and info["kind"] in ("video", "animation")
+    )
+
+
+async def _export_frames(info, options, target, temporary, progress):
+    """Save one image every few seconds of a video, together in a ZIP."""
+    _, length = trim_range(info, options)
+    if not length:
+        raise FrameLimitError("The duration of this file is unknown")
+    expected = math.floor(length / options.frame_every) + 1
+    shrink = min(1, (options.max_edge or math.inf) / max(info["width"], info["height"], 1))
+    pixels = expected * info["width"] * info["height"] * shrink * shrink
+    if expected > MAX_FRAMES or pixels > MAX_FRAME_PIXELS:
+        raise FrameLimitError("Too many frames")
+    encoders, _ = await asyncio.to_thread(media_ffmpeg.inventory)
+    use_pillow = options.format == "webp" and "libwebp" not in encoders
+    written = options.model_copy(update={"format": "png"}) if use_pillow else options
+    extension = FORMATS[options.format][0]
+    with tempfile.TemporaryDirectory(prefix="frames-", dir=target) as name:
+        frames = Path(name)
+        command = arguments(info, written)
+        command[-1] = str(frames / f"frame-%04d.{FORMATS[written.format][0]}")
+        await media_ffmpeg.run(
+            command,
+            lambda seconds: progress(min(90, round(90 * seconds / length))),
+            timeout=600,
+        )
+        images = sorted(frames.iterdir())
+        if not images:
+            raise RuntimeError("No frame was exported.")
+        if use_pillow:
+            for index, image in enumerate(images):
+                images[index] = image.with_suffix(".webp")
+                quality = str(WEBP_QUALITY[options.quality])
+                worker = str(Path(__file__).with_name("webp_export_worker.py"))
+                await media_ffmpeg.run_process(
+                    sys.executable,
+                    [worker, str(image), str(images[index]), quality, "0"],
+                    timeout=60,
+                )
+                image.unlink()
+        if sum(image.stat().st_size for image in images) > MAX_OUTPUT:
+            raise FrameLimitError("The frames are too large")
+
+        def pack():
+            with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_STORED) as archive:
+                for number, image in enumerate(images):
+                    seconds = round(options.trim_start + number * options.frame_every)
+                    archive.write(
+                        image, f"{number + 1:03}-{seconds // 60:02}m{seconds % 60:02}s.{extension}"
+                    )
+
+        await asyncio.to_thread(pack)
+
+
 async def _encode_media(info, options, temporary, progress):
     """Run FFmpeg, lowering the video bitrate when the result misses the target size."""
     if options.target_mb is None:
@@ -555,6 +631,8 @@ async def convert(ident, options, progress):
     info = load(ident)
     if not allowed(info, options.format):
         raise ValueError("Choose an output format suitable for this file.")
+    if options.target_mb is not None and takes_frames(info, options):
+        raise ValueError("Several frames do not support a target size.")
     if options.target_mb is not None and (info["kind"] == "document") != (options.format == "pdf"):
         raise ValueError("PDF pages and pictures saved as PDF do not support a target size.")
     _active.add(ident)
@@ -585,6 +663,8 @@ async def convert(ident, options, progress):
                 )
             elif options.format == "pdf":
                 await _pdf_worker("build", temporary, target / "source")
+            elif takes_frames(info, options):
+                await _export_frames(info, options, target, temporary, progress)
             elif options.format in IMAGE_QUALITIES:
                 await _encode_image(info, options, target, temporary)
             else:
@@ -606,8 +686,10 @@ async def convert(ident, options, progress):
                 re.sub(r"[^a-z0-9]+", "-", Path(info["name"]).stem.lower()).strip("-")[:60]
                 or "converted-media"
             )
-            # A PDF with several pages becomes a ZIP with one image per page.
-            zipped = info.get("pages", 1) > 1 and options.format != "pdf"
+            # PDF pages and video frames become a ZIP with one image each.
+            zipped = takes_frames(info, options) or (
+                info.get("pages", 1) > 1 and options.format != "pdf"
+            )
             extension = "zip" if zipped else FORMATS[options.format][0]
             result = {
                 "format": options.format,

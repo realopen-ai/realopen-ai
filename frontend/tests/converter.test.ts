@@ -253,3 +253,19 @@ test("converter frames a source only when it is really a PDF", async () => {
   assert.equal(sourcePreviewKind(animation, { type: "image/gif" }), "image");
   assert.equal(sourcePreviewKind(source, { type: "image/png" }), "image");
 });
+
+test("converter offers frame intervals only for images made from moving pictures", async () => {
+  const { canTakeFrames, requestOptions } =
+    await import("../src/api/converterClient.ts");
+  const video = { ...source, kind: "video" as const };
+  assert.equal(canTakeFrames("jpeg", video), true);
+  assert.equal(canTakeFrames("png", { ...source, kind: "animation" }), true);
+  assert.equal(canTakeFrames("mp4", video), false);
+  assert.equal(canTakeFrames("png", source), false);
+  const target = { ...options, format: "jpeg" as const, target_mb: 1 };
+  // A size limit applies to one image, not to a ZIP of frames.
+  const frames = { ...target, frame_every: 5 };
+  assert.equal(requestOptions(frames, video).target_mb, null);
+  assert.equal(requestOptions(frames, source).target_mb, 1);
+  assert.equal(requestOptions(target, video).target_mb, 1);
+});

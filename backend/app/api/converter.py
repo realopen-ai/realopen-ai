@@ -119,6 +119,16 @@ async def convert(ident: UUID, options: converter.Options):
                 )
                 + "\n"
             )
+        except converter.FrameLimitError:
+            yield (
+                json.dumps(
+                    {
+                        "event": "error",
+                        "message": "This would export too many images. Choose a longer interval, a shorter segment, or smaller dimensions.",
+                    }
+                )
+                + "\n"
+            )
         except converter.TargetSizeError:
             yield (
                 json.dumps(

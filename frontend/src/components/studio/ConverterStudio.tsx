@@ -11,6 +11,7 @@ import {
   compatible,
   resultLabel,
   resultPreviewKind,
+  canTakeFrames,
   requestOptions,
   savedPercent,
   sourcePreviewKind,
@@ -42,6 +43,7 @@ const initial: ConvertOptions = {
   bitrate: 192,
   fps: 12,
   dpi: 150,
+  frame_every: 0,
   gif_seconds: 10,
   trim_start: 0,
   trim_end: null,
@@ -80,6 +82,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
   );
   const [options, setOptions] = useState(initial);
   const compressesPdf = source?.kind === "document" && options.format === "pdf";
+  const takesFrames = canTakeFrames(options.format, source);
   const targetMb = requestOptions(options, source).target_mb;
   const [trimEnabled, setTrimEnabled] = useState(false);
   const [previewPosition, setPreviewPosition] = useState<{
@@ -568,6 +571,34 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                       </select>
                     </label>
                   )}
+                  {takesFrames && (
+                    <label
+                      className="block text-xs font-medium"
+                      htmlFor="convert-frames"
+                    >
+                      {t("studio.convert.frames")}
+                      <select
+                        id="convert-frames"
+                        className={field}
+                        value={options.frame_every}
+                        onChange={(event) =>
+                          setOptions({
+                            ...options,
+                            frame_every: Number(event.target.value),
+                          })
+                        }
+                      >
+                        <option value={0}>
+                          {t("studio.convert.framesOne")}
+                        </option>
+                        {[1, 2, 5, 10, 30, 60].map((n) => (
+                          <option key={n} value={n}>
+                            {t("studio.convert.framesEvery", { seconds: n })}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {(selected?.kind === "image" ||
                     selected?.kind === "video" ||
                     selected?.kind === "animation") &&
@@ -628,11 +659,12 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                             {t(`studio.convert.quality.${q}`)}
                           </option>
                         ))}
-                        {supportsTargetSize(options.format, source) && (
-                          <option value="target">
-                            {t("studio.convert.quality.target")}
-                          </option>
-                        )}
+                        {supportsTargetSize(options.format, source) &&
+                          !(takesFrames && options.frame_every) && (
+                            <option value="target">
+                              {t("studio.convert.quality.target")}
+                            </option>
+                          )}
                       </select>
                     </label>
                   )}
@@ -757,9 +789,11 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   ["video", "animation"].includes(source.kind) && (
                     <p className="text-xs text-muted-foreground">
                       {t(
-                        trimEnabled
-                          ? "studio.trim.frameAtStart"
-                          : "studio.convert.firstFrame",
+                        options.frame_every
+                          ? "studio.convert.framesZip"
+                          : trimEnabled
+                            ? "studio.trim.frameAtStart"
+                            : "studio.convert.firstFrame",
                       )}
                     </p>
                   )}
