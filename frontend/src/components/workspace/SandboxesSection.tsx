@@ -26,7 +26,7 @@ import {
   DeleteSandboxDialog,
 } from "@/components/workspace/SandboxDialogs";
 import { useT } from "@/store/settingsStore";
-import { formatBytes } from "@/lib/format";
+import { formatRelative, formatBytes } from "@/lib/format";
 
 function formatBytesShort(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "—";
@@ -39,16 +39,8 @@ function formatRam(memoryMb: number): string {
 
 function relativeActivity(iso: string | null | undefined): string | null {
   if (!iso) return null;
-  const time = Date.parse(iso);
-  if (!Number.isFinite(time)) return null;
-  const diff = Date.now() - time;
-  if (diff < 60e3) return "just now";
-  const minutes = Math.floor(diff / 60e3);
-  if (minutes < 60) return `${minutes} min${minutes !== 1 ? "s" : ""} ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours !== 1 ? "s" : ""} ago`;
-  const days = Math.floor(hours / 24);
-  return `${days} day${days !== 1 ? "s" : ""} ago`;
+  // The server sends UTC without naming the zone.
+  return formatRelative(/(Z|[+-]\d\d:?\d\d)$/.test(iso) ? iso : `${iso}Z`);
 }
 
 export function SandboxesSection() {
@@ -129,9 +121,7 @@ export function SandboxesSection() {
                     (item.usage_bytes / item.workspace_quota_bytes) * 100,
                   )
                 : 0;
-              const lastActive = relativeActivity(
-                (item as Sandbox & { last_active?: string | null }).last_active,
-              );
+              const lastActive = relativeActivity(item.last_active_at);
               return (
                 <div
                   key={item.id}

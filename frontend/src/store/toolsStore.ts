@@ -8,6 +8,8 @@ import { dbgError } from "@/lib/debug";
 interface ToolsState {
   tools: ToolInfo[];
   isLoading: boolean;
+  /** Why the tools could not be loaded, as the server or browser said it. */
+  loadError: string | null;
   // tool name → user-facing error message (null = ok)
   saveErrors: Record<string, string | null>;
   // tool name → true while a PUT is in flight
@@ -32,13 +34,19 @@ interface ToolsState {
 export const useToolsStore = create<ToolsState>((set, get) => ({
   tools: [],
   isLoading: false,
+  loadError: null,
   saveErrors: {},
   saving: {},
 
   load: async () => {
     set({ isLoading: true });
-    const tools = await fetchTools();
-    set({ tools, isLoading: false });
+    try {
+      set({ tools: await fetchTools(), loadError: null });
+    } catch (error) {
+      set({ loadError: (error as Error).message });
+    } finally {
+      set({ isLoading: false });
+    }
   },
 
   updateConfig: async (toolName, config) => {

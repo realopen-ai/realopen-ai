@@ -469,7 +469,7 @@ test("searchPastConversations() posts with query params and unwraps results", as
       { message_id: "m1" },
     ]);
     ok = false;
-    assert.deepEqual(await client.searchPastConversations("cats", "c1"), []);
+    await assert.rejects(client.searchPastConversations("cats", "c1"), /HTTP/);
   } finally {
     mock.restore();
   }

@@ -16,7 +16,7 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import { useMemoryStore } from "@/store/memoryStore";
-import { useT } from "@/store/settingsStore";
+import { serverText, useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +26,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EmptyState, FilterChip } from "@/components/ui/primitives";
+import { LoadError } from "@/components/ui/LoadError";
+import { formatRelative } from "@/lib/format";
 import type { MemoryItem } from "@/api/memoryClient";
 
 // ─── Category Colors ────────────────────────────────────────────
@@ -67,23 +69,10 @@ const categoryList = [
 ];
 
 const categoryLabel = (cat: string) =>
-  cat.charAt(0).toUpperCase() + cat.slice(1);
-
-// ─── Relative time ──────────────────────────────────────────────
-
-function relativeTime(timestamp: number): string {
-  const now = Date.now();
-  const diff = now - timestamp;
-  const seconds = Math.floor(diff / 1000);
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  const days = Math.floor(hours / 24);
-
-  if (days > 0) return `${days}d ago`;
-  if (hours > 0) return `${hours}h ago`;
-  if (minutes > 0) return `${minutes}m ago`;
-  return "just now";
-}
+  serverText(
+    `brain.memories.category.${cat}`,
+    cat.charAt(0).toUpperCase() + cat.slice(1),
+  );
 
 // ─── Source Icon ─────────────────────────────────────────────────
 
@@ -234,7 +223,7 @@ function MemoryCard({
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <CategoryBadge category={memory.category} />
           <SourceIcon source={memory.source} t={t} />
-          <span>{relativeTime(memory.updated_at)}</span>
+          <span>{formatRelative(memory.updated_at)}</span>
           {memory.uses > 0 && (
             <span className="hidden sm:inline">
               {t("brain.memories.used")} {memory.uses}{" "}
@@ -385,6 +374,8 @@ export function MemoriesTab() {
   const searchQuery = useMemoryStore((s) => s.searchQuery);
   const searchResults = useMemoryStore((s) => s.searchResults);
   const isSearching = useMemoryStore((s) => s.isSearching);
+  const loadError = useMemoryStore((s) => s.loadError);
+  const searchError = useMemoryStore((s) => s.searchError);
   const isExtracting = useMemoryStore((s) => s.isExtracting);
 
   const loadMemories = useMemoryStore((s) => s.loadMemories);
@@ -403,11 +394,8 @@ export function MemoriesTab() {
   const [editText, setEditText] = useState("");
   const [editCategory, setEditCategory] = useState("fact");
   const [saveError, setSaveError] = useState("");
-  const [auditResult, setAuditResult] = useState<{
-    before: number;
-    after: number;
-    removed: number;
-  } | null>(null);
+  // Duplicates removed by the last tidy-up; null when it failed.
+  const [auditResult, setAuditResult] = useState<number | null>();
 
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [localSearch, setLocalSearch] = useState("");
@@ -498,22 +486,14 @@ export function MemoriesTab() {
   };
 
   const handleAudit = async () => {
-    setAuditResult(null);
-    await auditMemories();
-    // Show audit result
-    const beforeCount = memories.length;
-    const afterMemories = useMemoryStore.getState().memories;
-    const removed = beforeCount - afterMemories.length;
-    setAuditResult({
-      before: beforeCount,
-      after: afterMemories.length,
-      removed,
-    });
-    setTimeout(() => setAuditResult(null), 5000);
+    setAuditResult(undefined);
+    setAuditResult(await auditMemories());
+    setTimeout(() => setAuditResult(undefined), 5000);
   };
 
   // Determine which memories to display
   const displayMemories = searchQuery.trim() ? searchResults : memories;
+  const listError = searchQuery.trim() ? searchError : loadError;
 
   // Sort: pinned first
   const sortedMemories = [...displayMemories].sort((a, b) => {
@@ -581,13 +561,23 @@ export function MemoriesTab() {
         </div>
 
         {/* Audit result */}
-        {auditResult && auditResult.removed > 0 && (
-          <div className="flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2 text-[12.5px] text-success">
+        {auditResult === null && (
+          <p
+            role="alert"
+            className="rounded-lg bg-danger/10 px-3 py-2 text-[12.5px] text-danger"
+          >
+            {t("brain.memories.auditFailed")}
+          </p>
+        )}
+        {typeof auditResult === "number" && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2 text-[12.5px] text-success"
+          >
             <Sparkles className="h-3.5 w-3.5" />
-            {t("brain.memories.auditDone").replace(
-              "{count}",
-              String(auditResult.removed),
-            )}
+            {auditResult > 0
+              ? t("brain.memories.auditDone", { count: auditResult })
+              : t("brain.memories.auditNothing")}
           </div>
         )}
 
@@ -667,9 +657,21 @@ export function MemoriesTab() {
           </div>
         )}
 
+        {!isLoading && !isSearching && listError && (
+          <LoadError
+            error={listError}
+            onRetry={() =>
+              void (searchQuery.trim()
+                ? searchMemories(searchQuery)
+                : Promise.all([loadMemories(), loadCategories()]))
+            }
+          />
+        )}
+
         {/* Empty state */}
         {!isLoading &&
           !isSearching &&
+          !listError &&
           sortedMemories.length === 0 &&
           !searchQuery.trim() && (
             <EmptyState
@@ -682,6 +684,7 @@ export function MemoriesTab() {
         {/* Empty search results */}
         {!isLoading &&
           !isSearching &&
+          !listError &&
           sortedMemories.length === 0 &&
           searchQuery.trim() && (
             <EmptyState
