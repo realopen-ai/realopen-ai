@@ -426,6 +426,54 @@ test("deleteConversation() shows a conversation again when it could not be delet
   }
 });
 
+test("loadMessages() keeps the messages on screen when it fails", async () => {
+  reset({
+    conversations: [
+      conversation("a", {
+        messages: [dtoToMessage(messageDTO({ id: "kept" }))],
+      }),
+    ],
+  });
+  const mock = installFetch(() => jsonResponse({}, 500));
+  try {
+    assert.equal(await useChatStore.getState().loadMessages("a"), false);
+    assert.equal(
+      useChatStore.getState().conversations[0].messages[0].id,
+      "kept",
+    );
+  } finally {
+    mock.restore();
+  }
+});
+
+test("saveLocalConversation() gives an unsaved chat its real id", async () => {
+  reset({
+    conversations: [conversation("local-1")],
+    activeConversationId: "local-1",
+  });
+  let works = false;
+  const mock = installFetch(() =>
+    works
+      ? jsonResponse({
+          id: "real",
+          title: "New Chat",
+          createdAt: 1,
+          updatedAt: 1,
+        })
+      : jsonResponse({}, 500),
+  );
+  try {
+    const store = useChatStore.getState();
+    assert.equal(await store.saveLocalConversation("local-1"), "local-1");
+    works = true;
+    assert.equal(await store.saveLocalConversation("local-1"), "real");
+    assert.equal(useChatStore.getState().conversations[0].id, "real");
+    assert.equal(useChatStore.getState().activeConversationId, "real");
+  } finally {
+    mock.restore();
+  }
+});
+
 test("setActiveConversation() lazily loads messages once", async () => {
   reset({ conversations: [conversation("c1")] });
   let fetches = 0;

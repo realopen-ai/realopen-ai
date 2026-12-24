@@ -1,3 +1,5 @@
+import { retryPlan } from "@/lib/chatRegeneration";
+import { errorText } from "@/lib/errorText";
 import { digestText } from "@/lib/digestProgress";
 import { textDirection } from "@/lib/textDirection";
 import { VideoPlayer } from "@/components/ui/VideoPlayer";
@@ -417,7 +419,7 @@ function ErrorBlockView({ block }: { block: MessageBlock }) {
       <div className="flex items-start gap-2">
         <AlertCircle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
         <p className="text-[12.5px] text-danger leading-relaxed">
-          {block.content}
+          {errorText(block.content)}
         </p>
       </div>
     </div>
@@ -2123,6 +2125,7 @@ export const MessageBubble = memo(function MessageBubble({
 
   const [changingVersion, setChangingVersion] = useState(false);
   const [versionError, setVersionError] = useState(false);
+  const [retryError, setRetryError] = useState("");
   const chatBusy = useChatStore(
     (state) => state.isStreaming || state.isChangingBranch,
   );
@@ -2138,26 +2141,44 @@ export const MessageBubble = memo(function MessageBubble({
     setChangingVersion(true);
     try {
       const store = useChatStore.getState();
-      let conv = store.conversations.find((c) => c.id === conversationId);
-      const index = conv?.messages.findIndex((m) => m.id === message.id) ?? -1;
-      if (!conv || index < 1) return;
-      // Resolve optimistic message IDs before requesting a durable regeneration.
-      if (!conv.temporary) {
-        await store.loadMessages(conversationId);
-        conv = useChatStore
-          .getState()
-          .conversations.find((c) => c.id === conversationId);
-      }
-      const target = conv?.messages[index];
-      const userMsg = conv?.messages[index - 1];
-      if (!target || target.role !== "assistant" || userMsg?.role !== "user")
+      const conv = store.conversations.find((c) => c.id === conversationId);
+      const shown = conv?.messages ?? [];
+      const index = shown.findIndex((m) => m.id === message.id);
+      const question = shown[index - 1];
+      if (!conv || question?.role !== "user") return;
+      const setMessages = (messages: Message[]) =>
+        useChatStore.setState((s) => ({
+          conversations: s.conversations.map((c) =>
+            c.id === conversationId ? { ...c, messages } : c,
+          ),
+        }));
+      setRetryError("");
+      if (conversationId.startsWith("local-")) {
+        // Never reached the server: only this page knows the question.
+        setMessages(shown.filter((m) => m !== question && m.id !== message.id));
+      } else if (!(await store.loadMessages(conversationId))) {
+        // Resolving message IDs needs the server; the chat stays as it is.
+        setRetryError("errors.offline");
         return;
+      }
+      const saved =
+        useChatStore
+          .getState()
+          .conversations.find((c) => c.id === conversationId)?.messages ?? [];
+      const plan = retryPlan(shown, saved, index);
+      if (plan === "send" && question.hasDocument) {
+        // The files are gone from the page: keep the question to copy it.
+        setMessages(shown);
+        setRetryError("message.resendFiles");
+        return;
+      }
+      const userMsg = plan === "send" ? question : saved[index - 1];
       window.dispatchEvent(
         new CustomEvent("regenerate-message", {
           detail: {
             content: userMsg.content,
             conversationId,
-            regenerateMessageId: target.id,
+            ...(plan === "send" ? { images: question.localImageFiles } : plan),
             selectedSourceIds: userMsg.selectedSourceIds,
             pinnedArtifact: userMsg.pinnedArtifact,
             selectedSourceTitles: userMsg.selectedSourceTitles,
@@ -2801,6 +2822,11 @@ export const MessageBubble = memo(function MessageBubble({
                 <ChevronRight className="rtl:rotate-180 h-3.5 w-3.5" />
               </button>
             </div>
+          )}
+          {retryError && (
+            <span role="alert" className="text-xs text-destructive">
+              {translate(retryError)}
+            </span>
           )}
           {versionError && (
             <span role="alert" className="text-xs text-destructive">

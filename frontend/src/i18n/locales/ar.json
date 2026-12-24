@@ -111,6 +111,7 @@
   "message.previousVersion": "الرد السابق",
   "message.nextVersion": "الرد التالي",
   "message.versionError": "تعذر تبديل الرد. حاول مجددًا.",
+  "message.resendFiles": "لم يُحفظ هذا السؤال. أرسله مرة أخرى مع ملفاته.",
   "quiz.mixed": "متنوع",
   "quiz.easy": "سهل",
   "quiz.medium": "متوسط",

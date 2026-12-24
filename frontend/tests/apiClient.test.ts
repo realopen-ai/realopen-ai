@@ -438,7 +438,8 @@ test("conversation CRUD helpers use the right verbs and unwrapping", async () =>
 
     scenario = "throw";
     assert.equal(await client.createConversation(), null);
-    assert.deepEqual(await client.fetchConversationMessages("c9"), []);
+    // Not an empty chat: the caller keeps the messages on screen.
+    await assert.rejects(client.fetchConversationMessages("c9"));
     assert.equal(await client.deleteConversation("c9"), false);
     assert.equal(await client.updateConversationTitle("c9", "x"), false);
     assert.equal(
