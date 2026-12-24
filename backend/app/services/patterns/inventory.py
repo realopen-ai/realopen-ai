@@ -43,6 +43,8 @@ build time; every edit updates every stat):
                 until the row has all three factors)
   days owned  = TODAY() − Purchase Date
   gain/loss   = Σ Total Current Value − Σ Total Purchase Value
+  owned       = sold, lost and retired items stay listed, but do not
+                count in the values, the top 5 and the low stock
   low stock   = rows where Qty ≤ Min Stock (both present)
   warranty    = expiry within TODAY()..TODAY()+60 (orange), past
                 expiry (red text)
@@ -583,7 +585,10 @@ def build_inventory_spec(params: dict) -> dict:
                 "rules": [
                     {
                         "type": "formula",
-                        "value": 'AND($E{r}<>"",$F{r}<>"",$E{r}<=$F{r})'.format(r=R0),
+                        "value": (
+                            'AND($E{r}<>"",$F{r}<>"",$E{r}<=$F{r},'
+                            '$N{r}<>"Sold",$N{r}<>"Lost",$N{r}<>"Retired")'
+                        ).format(r=R0),
                         "fill": CF_RED_FILL,
                         "font_color": CF_RED_TEXT,
                         "bold": True,
@@ -792,8 +797,10 @@ def build_inventory_spec(params: dict) -> dict:
         helper_rows.append(
             [
                 # C top-value rank key: T (0 when missing) + ROW()/1e6
-                # — duplicates stay distinguishable, epsilon ≪ a cent
-                '=IF(Inventory!$B{r}="","",'
+                # — duplicates stay distinguishable, epsilon ≪ a cent.
+                # Items that are no longer owned are not ranked.
+                '=IF(OR(Inventory!$B{r}="",Inventory!$N{r}="Sold",'
+                'Inventory!$N{r}="Lost",Inventory!$N{r}="Retired"),"",'
                 'IF(Inventory!$T{r}="",0,Inventory!$T{r})+ROW()/{eps})'.format(
                     r=r, eps=_EPS
                 ),
@@ -905,6 +912,9 @@ def build_inventory_spec(params: dict) -> dict:
     inv_s = f"Inventory!$S${R0}:$S${RN}"
     inv_t = f"Inventory!$T${R0}:$T${RN}"
 
+    # Items that are no longer owned stay listed but have no value or stock.
+    gone = '{"Sold","Lost","Retired"}'
+
     kpi_blocks: List[dict] = [
         {
             "cell": "A1",
@@ -944,14 +954,14 @@ def build_inventory_spec(params: dict) -> dict:
         {"cell": "A8", "text": "Total Purchase Value"},
         {
             "cell": "B8",
-            "text": f"=SUM({inv_s})",
+            "text": f"=SUM({inv_s})-SUMPRODUCT(SUMIF({inv_n},{gone},{inv_s}))",
             "number_format": money_fmt,
             "bold": True,
         },
         {"cell": "A9", "text": "Total Current Value"},
         {
             "cell": "B9",
-            "text": f"=SUM({inv_t})",
+            "text": f"=SUM({inv_t})-SUMPRODUCT(SUMIF({inv_n},{gone},{inv_t}))",
             "number_format": money_fmt,
             "bold": True,
         },
@@ -971,9 +981,9 @@ def build_inventory_spec(params: dict) -> dict:
         {"cell": "A12", "text": "Low Stock Items"},
         {
             "cell": "B12",
-            "text": ('=SUMPRODUCT(({e}<>"")*({f}<>"")*({e}<={f}))').format(
-                e=inv_e, f=inv_f
-            ),
+            "text": (
+                '=SUMPRODUCT(({e}<>"")*({f}<>"")*({e}<={f})*({n}<>"Sold")*({n}<>"Lost")*({n}<>"Retired"))'
+            ).format(e=inv_e, f=inv_f, n=inv_n),
             "number_format": _DAYS_FMT,
         },
         {"cell": "A13", "text": "Warranty Expiring (60 days)"},
@@ -1338,7 +1348,7 @@ def _instructions_blocks(top_n: int) -> List[dict]:
         ),
         line(
             "A35",
-            f"Top {top_n} Most Valuable ranks by Total Current Value; the pie breaks items down by",
+            f"Top {top_n} and the values skip Sold, Lost and Retired items; the pie breaks items down by",
         ),
         line(
             "A36",

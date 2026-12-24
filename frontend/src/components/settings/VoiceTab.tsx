@@ -1,3 +1,5 @@
+import { errorText } from "@/lib/errorText";
+import { textDirection } from "@/lib/textDirection";
 import { VoicePreview, CustomVoices } from "./VoiceTools";
 import { voicesChanged } from "@/api/voiceClient";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -56,7 +58,7 @@ export function VoiceTab() {
         setSettings(nextSettings);
         setVoices(nextVoices);
       })
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(errorText(e)));
   }, [loadModels]);
 
   const save = async (patch: Partial<VoiceSettings>) => {
@@ -75,7 +77,7 @@ export function VoiceTab() {
             ? { ...current, voice: settings.voice }
             : current,
         );
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setSaving(false);
     }
@@ -249,7 +251,7 @@ export function VoiceTab() {
                   await save({ voice: added.voice });
                   voicesChanged();
                 } catch (err) {
-                  setError(String(err));
+                  setError(errorText(err));
                 } finally {
                   setSaving(false);
                   e.target.value = "";
@@ -285,7 +287,7 @@ export function VoiceTab() {
               </p>
               <p>
                 {t("settings.voice.cloneLogin")}
-                <code className="ml-1 rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                <code className="ms-1 rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground">
                   uvx hf auth login
                 </code>
               </p>
@@ -338,8 +340,8 @@ export function VoiceTab() {
                 title={persona.prompt}
                 onClick={() => void save({ persona: persona.id })}
                 className={cn(
-                  "w-full p-3 text-left text-[13px]",
-                  persona.custom && "pr-16",
+                  "w-full p-3 text-start text-[13px]",
+                  persona.custom && "pe-16",
                   settings.persona === persona.id
                     ? "font-medium text-primary"
                     : "text-foreground",
@@ -348,11 +350,13 @@ export function VoiceTab() {
                 {persona.name}
               </button>
               {persona.custom && (
-                <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
+                <div className="absolute end-1.5 top-1.5 flex items-center gap-0.5">
                   {deleteConfirmId === persona.id ? (
                     <>
                       <button
-                        aria-label={`Confirm delete ${persona.name}`}
+                        aria-label={t("settings.voice.confirmDeleteNamed", {
+                          name: persona.name,
+                        })}
                         title={t("settings.voice.confirmDelete")}
                         onClick={() => deletePersona(persona.id)}
                         className="rounded-md p-1.5 text-danger transition-colors hover:bg-danger/10"
@@ -360,7 +364,9 @@ export function VoiceTab() {
                         <Check className="w-3.5 h-3.5" />
                       </button>
                       <button
-                        aria-label={`Cancel deleting ${persona.name}`}
+                        aria-label={t("settings.voice.cancelDeleteNamed", {
+                          name: persona.name,
+                        })}
                         title={t("workspace.cancel")}
                         onClick={() => setDeleteConfirmId(null)}
                         className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-surface-hover"
@@ -371,7 +377,9 @@ export function VoiceTab() {
                   ) : (
                     <>
                       <button
-                        aria-label={`Edit ${persona.name}`}
+                        aria-label={t("settings.voice.editNamed", {
+                          name: persona.name,
+                        })}
                         title={t("settings.voice.editPersona")}
                         onClick={() => beginPersonaEdit(persona)}
                         className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
@@ -379,7 +387,9 @@ export function VoiceTab() {
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
                       <button
-                        aria-label={`Delete ${persona.name}`}
+                        aria-label={t("settings.voice.deleteNamed", {
+                          name: persona.name,
+                        })}
                         title={t("settings.voice.deletePersona")}
                         onClick={() => setDeleteConfirmId(persona.id)}
                         className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger"
@@ -412,6 +422,7 @@ export function VoiceTab() {
             className={cn(controlClass, "w-full")}
           />
           <textarea
+            dir={textDirection(prompt)}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             placeholder={t("settings.voice.personaPrompt")}

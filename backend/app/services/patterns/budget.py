@@ -187,12 +187,13 @@ def build_budget_spec(params: dict) -> dict:
                     "Savings Rate",
                     (
                         f"=IF({income_total_cell}>0,"
-                        f"TEXT(({income_total_cell}-{expense_total_cell})/"
-                        f'{income_total_cell},"0.0%"),"n/a")'
+                        f"({income_total_cell}-{expense_total_cell})/"
+                        f'{income_total_cell},"n/a")'
                     ),
                 ],
             ],
             "number_formats": {"B": money},
+            "row_number_formats": {3: "0.0%"},
         }
     )
 

@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useCallback, useState } from "react";
 import {
   Monitor,
@@ -26,7 +27,13 @@ import {
   type PullRow,
 } from "@/store/setupStore";
 import type { SetupModule } from "@/api/setupClient";
-import { t } from "@/store/settingsStore";
+import {
+  serverText,
+  t,
+  useSettingsStore,
+  useT,
+  type Language,
+} from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import { modelBytes } from "@/lib/modelManager";
 import {
@@ -39,20 +46,27 @@ import {
 
 // ─── Step indicator ──────────────────────────────────────────────
 
-const STEPS: { key: SetupStep; label: string; num: number }[] = [
-  { key: "welcome", label: "Welcome", num: 1 },
-  { key: "prerequisites", label: "Prerequisites", num: 2 },
-  { key: "hardware", label: "Hardware", num: 3 },
-  { key: "modules", label: "Modules", num: 4 },
-  { key: "review", label: "Review", num: 5 },
-  { key: "installing", label: "Installing", num: 6 },
-  { key: "done", label: "Done", num: 7 },
+const STEPS: { key: SetupStep; num: number }[] = [
+  { key: "welcome", num: 1 },
+  { key: "prerequisites", num: 2 },
+  { key: "hardware", num: 3 },
+  { key: "modules", num: 4 },
+  { key: "review", num: 5 },
+  { key: "installing", num: 6 },
+  { key: "done", num: 7 },
 ];
 
 function StepIndicator({ current }: { current: SetupStep }) {
   const currentIdx = STEPS.findIndex((s) => s.key === current);
   return (
-    <div className="flex items-center gap-1 px-2">
+    <div
+      role="img"
+      aria-label={t("setup.step", {
+        current: currentIdx + 1,
+        count: STEPS.length,
+      })}
+      className="flex items-center gap-1 px-2"
+    >
       {STEPS.map((step, idx) => (
         <div key={step.key} className="flex items-center gap-1">
           <div
@@ -81,6 +95,45 @@ function StepIndicator({ current }: { current: SetupStep }) {
   );
 }
 
+// Each in its own language, so that everyone finds theirs.
+const LANGUAGE_NAMES: Record<Language, string> = {
+  en: "English",
+  fr: "Français",
+  ar: "العربية",
+};
+
+/** The language is the first thing to choose: settings come after setup. */
+function LanguagePicker() {
+  const language = useSettingsStore((s) => s.language);
+  const setLanguage = useSettingsStore((s) => s.setLanguage);
+  return (
+    <div
+      role="radiogroup"
+      aria-label={t("setup.language")}
+      className="mb-6 flex gap-1 rounded-lg bg-secondary p-1"
+    >
+      {(Object.keys(LANGUAGE_NAMES) as Language[]).map((code) => (
+        <button
+          key={code}
+          type="button"
+          role="radio"
+          aria-checked={language === code}
+          lang={code}
+          onClick={() => setLanguage(code)}
+          className={cn(
+            "rounded-md px-3 py-1.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+            language === code
+              ? "bg-card font-medium text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {LANGUAGE_NAMES[code]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // ─── Module Icon ──────────────────────────────────────────────────
 
 function ModuleIcon({ icon, className }: { icon: string; className?: string }) {
@@ -100,27 +153,25 @@ function WelcomeStep() {
   const setStep = useSetupStore((s) => s.setStep);
   return (
     <div className="flex flex-col items-center justify-center py-8 text-center">
+      <LanguagePicker />
       <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mb-6">
         <Zap className="w-8 h-8 text-primary" />
       </div>
       <h2 className="text-2xl font-bold text-foreground mb-3">
-        Welcome to RealOpen-AI
+        {t("setup.welcome.title")}
       </h2>
       <p className="text-muted-foreground text-[14px] max-w-md leading-relaxed mb-2">
-        Your fully offline, private AI assistant. This setup wizard will help
-        you configure your hardware profile, choose which features to enable,
-        and download the required AI models.
+        {t("setup.welcome.subtitle")}
       </p>
       <p className="text-muted-foreground/80 text-[12px] max-w-sm leading-relaxed mb-8">
-        Everything runs locally on your machine — no data is sent to the cloud.
-        Models run offline after setup downloads them.
+        {t("setup.welcome.offline")}
       </p>
       <button
         onClick={() => setStep("prerequisites")}
         className="flex items-center gap-2 px-6 py-3 rounded-xl bg-primary text-primary-foreground font-medium text-[14px] hover:bg-primary/90 transition-colors"
       >
-        Get Started
-        <ArrowRight className="w-4 h-4" />
+        {t("setup.welcome.getStarted")}
+        <ArrowRight className="w-4 h-4 rtl:rotate-180" />
       </button>
     </div>
   );
@@ -137,32 +188,32 @@ function PrerequisitesStep() {
       label: "Docker",
       ok: hardwareInfo?.docker_available ?? false,
       detail: hardwareInfo?.docker_available
-        ? "Docker is installed and running"
-        : "Docker is not running — please start Docker Desktop",
+        ? t("setup.prerequisites.dockerOk")
+        : t("setup.prerequisites.dockerMissing"),
     },
     {
       label: "Ollama",
       ok: hardwareInfo?.ollama_installed ?? false,
       detail: hardwareInfo?.ollama_installed
-        ? "Ollama is installed"
-        : "Ollama is not installed — setup will help you install it",
+        ? t("setup.prerequisites.ollamaOk")
+        : t("setup.prerequisites.ollamaMissing"),
     },
     {
-      label: "Ollama Server",
+      label: t("setup.prerequisites.ollamaServer"),
       ok: hardwareInfo?.ollama_running ?? false,
       detail: hardwareInfo?.ollama_running
-        ? "Ollama server is running"
-        : "Ollama server is not running — models can't be pulled yet",
+        ? t("setup.prerequisites.serverOk")
+        : t("setup.prerequisites.serverMissing"),
     },
   ];
 
   return (
     <div className="py-4">
       <h3 className="text-[16px] font-semibold text-foreground mb-1">
-        Prerequisites Check
+        {t("setup.prerequisites.title")}
       </h3>
       <p className="text-[13px] text-muted-foreground mb-5">
-        Let&apos;s make sure everything you need is ready.
+        {t("setup.prerequisites.subtitle")}
       </p>
       <div className="space-y-3">
         {checks.map((check) => (
@@ -205,15 +256,15 @@ function PrerequisitesStep() {
           onClick={() => setStep("welcome")}
           className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
         >
-          <ChevronLeft className="w-4 h-4" />
-          Back
+          <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
+          {t("setup.back")}
         </button>
         <button
           onClick={() => setStep("hardware")}
           className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground font-medium text-[13px] hover:bg-primary/90 transition-colors"
         >
-          Continue
-          <ChevronRight className="w-4 h-4" />
+          {t("setup.continue")}
+          <ChevronRight className="w-4 h-4 rtl:rotate-180" />
         </button>
       </div>
     </div>
@@ -232,19 +283,20 @@ function HardwareStep() {
 
   if (!hardwareInfo) return null;
 
+  const gigabytes = (count: number) => t("setup.hardware.gigabytes", { count });
   const gpuTypeDisplay =
     hardwareInfo.gpu_type === "nvidia"
       ? "NVIDIA (CUDA)"
       : hardwareInfo.gpu_type === "apple"
         ? "Apple Silicon"
-        : "None (CPU-only)";
+        : t("setup.hardware.noGpu");
 
   const vramDisplay =
     hardwareInfo.gpu_type === "nvidia"
-      ? `${hardwareInfo.gpu_vram_gb} GB`
+      ? gigabytes(hardwareInfo.gpu_vram_gb)
       : hardwareInfo.gpu_type === "apple"
-        ? `Unified (${hardwareInfo.ram_gb} GB)`
-        : "N/A";
+        ? t("setup.hardware.unified", { size: gigabytes(hardwareInfo.ram_gb) })
+        : t("setup.hardware.notApplicable");
 
   const recommendedProfile = hardwareInfo.recommended_profile;
 
@@ -260,10 +312,10 @@ function HardwareStep() {
   return (
     <div className="py-4">
       <h3 className="text-[16px] font-semibold text-foreground mb-1">
-        Hardware Detection
+        {t("setup.hardware.title")}
       </h3>
       <p className="text-[13px] text-muted-foreground mb-5">
-        We detected the following hardware on your system.
+        {t("setup.hardware.subtitle")}
       </p>
 
       {/* Hardware info card */}
@@ -271,32 +323,32 @@ function HardwareStep() {
         <div className="grid grid-cols-2 gap-3">
           <InfoRow
             icon={<Monitor className="w-4 h-4" />}
-            label="Platform"
+            label={t("setup.hardware.platform")}
             value={hardwareInfo.platform_display}
           />
           <InfoRow
             icon={<Cpu className="w-4 h-4" />}
-            label="CPU"
+            label={t("setup.hardware.cpu")}
             value={hardwareInfo.cpu_name}
           />
           <InfoRow
             icon={<HardDrive className="w-4 h-4" />}
-            label="RAM"
-            value={`${hardwareInfo.ram_gb} GB`}
+            label={t("setup.hardware.ram")}
+            value={gigabytes(hardwareInfo.ram_gb)}
           />
           <InfoRow
             icon={<GpuIcon className="w-4 h-4" />}
-            label="GPU"
+            label={t("setup.hardware.gpu")}
             value={gpuTypeDisplay}
           />
           <InfoRow
             icon={<HardDrive className="w-4 h-4" />}
-            label="VRAM"
+            label={t("setup.hardware.vram")}
             value={vramDisplay}
           />
           <InfoRow
             icon={<Cpu className="w-4 h-4" />}
-            label="Cores"
+            label={t("setup.hardware.cores")}
             value={`${hardwareInfo.cpu_cores}`}
           />
         </div>
@@ -304,7 +356,7 @@ function HardwareStep() {
 
       {/* Profile selection */}
       <h4 className="text-[14px] font-medium text-foreground mb-3">
-        Recommended Profile
+        {t("setup.hardware.recommendedProfile")}
       </h4>
       <div className="space-y-2">
         {/* Recommended profile — always shown with green border */}
@@ -333,14 +385,16 @@ function HardwareStep() {
               />
               <span>
                 {showAllProfiles
-                  ? "Hide other profiles"
-                  : `${otherEntries.length} more profile${otherEntries.length > 1 ? "s" : ""} available`}
+                  ? t("setup.hardware.hideProfiles")
+                  : t("setup.hardware.showProfiles", {
+                      count: otherEntries.length,
+                    })}
               </span>
             </button>
 
             {/* Other profiles — only shown when expanded */}
             {showAllProfiles && (
-              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-64 overflow-y-auto pe-1">
                 {otherEntries.map(([name, profile]) => (
                   <ProfileCard
                     key={name}
@@ -362,15 +416,15 @@ function HardwareStep() {
           onClick={() => setStep("prerequisites")}
           className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
         >
-          <ChevronLeft className="w-4 h-4" />
-          Back
+          <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
+          {t("setup.back")}
         </button>
         <button
           onClick={() => setStep("modules")}
           className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground font-medium text-[13px] hover:bg-primary/90 transition-colors"
         >
-          Continue
-          <ChevronRight className="w-4 h-4" />
+          {t("setup.continue")}
+          <ChevronRight className="w-4 h-4 rtl:rotate-180" />
         </button>
       </div>
     </div>
@@ -378,7 +432,7 @@ function HardwareStep() {
 }
 
 function ProfileCard({
-  name: _profileName,
+  name,
   profile,
   isSelected,
   isRecommended,
@@ -394,13 +448,11 @@ function ProfileCard({
   isRecommended: boolean;
   onSelect: () => void;
 }) {
-  // _profileName is used as key by the parent but not needed in render
-  void _profileName;
   return (
     <button
       onClick={onSelect}
       className={cn(
-        "w-full text-left p-3 rounded-xl border transition-all",
+        "w-full text-start p-3 rounded-xl border transition-all",
         isRecommended && isSelected
           ? "border-emerald-500/40 bg-emerald-500/5 ring-1 ring-emerald-500/20"
           : isSelected
@@ -430,19 +482,19 @@ function ProfileCard({
             )}
           </div>
           <span className="text-[13px] font-medium text-foreground">
-            {profile.label}
+            {serverText(`profiles.${name}.label`, profile.label)}
           </span>
         </div>
         {isRecommended && (
           <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 font-medium">
-            Recommended
+            {t("setup.hardware.recommended")}
           </span>
         )}
       </div>
-      <p className="text-[12px] text-muted-foreground mt-1 ml-6">
-        {profile.description}
+      <p className="text-[12px] text-muted-foreground mt-1 ms-6">
+        {serverText(`profiles.${name}.description`, profile.description)}
       </p>
-      <div className="flex flex-wrap gap-1 mt-2 ml-6">
+      <div className="flex flex-wrap gap-1 mt-2 ms-6">
         {profile.models.slice(0, 3).map((m) => (
           <span
             key={m.id}
@@ -453,7 +505,9 @@ function ProfileCard({
         ))}
         {profile.models.length > 3 && (
           <span className="text-[11px] text-muted-foreground/70">
-            +{profile.models.length - 3} more
+            {t("setup.hardware.moreModels", {
+              count: profile.models.length - 3,
+            })}
           </span>
         )}
       </div>
@@ -506,11 +560,10 @@ function ModulesStep() {
   return (
     <div className="py-4">
       <h3 className="text-[16px] font-semibold text-foreground mb-1">
-        Choose Modules
+        {t("setup.modules.title")}
       </h3>
       <p className="text-[13px] text-muted-foreground mb-5">
-        Enable the features you want. Required modules are always active.
-        Optional modules can be toggled later in Settings.
+        {t("setup.modules.subtitle")}
       </p>
       <div className="space-y-3">
         {modules.map((mod) => {
@@ -596,7 +649,7 @@ function ModulesStep() {
             onClick={() => void loadSearchProviders()}
             className="text-sm text-primary"
           >
-            {searchError || t("setup.search.loading")}
+            {t(searchError || "setup.search.loading")}
           </button>
         )}
       </div>
@@ -606,16 +659,16 @@ function ModulesStep() {
           onClick={() => setStep("hardware")}
           className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
         >
-          <ChevronLeft className="w-4 h-4" />
-          Back
+          <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
+          {t("setup.back")}
         </button>
         <button
           onClick={() => setStep("review")}
           disabled={!searchProvidersLoaded}
           className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground font-medium text-[13px] hover:bg-primary/90 transition-colors"
         >
-          Continue
-          <ChevronRight className="w-4 h-4" />
+          {t("setup.continue")}
+          <ChevronRight className="w-4 h-4 rtl:rotate-180" />
         </button>
       </div>
     </div>
@@ -672,17 +725,23 @@ function ModuleSetupCard({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-[14px] font-medium text-foreground">
-                {module.label}
+                {serverText(`modules.${module.name}.label`, module.label)}
               </span>
               {module.required && (
                 <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary font-medium">
-                  Required
+                  {t("modules.required")}
                 </span>
               )}
             </div>
             {canToggle && (
               <button
                 onClick={onToggle}
+                role="switch"
+                aria-checked={enabled}
+                aria-label={serverText(
+                  `modules.${module.name}.label`,
+                  module.label,
+                )}
                 className={cn(
                   "relative w-10 h-5.5 rounded-full transition-colors shrink-0",
                   enabled ? "bg-primary" : "bg-secondary",
@@ -690,8 +749,10 @@ function ModuleSetupCard({
               >
                 <div
                   className={cn(
-                    "absolute top-0.5 w-4.5 h-4.5 rounded-full bg-white transition-transform shadow-sm",
-                    enabled ? "translate-x-5" : "translate-x-0.5",
+                    "absolute start-0 top-0.5 w-4.5 h-4.5 rounded-full bg-white transition-transform shadow-sm",
+                    enabled
+                      ? "translate-x-5 rtl:-translate-x-5"
+                      : "translate-x-0.5 rtl:-translate-x-0.5",
                   )}
                 />
               </button>
@@ -703,24 +764,31 @@ function ModuleSetupCard({
             )}
           </div>
           <p className="text-[12px] text-muted-foreground mt-1 leading-relaxed">
-            {module.description}
+            {serverText(
+              `modules.${module.name}.description`,
+              module.description,
+            )}
           </p>
           <div className="flex items-center gap-3 mt-2">
             {!available && (
               <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground/80">
                 <AlertTriangle className="w-3 h-3" />
-                Not available for this profile
+                {t("setup.modules.unavailable")}
               </span>
             )}
             {available && exactSize && (
               <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground/80">
                 <Download className="w-3 h-3" />
-                Size: {exactSize}
+                {t("setup.modules.size", { size: exactSize })}
               </span>
             )}
             {available && !exactSize && module.estimated_size && (
               <span className="text-[11px] text-muted-foreground/80">
-                Est. size: {module.estimated_size}
+                {t("modules.estimatedSize")}:{" "}
+                {serverText(
+                  `modules.${module.name}.estimated_size`,
+                  module.estimated_size,
+                )}
               </span>
             )}
           </div>
@@ -733,7 +801,9 @@ function ModuleSetupCard({
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary text-[11px] text-muted-foreground"
                 >
                   {m.description || m.id}
-                  <span className="text-muted-foreground/70">{m.size}</span>
+                  <span dir="ltr" className="text-muted-foreground/70">
+                    {m.size}
+                  </span>
                 </span>
               ))}
             </div>
@@ -772,29 +842,35 @@ function ReviewStep() {
   return (
     <div className="py-4">
       <h3 className="text-[16px] font-semibold text-foreground mb-1">
-        Review Configuration
+        {t("setup.review.title")}
       </h3>
       <p className="text-[13px] text-muted-foreground mb-5">
-        Confirm your setup before we download the models.
+        {t("setup.review.subtitle")}
       </p>
 
       {/* Profile review */}
       <div className="rounded-xl border border-border bg-card p-4 mb-3">
         <p className="text-[11px] text-muted-foreground/70 uppercase tracking-wider mb-1">
-          Hardware Profile
+          {t("setup.review.profile")}
         </p>
         <p className="text-[14px] font-medium text-foreground">
-          {profile?.label ?? selectedProfile}
+          {serverText(
+            `profiles.${selectedProfile}.label`,
+            profile?.label ?? selectedProfile,
+          )}
         </p>
         <p className="text-[12px] text-muted-foreground">
-          {profile?.description ?? ""}
+          {serverText(
+            `profiles.${selectedProfile}.description`,
+            profile?.description ?? "",
+          )}
         </p>
       </div>
 
       {/* Modules review */}
       <div className="rounded-xl border border-border bg-card p-4 mb-3">
         <p className="text-[11px] text-muted-foreground/70 uppercase tracking-wider mb-2">
-          Enabled Modules
+          {t("setup.review.modules")}
         </p>
         <div className="space-y-2">
           {enabledModuleObjs.map((mod) => (
@@ -803,10 +879,12 @@ function ReviewStep() {
                 icon={mod.icon}
                 className="w-4 h-4 text-primary shrink-0"
               />
-              <span className="text-[13px] text-foreground">{mod.label}</span>
+              <span className="text-[13px] text-foreground">
+                {serverText(`modules.${mod.name}.label`, mod.label)}
+              </span>
               {mod.required && (
                 <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary font-medium">
-                  Required
+                  {t("modules.required")}
                 </span>
               )}
             </div>
@@ -817,7 +895,7 @@ function ReviewStep() {
       {/* Models to download */}
       <div className="rounded-xl border border-border bg-card p-4 mb-3">
         <p className="text-[11px] text-muted-foreground/70 uppercase tracking-wider mb-2">
-          Models to Download
+          {t("setup.review.models")}
         </p>
         <div className="space-y-1.5">
           {profile?.models.map((m) => (
@@ -826,8 +904,8 @@ function ReviewStep() {
               <span className="text-[12px] text-foreground">
                 {m.description || m.id}
               </span>
-              <span className="text-[11px] text-muted-foreground/70 ml-auto">
-                {m.size}
+              <span className="text-[11px] text-muted-foreground/70 ms-auto">
+                <bdi dir="ltr">{m.size}</bdi>
               </span>
             </div>
           ))}
@@ -840,8 +918,8 @@ function ReviewStep() {
                 <span className="text-[12px] text-foreground">
                   {m.description || m.id}
                 </span>
-                <span className="text-[11px] text-muted-foreground/70 ml-auto">
-                  {m.size}
+                <span className="text-[11px] text-muted-foreground/70 ms-auto">
+                  <bdi dir="ltr">{m.size}</bdi>
                 </span>
               </div>
             ))}
@@ -849,8 +927,8 @@ function ReviewStep() {
             <div key={model.id} className="flex items-center gap-2">
               <Image className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
               <span className="text-[12px] text-foreground">{model.id}</span>
-              <span className="text-[11px] text-muted-foreground/70 ml-auto">
-                {modelBytes(model.size)}
+              <span className="text-[11px] text-muted-foreground/70 ms-auto">
+                <bdi dir="ltr">{modelBytes(model.size)}</bdi>
               </span>
             </div>
           ))}
@@ -869,7 +947,7 @@ function ReviewStep() {
 
       {error && (
         <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3 mb-3">
-          <p className="text-[12px] text-red-500">{error}</p>
+          <p className="text-[12px] text-red-500">{t(error)}</p>
         </div>
       )}
 
@@ -878,8 +956,8 @@ function ReviewStep() {
           onClick={() => setStep("modules")}
           className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
         >
-          <ChevronLeft className="w-4 h-4" />
-          Back
+          <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
+          {t("setup.back")}
         </button>
         <button
           onClick={handleApply}
@@ -889,12 +967,12 @@ function ReviewStep() {
           {isApplying ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              Applying...
+              {t("setup.review.applying")}
             </>
           ) : (
             <>
               <Download className="w-4 h-4" />
-              Apply & Download Models
+              {t("setup.review.apply")}
             </>
           )}
         </button>
@@ -930,8 +1008,8 @@ function PullRowIcon({ row }: { row: PullRow }) {
 
 /** Provider label for voice rows (ASR model / TTS model / Voice runtime). */
 function pullRowProviderLabel(row: PullRow): string | null {
-  if (row.kind === "image_model") return "Image generation";
-  if (row.kind === "video_model") return "Video generation";
+  if (row.kind === "image_model") return t("setup.installing.imageGeneration");
+  if (row.kind === "video_model") return t("setup.installing.videoGeneration");
   if (row.kind === "lens_model") return "Lens";
   if (row.provider === "qwen3-asr" || row.kind === "voice_model") {
     // Distinguish ASR vs TTS by provider when possible.
@@ -956,28 +1034,27 @@ function HuggingFaceConnect({ pocket }: { pocket: boolean }) {
   return (
     <Dialog>
       <DialogTrigger className="mt-2 rounded-md border border-border px-3 py-1.5 text-xs hover:bg-accent">
-        Connect Hugging Face
+        {t("setup.huggingface.title")}
       </DialogTrigger>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto text-left">
+      <DialogContent className="max-h-[85dvh] overflow-y-auto text-start">
         <DialogTitle className="font-semibold">
-          Connect Hugging Face
+          {t("setup.huggingface.title")}
         </DialogTitle>
         <DialogDescription className="mt-2 text-sm text-muted-foreground">
-          Hugging Face hosts the speech models. Connect your free account to
-          download them. Your token is saved privately on this computer.
+          {t("setup.huggingface.description")}
         </DialogDescription>
         {pocket && (
           <p className="mt-3 text-sm">
-            First,{" "}
             <a
               className="underline"
               href="https://huggingface.co/kyutai/pocket-tts"
               target="_blank"
               rel="noopener noreferrer"
             >
-              open Pocket TTS
-            </a>{" "}
-            and accept its access conditions while signed in.
+              {t("setup.huggingface.openPocket")}
+            </a>
+            {" — "}
+            {t("setup.huggingface.openPocketHelp")}
           </p>
         )}
         <p className="mt-3 text-sm">
@@ -987,10 +1064,10 @@ function HuggingFaceConnect({ pocket }: { pocket: boolean }) {
             target="_blank"
             rel="noopener noreferrer"
           >
-            Create a read access token
+            {t("setup.huggingface.createToken")}
           </a>
-          , then copy and paste it below. Allow access to the models you have
-          been approved to download.
+          {" — "}
+          {t("setup.huggingface.createTokenHelp")}
         </p>
         <form
           className="mt-4 space-y-3"
@@ -1009,23 +1086,19 @@ function HuggingFaceConnect({ pocket }: { pocket: boolean }) {
                 throw new Error(
                   typeof result.detail === "string"
                     ? result.detail
-                    : "Could not connect. Please try again.",
+                    : t("setup.huggingface.failed"),
                 );
               setToken("");
               setConnected(true);
             } catch (cause) {
-              setError(
-                cause instanceof Error
-                  ? cause.message
-                  : "Could not connect. Please try again.",
-              );
+              setError(errorText(cause, t("setup.huggingface.failed")));
             } finally {
               setBusy(false);
             }
           }}
         >
           <label className="block text-sm">
-            Access token
+            {t("setup.huggingface.token")}
             <input
               type="password"
               autoComplete="off"
@@ -1045,8 +1118,9 @@ function HuggingFaceConnect({ pocket }: { pocket: boolean }) {
           )}
           {connected && (
             <p role="status" className="text-sm text-emerald-500">
-              Connected. Close this window and choose Retry failed downloads
-              when the current downloads finish.
+              {t("setup.huggingface.connected", {
+                action: t("setup.installing.retry"),
+              })}
             </p>
           )}
           <button
@@ -1054,7 +1128,11 @@ function HuggingFaceConnect({ pocket }: { pocket: boolean }) {
             disabled={busy || !token.trim()}
             className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-50"
           >
-            {busy ? "Connecting…" : "Connect account"}
+            {t(
+              busy
+                ? "setup.huggingface.connecting"
+                : "setup.huggingface.connect",
+            )}
           </button>
         </form>
       </DialogContent>
@@ -1063,23 +1141,25 @@ function HuggingFaceConnect({ pocket }: { pocket: boolean }) {
 }
 
 function InstallError({ row }: { row: PullRow }) {
-  const raw = row.error || "The installation could not finish.";
+  const raw = row.error || t("setup.installing.unfinished");
   const auth = /401|403|expired|authentication|gated|access approval/i.test(
     raw,
   );
   const message = auth
-    ? "Hugging Face could not authorize this download. Reconnect your account and check that you have access to the model."
+    ? t("setup.installing.authError")
     : /timeout|timed out|connection|network/i.test(raw)
-      ? "The download was interrupted. Check your connection, then retry. Saved download progress will be reused."
+      ? t("setup.installing.networkError")
       : row.kind === "lens_model"
         ? raw
-        : "This model could not be installed. Retry the download, or open the technical details for more information.";
+        : t("setup.installing.modelError");
   return (
     <div className="mt-2 text-xs space-y-2">
       <p className="text-red-500 break-words">{message}</p>
       {auth && <HuggingFaceConnect pocket={row.provider === "pocket-tts"} />}
       <details className="text-muted-foreground">
-        <summary className="cursor-pointer">Technical details</summary>
+        <summary className="cursor-pointer">
+          {t("setup.installing.details")}
+        </summary>
         <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all text-[11px]">
           {row.errorDetails || raw}
         </pre>
@@ -1254,7 +1334,7 @@ function InstallingStep() {
 
         {/* Unified install rows — ollama models + voice models/runtimes */}
         {showRows && (
-          <div className="w-full max-w-sm mb-4 space-y-1.5 max-h-64 overflow-y-auto text-left">
+          <div className="w-full max-w-sm mb-4 space-y-1.5 max-h-64 overflow-y-auto text-start">
             {pullProgress.rows.map((row) => (
               <InstallRow key={row.model} row={row} />
             ))}
@@ -1302,13 +1382,13 @@ function InstallingStep() {
         )}
 
         {pullProgress.errors.length > 0 && (
-          <div className="w-full max-w-sm mt-3 space-y-3 text-left">
+          <div className="w-full max-w-sm mt-3 space-y-3 text-start">
             <p role="alert" className="text-sm text-red-500">
-              Some downloads need your attention.
+              {t("setup.installing.attention")}
             </p>
             {!showRows && (
               <details>
-                <summary>Technical details</summary>
+                <summary>{t("setup.installing.details")}</summary>
                 <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all text-xs">
                   {pullProgress.errors.join("\n")}
                 </pre>
@@ -1320,7 +1400,7 @@ function InstallingStep() {
                   onClick={() => pullModels()}
                   className="rounded-md bg-primary px-3 py-2 text-xs text-primary-foreground"
                 >
-                  Retry failed downloads
+                  {t("setup.installing.retry")}
                 </button>
                 <button
                   onClick={async () => {
@@ -1328,7 +1408,7 @@ function InstallingStep() {
                   }}
                   className="rounded-md border border-border px-3 py-2 text-xs"
                 >
-                  Continue with installed models
+                  {t("setup.installing.continueInstalled")}
                 </button>
               </div>
             )}
@@ -1348,14 +1428,13 @@ function DoneStep() {
         <Check className="w-8 h-8 text-emerald-500" />
       </div>
       <h3 className="text-[20px] font-bold text-foreground mb-2">
-        Setup Complete!
+        {t("setup.done.title")}
       </h3>
       <p className="text-[13px] text-muted-foreground mb-6 max-w-sm">
-        Your RealOpen-AI configuration has been applied. You can start chatting
-        now.
+        {t("setup.done.subtitle")}
       </p>
       <p className="text-[12px] text-muted-foreground/70 mb-4">
-        This page will reload automatically...
+        {t("setup.done.reloading")}
       </p>
       <Loader2 className="w-5 h-5 text-primary animate-spin" />
     </div>
@@ -1365,6 +1444,7 @@ function DoneStep() {
 // ─── Main SetupWizard ─────────────────────────────────────────────
 
 export function SetupWizard() {
+  useT(); // Every step below follows a change of language.
   const step = useSetupStore((s) => s.step);
   const isChecking = useSetupStore((s) => s.isChecking);
   const checkSetupStatus = useSetupStore((s) => s.checkSetupStatus);
@@ -1400,7 +1480,7 @@ export function SetupWizard() {
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="w-8 h-8 text-primary animate-spin" />
           <p className="text-[14px] text-muted-foreground">
-            Checking setup status...
+            {t("setup.checking")}
           </p>
         </div>
       </div>

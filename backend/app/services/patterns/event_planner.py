@@ -92,6 +92,11 @@ DATE_FMT = "yyyy-mm-dd"
 INT_FMT = "0"
 
 VENDOR_STATUS_OPTIONS = ("Confirmed", "Pending", "Cancelled")
+# Statuses that the colors, dropdown and formulas would otherwise not recognize.
+_VENDOR_STATUS_NAMES = {
+    **{option.lower(): option for option in VENDOR_STATUS_OPTIONS},
+    "canceled": "Cancelled",
+}
 
 
 def _clean_text(value: Any, limit: int) -> Optional[str]:
@@ -157,12 +162,13 @@ def _normalize_vendor(entry: Any) -> Optional[dict]:
         return None
     cost = to_number(_pick(entry, "cost", "price", "amount", "total"))
     deposit = to_number(_pick(entry, "deposit_paid", "deposit", "paid", "paid_amount"))
+    status = _clean_text(_pick(entry, "status", "state"), 40)
     return {
         "name": name or category,  # row identity: name, else its category
         "category": category,
         "cost": cost or 0.0,
         "deposit_paid": deposit or 0.0,  # stanza default: 0 when not stated
-        "status": _clean_text(_pick(entry, "status", "state"), 40),
+        "status": _VENDOR_STATUS_NAMES.get(status.lower(), status) if status else None,
     }
 
 
@@ -539,6 +545,8 @@ def build_event_planner_spec(params: dict) -> dict:
     vendor_rows: List[List[Any]] = []
     for i in range(vcount):
         r = vfirst + i
+        # Nothing more is owed to a cancelled vendor.
+        balance = f'=IF($A{r}="","",IF($F{r}="Cancelled",0,C{r}-D{r}))'
         if i < len(vendors):
             v = vendors[i]
             vendor_rows.append(
@@ -547,13 +555,13 @@ def build_event_planner_spec(params: dict) -> dict:
                     v["category"],
                     v["cost"],
                     v["deposit_paid"],
-                    '=IF($A{r}="","",C{r}-D{r})'.format(r=r),
+                    balance,
                     v["status"],
                 ]
             )
         else:
             vendor_rows.append(
-                [None, None, None, None, '=IF($A{r}="","",C{r}-D{r})'.format(r=r), None]
+                [None, None, None, None, balance, None]
             )
 
     vendor_blocks: List[dict] = [
@@ -617,7 +625,8 @@ def build_event_planner_spec(params: dict) -> dict:
                 "total_row": [
                     "Total",
                     "",
-                    "=SUM(C{first_row}:C{last_row})",
+                    # Deposits + balances: a cancelled vendor costs its deposit.
+                    "=SUM(D{first_row}:D{last_row})+SUM(E{first_row}:E{last_row})",
                     "=SUM(D{first_row}:D{last_row})",
                     "=SUM(E{first_row}:E{last_row})",
                     "",
@@ -675,7 +684,8 @@ def build_event_planner_spec(params: dict) -> dict:
         ],
         "notes": (
             "Balance Due = Cost - Deposit Paid (live; blank rows are "
-            "ready for new vendors). The Budget block and the pie chart "
+            "ready for new vendors). A cancelled vendor owes nothing more "
+            "and only its deposit counts in the total cost. The Budget block and the pie chart "
             "track the totals against the event budget."
         ),
     }

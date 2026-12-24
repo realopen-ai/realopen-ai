@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useSyncExternalStore, useState } from "react";
 import { videoQueue, videoPending } from "@/lib/videoQueue";
 import { videoClient, type VideoAsset } from "@/api/videoClient";
@@ -60,7 +61,7 @@ export function VideoQueuePanel({
                 void videoClient
                   .cancel(job.id)
                   .then(() => videoQueue.refresh())
-                  .catch((e) => setError(e.message));
+                  .catch((e) => setError(errorText(e)));
               }}
             >
               {t("common.cancel")}
@@ -74,7 +75,7 @@ export function VideoQueuePanel({
                 void videoClient
                   .retry(job.id)
                   .then(() => videoQueue.refresh())
-                  .catch((e) => setError(e.message));
+                  .catch((e) => setError(errorText(e)));
               }}
             >
               {t("studio.video.resume")}

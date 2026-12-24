@@ -123,8 +123,8 @@ export function SettingToggle({
     >
       <span
         className={cn(
-          "absolute left-0.5 top-0.5 h-4.5 w-4.5 rounded-full bg-background shadow-sm transition-transform",
-          checked && "translate-x-4.5",
+          "absolute start-0.5 top-0.5 h-4.5 w-4.5 rounded-full bg-background shadow-sm transition-transform",
+          checked && "translate-x-4.5 rtl:-translate-x-4.5",
         )}
       />
     </button>
@@ -206,7 +206,7 @@ function TagsField({
       {tags.map((tag) => (
         <span
           key={tag}
-          className="inline-flex h-6 items-center gap-1 rounded-md bg-primary/10 pl-2 pr-1 text-[11.5px] font-medium text-primary"
+          className="inline-flex h-6 items-center gap-1 rounded-md bg-primary/10 ps-2 pe-1 text-[11.5px] font-medium text-primary"
         >
           <span className="max-w-45 truncate">{tag}</span>
           <button
@@ -261,11 +261,12 @@ function TagsField({
 // ─── Tool list row ─────────────────────────────────────────────────
 
 function ToolRow({ tool, onOpen }: { tool: ToolInfo; onOpen: () => void }) {
+  const t = useT();
   return (
     <button
       onClick={onOpen}
       className={cn(
-        "group flex w-full items-center gap-3.5 rounded-lg px-3 py-3 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+        "group flex w-full items-center gap-3.5 rounded-lg px-3 py-3 text-start transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
         !tool.config.enabled && "opacity-60",
       )}
     >
@@ -286,14 +287,18 @@ function ToolRow({ tool, onOpen }: { tool: ToolInfo; onOpen: () => void }) {
           </span>
           <StatusDot
             tone={tool.config.enabled ? "success" : "neutral"}
-            label={tool.config.enabled ? "Enabled" : "Disabled"}
+            label={t(
+              tool.config.enabled
+                ? "brain.tools.enabled"
+                : "brain.tools.disabled",
+            )}
           />
         </span>
         <span className="mt-0.5 block truncate text-xs text-muted-foreground">
           {tool.description}
         </span>
       </span>
-      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-foreground" />
+      <ChevronRight className="rtl:rotate-180 h-4 w-4 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-foreground" />
     </button>
   );
 }
@@ -319,8 +324,8 @@ function ToolDetail({ tool, onBack }: { tool: ToolInfo; onBack: () => void }) {
     <div className="mx-auto w-full max-w-190">
       {/* Header */}
       <div className="mb-7">
-        <Button variant="ghost" size="sm" className="-ml-2" onClick={onBack}>
-          <ChevronLeft />
+        <Button variant="ghost" size="sm" className="-ms-2" onClick={onBack}>
+          <ChevronLeft className="rtl:rotate-180" />
           {t("brain.tools.back")}
         </Button>
         <div className="mt-2 flex items-start gap-3.5">
@@ -417,11 +422,13 @@ function ToolDetail({ tool, onBack }: { tool: ToolInfo; onBack: () => void }) {
                   </ul>
                   {tool.tool === "use_image_gen" ? (
                     <span className="text-xs text-muted-foreground">
-                      {tool.profile_models?.some(
-                        (model) => model.precision === "Q8",
-                      )
-                        ? "MLX · local image generation"
-                        : "Diffusers · local image generation"}
+                      {t("brain.tools.imagegen.localGeneration", {
+                        engine: tool.profile_models?.some(
+                          (model) => model.precision === "Q8",
+                        )
+                          ? "MLX"
+                          : "Diffusers",
+                      })}
                     </span>
                   ) : (
                     <Link

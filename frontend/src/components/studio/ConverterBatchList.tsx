@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { Download, Loader2, RotateCcw, Trash2, X } from "lucide-react";
 import {
   ConverterBatch,
@@ -121,11 +122,7 @@ export function ConverterBatchList({
                     await batch.remove(job.id);
                     setError("");
                   } catch (reason) {
-                    setError(
-                      reason instanceof Error
-                        ? reason.message
-                        : t("studio.convert.failed"),
-                    );
+                    setError(errorText(reason, t("studio.convert.failed")));
                   }
                 }}
               >

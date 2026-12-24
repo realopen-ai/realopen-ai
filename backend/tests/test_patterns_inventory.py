@@ -480,7 +480,9 @@ class TestInventoryBuilder:
         cfs = {cf["range"]: cf for cf in self.sheets["Inventory"]["conditional_formats"]}
         # low stock — Qty at/below Min Stock with both present
         low = cfs["E5:E54"]["rules"][0]
-        assert low["value"] == 'AND($E5<>"",$F5<>"",$E5<=$F5)'
+        assert low["value"] == (
+            'AND($E5<>"",$F5<>"",$E5<=$F5,$N5<>"Sold",$N5<>"Lost",$N5<>"Retired")'
+        )
         assert low["fill"] == inv.CF_RED_FILL
         assert low["bold"] is True
         # warranty: expiring inside 60 days (orange), expired (red text)
@@ -574,7 +576,8 @@ class TestInventoryBuilder:
         first = table["rows"][0]
         # C: top-value rank key — value (0 when missing) + ROW()/1e6
         assert first[0] == (
-            '=IF(Inventory!$B5="","",IF(Inventory!$T5="",0,Inventory!$T5)'
+            '=IF(OR(Inventory!$B5="",Inventory!$N5="Sold",Inventory!$N5="Lost",'
+            'Inventory!$N5="Retired"),"",IF(Inventory!$T5="",0,Inventory!$T5)'
             "+ROW()/1000000)"
         )
         # D: recency rank — named rows from here to the bottom
@@ -625,13 +628,21 @@ class TestInventoryBuilder:
             '=SUMPRODUCT((Inventory!$B$5:$B$54<>"")/'
             'COUNTIF(Inventory!$B$5:$B$54,Inventory!$B$5:$B$54&""))'
         )
-        assert blocks["B8"]["text"] == "=SUM(Inventory!$S$5:$S$54)"
-        assert blocks["B9"]["text"] == "=SUM(Inventory!$T$5:$T$54)"
+        assert blocks["B8"]["text"] == (
+            "=SUM(Inventory!$S$5:$S$54)-SUMPRODUCT(SUMIF("
+            'Inventory!$N$5:$N$54,{"Sold","Lost","Retired"},Inventory!$S$5:$S$54))'
+        )
+        assert blocks["B9"]["text"] == (
+            "=SUM(Inventory!$T$5:$T$54)-SUMPRODUCT(SUMIF("
+            'Inventory!$N$5:$N$54,{"Sold","Lost","Retired"},Inventory!$T$5:$T$54))'
+        )
         assert blocks["B10"]["text"] == "=$B$9-$B$8"
         assert blocks["B11"]["text"] == '=COUNTIF(Inventory!$N$5:$N$54,"Lent Out")'
         assert blocks["B12"]["text"] == (
             '=SUMPRODUCT((Inventory!$E$5:$E$54<>"")*'
-            '(Inventory!$F$5:$F$54<>"")*(Inventory!$E$5:$E$54<=Inventory!$F$5:$F$54))'
+            '(Inventory!$F$5:$F$54<>"")*(Inventory!$E$5:$E$54<=Inventory!$F$5:$F$54)*'
+            '(Inventory!$N$5:$N$54<>"Sold")*(Inventory!$N$5:$N$54<>"Lost")*'
+            '(Inventory!$N$5:$N$54<>"Retired"))'
         )
         assert blocks["B13"]["text"] == (
             '=SUMPRODUCT((Inventory!$M$5:$M$54<>"")*(Inventory!$M$5:$M$54>=TODAY())*'
@@ -714,7 +725,7 @@ class TestInventoryBuilder:
                if s["name"] == "Instructions"][0]["text_blocks"]
         raw_blocks = {b["cell"]: b for b in raw}
         assert raw_blocks["A35"]["text"] == (
-            "Top 5 Most Valuable ranks by Total Current Value; the pie breaks "
+            "Top 5 and the values skip Sold, Lost and Retired items; the pie breaks "
             "items down by"
         )
         assert len(raw) == 36

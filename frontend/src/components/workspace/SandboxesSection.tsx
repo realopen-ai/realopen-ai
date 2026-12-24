@@ -174,7 +174,9 @@ export function SandboxesSection() {
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={`Actions for ${item.name}`}
+                          aria-label={t("common.actionsFor", {
+                            name: item.name,
+                          })}
                         >
                           <MoreHorizontal />
                         </Button>
@@ -242,7 +244,7 @@ export function SandboxesSection() {
                     )}
                     {lastActive && (
                       <p className="mt-2.5 text-xs text-muted-foreground">
-                        Last active {lastActive}
+                        {t("workspace.lastActive", { time: lastActive })}
                       </p>
                     )}
                   </div>

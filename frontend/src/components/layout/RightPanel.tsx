@@ -54,11 +54,12 @@ const TerminalPane = lazy(() =>
 );
 
 function TerminalLoader() {
+  const t = useT();
   return (
     <div className="flex items-center justify-center h-full bg-terminal-bg">
       <div className="flex items-center gap-2 text-white/40">
         <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-        <span className="text-[12px]">Loading terminal...</span>
+        <span className="text-[12px]">{t("panel.loadingTerminal")}</span>
       </div>
     </div>
   );
@@ -371,7 +372,7 @@ export function RightPanel({
         <div className="relative min-w-0 flex-1">
           <select
             aria-label={t("panel.linkedWorkspace")}
-            className="h-7 w-full cursor-pointer appearance-none truncate rounded-md bg-transparent pl-1.5 pr-5 text-[12.5px] font-medium text-foreground outline-none transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover disabled:pointer-events-none disabled:opacity-50"
+            className="h-7 w-full cursor-pointer appearance-none truncate rounded-md bg-transparent ps-1.5 pe-5 text-[12.5px] font-medium text-foreground outline-none transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover disabled:pointer-events-none disabled:opacity-50"
             value={sandboxId ?? ""}
             onChange={(e) =>
               conversationId &&
@@ -387,7 +388,7 @@ export function RightPanel({
               </option>
             ))}
           </select>
-          <ChevronDown className="pointer-events-none absolute right-1 top-1/2 size-3 -translate-y-1/2 text-muted-foreground/70" />
+          <ChevronDown className="pointer-events-none absolute end-1 top-1/2 size-3 -translate-y-1/2 text-muted-foreground/70" />
         </div>
         {active && activeTone && (
           <StatusDot
@@ -456,12 +457,12 @@ export function RightPanel({
                     <div className="flex h-8 shrink-0 items-center gap-0.5 border-b border-white/8 px-2">
                       <TerminalTab
                         active={terminalTab === "coder"}
-                        label="Terminal"
+                        label={t("panel.terminal")}
                         onClick={() => setTerminalTab("coder")}
                       />
                       <TerminalTab
                         active={terminalTab === "shell"}
-                        label="User shell"
+                        label={t("panel.userShell")}
                         onClick={() => setTerminalTab("shell")}
                       />
                     </div>
@@ -535,7 +536,7 @@ export function RightPanel({
             </form>
             <iframe
               key={previewKey}
-              title="Sandbox app preview"
+              title={t("panel.appPreview")}
               src={previewAddress}
               className="h-full w-full flex-1 border-0 bg-white"
               sandbox="allow-forms allow-modals allow-popups allow-same-origin allow-scripts"

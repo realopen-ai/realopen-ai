@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { artifactsApi, type ArtifactDetail } from "@/api/artifactsClient";
 import { ArtifactChatMenu } from "./ArtifactChatMenu";
 import { cn } from "@/lib/utils";
-import { t, useT } from "@/store/settingsStore";
+import { t, useDirection, useT } from "@/store/settingsStore";
 import {
   downloadDocument,
   deleteDocument,
@@ -94,6 +94,7 @@ export function DocumentDetailModal({
   initialPage?: number;
 }) {
   useT();
+  const rightToLeft = useDirection() === "rtl";
   // ── Preview state ─────────────────────────────────────────────────
   const [pages, setPages] = useState<{
     count: number;
@@ -167,14 +168,14 @@ export function DocumentDetailModal({
       )
         return;
       if (e.key === "Escape") onClose();
-      if (pages && e.key === "ArrowLeft")
+      if (pages && e.key === (rightToLeft ? "ArrowRight" : "ArrowLeft"))
         setCurrentPage((p) => Math.max(1, p - 1));
-      if (pages && e.key === "ArrowRight")
+      if (pages && e.key === (rightToLeft ? "ArrowLeft" : "ArrowRight"))
         setCurrentPage((p) => Math.min(pages.count, p + 1));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [pages, onClose]);
+  }, [pages, onClose, rightToLeft]);
 
   // ── Knowledge actions ─────────────────────────────────────────────
   const handleReindex = async () => {
@@ -331,7 +332,7 @@ export function DocumentDetailModal({
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="grid md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             {/* ── Preview column ─────────────────────────────────── */}
-            <div className="border-b border-border/60 p-5 md:border-b-0 md:border-r">
+            <div className="border-b border-border/60 p-5 md:border-b-0 md:border-e">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className={sectionLabelClass}>
                   {t("workspace.documents.preview")}
@@ -397,20 +398,20 @@ export function DocumentDetailModal({
                             setCurrentPage((p) => Math.max(1, p - 1))
                           }
                           disabled={currentPage <= 1}
-                          className="absolute left-2 flex h-8 w-8 items-center justify-center rounded-full bg-background/80 text-foreground backdrop-blur-sm transition-colors hover:bg-background disabled:opacity-30"
+                          className="absolute start-2 flex h-8 w-8 items-center justify-center rounded-full bg-background/80 text-foreground backdrop-blur-sm transition-colors hover:bg-background disabled:opacity-30"
                           title={t("workspace.documents.previousPage")}
                         >
-                          <ChevronLeft className="h-4 w-4" />
+                          <ChevronLeft className="rtl:rotate-180 h-4 w-4" />
                         </button>
                         <button
                           onClick={() =>
                             setCurrentPage((p) => Math.min(pages.count, p + 1))
                           }
                           disabled={currentPage >= pages.count}
-                          className="absolute right-2 flex h-8 w-8 items-center justify-center rounded-full bg-background/80 text-foreground backdrop-blur-sm transition-colors hover:bg-background disabled:opacity-30"
+                          className="absolute end-2 flex h-8 w-8 items-center justify-center rounded-full bg-background/80 text-foreground backdrop-blur-sm transition-colors hover:bg-background disabled:opacity-30"
                           title={t("workspace.documents.nextPage")}
                         >
-                          <ChevronRight className="h-4 w-4" />
+                          <ChevronRight className="rtl:rotate-180 h-4 w-4" />
                         </button>
                       </>
                     )}
@@ -541,7 +542,7 @@ export function DocumentDetailModal({
                           : progress.stage.replace(/_/g, " ")
                         : t("workspace.documents.digesting")}
                       {progress && (
-                        <span className="ml-auto text-xs text-muted-foreground">
+                        <span className="ms-auto text-xs text-muted-foreground">
                           {progress.percent}%
                         </span>
                       )}
@@ -659,7 +660,7 @@ export function DocumentDetailModal({
                   {collections.map((name) => (
                     <span
                       key={name}
-                      className="inline-flex items-center gap-1 rounded-full bg-primary/10 py-1 pl-2.5 pr-1 text-[11.5px] font-medium text-primary ring-1 ring-primary/20"
+                      className="inline-flex items-center gap-1 rounded-full bg-primary/10 py-1 ps-2.5 pe-1 text-[11.5px] font-medium text-primary ring-1 ring-primary/20"
                     >
                       {name}
                       <button
@@ -714,11 +715,11 @@ export function DocumentDetailModal({
             className="text-danger hover:bg-danger/10 hover:text-danger"
           >
             {deleting ? <Loader2 className="animate-spin" /> : <Trash2 />}
-            Delete
+            {t("workspace.common.delete")}
           </Button>
           <Button size="sm" onClick={() => downloadDocument(doc)}>
             <Download />
-            Download
+            {t("images.download")}
           </Button>
         </div>
       </div>

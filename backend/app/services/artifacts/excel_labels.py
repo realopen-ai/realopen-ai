@@ -28,6 +28,8 @@ TRANSLATED_PATTERNS = frozenset(
         "sales_tracker",
         "payroll",
         "travel_planner",
+        "crm_pipeline",
+        "kpi_report",
     }
 )
 
@@ -66,6 +68,8 @@ KEYWORDS: Dict[str, Tuple[str, ...]] = {
         "مشروعي",
         "مهام",
     ),
+    "kpi_report": ("indicateurs clés", "tableau de bord kpi", "مؤشرات الأداء"),
+    "crm_pipeline": ("pipeline commercial", "affaires en cours", "مسار المبيعات", "مسار الصفقات"),
     "sales_tracker": ("vente", "vendu", "chiffre d'affaires", "مبيعات", "مبيعاتي"),
     "payroll": (
         "fiche de paie",
@@ -153,6 +157,9 @@ SHEETS: Dict[str, Pair] = {
     "Itinerary": ("Itinéraire", "البرنامج"),
     "Bookings": ("Réservations", "الحجوزات"),
     "Analysis": ("Analyse", "التحليل"),
+    "Pipeline": ("Affaires", "الصفقات"),
+    "Stages": ("Étapes", "المراحل"),
+    "Scorecard": ("Indicateurs", "المؤشرات"),
     "Payroll": ("Paie", "الرواتب"),
     "Plan": ("Plan", "الخطة"),
     "Receivables": ("Créances", "المستحقات"),
@@ -239,6 +246,14 @@ CHOICE_WORDS: Dict[Tuple[str, ...], Dict[str, Tuple[str, ...]]] = {
         "on hold": ("en pause", "en attente", "معلق", "قيد الانتظار"),
         "confirmed": ("confirme", "confirmee", "reserve", "reservee", "موكد", "موكدة", "محجوز"),
     },
+    ("stage", "phase", "stages", "stage_list"): {
+        "Lead": ("piste", "عميل محتمل"),
+        "Qualified": ("qualifie", "qualifiee", "مؤهل", "مؤهلة"),
+        "Proposal": ("proposition", "devis envoye", "عرض", "عرض سعر"),
+        "Negotiation": ("negociation", "en negociation", "تفاوض", "قيد التفاوض"),
+        "Won": ("gagne", "gagnee", "conclu", "conclue", "رابحة", "مكسوبة"),
+        "Lost": ("perdu", "perdue", "خاسرة", "مفقودة"),
+    },
     ("direction",): {
         "in": ("entree", "encaissement", "recette", "دخول", "دخل", "وارد"),
         "out": ("sortie", "decaissement", "depense", "خروج", "مصروف", "صادر"),
@@ -285,8 +300,24 @@ CHOICES: Dict[str, Pair] = {
     "out": ("sortie", "خروج"),
 }
 
-# Values that need another word in one template.
+# Choices whose words mean something else in the other templates.
 PATTERN_CHOICES: Dict[str, Dict[str, Pair]] = {
+    "kpi_report": {
+        "On Track": ("Atteint", "محقق"),
+        "Watch": ("À surveiller", "تحت المراقبة"),
+        "Miss": ("Non atteint", "غير محقق"),
+        "Higher": ("Plus haut", "الأعلى"),
+        "Lower": ("Plus bas", "الأدنى"),
+    },
+    "crm_pipeline": {
+        "Lead": ("Piste", "عميل محتمل"),
+        "Qualified": ("Qualifié", "مؤهل"),
+        "Proposal": ("Proposition", "عرض"),
+        "Negotiation": ("Négociation", "تفاوض"),
+        "Won": ("Gagné", "رابحة"),
+        "Lost": ("Perdu", "خاسرة"),
+        "Unassigned": ("Sans étape", "بدون مرحلة"),
+    },
     "travel_planner": {"Cancelled": ("Annulé", "ملغى")},
 }
 
@@ -478,6 +509,62 @@ LABELS: Dict[str, Pair] = {
         "Choisissez Actif ou Résilié : les totaux en dépendent.",
         "اختر نشط أو ملغى: تعتمد المجاميع على هذه الكلمة.",
     ),
+    # KPI report
+    "KPI Scorecard": ("Tableau de bord des indicateurs", "لوحة مؤشرات الأداء"),
+    "KPI": ("Indicateur", "المؤشر"),
+    "Actual": ("Réel", "الفعلي"),
+    "Variance": ("Écart", "الفرق"),
+    "Variance %": ("Écart %", "الفرق %"),
+    "Attainment": ("Atteinte", "نسبة التحقيق"),
+    "Better When": ("Mieux si", "الأفضل"),
+    "KPIs On Track": ("Indicateurs atteints", "مؤشرات محققة"),
+    "KPIs on Watch": ("Indicateurs à surveiller", "مؤشرات تحت المراقبة"),
+    "KPIs Missed": ("Indicateurs non atteints", "مؤشرات غير محققة"),
+    "Average Attainment": ("Atteinte moyenne", "متوسط نسبة التحقيق"),
+    "Currency KPIs": ("Indicateurs en montant", "مؤشرات مالية"),
+    "Percentage KPIs": ("Indicateurs en pourcentage", "مؤشرات بالنسبة المئوية"),
+    "Duration KPIs (days)": ("Indicateurs de durée (jours)", "مؤشرات المدة (أيام)"),
+    "Duration KPIs (hours)": ("Indicateurs de durée (heures)", "مؤشرات المدة (ساعات)"),
+    "Number KPIs": ("Indicateurs en nombre", "مؤشرات عددية"),
+    "Target vs Actual — Currency KPIs": (
+        "Objectif et réel — montants",
+        "الهدف والفعلي — مؤشرات مالية",
+    ),
+    "Target vs Actual — Percentage KPIs": (
+        "Objectif et réel — pourcentages",
+        "الهدف والفعلي — النسب المئوية",
+    ),
+    "Target vs Actual — Duration KPIs (days)": (
+        "Objectif et réel — durées (jours)",
+        "الهدف والفعلي — المدة (أيام)",
+    ),
+    "Target vs Actual — Duration KPIs (hours)": (
+        "Objectif et réel — durées (heures)",
+        "الهدف والفعلي — المدة (ساعات)",
+    ),
+    "Target vs Actual — Number KPIs": (
+        "Objectif et réel — nombres",
+        "الهدف والفعلي — مؤشرات عددية",
+    ),
+    # Sales pipeline
+    "Sales Pipeline": ("Pipeline commercial", "مسار المبيعات"),
+    "Deal": ("Affaire", "الصفقة"),
+    "Deals": ("Affaires", "الصفقات"),
+    "Stage": ("Étape", "المرحلة"),
+    "Probability": ("Probabilité", "الاحتمال"),
+    "Weighted Value": ("Valeur pondérée", "القيمة المرجحة"),
+    "Expected Close": ("Clôture prévue", "الإغلاق المتوقع"),
+    "Days to Close": ("Jours restants", "الأيام المتبقية"),
+    "Pipeline by Stage": ("Affaires par étape", "الصفقات حسب المرحلة"),
+    "Open Pipeline Value": ("Valeur des affaires en cours", "قيمة الصفقات المفتوحة"),
+    "Expected Value (Won + Weighted)": (
+        "Valeur attendue (gagné + pondéré)",
+        "القيمة المتوقعة (الرابحة + المرجحة)",
+    ),
+    "Overdue (Past Expected Close)": ("En retard (clôture dépassée)", "متأخرة عن موعد الإغلاق"),
+    "Total Value": ("Valeur totale", "القيمة الإجمالية"),
+    "% of Value": ("% de la valeur", "% من القيمة"),
+    "Deal Value by Stage": ("Valeur des affaires par étape", "قيمة الصفقات حسب المرحلة"),
     # Shared
     "Amount": ("Montant", "المبلغ"),
     "Category": ("Catégorie", "الفئة"),
@@ -536,6 +623,7 @@ LABELS: Dict[str, Pair] = {
     "Final Balance": ("Solde final", "الرصيد النهائي"),
     "Loan Summary": ("Résumé du prêt", "ملخص القرض"),
     # Savings goal
+    "Savings Goal Growth": ("Progression de l’épargne", "تطور الادخار"),
     "Savings Goal": ("Objectif d’épargne", "هدف الادخار"),
     "Deposit": ("Versement", "الإيداع"),
     "% of Goal": ("% de l’objectif", "% من الهدف"),
@@ -811,6 +899,38 @@ NOTES: Tuple[Tuple[str, str, Pair], ...] = (
         (
             "Une ligne par vol, hôtel, train ou location de voiture. Passez Payé à Oui après le règlement : les montants de la feuille Voyage sont mis à jour. Confirmé est en vert, En attente en jaune, Annulé en rouge. Une réservation annulée ne compte que si elle a été payée.",
             "سطر لكل رحلة طيران أو فندق أو قطار أو سيارة. غيّر مدفوع إلى نعم بعد الدفع لتُحدَّث المبالغ في ورقة الرحلة. المؤكد بالأخضر وقيد الانتظار بالأصفر والملغى بالأحمر. لا يُحسب الحجز الملغى إلا إذا دُفع.",
+        ),
+    ),
+    (
+        "Variance = Actual - Target.",
+        "counts as good for that KPI.",
+        (
+            "Écart = réel - objectif. L’atteinte compare le réel à l’objectif, ou l’inverse quand une valeur basse est meilleure (coûts, délais). Statut : atteint à partir de 100 %, à surveiller à partir de 90 %, sinon non atteint. Les indicateurs sont regroupés par unité.",
+            "الفرق = الفعلي - الهدف. تقارن نسبة التحقيق الفعلي بالهدف، أو العكس عندما تكون القيمة الأقل أفضل (التكاليف، المدد). الحالة: محقق من 100%، تحت المراقبة من 90%، وإلا غير محقق. المؤشرات مجمعة حسب الوحدة.",
+        ),
+    ),
+    (
+        "Blank pipeline template",
+        "pick a stage for every deal.",
+        (
+            "Saisissez vos affaires dans les lignes vides et choisissez une étape pour chacune : une affaire sans étape n’est comptée dans aucune ligne du résumé.",
+            "أدخل صفقاتك في الصفوف الفارغة واختر مرحلة لكل صفقة: الصفقة بدون مرحلة لا تُحسب في الملخص.",
+        ),
+    ),
+    (
+        "Weighted Value = Value x Probability",
+        "stages red.",
+        (
+            "Valeur pondérée = valeur × probabilité, ou la valeur seule sans probabilité. Une affaire gagnée compte en entier, une affaire perdue compte 0. Les jours restants négatifs et les clôtures dépassées sont en rouge. La liste des étapes se modifie dans la feuille Étapes.",
+            "القيمة المرجحة = القيمة × الاحتمال، أو القيمة وحدها دون احتمال. الصفقة الرابحة تُحسب كاملة والخاسرة تُحسب 0. تظهر الأيام السالبة ومواعيد الإغلاق الفائتة بالأحمر. يمكن تعديل قائمة المراحل في ورقة المراحل.",
+        ),
+    ),
+    (
+        "Deal counts are COUNTIF",
+        "(live TODAY() comparison).",
+        (
+            "Les nombres et les montants sont calculés à partir de la feuille Affaires, selon les étapes de la colonne A. La valeur des affaires en cours exclut les affaires gagnées et perdues. Ajoutez une ligne ici pour ajouter une étape à la liste déroulante.",
+            "تُحسب الأعداد والمبالغ من ورقة الصفقات حسب المراحل في العمود A. لا تشمل قيمة الصفقات المفتوحة الصفقات الرابحة والخاسرة. أضف صفًا هنا لإضافة مرحلة إلى القائمة المنسدلة.",
         ),
     ),
     (
@@ -1120,6 +1240,8 @@ NOTES: Tuple[Tuple[str, str, Pair], ...] = (
 FILENAMES: Dict[str, str] = {  # French only: Arabic keeps the English file names.
     "travel_planner.xlsx": "plan_de_voyage.xlsx",
     "trip_planner.xlsx": "plan_de_voyage.xlsx",
+    "kpi_report.xlsx": "indicateurs.xlsx",
+    "crm_pipeline.xlsx": "pipeline_commercial.xlsx",
     "receivables.xlsx": "creances.xlsx",
     "project_plan.xlsx": "plan_de_projet.xlsx",
     "sales_tracker.xlsx": "suivi_des_ventes.xlsx",

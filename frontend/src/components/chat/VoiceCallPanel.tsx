@@ -119,7 +119,7 @@ export function VoiceCallPanel({
             }
           : undefined
       }
-      aria-label="Voice call"
+      aria-label={t("voice.call.title")}
     >
       {dragging && (
         <div className="voice-drag-bubbles" aria-hidden="true">
@@ -205,7 +205,7 @@ export function VoiceCallPanel({
         {!minimized && (
           <div
             className="mt-5 flex h-9 items-center justify-center gap-1"
-            aria-label="Microphone level"
+            aria-label={t("voice.call.level")}
           >
             {[0.65, 1, 0.8, 1.2, 0.7].map((weight, index) => (
               <span

@@ -308,7 +308,7 @@ def build_project_plan_spec(params: dict) -> dict:
                 # Duration (days) — live, blank until both dates exist
                 '=IF(OR(C{r}="",D{r}=""),"",D{r}-C{r}+1)'.format(r=r),
                 # Days Remaining — live from TODAY()
-                '=IF(D{r}="","",D{r}-TODAY())'.format(r=r),
+                '=IF(OR(D{r}="",H{r}="Completed",H{r}="Cancelled"),"",D{r}-TODAY())'.format(r=r),
                 t["progress"],
                 t["status"],
                 "Yes" if t["milestone"] else "No",
@@ -325,7 +325,7 @@ def build_project_plan_spec(params: dict) -> dict:
                 # Duration (days) — same live guard as data rows
                 '=IF(OR(C{r}="",D{r}=""),"",D{r}-C{r}+1)'.format(r=r),
                 # Days Remaining — same live guard as data rows
-                '=IF(D{r}="","",D{r}-TODAY())'.format(r=r),
+                '=IF(OR(D{r}="",H{r}="Completed",H{r}="Cancelled"),"",D{r}-TODAY())'.format(r=r),
                 None,
                 None,
                 None,
@@ -376,7 +376,8 @@ def build_project_plan_spec(params: dict) -> dict:
         ),
         (
             "Overdue Tasks",
-            '=COUNTIFS(D{f}:D{l},"<"&TODAY(),H{f}:H{l},"<>Completed")'.format(
+            '=COUNTIFS(D{f}:D{l},"<"&TODAY(),H{f}:H{l},"<>Completed",'
+            'H{f}:H{l},"<>Cancelled")'.format(
                 f=first, l=last
             ),
             INT_FMT,
@@ -441,7 +442,8 @@ def build_project_plan_spec(params: dict) -> dict:
                     # overdue: end date in the past AND not completed
                     # (blank end dates never trigger — "" guards)
                     "type": "formula",
-                    "formula": 'AND($D{r}<>"",$D{r}<TODAY(),$H{r}<>"Completed")'.format(
+                    "formula": 'AND($D{r}<>"",$D{r}<TODAY(),$H{r}<>"Completed",'
+                    '$H{r}<>"Cancelled")'.format(
                         r=first
                     ),
                     "fill": CF_RED_FILL,

@@ -1,3 +1,5 @@
+import { errorText } from "@/lib/errorText";
+import { textDirection } from "@/lib/textDirection";
 import { VideoCaptionControls } from "./VideoCaptionControls";
 import { VideoCaptionPreview } from "./VideoCaptionPreview";
 import { attachedCaptions, captionRangeError } from "@/lib/videoCaptions";
@@ -269,7 +271,7 @@ export function VideoStudio({ active }: { active: boolean }) {
       setAssets(h.items);
       setMore(h.more);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     }
   }
   useEffect(() => {
@@ -318,7 +320,7 @@ export function VideoStudio({ active }: { active: boolean }) {
         if (live && revision === selectionRevision.current) choose(v);
       })
       .catch((e) => {
-        if (live) setError(e.message);
+        if (live) setError(errorText(e));
       });
     return () => {
       live = false;
@@ -342,7 +344,7 @@ export function VideoStudio({ active }: { active: boolean }) {
         ),
       )
       .catch((error) => {
-        if (!controller.signal.aborted) setError(error.message);
+        if (!controller.signal.aborted) setError(errorText(error));
       });
     return () => controller.abort();
   }, [params, active]);
@@ -370,7 +372,7 @@ export function VideoStudio({ active }: { active: boolean }) {
     try {
       await work();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -465,7 +467,7 @@ export function VideoStudio({ active }: { active: boolean }) {
           <div className="flex flex-wrap items-center gap-2">
             <Film className="size-4 text-muted-foreground" />
             <h2 className="text-sm font-medium">{t("studio.video.title")}</h2>
-            <div className="ml-2 flex rounded-lg bg-secondary/60 p-0.5">
+            <div className="ms-2 flex rounded-lg bg-secondary/60 p-0.5">
               {(["generate", "extend", "edit"] as const).map((mode) => (
                 <Button
                   key={mode}
@@ -659,6 +661,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                     {t("studio.video.motion")}
                   </label>
                   <textarea
+                    dir={textDirection(draft.prompt)}
                     id="video-prompt"
                     className={`${field} min-h-28 resize-y`}
                     maxLength={2000}

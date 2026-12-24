@@ -6,8 +6,10 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { SetupWizard } from "@/components/setup/SetupWizard";
 import { fetchSetupStatus } from "@/api/setupClient";
 import { ResponseCompletionToasts } from "@/components/ui/ResponseCompletionToasts";
+import { useT } from "@/store/settingsStore";
 
 export default function App() {
+  const t = useT();
   const [setupNeeded, setSetupNeeded] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -28,7 +30,9 @@ export default function App() {
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          <p className="text-[14px] text-muted-foreground">Loading...</p>
+          <p className="text-[14px] text-muted-foreground">
+            {t("learn.loading")}
+          </p>
         </div>
       </div>
     );

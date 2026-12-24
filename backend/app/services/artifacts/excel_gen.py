@@ -93,6 +93,9 @@ TABLE object:
   number_formats  optional map — keys are column letters ("B") or
                   header names ("Revenue"); values are Excel number
                   format strings ("#,##0.00", "0.0%", "yyyy-mm-dd").
+  row_number_formats  optional map — keys are row positions (0 is the
+                  first row); values replace the column formats of
+                  that row, for "Item | Value" tables that mix units.
   total_row       optional array — appended under the data with a bold
                   style + top rule. Entries may be formulas. The
                   placeholders {first_row}/{last_row} are replaced
@@ -202,10 +205,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import logging
 import re
 import time
 import uuid
+from copy import copy
 from datetime import date as _date, datetime as _datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -222,6 +227,12 @@ from openpyxl.chart import (
     Series,
 )
 from openpyxl.chart.label import DataLabelList
+from openpyxl.chart.text import RichText
+from openpyxl.drawing.text import (
+    CharacterProperties,
+    Paragraph,
+    ParagraphProperties,
+)
 from openpyxl.chart.marker import DataPoint
 from openpyxl.formatting.rule import CellIsRule, FormulaRule
 from openpyxl.formula.translate import Translator
@@ -237,7 +248,11 @@ from app.services.inference import providers
 from app.services.agent_runtime.context_compactor import context_budget
 from app.services.artifacts.excel_columns import can_be_summed, read_column
 from app.services.artifacts.excel_series import can_continue, next_label
-from app.services.artifacts.excel_formulas import correct_formula, correct_sheet_names
+from app.services.artifacts.excel_formulas import (
+    correct_formula,
+    correct_sheet_names,
+    share_of_total,
+)
 from app.services.artifacts.excel_labels import KEYWORDS as TRANSLATED_KEYWORDS
 from app.services.artifacts.excel_labels import TRANSLATED_PATTERNS
 from app.services.artifacts.excel_recalc import calculate, is_error, start_bars_at_zero
@@ -314,7 +329,7 @@ MUTED = "5C6470"
 ZEBRA = "F4F6F9"
 CALLOUT_BG = "FAF6EA"
 BORDER_COLOR = "D9DEE7"
-CHART_SERIES_COLORS = [NAVY, GOLD, STEEL, "8A94A3", "C9554B", "3D7A5C"]
+CHART_SERIES_COLORS = [NAVY, GOLD, "5B8DB8", "8A94A3", "C9554B", "3D7A5C"]
 
 
 # ── Cell / range helpers ──────────────────────────────────────────────
@@ -1578,6 +1593,38 @@ def _cover_all_rows_in_totals(spec: dict) -> None:
             _align_total_row(table, first, last, col_lo)
 
 
+def _correct_shares(spec: dict) -> None:
+    """Divide by the table's own total in share columns that give an error."""
+    for sheet in spec["sheets"]:
+        for table in sheet.get("tables") or []:
+            geometry = _table_geometry(table)
+            if geometry is None or table.get("fill_down"):
+                continue
+            _header, first, last, col_lo, _col_hi = geometry
+            for i, header in enumerate(table["headers"]):
+                share = share_of_total(str(header), [row[i] for row in table["rows"]], first)
+                if share is None:
+                    continue
+                left, right, formulas = share
+                start = column_index_from_string(left) - col_lo
+                end = column_index_from_string(right) - col_lo
+                if not 0 <= start <= end < i or any(
+                    isinstance(value, bool) or not isinstance(value, (int, float))
+                    for row in table["rows"]
+                    for value in row[start : end + 1]
+                ):
+                    continue
+                for row, formula in zip(table["rows"], formulas):
+                    row[i] = formula
+                letter = get_column_letter(col_lo + i)
+                if "%" not in table["number_formats"].get(letter, ""):
+                    table["number_formats"][letter] = "0.0%"
+                total = table.get("total_row")
+                if total and isinstance(total[i], str) and total[i].startswith("="):
+                    total[i] = f"=SUM({letter}{first}:{letter}{last})"
+                _log("share column %r now uses the total of its table", header)
+
+
 _COLUMN_TOTAL_RE = re.compile(
     r"^=[A-Z]+\(\$?([A-Z]{1,3})\$?(\d+):\$?([A-Z]{1,3})\$?(\d+)\)$", re.IGNORECASE
 )
@@ -2238,6 +2285,13 @@ def _normalize_spec(spec: dict) -> dict:
                 "auto_filter": bool(table.get("auto_filter", False)),
                 "borders": bool(table.get("borders", True)),
                 "number_formats": numfmts,
+                "row_number_formats": {
+                    int(position): fmt
+                    for position, fmt in (table.get("row_number_formats") or {}).items()
+                    if str(position).isdigit() and valid_number_format(fmt)
+                }
+                if isinstance(table.get("row_number_formats"), dict)
+                else {},
                 "alignments": aligns,
                 "fill_down": (
                     {"rows": fill_down_rows, "exclude_columns": exclude_cols}
@@ -2367,6 +2421,7 @@ def _normalize_spec(spec: dict) -> dict:
     # and shift the model's in-band refs down 1 row — including
     # cross-sheet refs, sheet formulas, charts and freeze panes.
     _heal_off_by_one_formula_rows(out)
+    _correct_shares(out)
     _cover_all_rows_in_totals(out)
 
     return out
@@ -3948,6 +4003,10 @@ _ALL_THIN = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
 _TOP_GOLD = Side(style="medium", color=GOLD)
 
 
+# Widths of a text above or below the tables, in characters.
+DEFAULT_COLUMN_WIDTH = 8.43
+MIN_TEXT_WIDTH = 60
+MAX_TEXT_WIDTH = 120
 MAX_FITTED_WIDTH = 45  # characters
 
 
@@ -3959,6 +4018,7 @@ class _SheetWriter:
         self.spec = spec
         self.sheet_name = sheet_name
         self.max_row = 0
+        self.long_texts: List[Any] = []  # written above or below the tables
         self.max_col = 0
         # (first column, last column, first data row, last data row) per table
         self.table_spans: List[Tuple[int, int, int, int]] = []
@@ -4017,13 +4077,16 @@ class _SheetWriter:
                 font=Font(
                     size=block["font_size"],
                     bold=block["bold"],
-                    italic=block["italic"],
+                    # Slanted Arabic letters are hard to read.
+                    italic=block["italic"] and not is_arabic(block["text"]),
                     color=block["font_color"] or INK,
                 ),
                 align=Alignment(wrap_text=block["wrap"], vertical="center"),
                 number_format=block.get("number_format")
                 or _default_date_format(block["text"]),
             )
+            if isinstance(block["text"], str) and not block["text"].startswith("="):
+                self.long_texts.append(self.ws.cell(row=row, column=col))
             if block["wrap"]:
                 span = 6  # merged-ish visual width for wrapped labels
                 for c in range(col, col + span):
@@ -4121,6 +4184,8 @@ class _SheetWriter:
                 col = start_col + ci
                 col_letter = get_column_letter(col)
                 nf = numfmts.get(col_letter)
+                if nf:
+                    nf = table.get("row_number_formats", {}).get(ri, nf)
                 nf = nf or _default_date_format(value)
                 self._put_styled(
                     r,
@@ -4288,13 +4353,11 @@ class _SheetWriter:
         if not notes:
             return
         row = max(self.max_row + 2, 1)
-        self._put_styled(
-            row,
-            1,
-            f"{'ملاحظات' if is_arabic(notes) else 'Notes'}: {notes}",
-            font=Font(size=10, italic=True, color=MUTED),
-            align=Alignment(vertical="top"),
-        )
+        cell = self.ws.cell(row=row, column=1)
+        cell.value = f"{'ملاحظات' if is_arabic(notes) else 'Notes'}: {notes}"
+        cell.font = Font(size=10, italic=not is_arabic(notes), color=MUTED)
+        self.long_texts.append(cell)
+        self._track(row, 1, 0)  # its length must not widen the column
 
     def write_merged_cells(self) -> None:
         for rng in self.spec.get("merged_cells", []):
@@ -4409,13 +4472,30 @@ class _SheetWriter:
             if ctype == "line":
                 series.graphicalProperties.line.solidFill = color
                 series.graphicalProperties.line.width = 28575  # ≈ 2.25pt
+                series.smooth = False  # curves invent values between points
             elif ctype == "pie":
                 self._color_pie_slices(series, r2 - r1 + 1)
             else:
                 series.graphicalProperties.solidFill = color
+            if isinstance(chart, BarChart):
+                # Left out, LibreOffice draws negative bars upwards and Excel
+                # may leave them white.
+                series.invertIfNegative = False
 
         if ctype == "pie":
             chart.dataLabels = DataLabelList()
+            # White on the slices: black cannot be read on the dark ones.
+            chart.dataLabels.position = "inEnd"
+            chart.dataLabels.txPr = RichText(
+                p=[
+                    Paragraph(
+                        pPr=ParagraphProperties(
+                            defRPr=CharacterProperties(b=True, solidFill="FFFFFF")
+                        ),
+                        endParaRPr=CharacterProperties(),
+                    )
+                ]
+            )
             # Percent-only labels ("63%") — everything else OFF.
             # Unset OOXML flags render as ON in LibreOffice, which
             # produced cluttered "Category; Series; $1,800.00; 63%"
@@ -4452,6 +4532,10 @@ class _SheetWriter:
         if not isinstance(chart, PieChart):
             chart.x_axis.delete = False
             chart.y_axis.delete = False
+            # Under the chart, not across the bars and lines below zero.
+            chart.x_axis.tickLblPos = "low"
+            if len(series_specs) == 1 and chart_spec.get("title"):
+                chart.legend = None  # it would only repeat the title
         self.ws.add_chart(chart, chart_spec["anchor"])
 
     def _color_pie_slices(self, series, count: int) -> None:
@@ -4609,6 +4693,8 @@ class _SheetWriter:
             except Exception:
                 continue
         self._show_cut_off_texts()
+        self._wrap_long_texts()
+        self._read_arabic_from_the_right()
 
         if spec.get("freeze_panes"):
             self.ws.freeze_panes = spec["freeze_panes"]
@@ -4649,6 +4735,72 @@ class _SheetWriter:
                 column = self.ws.column_dimensions[cell.column_letter]
                 if column.width < needed:
                     column.width = round(needed, 1)
+
+    def _width(self, column: int) -> float:
+        dimension = self.ws.column_dimensions.get(get_column_letter(column))
+        return dimension.width if dimension else DEFAULT_COLUMN_WIDTH
+
+    def _read_arabic_from_the_right(self) -> None:
+        """Keep full stops and foreign names in Arabic texts in their place.
+
+        Without a direction, a text that starts with a Latin name or a digit
+        is laid out from the left.
+        """
+        for row in self.ws.iter_rows():
+            for cell in row:
+                if cell.data_type == "s" and is_arabic(cell.value):
+                    alignment = copy(cell.alignment)
+                    alignment.readingOrder = 2
+                    cell.alignment = alignment
+
+    def _wrap_long_texts(self) -> None:
+        """Wrap notes and headings that are longer than the tables are wide.
+
+        On one line they run far past the tables, and a page that is fitted to
+        their length shows everything else too small to read.
+        """
+        merged = {cell for area in self.ws.merged_cells.ranges for cell in area.cells}
+        charts = []
+        for chart in self.spec.get("charts") or []:
+            if is_valid_cell(chart.get("anchor")):
+                row, column = cell_to_indices(chart["anchor"])
+                # Rows are about half a centimetre high.
+                charts.append((column, row, row + math.ceil(chart["height"] / 0.5)))
+        for cell in self.long_texts:
+            if (cell.row, cell.column) in merged or not isinstance(cell.value, str):
+                continue
+            last, width = cell.column, self._width(cell.column)
+            while width < MAX_TEXT_WIDTH:
+                following = last + 1
+                # Not next to the tables, unless the text would be very narrow.
+                beside = [area for area in charts if area[0] == following]
+                outside = following > self.max_col or beside
+                taken = self.ws.cell(row=cell.row, column=following).value is not None
+                # Never under a chart, which would hide the text.
+                taken = taken or any(a <= cell.row <= b for _column, a, b in beside)
+                if taken or (outside and width >= MIN_TEXT_WIDTH):
+                    break
+                last, width = following, width + self._width(following)
+            size = cell.font.size or 11
+            # Column widths count characters of 11 points.
+            per_line = max(1.0, width * 11 / size * (0.9 if cell.font.bold else 1.0))
+            lines = sum(
+                max(1, math.ceil(len(line) / per_line)) for line in cell.value.split("\n")
+            )
+            if lines == 1:
+                continue
+            if last > cell.column:
+                self.ws.merge_cells(
+                    start_row=cell.row,
+                    end_row=cell.row,
+                    start_column=cell.column,
+                    end_column=last,
+                )
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+            # Merged cells do not grow with their text. Excel allows 409 points.
+            height = min(409.0, lines * size * 1.35 + 3)
+            row = self.ws.row_dimensions[cell.row]
+            row.height = max(row.height or 0, height)
 
     def _has_header_row(self) -> bool:
         return bool(self.spec.get("tables"))

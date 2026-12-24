@@ -67,7 +67,7 @@ export function WelcomeScreen({
             <button
               key={s.title}
               onClick={() => onSend(s.prompt)}
-              className="group flex items-center gap-3 rounded-xl bg-secondary/60 px-4 py-3.5 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="group flex items-center gap-3 rounded-xl bg-secondary/60 px-4 py-3.5 text-start transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
               <s.icon className="h-4.5 w-4.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
               <span className="min-w-0">

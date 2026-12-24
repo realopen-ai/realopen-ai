@@ -143,7 +143,7 @@ export function TemplatesSection() {
                   <div
                     key={tpl.id}
                     className={cn(
-                      "group relative overflow-hidden rounded-xl border text-left transition-colors",
+                      "group relative overflow-hidden rounded-xl border text-start transition-colors",
                       selectedId === tpl.id
                         ? "border-primary/40 bg-primary/4"
                         : "border-border/60 bg-card hover:bg-surface-hover",
@@ -151,8 +151,8 @@ export function TemplatesSection() {
                   >
                     <button
                       onClick={() => handleSelect(tpl.id)}
-                      className="block w-full text-left focus-visible:outline-none"
-                      aria-label={`Open ${tpl.display_name}`}
+                      className="block w-full text-start focus-visible:outline-none"
+                      aria-label={t("common.open", { name: tpl.display_name })}
                     >
                       <div className="aspect-video overflow-hidden bg-secondary">
                         {tpl.thumbnail ? (
@@ -179,13 +179,15 @@ export function TemplatesSection() {
                     </button>
 
                     {/* Hover actions */}
-                    <div className="absolute right-1.5 top-1.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                    <div className="absolute end-1.5 top-1.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            aria-label={`Actions for ${tpl.display_name}`}
+                            aria-label={t("common.actionsFor", {
+                              name: tpl.display_name,
+                            })}
                             className="bg-background/80 backdrop-blur-sm"
                           >
                             <MoreHorizontal />
@@ -226,7 +228,7 @@ export function TemplatesSection() {
 
       {/* Right: split panel (view/edit/add) */}
       {(selectedTemplate || formMode === "add") && (
-        <div className="flex w-85 shrink-0 flex-col border-l border-border/60 bg-card">
+        <div className="flex w-85 shrink-0 flex-col border-s border-border/60 bg-card">
           {formMode === "add" ? (
             <TemplateForm
               mode="add"

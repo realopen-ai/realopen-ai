@@ -75,11 +75,11 @@ def _strings(value: Any) -> Iterator[str]:
 
 
 class _Translator:
-    def __init__(self, language: str, own_words: Set[str], pattern: str):
+    def __init__(self, language: str, own_words: Set[str], pattern: str = ""):
+        self.choices = {**CHOICES, **PATTERN_CHOICES.get(pattern, {})}
         self.index = _LANGUAGES[language]
         self.french = language == "fr"
         self.own_words = own_words
-        self.choices = {**CHOICES, **PATTERN_CHOICES.get(pattern, {})}
 
     def formula(self, text: str) -> str:
         texts = {**self.choices, **FORMULA_TEXTS}
@@ -159,6 +159,8 @@ def english_choices(value: Any) -> Any:
     return {
         key: _CHOICE_WORDS.get((key, _simplified(item)), item)
         if isinstance(item, str)
+        else [_CHOICE_WORDS.get((key, _simplified(name)), name) for name in item]
+        if isinstance(item, list) and item and all(isinstance(name, str) for name in item)
         else english_choices(item)
         for key, item in value.items()
     }

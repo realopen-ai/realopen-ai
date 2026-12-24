@@ -154,9 +154,9 @@ def build_amortization_spec(params: dict) -> dict:
             "font_size": 14,
         },
         {"cell": "A2", "text": "Loan Amount"},
-        {"cell": "B2", "text": loan},
+        {"cell": "B2", "text": loan, "number_format": money},
         {"cell": "A3", "text": "Annual Interest Rate"},
-        {"cell": "B3", "text": rate},
+        {"cell": "B3", "text": rate, "number_format": "0.00%"},
         {"cell": "A4", "text": "Term (Months)"},
         {"cell": "B4", "text": n},
         {"cell": "A5", "text": "Monthly Payment"},
@@ -237,7 +237,7 @@ def build_amortization_spec(params: dict) -> dict:
                 "headers": ["Item", "Value"],
                 "rows": [
                     ["Loan Amount", "=Amortization!$B$2"],
-                    ["Annual Interest Rate", '=TEXT(Amortization!$B$3,"0.00%")'],
+                    ["Annual Interest Rate", "=Amortization!$B$3"],
                     ["Term (Months)", "=Amortization!$B$4"],
                     ["Monthly Payment", "=Amortization!$B$5"],
                     ["Total Paid", f"=Amortization!$B${total_row}"],
@@ -245,6 +245,7 @@ def build_amortization_spec(params: dict) -> dict:
                     ["Final Balance", f"=Amortization!$E${last_data}"],
                 ],
                 "number_formats": {"B": money},
+                "row_number_formats": {1: "0.00%", 2: "0"},
                 "zebra": True,
             }
         ],

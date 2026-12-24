@@ -131,7 +131,7 @@ test("chat and file views retain their controls and use the shared highlighter",
     ),
     "utf8",
   );
-  assert.match(chat, /Copy code/);
+  assert.match(chat, /t\("common\.copyCode"\)/);
   assert.match(chat, /<HighlightedCode code=\{code\} language=\{language\}/);
   assert.match(
     files,
@@ -209,4 +209,17 @@ test("does not reuse stale output when switching file contents", async () => {
   assert.ok(first && second);
   assert.equal(flatten(first.children).text, "const first = 1");
   assert.equal(flatten(second.children).text, "const second = 2");
+});
+
+test("wide tables scroll inside every rendered Markdown text", () => {
+  const markdown = readFileSync(
+    new URL("../src/components/chat/MarkdownCodeBlock.tsx", import.meta.url),
+    "utf8",
+  );
+  const css = readFileSync(
+    new URL("../src/index.css", import.meta.url),
+    "utf8",
+  );
+  assert.match(markdown, /table: MarkdownTable/);
+  assert.match(css, /\.prose \.markdown-table \{[^}]*overflow-x: auto/);
 });

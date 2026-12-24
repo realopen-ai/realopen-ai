@@ -1,3 +1,5 @@
+import { errorText } from "@/lib/errorText";
+import { textDirection } from "@/lib/textDirection";
 import { SubtitleEditor } from "./SubtitleEditor";
 import { useSearchParams } from "react-router-dom";
 import { transcriptionQueue } from "@/lib/transcriptionQueue";
@@ -73,10 +75,10 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
       .config(controller.signal)
       .then(setConfig)
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
+        if (!controller.signal.aborted) setError(errorText(e));
       });
     void sources(true).catch((e) => {
-      if (!controller.signal.aborted) setError(e.message);
+      if (!controller.signal.aborted) setError(errorText(e));
     });
     async function poll() {
       try {
@@ -94,7 +96,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
           }
         }
       } catch (e) {
-        if (!controller.signal.aborted) setError((e as Error).message);
+        if (!controller.signal.aborted) setError(errorText(e));
       } finally {
         if (!controller.signal.aborted)
           timer = setTimeout(() => void poll(), 1500);
@@ -121,7 +123,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
     try {
       await fn();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -153,7 +155,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
         setText(detail.text || "");
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
+        if (!controller.signal.aborted) setError(errorText(e));
       });
     return () => controller.abort();
   }, [active, transcriptId]);
@@ -544,6 +546,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
               />
             )}
             <textarea
+              dir={textDirection(text)}
               readOnly={!!selected?.subtitles}
               aria-label={t("transcribe.transcript")}
               className="min-h-80 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm leading-relaxed"

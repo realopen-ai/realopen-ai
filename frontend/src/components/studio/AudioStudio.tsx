@@ -1,3 +1,5 @@
+import { errorText } from "@/lib/errorText";
+import { textDirection } from "@/lib/textDirection";
 import { AudioEnhanceStudio } from "./AudioEnhanceStudio";
 import { TranscriptionStudio } from "./TranscriptionStudio";
 import { AudioExportMenu } from "./AudioExportMenu";
@@ -94,7 +96,7 @@ function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
         ]);
       })
       .catch((reason) => {
-        if (!controller.signal.aborted) setError(reason.message);
+        if (!controller.signal.aborted) setError(errorText(reason));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -133,7 +135,7 @@ function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
         }
       })
       .catch((reason) => {
-        if (!controller.signal.aborted) setError(reason.message);
+        if (!controller.signal.aborted) setError(errorText(reason));
       });
     return () => controller.abort();
   }, [clipId]);
@@ -212,11 +214,7 @@ function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
                 );
                 setError("");
               } catch (reason) {
-                setError(
-                  reason instanceof Error
-                    ? reason.message
-                    : t("studio.audioUnavailable"),
-                );
+                setError(errorText(reason, t("studio.audioUnavailable")));
               }
             }}
           >
@@ -225,6 +223,7 @@ function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
                 {t("studio.script")}
               </label>
               <textarea
+                dir={textDirection(text)}
                 id="studio-script"
                 value={text}
                 onChange={(event) => setText(event.target.value)}
@@ -414,9 +413,7 @@ function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
                           setParams(next, { replace: true });
                         } catch (reason) {
                           setError(
-                            reason instanceof Error
-                              ? reason.message
-                              : t("studio.audioUnavailable"),
+                            errorText(reason, t("studio.audioUnavailable")),
                           );
                         } finally {
                           setDeleting(false);

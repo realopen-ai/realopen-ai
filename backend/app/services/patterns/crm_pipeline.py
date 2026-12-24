@@ -13,7 +13,7 @@ NOT closed yet:
                 Stages sheet, Won rows turn green / Lost rows red and
                 overdue expected-close dates turn red. Header frozen +
                 auto-filter.
-  Stages        topline stats (total pipeline value, expected value,
+  Stages        topline stats (open pipeline value, expected value,
                 deal count, overdue count) + the per-stage summary:
                 deal count (COUNTIF), pipeline value (SUMIF) and
                 weighted value (SUMIF) per stage, share of pipeline —
@@ -44,6 +44,7 @@ real deals exist.
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Optional
 
 from app.services.patterns.utils import (
@@ -89,6 +90,22 @@ PATTERN_KEYWORDS = (
 # "stages = the request's stage list when it gives one, else null for
 # the standard six" (stanza contract).
 DEFAULT_STAGES = ("Lead", "Qualified", "Proposal", "Negotiation", "Won", "Lost")
+
+# Other names of the two stages that end a deal.
+_WON_RE = re.compile(
+    r"^(?:closed?[\s:/–-]*)?\(?won\)?$|^gagn[ée]e?s?$|^مغلق[ةه]?\s*-?\s*ربح$|^رابح[ةه]?$",
+    re.IGNORECASE,
+)
+_LOST_RE = re.compile(
+    r"^(?:closed?[\s:/–-]*)?\(?lost\)?$|^perdue?s?$|^مغلق[ةه]?\s*-?\s*خسارة$|^خاسر[ةه]?$",
+    re.IGNORECASE,
+)
+
+
+def _closing_stage(stages: List[str], names: "re.Pattern", default: str) -> str:
+    """The user's own name of the stage, or the standard one."""
+    return next((stage for stage in stages if names.match(stage)), default)
+
 
 MAX_DEALS = 500  # explicit log rows (matches MAX_ROWS_PER_TABLE)
 MAX_STAGES = 12  # cap on the user-provided stage list
@@ -275,12 +292,26 @@ def build_crm_pipeline_spec(params: dict) -> dict:
     # "Unassigned" bucket when some deal has no stage — so every deal
     # is counted exactly once and the stage totals always add up.
     stages: List[str] = list(p["stages"] or DEFAULT_STAGES)
+    if not p["stages"]:
+        # No list was given: the standard names give way to the deals' own.
+        used = [d["stage"] for d in deals if d["stage"]]
+        stages[-2:] = [
+            _closing_stage(used, _WON_RE, "Won"),
+            _closing_stage(used, _LOST_RE, "Lost"),
+        ]
     seen = {s.lower() for s in stages}
     for d in deals:
+        # "Won" in a deal and "Closed Won" in the list are one stage.
+        for names in (_WON_RE, _LOST_RE):
+            if d["stage"] and names.match(d["stage"]):
+                d["stage"] = _closing_stage(stages, names, d["stage"])
         st = d["stage"]
         if st and st.lower() not in seen:
             seen.add(st.lower())
             stages.append(st)
+    won = _closing_stage(stages, _WON_RE, "Won")
+    lost = _closing_stage(stages, _LOST_RE, "Lost")
+    won_text, lost_text = (stage.replace('"', '""') for stage in (won, lost))
     if any(not d["stage"] for d in deals):
         stages.append("Unassigned")
 
@@ -308,10 +339,13 @@ def build_crm_pipeline_spec(params: dict) -> dict:
                 d["stage"],
                 d["value"],
                 d["probability"],
-                f'=IF(E{r}="",D{r},D{r}*E{r})',  # weighted = value x prob (else value)
+                # weighted = value x prob (else value); a lost deal is worth
+                # nothing and a won one its full value
+                f'=IF(C{r}="{lost_text}",0,IF(OR(C{r}="{won_text}",E{r}=""),D{r},D{r}*E{r}))',
                 d["owner"],
                 d["expected_close"],
-                f'=IF(H{r}="","",H{r}-TODAY())',  # days to close (live TODAY() math)
+                # days to close (live TODAY() math), only for open deals
+                f'=IF(OR(H{r}="",C{r}="{won_text}",C{r}="{lost_text}"),"",H{r}-TODAY())',
             ]
         )
     if template_mode:
@@ -328,22 +362,24 @@ def build_crm_pipeline_spec(params: dict) -> dict:
                     None,
                     None,
                     None,
-                    f'=IF($D{r}="","",$D{r}*IF($E{r}="",1,$E{r}))',
+                    f'=IF($D{r}="","",IF($C{r}="{lost_text}",0,'
+                    f'$D{r}*IF(OR($C{r}="{won_text}",$E{r}=""),1,$E{r})))',
                     None,
                     None,
-                    f'=IF($H{r}="","",$H{r}-TODAY())',
+                    f'=IF(OR($H{r}="",$C{r}="{won_text}",$C{r}="{lost_text}"),"",$H{r}-TODAY())',
                 ]
             )
 
     log_notes = (
         "Weighted Value = Value x Probability when a probability is "
-        "given, otherwise the plain Value — type a probability into "
+        f"given, otherwise the plain Value. {won} deals count in full and {lost} "
+        "deals as 0 — type a probability into "
         "column E and the weighted value recalculates. Days to Close = "
         "Expected Close - today (negative = overdue; overdue dates and "
-        "negative day counts turn red). Stage is chosen from the "
+        f"negative day counts turn red; {won} and {lost} deals have none). Stage is chosen from the "
         "dropdown whose options live on the Stages sheet — edit or "
-        "extend the list there and the dropdown grows with it. Won "
-        "stages turn green and Lost stages red."
+        f"extend the list there and the dropdown grows with it. {won} "
+        f"stages turn green and {lost} stages red."
     )
     if template_mode:
         log_notes = (
@@ -426,14 +462,14 @@ def build_crm_pipeline_spec(params: dict) -> dict:
                     {
                         "type": "cell_is",
                         "operator": "equal",
-                        "value": "Won",
+                        "value": won,
                         "fill": "C6EFCE",
                         "font_color": "1E4620",
                     },
                     {
                         "type": "cell_is",
                         "operator": "equal",
-                        "value": "Lost",
+                        "value": lost,
                         "fill": "FFC7CE",
                         "font_color": "9C0006",
                     },
@@ -445,7 +481,10 @@ def build_crm_pipeline_spec(params: dict) -> dict:
                 "rules": [
                     {
                         "type": "formula",
-                        "formula": f'AND($H{first}<>"",$H{first}<TODAY())',
+                        "formula": (
+                            f'AND($H{first}<>"",$H{first}<TODAY(),'
+                            f'$C{first}<>"{won_text}",$C{first}<>"{lost_text}")'
+                        ),
                         "fill": "FFC7CE",
                         "font_color": "9C0006",
                     }
@@ -504,17 +543,20 @@ def build_crm_pipeline_spec(params: dict) -> dict:
     stages_sheet: Dict[str, Any] = {
         "name": "Stages",
         "tab_color": "1B3A5C",
-        "column_widths": {"A": 18, "B": 10, "C": 16, "D": 16, "E": 14},
+        "column_widths": {"A": 32, "B": 14, "C": 16, "D": 16, "E": 14},
         "text_blocks": [
             {"cell": "A1", "text": "Pipeline by Stage", "bold": True, "font_size": 14},
-            {"cell": "A3", "text": "Total Pipeline Value"},
+            {"cell": "A3", "text": "Open Pipeline Value"},
             {
                 "cell": "B3",
-                "text": f"=SUM({value_rng})",
+                # deals that are not won or lost
+                "text": f"=SUM({value_rng})"
+                f'-SUMIF({stage_crit},"{won_text}",{value_rng})'
+                f'-SUMIF({stage_crit},"{lost_text}",{value_rng})',
                 "number_format": money,
                 "bold": True,
             },
-            {"cell": "A4", "text": "Expected Value (Weighted)"},
+            {"cell": "A4", "text": "Expected Value (Won + Weighted)"},
             {
                 "cell": "B4",
                 "text": f"=SUM({weighted_rng})",
@@ -540,9 +582,9 @@ def build_crm_pipeline_spec(params: dict) -> dict:
                 "headers": [
                     "Stage",
                     "Deals",
-                    "Pipeline Value",
+                    "Total Value",
                     "Weighted Value",
-                    "% of Pipeline",
+                    "% of Value",
                 ],
                 "rows": stage_rows,
                 "number_formats": {
@@ -573,10 +615,11 @@ def build_crm_pipeline_spec(params: dict) -> dict:
                 else "Deals without a stated stage sit in the Unassigned "
                 "bucket so the totals always cover every deal. "
             )
-            + "The stage labels in column A are also the "
+            + f"Open Pipeline Value leaves out {won} and {lost} deals. "
+            "The stage labels in column A are also the "
             "dropdown list used by the Pipeline sheet's Stage column: "
             "add a row here and the dropdown grows with it. Overdue "
-            "counts deals whose expected close date is already in the "
+            "counts open deals whose expected close date is already in the "
             "past (live TODAY() comparison)."
         ),
     }
@@ -586,14 +629,14 @@ def build_crm_pipeline_spec(params: dict) -> dict:
         stages_sheet["charts"] = [
             {
                 "type": "bar",
-                "title": "Pipeline Value by Stage",
+                "title": "Deal Value by Stage",
                 "anchor": "G3",
                 "width": 16,
                 "height": 9,
                 "categories_range": f"Stages!$A${stage_first}:$A${stage_last}",
                 "series": [
                     {
-                        "name": "Pipeline Value",
+                        "name": "Total Value",
                         "values_range": f"Stages!$C${stage_first}:$C${stage_last}",
                     },
                     {

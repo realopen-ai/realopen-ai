@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import {
   useCallback,
   useEffect,
@@ -20,6 +21,7 @@ import {
   type ArtifactDetail,
   type PinnedArtifact,
 } from "@/api/artifactsClient";
+import { useSettingsStore, useT } from "@/store/settingsStore";
 import { ArtifactChatMenu } from "@/components/workspace/ArtifactChatMenu";
 import { cn } from "@/lib/utils";
 
@@ -86,11 +88,14 @@ export function FileViewerModal({
   embedded?: boolean;
   shortcutsEnabled?: boolean;
 }) {
+  const t = useT();
+  // Pages follow the direction of the interface, like the strip below them.
+  const rightToLeft = useSettingsStore((state) => state.language) === "ar";
   const [manifest, setManifest] = useState<SlidesManifest | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [current, setCurrent] = useState(1); // 1-based
-  const [slideLoaded, setSlideLoaded] = useState(false);
+  const [loadedUrl, setLoadedUrl] = useState<string>();
   const [showThumbs, setShowThumbs] = useState(true);
   const [showNotes, setShowNotes] = useState(true);
   const [retryCount, setRetryCount] = useState(0);
@@ -132,14 +137,11 @@ export function FileViewerModal({
   const hasAnyNotes =
     manifest?.slides.some((s) => (s.notes ?? "").trim().length > 0) ?? false;
   // PPTX decks have "slides"; PDF/DOCX/XLSX documents have "pages".
-  const pageWord = format === "pptx" ? "slide" : "page";
-  const isPresentation = format === "pptx";
-  const documentLabel =
-    format === "pptx"
-      ? "presentation"
-      : format === "xlsx"
-        ? "spreadsheet"
-        : "document";
+  const pageLabel = (page: number) =>
+    t(format === "pptx" ? "viewer.slide" : "viewer.page", {
+      current: page,
+      count,
+    });
 
   // ── Fetch the slide manifest ────────────────────────────────────────
   useEffect(() => {
@@ -166,7 +168,7 @@ export function FileViewerModal({
       })
       .catch((e: Error) => {
         if (cancelled) return;
-        setError(e.message || `Failed to load ${documentLabel}`);
+        setError(errorText(e, t("viewer.failed")));
         setLoading(false);
       });
 
@@ -184,12 +186,6 @@ export function FileViewerModal({
   );
   const next = useCallback(() => goTo(current + 1), [goTo, current]);
   const prev = useCallback(() => goTo(current - 1), [goTo, current]);
-
-  // Track the slide image load state so we can show a per-slide spinner
-  // while a (pre-loaded or fresh) image decodes.
-  useEffect(() => {
-    setSlideLoaded(false);
-  }, [current, manifest]);
 
   // Preload adjacent slides for instant prev/next.
   useEffect(() => {
@@ -221,13 +217,16 @@ export function FileViewerModal({
       if (e.key === "Escape") {
         onClose();
       } else if (
-        e.key === "ArrowRight" ||
+        e.key === (rightToLeft ? "ArrowLeft" : "ArrowRight") ||
         e.key === "PageDown" ||
         e.key === " "
       ) {
         e.preventDefault();
         next();
-      } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+      } else if (
+        e.key === (rightToLeft ? "ArrowRight" : "ArrowLeft") ||
+        e.key === "PageUp"
+      ) {
         e.preventDefault();
         prev();
       } else if (e.key === "Home") {
@@ -245,7 +244,16 @@ export function FileViewerModal({
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [next, prev, goTo, onClose, count, embedded, shortcutsEnabled]);
+  }, [
+    next,
+    prev,
+    goTo,
+    onClose,
+    count,
+    embedded,
+    shortcutsEnabled,
+    rightToLeft,
+  ]);
 
   // ── Keep the active thumbnail visible in the filmstrip ─────────────
   useEffect(() => {
@@ -269,13 +277,15 @@ export function FileViewerModal({
     const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
     const delta = endX - touchStartX.current;
     if (Math.abs(delta) > 40) {
-      if (delta < 0) next();
+      if (delta < 0 !== rightToLeft) next();
       else prev();
     }
     touchStartX.current = null;
   };
 
   const currentSlide = manifest?.slides[current - 1] ?? null;
+  // Compared by address: a preloaded image can finish before any effect runs.
+  const slideLoaded = !!currentSlide && loadedUrl === currentSlide.url;
   const currentNotes = (currentSlide?.notes ?? "").trim();
   const atFirst = current <= 1;
   const atLast = current >= count;
@@ -320,7 +330,10 @@ export function FileViewerModal({
 
           {/* Page indicator */}
           {manifest && count > 0 && (
-            <div className="flex items-center gap-1 text-[12px] tabular-nums text-muted-foreground shrink-0 px-1">
+            <div
+              dir="ltr"
+              className="flex items-center gap-1 text-[12px] tabular-nums text-muted-foreground shrink-0 px-1"
+            >
               <span className="text-foreground font-semibold">{current}</span>
               <span>/</span>
               <span>{count}</span>
@@ -336,11 +349,11 @@ export function FileViewerModal({
                   ? "bg-primary/10 text-primary"
                   : "text-muted-foreground hover:text-foreground hover:bg-surface-hover"
               }`}
-              title={
-                showNotes ? "Hide speaker notes (N)" : "Show speaker notes (N)"
-              }
+              title={t(showNotes ? "viewer.hideNotes" : "viewer.showNotes")}
               aria-pressed={showNotes}
-              aria-label="Toggle speaker notes"
+              aria-label={t(
+                showNotes ? "viewer.hideNotes" : "viewer.showNotes",
+              )}
             >
               <StickyNote className="w-4 h-4" />
             </button>
@@ -355,12 +368,12 @@ export function FileViewerModal({
                   ? "bg-primary/10 text-primary"
                   : "text-muted-foreground hover:text-foreground hover:bg-surface-hover"
               }`}
-              title={
-                showThumbs
-                  ? `Hide ${pageWord} overview`
-                  : `Show ${pageWord} overview`
-              }
-              aria-label={`Toggle ${pageWord} overview`}
+              title={t(
+                showThumbs ? "viewer.hideOverview" : "viewer.showOverview",
+              )}
+              aria-label={t(
+                showThumbs ? "viewer.hideOverview" : "viewer.showOverview",
+              )}
             >
               <LayoutGrid className="w-4 h-4" />
             </button>
@@ -382,10 +395,10 @@ export function FileViewerModal({
             href={downloadUrl}
             download={filename}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors"
-            title={`Download ${format.toUpperCase()}`}
+            title={t("viewer.download", { format: format.toUpperCase() })}
           >
             <Download className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Download</span>
+            <span className="hidden sm:inline">{t("images.download")}</span>
           </a>
 
           {/* Close button */}
@@ -393,8 +406,8 @@ export function FileViewerModal({
             <button
               onClick={onClose}
               className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-              aria-label="Close (Esc)"
-              title="Close (Esc)"
+              aria-label={t("viewer.close")}
+              title={t("viewer.close")}
             >
               <X className="w-4 h-4" />
             </button>
@@ -412,10 +425,10 @@ export function FileViewerModal({
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 z-10 px-8 text-center">
               <Loader2 className="w-6 h-6 text-primary animate-spin" />
               <p className="text-[13px] text-muted-foreground">
-                Rendering {isPresentation ? "slides" : "pages"}...
+                {t("viewer.rendering")}
               </p>
               <p className="text-[11px] text-muted-foreground/80">
-                This happens once per {documentLabel}, then it&apos;s cached.
+                {t("viewer.renderingHelp")}
               </p>
             </div>
           )}
@@ -425,7 +438,7 @@ export function FileViewerModal({
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 z-10 px-8 text-center">
               <AlertCircle className="w-8 h-8 text-danger" />
               <p className="text-[13px] text-foreground font-medium">
-                Failed to load {documentLabel}
+                {t("viewer.failed")}
               </p>
               <p className="text-[12px] text-muted-foreground/70 max-w-md">
                 {error}
@@ -439,14 +452,14 @@ export function FileViewerModal({
                   }}
                   className="px-3 py-1.5 rounded-lg text-[12px] font-medium bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
                 >
-                  Retry
+                  {t("common.retry")}
                 </button>
                 <a
                   href={downloadUrl}
                   download={filename}
                   className="px-3 py-1.5 rounded-lg text-[12px] font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
                 >
-                  Download instead
+                  {t("viewer.downloadInstead")}
                 </a>
               </div>
             </div>
@@ -459,28 +472,28 @@ export function FileViewerModal({
               <button
                 onClick={prev}
                 disabled={atFirst}
-                aria-label={`Previous ${pageWord}`}
-                className={`absolute left-2 sm:left-3 z-20 w-10 h-10 rounded-full flex items-center justify-center bg-card border border-border/60 text-muted-foreground shadow-[0_8px_30px_var(--color-shadow-soft)] backdrop-blur transition-all ${
+                aria-label={t("viewer.previous")}
+                className={`absolute start-2 sm:start-3 z-20 w-10 h-10 rounded-full flex items-center justify-center bg-card border border-border/60 text-muted-foreground shadow-[0_8px_30px_var(--color-shadow-soft)] backdrop-blur transition-all ${
                   atFirst
                     ? "opacity-30 cursor-not-allowed"
                     : "hover:bg-surface-hover hover:text-foreground active:scale-95"
                 }`}
               >
-                <ChevronLeft className="w-5 h-5" />
+                <ChevronLeft className="w-5 h-5 rtl:rotate-180" />
               </button>
 
               {/* Next button */}
               <button
                 onClick={next}
                 disabled={atLast}
-                aria-label={`Next ${pageWord}`}
-                className={`absolute right-2 sm:right-3 z-20 w-10 h-10 rounded-full flex items-center justify-center bg-card border border-border/60 text-muted-foreground shadow-[0_8px_30px_var(--color-shadow-soft)] backdrop-blur transition-all ${
+                aria-label={t("viewer.next")}
+                className={`absolute end-2 sm:end-3 z-20 w-10 h-10 rounded-full flex items-center justify-center bg-card border border-border/60 text-muted-foreground shadow-[0_8px_30px_var(--color-shadow-soft)] backdrop-blur transition-all ${
                   atLast
                     ? "opacity-30 cursor-not-allowed"
                     : "hover:bg-surface-hover hover:text-foreground active:scale-95"
                 }`}
               >
-                <ChevronRight className="w-5 h-5" />
+                <ChevronRight className="w-5 h-5 rtl:rotate-180" />
               </button>
 
               {/* Per-slide loading spinner (while image decodes) */}
@@ -494,13 +507,13 @@ export function FileViewerModal({
               <img
                 key={currentSlide.url}
                 src={currentSlide.url}
-                alt={`${pageWord === "slide" ? "Slide" : "Page"} ${current} of ${count}`}
+                alt={pageLabel(current)}
                 draggable={false}
-                onLoad={() => setSlideLoaded(true)}
+                onLoad={() => setLoadedUrl(currentSlide.url)}
                 onError={() => {
                   // Image missing — offer a retry (re-fetches the manifest).
                   setError(
-                    `${pageWord === "slide" ? "Slide" : "Page"} ${current} failed to load. The cache may be incomplete.`,
+                    t("viewer.incomplete", { page: pageLabel(current) }),
                   );
                 }}
                 className={`max-w-full max-h-full object-contain select-none transition-opacity duration-150 px-12 sm:px-14 ${
@@ -509,7 +522,10 @@ export function FileViewerModal({
               />
 
               {/* Mobile page badge (desktop shows it in the header) */}
-              <div className="sm:hidden absolute bottom-2 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-full bg-card/90 border border-border/60 text-[11px] tabular-nums text-muted-foreground backdrop-blur">
+              <div
+                dir="ltr"
+                className="sm:hidden absolute bottom-2 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-full bg-card/90 border border-border/60 text-[11px] tabular-nums text-muted-foreground backdrop-blur"
+              >
                 <span className="text-foreground font-semibold">{current}</span>
                 <span> / {count}</span>
               </div>
@@ -522,23 +538,23 @@ export function FileViewerModal({
           <div
             className="shrink-0 border-t border-border/60 bg-card/80 px-4 py-3"
             role="region"
-            aria-label={`Speaker notes for ${pageWord} ${current}`}
+            aria-label={t("viewer.notes", { page: pageLabel(current) })}
           >
             <div className="flex items-center gap-1.5 mb-1.5">
               <StickyNote className="w-3.5 h-3.5 text-primary shrink-0" />
               <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Speaker notes — {pageWord} {current} of {count}
+                {t("viewer.notes", { page: pageLabel(current) })}
               </p>
             </div>
             <div
-              className="max-h-24 sm:max-h-32 overflow-y-auto pr-1 text-[13px] leading-relaxed text-foreground/90 whitespace-pre-wrap"
+              className="max-h-24 sm:max-h-32 overflow-y-auto pe-1 text-[13px] leading-relaxed text-foreground/90 whitespace-pre-wrap"
               style={{ scrollbarWidth: "thin" }}
             >
               {currentNotes ? (
                 currentNotes
               ) : (
                 <span className="italic text-muted-foreground/80">
-                  No notes for this slide.
+                  {t("viewer.noNotes")}
                 </span>
               )}
             </div>
@@ -552,7 +568,7 @@ export function FileViewerModal({
             className="shrink-0 border-t border-border/60 bg-card overflow-x-auto flex gap-2 px-3 py-2.5"
             style={{ scrollbarWidth: "thin" }}
             role="tablist"
-            aria-label="Slides"
+            aria-label={t("viewer.overview")}
           >
             {manifest.slides.map((s) => {
               const active = s.index === current;
@@ -562,7 +578,7 @@ export function FileViewerModal({
                   data-slide-thumb={s.index}
                   role="tab"
                   aria-selected={active}
-                  aria-label={`Go to ${pageWord} ${s.index}`}
+                  aria-label={pageLabel(s.index)}
                   onClick={() => goTo(s.index)}
                   className={`relative shrink-0 w-28 aspect-video rounded-md overflow-hidden border transition-all ${
                     active
@@ -579,14 +595,14 @@ export function FileViewerModal({
                   />
                   {(s.notes ?? "").trim().length > 0 && (
                     <span
-                      className="absolute top-0.5 left-0.5 p-0.5 rounded bg-black/70 text-warning"
-                      title="Has speaker notes"
+                      className="absolute top-0.5 start-0.5 p-0.5 rounded bg-black/70 text-warning"
+                      title={t("viewer.hasNotes")}
                       aria-hidden="true"
                     >
                       <StickyNote className="w-2.5 h-2.5" />
                     </span>
                   )}
-                  <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/70 text-[10.5px] font-medium tabular-nums text-white">
+                  <span className="absolute bottom-0.5 end-0.5 px-1 rounded bg-black/70 text-[10.5px] font-medium tabular-nums text-white">
                     {s.index}
                   </span>
                 </button>

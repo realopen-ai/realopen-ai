@@ -227,7 +227,9 @@ def build_savings_goal_spec(params: dict) -> dict:
     blocks: List[dict] = [
         {
             "cell": "A1",
-            "text": f"{goal_name} — Savings Goal",
+            "text": goal_name
+            if "savings goal" in goal_name.lower()
+            else f"{goal_name} — Savings Goal",
             "bold": True,
             "font_size": 14,
         },

@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -31,7 +32,7 @@ import {
 } from "@/store/imageViewerStore";
 import { useUIStore } from "@/store/uiStore";
 import { sideTabRouteKey } from "@/lib/rightPanelTabs";
-import { useT } from "@/store/settingsStore";
+import { useDirection, useT } from "@/store/settingsStore";
 
 const controlStyle =
   "inline-flex size-9 shrink-0 items-center justify-center rounded-md text-zinc-100 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:opacity-35";
@@ -56,6 +57,7 @@ async function imageFile(
 
 export function ImageViewer() {
   const t = useT();
+  const previousKey = useDirection() === "rtl" ? "ArrowRight" : "ArrowLeft";
   const location = useLocation();
   const navigate = useNavigate();
   const { images, selected, close, select, returnFocus, attach } =
@@ -162,11 +164,7 @@ export function ImageViewer() {
       setRotation(0);
     } catch (reason) {
       if (!controller.signal.aborted)
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : t("chat.image.enhanceError"),
-        );
+        setError(errorText(reason, t("chat.image.enhanceError")));
     } finally {
       if (operation.current === controller) setAction(null);
     }
@@ -221,11 +219,9 @@ export function ImageViewer() {
     } catch (reason) {
       if (!controller.signal.aborted)
         setError(
-          reason instanceof Error &&
-            reason.message !== "image-unavailable" &&
-            reason.message
-            ? reason.message
-            : t("chat.image.actionError"),
+          reason instanceof Error && reason.message === "image-unavailable"
+            ? t("chat.image.actionError")
+            : errorText(reason, t("chat.image.actionError")),
         );
     } finally {
       if (operation.current === controller) setAction(null);
@@ -262,7 +258,7 @@ export function ImageViewer() {
             if (event.target instanceof HTMLTextAreaElement) return;
             if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
               event.preventDefault();
-              move(event.key === "ArrowLeft" ? -1 : 1);
+              move(event.key === previousKey ? -1 : 1);
             }
           }}
         >
@@ -456,7 +452,7 @@ export function ImageViewer() {
                 aria-label={t("chat.image.previous")}
                 onClick={() => move(-1)}
               >
-                <ChevronLeft className="size-4" />
+                <ChevronLeft className="rtl:rotate-180 size-4" />
               </button>
               <span className="text-xs tabular-nums">
                 {selected + 1} / {images.length}
@@ -469,7 +465,7 @@ export function ImageViewer() {
                 aria-label={t("chat.image.next")}
                 onClick={() => move(1)}
               >
-                <ChevronRight className="size-4" />
+                <ChevronRight className="rtl:rotate-180 size-4" />
               </button>
             </div>
             <div className="flex items-center">

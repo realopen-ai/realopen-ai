@@ -31,7 +31,7 @@ import {
 import { useChatStore } from "@/store/chatStore";
 import { installModuleModels } from "@/api/client";
 import type { ModuleInfo } from "@/api/client";
-import { useT } from "@/store/settingsStore";
+import { serverText, useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import {
   SectionHeader,
@@ -159,6 +159,7 @@ function ModuleRow({
   installProgress: Record<string, { percent: number; status: string }>;
 }) {
   const t = useT();
+  const label = serverText(`modules.${module.name}.label`, module.label);
   const isRequired = module.required;
   const isAvailable = module.available;
   const requirementsMet = module.requirements_met;
@@ -186,7 +187,7 @@ function ModuleRow({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[13.5px] font-medium text-foreground">
-            {module.label}
+            {label}
           </span>
           {isRequired && (
             <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">
@@ -195,13 +196,17 @@ function ModuleRow({
           )}
           {module.estimated_size && isAvailable && (
             <span className="text-[11px] text-muted-foreground">
-              {t("modules.estimatedSize")}: {module.estimated_size}
+              {t("modules.estimatedSize")}:{" "}
+              {serverText(
+                `modules.${module.name}.estimated_size`,
+                module.estimated_size,
+              )}
             </span>
           )}
         </div>
 
         <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-          {module.description}
+          {serverText(`modules.${module.name}.description`, module.description)}
         </p>
 
         {/* Status indicators */}
@@ -221,8 +226,10 @@ function ModuleRow({
                   {module.minimum_requirements && (
                     <span>
                       {" "}
-                      ({module.minimum_requirements.ram} GB RAM,{" "}
-                      {module.minimum_requirements.vram} GB VRAM)
+                      {t("settings.modules.minimumMemory", {
+                        ram: module.minimum_requirements.ram,
+                        vram: module.minimum_requirements.vram,
+                      })}
                     </span>
                   )}
                 </>
@@ -306,7 +313,7 @@ function ModuleRow({
           checked={module.enabled}
           onChange={(v) => onToggle(module.name, v)}
           disabled={isDownloading}
-          label={module.label}
+          label={label}
         />
       ) : (
         isRequired && <Check className="mt-1.5 h-4 w-4 shrink-0 text-success" />
@@ -552,13 +559,13 @@ export function SettingsModal({
         {/* ── Body: section nav (desktop) + content ── */}
         <div className="flex min-h-0 flex-1">
           {/* Section nav */}
-          <nav className="hidden w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border/60 p-2.5 md:flex">
+          <nav className="hidden w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-e border-border/60 p-2.5 md:flex">
             {tabs.map((tabItem) => (
               <button
                 key={tabItem.key}
                 onClick={() => setTab(tabItem.key)}
                 className={cn(
-                  "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors",
+                  "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-start text-[13px] transition-colors",
                   tab === tabItem.key
                     ? "bg-primary/10 font-medium text-primary"
                     : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",

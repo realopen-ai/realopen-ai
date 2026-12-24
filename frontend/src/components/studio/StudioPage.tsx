@@ -1,3 +1,5 @@
+import { errorText } from "@/lib/errorText";
+import { textDirection } from "@/lib/textDirection";
 import {
   transcriptionQueue,
   transcriptPending,
@@ -412,7 +414,7 @@ function CreateImages({
         setDraft((prev) => normalizeDraft(prev, cfg));
       })
       .catch((reason) => {
-        if (!controller.signal.aborted) setError(reason.message);
+        if (!controller.signal.aborted) setError(errorText(reason));
       });
     return () => {
       mounted.current = false;
@@ -472,7 +474,7 @@ function CreateImages({
       })
       .catch((reason) => {
         if (!controller.signal.aborted) {
-          setError(reason.message);
+          setError(errorText(reason));
           setRestoring(false);
         }
       });
@@ -571,7 +573,7 @@ function CreateImages({
       setMobileView("results");
       setError(null);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t("images.failed"));
+      setError(errorText(reason, t("images.failed")));
     }
   }
   useEffect(() => {
@@ -579,7 +581,7 @@ function CreateImages({
       (job) => job.state === "failed" && !seenErrors.current.has(job.id),
     );
     failures.forEach((job) => seenErrors.current.add(job.id));
-    if (failures.length) setError(failures[failures.length - 1].message);
+    if (failures.length) setError(errorText(failures[failures.length - 1]));
     const results = jobs
       .flatMap((job) =>
         job.result && !seenResults.current.has(job.result.id)
@@ -662,7 +664,7 @@ function CreateImages({
       setStatus(t("images.ready"));
     } catch (reason) {
       if (!controller.signal.aborted && mounted.current)
-        setError(reason instanceof Error ? reason.message : t("images.failed"));
+        setError(errorText(reason, t("images.failed")));
     } finally {
       installingRequest.current = null;
       if (mounted.current) setInstalling(false);
@@ -686,7 +688,7 @@ function CreateImages({
       setMore(value.more);
     } catch (reason) {
       if (!controller.signal.aborted && mounted.current)
-        setError(reason instanceof Error ? reason.message : t("images.failed"));
+        setError(errorText(reason, t("images.failed")));
     } finally {
       historyRequest.current = null;
       if (mounted.current) setLoadingHistory(false);
@@ -721,8 +723,7 @@ function CreateImages({
       next.delete("generation");
       setParams(next, { replace: true });
     } catch (reason) {
-      if (mounted.current)
-        setError(reason instanceof Error ? reason.message : t("images.failed"));
+      if (mounted.current) setError(errorText(reason, t("images.failed")));
     } finally {
       if (mounted.current) setDeleting(false);
     }
@@ -991,6 +992,7 @@ function CreateImages({
                   </span>
                 </div>
                 <textarea
+                  dir={textDirection(draft.prompt)}
                   id="studio-prompt"
                   className={cn(
                     field,

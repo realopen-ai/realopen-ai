@@ -62,6 +62,14 @@ from app.services.artifacts.figures import (
     unsupported_figures,
 )
 from app.services.artifacts.report_evidence import bounded_evidence, fit_evidence
+from app.services.artifacts.report_language import (
+    AFTER_BIDI,
+    ENGLISH,
+    RIGHT_TO_LEFT_CSS,
+    ReportLanguage,
+    report_language,
+    set_docx_right_to_left,
+)
 from app.prompts import get_prompt, format_prompt
 from app.services.agent_runtime import settings as agent_settings
 
@@ -444,8 +452,8 @@ def _parse_title(markdown_content: str, topic: Optional[str] = None):
     return title, subtitle or "", body
 
 
-def _format_date() -> str:
-    return _date.today().strftime("%d %B %Y")
+def _format_date(language: ReportLanguage = ENGLISH) -> str:
+    return language.date(_date.today())
 
 
 # ── Markdown → PDF (WeasyPrint) ──────────────────────────────────────
@@ -483,7 +491,7 @@ _PDF_CSS = """
         padding-bottom: 4mm;
     }
     @bottom-center {
-        content: "Page " counter(page) " of " counter(pages);
+        content: "__PAGE__ " counter(page) " __OF__ " counter(pages);
         font-family: 'Liberation Sans', Helvetica, Arial, sans-serif;
         font-size: 8.5pt;
         color: #8A94A3;
@@ -792,7 +800,7 @@ def _extract_toc_entries(body_html: str) -> list[tuple[str, str, str]]:
     return entries
 
 
-_SUMMARY_H2_HINTS = ("executive summary", "summary")
+_SUMMARY_H2_HINTS = ("summary", "résumé", "synthèse", "ملخص", "الملخص")
 
 
 def _wrap_summary(body_html: str) -> str:
@@ -830,7 +838,9 @@ def _wrap_summary(body_html: str) -> str:
     )
 
 
-def _build_cover_html(title: str, subtitle: str, topic: str) -> str:
+def _build_cover_html(
+    title: str, subtitle: str, topic: str, language: ReportLanguage = ENGLISH
+) -> str:
     esc = _html.escape
     topic_line = (
         f'<div class="cover-meta-row cover-meta-topic">{esc(topic)}</div>'
@@ -845,20 +855,22 @@ def _build_cover_html(title: str, subtitle: str, topic: str) -> str:
     <div class="cover-ring"></div>
     <div class="cover-ring cover-ring2"></div>
     <div class="cover-body">
-        <div class="cover-eyebrow">Report</div>
+        <div class="cover-eyebrow">{language.report}</div>
         <h1 class="cover-title">{esc(title)}</h1>
         <div class="cover-rule"></div>
         {subtitle_html}
     </div>
     <div class="cover-meta">
         {topic_line}
-        <div class="cover-meta-row">{esc(_format_date())}</div>
+        <div class="cover-meta-row">{esc(_format_date(language))}</div>
     </div>
 </div>
 """
 
 
-def _build_toc_html(entries: list[tuple[str, str, str]]) -> str:
+def _build_toc_html(
+    entries: list[tuple[str, str, str]], language: ReportLanguage = ENGLISH
+) -> str:
     """Build the Table of Contents page HTML from (level, id, text) entries."""
     if not entries:
         return ""
@@ -870,7 +882,7 @@ def _build_toc_html(entries: list[tuple[str, str, str]]) -> str:
         )
     return (
         '<div class="toc">'
-        '<h1 class="toc-title">Table of Contents</h1>'
+        f'<h1 class="toc-title">{language.contents}</h1>'
         '<ul class="toc-list">' + "".join(items) + "</ul></div>"
     )
 
@@ -907,6 +919,7 @@ def _generate_pdf(
         ) from e
 
     title, subtitle, body_md = _parse_title(markdown_content, topic)
+    language = report_language(markdown_content)
 
     body_html = _markdown_to_html(body_md)
     toc_entries = _extract_toc_entries(body_html)
@@ -914,19 +927,24 @@ def _generate_pdf(
 
     full_html = (
         "<!DOCTYPE html>"
-        '<html lang="en"><head><meta charset="utf-8">'
+        f'<html lang="{language.code}"><head><meta charset="utf-8">'
         f"<title>{_html.escape(title)}</title>"
         "</head><body>"
-        + _build_cover_html(title, subtitle, topic or "")
-        + _build_toc_html(toc_entries)
+        + _build_cover_html(title, subtitle, topic or "", language)
+        + _build_toc_html(toc_entries, language)
         + f'<div class="content">{body_html}</div>'
         + "</body></html>"
     )
 
     header_title = _css_escape(title if len(title) <= 60 else title[:57] + "...")
-    css = _PDF_CSS.replace("__DOC_TITLE__", header_title).replace(
-        "__DOC_DATE__", _css_escape(_format_date())
-    )
+    css = _PDF_CSS + (RIGHT_TO_LEFT_CSS if language.right_to_left else "")
+    for name, value in (
+        ("__PAGE__", language.page),
+        ("__OF__", language.of),
+        ("__DOC_DATE__", _css_escape(_format_date(language))),
+        ("__DOC_TITLE__", header_title),
+    ):
+        css = css.replace(name, value)
 
     HTML(string=full_html).write_pdf(str(output_path), stylesheets=[CSS(string=css)])
 
@@ -983,18 +1001,31 @@ def _setup_docx_styles(doc) -> None:
     h3.paragraph_format.space_after = Pt(4)
 
 
+# What follows borders and shading in a paragraph's settings.
+_AFTER_SHADING = (
+    *(
+        f"w:{name}"
+        for name in (
+            "tabs suppressAutoHyphens kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE "
+            "autoSpaceDN bidi"
+        ).split()
+    ),
+    *AFTER_BIDI,
+)
+
+
 def _style_paragraph_border(
     paragraph_or_style, color: str = GOLD, size: str = "12", position: str = "bottom"
 ) -> None:
     """Add a border to a paragraph or style (size is in eighths of a point)."""
     from docx.oxml.ns import qn
 
-    # paragraph_format wraps an existing <w:pPr> for both paragraphs & styles
-    pPr = paragraph_or_style.paragraph_format._element
+    # The element is <w:p> for a paragraph and <w:style> for a style.
+    pPr = paragraph_or_style.paragraph_format._element.get_or_add_pPr()
     pBdr = pPr.find(qn("w:pBdr"))
     if pBdr is None:
         pBdr = _oxml("w:pBdr")
-        pPr.append(pBdr)
+        pPr.insert_element_before(pBdr, "w:shd", *_AFTER_SHADING)
     el = _oxml(f"w:{position}")
     el.set(qn("w:val"), "single")
     el.set(qn("w:sz"), size)
@@ -1012,7 +1043,7 @@ def _shade_paragraph(paragraph, fill: str) -> None:
     shd.set(qn("w:val"), "clear")
     shd.set(qn("w:color"), "auto")
     shd.set(qn("w:fill"), fill)
-    pPr.append(shd)
+    pPr.insert_element_before(shd, *_AFTER_SHADING)
 
 
 def _shade_cell(cell, fill: str) -> None:
@@ -1038,10 +1069,14 @@ def _style_table_borders(table, color: str = "D7DDE5") -> None:
         el.set(qn("w:space"), "0")
         el.set(qn("w:color"), color)
         borders.append(el)
-    tblPr.append(borders)
+    tblPr.insert_element_before(
+        borders, "w:shd", "w:tblLayout", "w:tblCellMar", "w:tblLook"
+    )
 
 
-def _add_docx_title_page(doc, title: str, subtitle: str, topic: str) -> None:
+def _add_docx_title_page(
+    doc, title: str, subtitle: str, topic: str, language: ReportLanguage = ENGLISH
+) -> None:
     """A clean typographic title page (no header/footer on page 1)."""
     from docx.shared import Pt
 
@@ -1049,7 +1084,9 @@ def _add_docx_title_page(doc, title: str, subtitle: str, topic: str) -> None:
     p = doc.add_paragraph()
     p.paragraph_format.space_before = Pt(140)
     p.paragraph_format.space_after = Pt(14)
-    run = p.add_run("R E P O R T")
+    # Letters of an Arabic word are joined, so they are not spaced out.
+    eyebrow = language.report if language.right_to_left else " ".join(language.report.upper())
+    run = p.add_run(eyebrow)
     run.font.bold = True
     run.font.size = Pt(10)
     run.font.color.rgb = _rgb(GOLD)
@@ -1088,7 +1125,7 @@ def _add_docx_title_page(doc, title: str, subtitle: str, topic: str) -> None:
         run.font.color.rgb = _rgb(STEEL)
 
     p = doc.add_paragraph()
-    run = p.add_run(_format_date())
+    run = p.add_run(_format_date(language))
     run.font.size = Pt(10)
     run.font.color.rgb = _rgb(MUTED)
 
@@ -1118,7 +1155,7 @@ def _add_docx_instr_run(paragraph, instr: str) -> None:
     r._r.append(instr_text)
 
 
-def _add_docx_toc(doc, body_md: str) -> None:
+def _add_docx_toc(doc, body_md: str, language: ReportLanguage = ENGLISH) -> None:
     """Insert a real Word TOC field with a human-readable cached result.
 
     The cached content lists every h2/h3 section title (styled), so every
@@ -1129,7 +1166,7 @@ def _add_docx_toc(doc, body_md: str) -> None:
     from docx.shared import Pt
 
     heading = doc.add_paragraph()
-    run = heading.add_run("Table of Contents")
+    run = heading.add_run(language.contents)
     run.font.name = "Cambria"
     run.font.size = Pt(18)
     run.font.bold = True
@@ -1183,7 +1220,7 @@ def _add_docx_toc(doc, body_md: str) -> None:
     doc.add_page_break()
 
 
-def _add_docx_footer(doc) -> None:
+def _add_docx_footer(doc, language: ReportLanguage = ENGLISH) -> None:
     """Centered 'Page X of Y' footer using PAGE / NUMPAGES fields."""
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.shared import Pt
@@ -1221,9 +1258,9 @@ def _add_docx_footer(doc) -> None:
             run.font.size = Pt(9)
             run.font.color.rgb = _rgb(MUTED)
 
-    p.add_run("Page ")
+    p.add_run(f"{language.page} ")
     _field(p, " PAGE ")
-    p.add_run(" of ")
+    p.add_run(f" {language.of} ")
     _field(p, " NUMPAGES ")
     _styled(p)
 
@@ -1357,12 +1394,13 @@ def _generate_docx(
     from docx.shared import Pt
 
     title, subtitle, body_md = _parse_title(markdown_content, topic)
+    language = report_language(markdown_content)
 
     doc = Document()
     _setup_docx_styles(doc)
     _setup_docx_page(doc)
-    _add_docx_title_page(doc, title, subtitle, topic or "")
-    _add_docx_toc(doc, body_md)
+    _add_docx_title_page(doc, title, subtitle, topic or "", language)
+    _add_docx_toc(doc, body_md, language)
 
     lines = body_md.split("\n")
     i = 0
@@ -1457,14 +1495,18 @@ def _generate_docx(
     if in_table and table_rows:
         _flush_table(doc, table_rows)
 
-    _add_docx_footer(doc)
+    _add_docx_footer(doc, language)
+    if language.right_to_left:
+        set_docx_right_to_left(doc)
     doc.save(str(output_path))
 
 
 # ── Public API ───────────────────────────────────────────────────────
 
 
-_SOURCES_TITLE_RE = re.compile(r"sources|references|bibliography", re.IGNORECASE)
+_SOURCES_TITLE_RE = re.compile(
+    r"sources|r[eé]f[eé]rences|bibliograph(?:y|ie)|المصادر|المراجع", re.IGNORECASE
+)
 _NUMBERING_RE = re.compile(r"^\s*(?:#+\s*\d[\d.]*[.):]?|\d+[.)])\s", re.MULTILINE)
 
 

@@ -659,11 +659,11 @@ class TestCrmPipelineBuilder:
         assert table["start_cell"] == "A3"
         assert len(table["rows"]) == 4
         # weighted value = value x probability when given, else value
-        assert table["rows"][0][5] == '=IF(E4="",D4,D4*E4)'
-        assert table["rows"][2][5] == '=IF(E6="",D6,D6*E6)'
+        assert table["rows"][0][5] == '=IF(C4="Lost",0,IF(OR(C4="Won",E4=""),D4,D4*E4))'
+        assert table["rows"][2][5] == '=IF(C6="Lost",0,IF(OR(C6="Won",E6=""),D6,D6*E6))'
         # days to close = expected close - TODAY(), blank without a date
-        assert table["rows"][0][8] == '=IF(H4="","",H4-TODAY())'
-        assert table["rows"][2][8] == '=IF(H6="","",H6-TODAY())'
+        assert table["rows"][0][8] == '=IF(OR(H4="",C4="Won",C4="Lost"),"",H4-TODAY())'
+        assert table["rows"][2][8] == '=IF(OR(H6="",C6="Won",C6="Lost"),"",H6-TODAY())'
         assert table["rows"][2][7] is None  # no expected close on Gamma
         # totals over the exact rows
         assert table["total_row"][3] == "=SUM(D4:D7)"
@@ -688,7 +688,9 @@ class TestCrmPipelineBuilder:
         # overdue expected-close dates turn red (formula rule, no '=')
         overdue = by_range["H4:H7"][0]
         assert overdue["type"] == "formula"
-        assert overdue["value"] == 'AND($H4<>"",$H4<TODAY())'
+        assert overdue["value"] == (
+            'AND($H4<>"",$H4<TODAY(),$C4<>"Won",$C4<>"Lost")'
+        )
         assert overdue["fill"] == "FFC7CE"
         # negative days-to-close counts also flagged
         assert by_range["I4:I7"][0]["operator"] == "less_than"
@@ -698,7 +700,11 @@ class TestCrmPipelineBuilder:
         stages = _sheet(self.norm, "Stages")
         blocks = {b["cell"]: b for b in stages["text_blocks"]}
         assert blocks["A1"]["text"] == "Pipeline by Stage"
-        assert blocks["B3"]["text"] == "=SUM(Pipeline!$D$4:$D$7)"
+        assert blocks["B3"]["text"] == (
+            "=SUM(Pipeline!$D$4:$D$7)"
+            '-SUMIF(Pipeline!$C$4:$C$7,"Won",Pipeline!$D$4:$D$7)'
+            '-SUMIF(Pipeline!$C$4:$C$7,"Lost",Pipeline!$D$4:$D$7)'
+        )
         assert blocks["B4"]["text"] == "=SUM(Pipeline!$F$4:$F$7)"
         assert blocks["B5"]["text"] == "=COUNTA(Pipeline!$A$4:$A$7)"
         assert blocks["B6"]["text"] == '=COUNTIF(Pipeline!$I$4:$I$7,"<0")'
@@ -800,9 +806,9 @@ class TestCrmPipelineBuilder:
         pipe = wb["Pipeline"]
         assert pipe.freeze_panes == "A4"
         assert pipe.auto_filter.ref == "A3:I8"
-        assert pipe["F4"].value == '=IF(E4="",D4,D4*E4)'
-        assert pipe["F6"].value == '=IF(E6="",D6,D6*E6)'
-        assert pipe["I4"].value == '=IF(H4="","",H4-TODAY())'
+        assert pipe["F4"].value == '=IF(C4="Lost",0,IF(OR(C4="Won",E4=""),D4,D4*E4))'
+        assert pipe["F6"].value == '=IF(C6="Lost",0,IF(OR(C6="Won",E6=""),D6,D6*E6))'
+        assert pipe["I4"].value == '=IF(OR(H4="",C4="Won",C4="Lost"),"",H4-TODAY())'
         assert pipe["D8"].value == "=SUM(D4:D7)"
         assert pipe["F8"].value == "=SUM(F4:F7)"
         assert pipe["E4"].number_format == "0.00%"
@@ -815,7 +821,11 @@ class TestCrmPipelineBuilder:
         # 3 conditional-format ranges: stage colors, overdue date, days<0
         assert len(list(pipe.conditional_formatting)) == 3
         stages = wb["Stages"]
-        assert stages["B3"].value == "=SUM(Pipeline!$D$4:$D$7)"
+        assert stages["B3"].value == (
+            "=SUM(Pipeline!$D$4:$D$7)"
+            '-SUMIF(Pipeline!$C$4:$C$7,"Won",Pipeline!$D$4:$D$7)'
+            '-SUMIF(Pipeline!$C$4:$C$7,"Lost",Pipeline!$D$4:$D$7)'
+        )
         assert stages["B11"].value == "=COUNTIF(Pipeline!$C$4:$C$7,$A11)"
         assert (
             stages["C11"].value == "=SUMIF(Pipeline!$C$4:$C$7,$A11,Pipeline!$D$4:$D$7)"
@@ -889,9 +899,9 @@ class TestCrmPipelineBuilder:
         assert all(r[c] is None for r in table["rows"] for c in (0, 1, 2, 3, 4, 6, 7))
         # guarded weighted-value formula on every scaffold row (blank
         # probability counts as 1), days-to-close guarded on the date
-        assert table["rows"][0][5] == '=IF($D4="","",$D4*IF($E4="",1,$E4))'
-        assert table["rows"][0][8] == '=IF($H4="","",$H4-TODAY())'
-        assert table["rows"][7][5] == '=IF($D11="","",$D11*IF($E11="",1,$E11))'
+        assert table["rows"][0][5] == '=IF($D4="","",IF($C4="Lost",0,$D4*IF(OR($C4="Won",$E4=""),1,$E4)))'
+        assert table["rows"][0][8] == '=IF(OR($H4="",$C4="Won",$C4="Lost"),"",$H4-TODAY())'
+        assert table["rows"][7][5] == '=IF($D11="","",IF($C11="Lost",0,$D11*IF(OR($C11="Won",$E11=""),1,$E11)))'
         # totals SUM over the scaffold band (blank → 0)
         assert table["total_row"][3] == "=SUM(D4:D11)"
         assert table["total_row"][5] == "=SUM(F4:F11)"
@@ -907,7 +917,11 @@ class TestCrmPipelineBuilder:
         # COUNTIF/SUMIF rows that legitimately read 0 over blank deals
         stages = _sheet(norm, "Stages")
         blocks = {b["cell"]: b["text"] for b in stages["text_blocks"]}
-        assert blocks["B3"] == "=SUM(Pipeline!$D$4:$D$11)"
+        assert blocks["B3"] == (
+            "=SUM(Pipeline!$D$4:$D$11)"
+            '-SUMIF(Pipeline!$C$4:$C$11,"Won",Pipeline!$D$4:$D$11)'
+            '-SUMIF(Pipeline!$C$4:$C$11,"Lost",Pipeline!$D$4:$D$11)'
+        )
         assert blocks["B4"] == "=SUM(Pipeline!$F$4:$F$11)"
         assert blocks["B5"] == "=COUNTA(Pipeline!$A$4:$A$11)"
         assert blocks["B6"] == '=COUNTIF(Pipeline!$I$4:$I$11,"<0")'
@@ -938,8 +952,8 @@ class TestCrmPipelineBuilder:
         assert wb.sheetnames == ["Pipeline", "Stages"]
         ws = wb["Pipeline"]
         assert ws["A4"].value is None
-        assert ws["F4"].value == '=IF($D4="","",$D4*IF($E4="",1,$E4))'
-        assert ws["I4"].value == '=IF($H4="","",$H4-TODAY())'
+        assert ws["F4"].value == '=IF($D4="","",IF($C4="Lost",0,$D4*IF(OR($C4="Won",$E4=""),1,$E4)))'
+        assert ws["I4"].value == '=IF(OR($H4="",$C4="Won",$C4="Lost"),"",$H4-TODAY())'
         assert ws["D12"].value == "=SUM(D4:D11)"
         assert ws.freeze_panes == "A4"
         assert ws.auto_filter.ref == "A3:I12"
@@ -1494,7 +1508,7 @@ class TestKpiReportCoercion:
             }
         )
         units = [k["unit"] for k in p["kpis"]]
-        assert units == ["currency", "percent", "days", "number"]
+        assert units == ["currency", "percent", "hours", "number"]
 
     def test_aliases_and_defaults(self):
         p = ep.coerce_kpi_report_params(

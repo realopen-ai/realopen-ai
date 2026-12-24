@@ -248,20 +248,14 @@ test("applySetup() sends profile + modules and reports failures", async () => {
 
     outcome = "reject";
     assert.equal(await useSetupStore.getState().applySetup(), false);
-    assert.equal(
-      useSetupStore.getState().error,
-      "Failed to apply setup configuration",
-    );
+    assert.equal(useSetupStore.getState().error, "setup.error.apply");
 
     outcome = "throw";
     // setupClient.applySetup catches transport errors and resolves null, so
     // the store's own catch (String(err)) is unreachable through the real
     // client — both failure shapes surface the same generic message.
     assert.equal(await useSetupStore.getState().applySetup(), false);
-    assert.equal(
-      useSetupStore.getState().error,
-      "Failed to apply setup configuration",
-    );
+    assert.equal(useSetupStore.getState().error, "setup.error.apply");
   } finally {
     mock.restore();
   }

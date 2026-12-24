@@ -180,17 +180,19 @@ function sortDocs(docs: DocumentDTO[], key: SortKey): DocumentDTO[] {
 // ─── RAG status line for cards ───────────────────────────────────────
 
 function RagStatus({ doc }: { doc: DocumentDTO }) {
+  useT();
   if (doc.digestion_status === "ready") {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-success">
-        <Check className="h-3 w-3" /> RAG: Indexed
+        <Check className="h-3 w-3" /> {t("workspace.documents.rag.indexed")}
       </span>
     );
   }
   if (doc.digestion_status === "digesting") {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-        <Loader2 className="h-3 w-3 animate-spin" /> RAG: Digesting…
+        <Loader2 className="h-3 w-3 animate-spin" />{" "}
+        {t("workspace.documents.rag.digesting")}
       </span>
     );
   }
@@ -200,20 +202,22 @@ function RagStatus({ doc }: { doc: DocumentDTO }) {
         className="inline-flex items-center gap-1 text-xs text-danger"
         title={doc.digestion_error ?? ""}
       >
-        <AlertCircle className="h-3 w-3" /> RAG: Failed
+        <AlertCircle className="h-3 w-3" />{" "}
+        {t("workspace.documents.rag.failed")}
       </span>
     );
   }
   if (doc.digestion_status === "not_indexed") {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-        <X className="h-3 w-3" /> RAG: Not indexed
+        <X className="h-3 w-3" /> {t("workspace.documents.rag.notIndexed")}
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-      <Loader2 className="h-3 w-3 animate-spin" /> RAG: Pending
+      <Loader2 className="h-3 w-3 animate-spin" />{" "}
+      {t("workspace.documents.rag.pending")}
     </span>
   );
 }
@@ -261,7 +265,7 @@ function DocumentCard({
         ) : (
           <img
             src={documentThumbnailUrl(doc.id)}
-            alt={`${doc.filename} preview`}
+            alt={t("workspace.documents.previewOf", { name: doc.filename })}
             loading="lazy"
             onError={() => setThumbError(true)}
             className="h-full w-full object-cover object-top"
@@ -279,7 +283,7 @@ function DocumentCard({
               ? t("workspace.documents.publicHint")
               : t("workspace.documents.privateHint")
           }
-          className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-md bg-background/80 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground backdrop-blur-sm transition-colors hover:text-foreground"
+          className="absolute end-2 top-2 inline-flex items-center gap-1 rounded-md bg-background/80 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground backdrop-blur-sm transition-colors hover:text-foreground"
         >
           {doc.scope === "public" ? (
             <>
@@ -293,7 +297,7 @@ function DocumentCard({
         </button>
 
         {/* Quick actions (hover on desktop) */}
-        <div className="absolute left-2 top-2 flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+        <div className="absolute start-2 top-2 flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -448,7 +452,7 @@ function UploadDialog({
             accept={ACCEPTED_EXTS}
             onChange={onFileSelect}
             disabled={isUploading}
-            className="w-full text-[12px] file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-primary-foreground file:transition-colors hover:file:bg-primary/90"
+            className="w-full text-[12px] file:me-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-primary-foreground file:transition-colors hover:file:bg-primary/90"
           />
           <p className="mt-1 text-[11px] text-muted-foreground">
             {t("workspace.documents.accepted")}
@@ -465,7 +469,7 @@ function UploadDialog({
               onClick={() => onScopeChange("public")}
               disabled={isUploading}
               className={cn(
-                "flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2.5 text-left transition-colors",
+                "flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2.5 text-start transition-colors",
                 scope === "public"
                   ? "border-primary/40 bg-primary/5"
                   : "border-border/60 hover:bg-surface-hover",
@@ -485,7 +489,7 @@ function UploadDialog({
               onClick={() => onScopeChange("private")}
               disabled={isUploading}
               className={cn(
-                "flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2.5 text-left transition-colors",
+                "flex flex-col items-start gap-0.5 rounded-lg border px-3 py-2.5 text-start transition-colors",
                 scope === "private"
                   ? "border-primary/40 bg-primary/5"
                   : "border-border/60 hover:bg-surface-hover",
@@ -581,9 +585,12 @@ function UploadDialog({
                 {t("workspace.documents.ready")}
               </p>
               <p className="text-muted-foreground">
-                {doneDoc.filename}: {doneDoc.total_chunks} chunks
+                {doneDoc.filename}:{" "}
+                {t("workspace.documents.chunkCount", {
+                  count: doneDoc.total_chunks,
+                })}
                 {doneDoc.total_images > 0
-                  ? `, ${doneDoc.total_images} images`
+                  ? `, ${t("workspace.documents.imageCount", { count: doneDoc.total_images })}`
                   : ""}
                 .
               </p>
@@ -700,7 +707,7 @@ function ScopeDialog({
 // ─── DocumentsSection ─────────────────────────────────────────────────
 
 const selectClass =
-  "h-9 cursor-pointer appearance-none rounded-lg border border-border/60 bg-transparent pl-2.5 pr-7 text-[13px] text-foreground outline-none transition-colors focus:border-primary/50";
+  "h-9 cursor-pointer appearance-none rounded-lg border border-border/60 bg-transparent ps-2.5 pe-7 text-[13px] text-foreground outline-none transition-colors focus:border-primary/50";
 
 export function DocumentsSection() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -871,18 +878,18 @@ export function DocumentsSection() {
           <div className="flex flex-wrap items-center gap-2">
             {/* Search */}
             <div className="relative min-w-45 flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/80" />
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/80" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t("workspace.documents.search")}
-                className="h-9 w-full rounded-lg border border-border/60 bg-transparent pl-9 pr-3 text-[13.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/80 focus:border-primary/50"
+                className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-3 text-[13.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/80 focus:border-primary/50"
               />
             </div>
 
             {/* Scope filter */}
             <div className="relative">
-              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/80" />
+              <ChevronDown className="pointer-events-none absolute end-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/80" />
               <select
                 value={filterScope}
                 onChange={(e) =>
@@ -905,7 +912,7 @@ export function DocumentsSection() {
 
             {/* Sort */}
             <div className="relative">
-              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/80" />
+              <ChevronDown className="pointer-events-none absolute end-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/80" />
               <select
                 value={sortKey}
                 onChange={(e) => setSortKey(e.target.value as SortKey)}

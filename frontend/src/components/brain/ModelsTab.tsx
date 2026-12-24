@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { GenerationModels } from "@/components/brain/GenerationModels";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -87,7 +88,7 @@ export function ModelsTab() {
       })
       .catch(() => {});
     void refresh().catch((e: Error) => {
-      if (mounted) setError(e.message);
+      if (mounted) setError(errorText(e));
     });
     return () => {
       mounted = false;
@@ -96,7 +97,7 @@ export function ModelsTab() {
   }, [refresh]);
 
   useEffect(() => {
-    if (revision) void refresh().catch((e: Error) => setError(e.message));
+    if (revision) void refresh().catch((e: Error) => setError(errorText(e)));
   }, [revision, refresh]);
 
   async function act(key: string, action: () => Promise<unknown>) {
@@ -106,7 +107,7 @@ export function ModelsTab() {
       await action();
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError"))
-        setError((e as Error).message);
+        setError(errorText(e));
     } finally {
       setBusy(null);
     }
@@ -188,7 +189,7 @@ export function ModelsTab() {
         <GenerationModels
           revision={revision + generationRevision}
           onInstalled={() =>
-            void refresh().catch((e: Error) => setError(e.message))
+            void refresh().catch((e: Error) => setError(errorText(e)))
           }
         />
       )}

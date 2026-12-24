@@ -1,3 +1,5 @@
+import { errorText } from "@/lib/errorText";
+import { textDirection } from "@/lib/textDirection";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -150,12 +152,12 @@ export function NotebookWorkspace({ id }: { id: string }) {
           useNotebookStore.getState().setNotebook(value);
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
+        if (!controller.signal.aborted) setError(errorText(e));
       });
     return () => controller.abort();
   }, [id]);
   useEffect(() => {
-    if (!streaming) refresh().catch((e) => setError(e.message));
+    if (!streaming) refresh().catch((e) => setError(errorText(e)));
   }, [streaming, refresh]);
   useEffect(() => {
     if (!picker) return;
@@ -200,7 +202,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
         if (!cancelled) setCandidates(values);
       })
       .catch((e) => {
-        if (!cancelled) setError(e.message);
+        if (!cancelled) setError(errorText(e));
       })
       .finally(() => {
         if (!cancelled) setLoadingCandidates(false);
@@ -216,7 +218,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
       await action();
       await refresh();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -529,7 +531,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
                         },
                       });
                     } catch (e) {
-                      setError((e as Error).message);
+                      setError(errorText(e));
                     }
                   }}
                 >
@@ -712,6 +714,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
             <label className="space-y-1 text-sm">
               {t("learn.description")}
               <textarea
+                dir={textDirection(description)}
                 className={fieldClass}
                 maxLength={2000}
                 value={description}
@@ -756,6 +759,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
               onChange={(e) => setNoteTitle(e.target.value)}
             />
             <textarea
+              dir={textDirection(noteContent)}
               aria-label={t("learn.noteContent")}
               className={`${fieldClass} font-mono`}
               rows={10}

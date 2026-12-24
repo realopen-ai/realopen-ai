@@ -239,7 +239,7 @@ export const useSetupStore = create<SetupState>((set, get) => ({
           error: null,
         });
     } catch {
-      set({ error: "Could not load search providers. Please retry." });
+      set({ error: "setup.error.search" });
     }
   },
 
@@ -288,7 +288,7 @@ export const useSetupStore = create<SetupState>((set, get) => ({
       }
       set({
         isApplying: false,
-        error: "Failed to apply setup configuration",
+        error: "setup.error.apply",
       });
       return false;
     } catch (err) {
