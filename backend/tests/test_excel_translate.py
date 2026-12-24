@@ -191,6 +191,19 @@ CASES = [
             "entries": [{"project": "~p", "mon": 9, "tue": 13}, {"project": "~q", "wed": 30}],
         },
     ),
+    ("crm_pipeline", {}),
+    ("crm_pipeline", {"notes": "~n", "deals": [{"name": "~a", "value": 5, "owner": "~o"}]}),
+    (
+        "crm_pipeline",
+        {
+            "pipeline_name": "~p",
+            "deals": [
+                {"name": "~a", "value": 90, "stage": "Lead", "probability": 0.2},
+                {"name": "~b", "value": 50, "stage": "Won", "company": "~c"},
+                {"name": "~d", "value": 40, "stage": "~s", "expected_close": "2030-01-05"},
+            ],
+        },
+    ),
     ("subscription_tracker", {}),
     (
         "subscription_tracker",
@@ -289,6 +302,35 @@ def test_a_label_used_by_the_user_is_not_translated():
     assert spec["sheets"][0]["tables"][0]["rows"][0][0] == "Deposit"
 
 
+@pytest.mark.asyncio
+@pytest.mark.skipif(not libreoffice.is_available(), reason="needs LibreOffice")
+@pytest.mark.parametrize("stages", [None, ["Piste", "Devis envoyé", "Gagné", "Perdu"]])
+@pytest.mark.parametrize("won,lost", [("Won", "Lost"), ("gagnée", "Perdu")])
+async def test_each_french_deal_is_counted_once(
+    tmp_path, monkeypatch, excel_calculation, stages, won, lost
+):
+    monkeypatch.setattr(excel_recalc, "convert_legacy_document", excel_calculation)
+    names = ("piste", "Proposition", won, lost)
+    deals = [{"name": str(i), "value": 10**i, "stage": name} for i, name in enumerate(names)]
+    params = english_choices({"deals": deals, "stages": stages})
+    path = tmp_path / "book.xlsx"
+    spec = translate_template(spec_of("crm_pipeline", params), "crm_pipeline", "fr", params)
+    excel_gen._build_xlsx(spec, path)
+    results = await excel_recalc.calculate(path)
+    sheet = load_workbook(path)["Étapes"]
+    rows = {row[0].value: row[0].row for row in sheet.iter_rows(min_row=9, max_col=1)}
+    counts = {name: results["Étapes", f"B{rows[name]}"] for name in ("Piste", "Gagné", "Perdu")}
+    assert counts == {"Piste": 1, "Gagné": 1, "Perdu": 1}
+    assert results["Étapes", f"B{rows['Total']}"] == 4
+    assert results["Étapes", "B3"] == 11 and results["Étapes", "B4"] == 111
+
+
+def test_a_word_is_only_a_stage_in_the_pipeline():
+    params = {"employees": [{"name": "A", "role": "Lead", "salary": 10}]}
+    spec = translate_template(spec_of("payroll", params), "payroll", "fr", params)
+    assert "Lead" in spec["sheets"][0]["tables"][0]["rows"][0]
+
+
 def test_other_templates_and_english_requests_stay_as_they_are():
     params = {"target_amount": 900, "monthly_contribution": 300}
     spec = spec_of("savings_goal", params)
@@ -333,6 +375,8 @@ def test_request_language(text, language):
         ("جدول لمتابعة الاشتراكات", "subscription_tracker"),
         ("Fais un plan de projet avec 5 tâches", "project_plan"),
         ("Suivi des ventes de ma boutique", "sales_tracker"),
+        ("Un pipeline commercial avec mes affaires", "crm_pipeline"),
+        ("جدول لمتابعة مسار المبيعات", "crm_pipeline"),
         ("Un tableau de mes factures impayées", "receivables"),
         ("Prépare la fiche de paie de deux employés", "payroll"),
         ("جدول مهام المشروع", "project_plan"),
