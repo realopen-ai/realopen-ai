@@ -410,6 +410,11 @@ export function documentPageUrl(
 
 // ─── AI knowledge management ─────────────────────────────────────────
 
+/** False when the text was saved while the embedding model was unavailable. */
+export function isSearchable(doc: DocumentDTO): boolean {
+  return doc.digestion_status === "ready" && !doc.digestion_error;
+}
+
 export interface ReindexOptions {
   onProgress?: (p: DigestProgress) => void;
   onDone?: (doc: DocumentDTO) => void;
