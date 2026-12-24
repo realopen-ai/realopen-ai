@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
@@ -625,9 +626,9 @@ export function DocumentDetailModal({
                     {doc.digestion_error && (
                       <p
                         className="line-clamp-3 text-xs text-muted-foreground"
-                        title={doc.digestion_error}
+                        title={errorText(doc.digestion_error)}
                       >
-                        {doc.digestion_error}
+                        {errorText(doc.digestion_error)}
                       </p>
                     )}
                     <Button

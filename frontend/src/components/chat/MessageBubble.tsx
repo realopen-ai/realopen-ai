@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { chatVideoResult } from "@/lib/chatVideoResult";
@@ -315,8 +316,13 @@ function DigestProgressIndicator({
               />
             </div>
             {/* Stage label */}
-            <div className="mt-0.5 text-[11px] opacity-70 truncate">
-              {isError ? p.error || p.details : p.details || p.stage}
+            <div
+              className={cn(
+                "mt-0.5 text-[11px] opacity-70",
+                !isError && "truncate",
+              )}
+            >
+              {isError ? errorText(p.error || p.details) : p.details || p.stage}
             </div>
           </div>
         );

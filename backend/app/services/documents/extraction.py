@@ -8,6 +8,7 @@ import uuid
 import time
 from pathlib import Path
 from app.services.documents import ocr
+from app.services.documents.file_check import DAMAGED, UnreadableFile, check_file
 from app.services.retrieval.rag import extract_content_async
 from app.services.artifacts.sources import sections_for
 import fitz
@@ -36,6 +37,7 @@ async def extract(buf: bytes, filename: str, language=None):
 
     if len(buf) > 50 * 1024 * 1024:
         raise ValueError("Artifact extraction supports files up to 50 MB")
+    await asyncio.to_thread(check_file, buf, filename)
     if filename.lower().endswith(".pdf"):
 
         def check_pages():
@@ -43,7 +45,10 @@ async def extract(buf: bytes, filename: str, language=None):
                 if pdf.page_count > 500:
                     raise ValueError("PDF exceeds 500-page extraction limit")
 
-        await asyncio.to_thread(check_pages)
+        try:
+            await asyncio.to_thread(check_pages)
+        except fitz.FileDataError as error:
+            raise UnreadableFile(DAMAGED) from error
     result = await extract_content_async(buf, filename)
     methods, warnings, words = {}, [], {}
     if filename.lower().endswith(".pdf"):
