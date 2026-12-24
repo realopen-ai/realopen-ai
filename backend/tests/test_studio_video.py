@@ -135,6 +135,12 @@ async def test_real_trim_crop_speed_audio_and_original_preserved(clip):
     assert len(video.history()["items"]) == 3
 
 
+def one_pixel(path):
+    command = ["ffmpeg", "-v", "error", "-i", str(path), "-frames:v", "1"]
+    command += ["-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
+    return list(subprocess.run(command, check=True, capture_output=True).stdout[3000:3003])
+
+
 def css_filters(rgb, brightness, contrast, saturation):
     """The filter functions as the CSS specification defines them."""
     values = [min(1, value / 255 * brightness) for value in rgb]
@@ -151,11 +157,19 @@ def css_filters(rgb, brightness, contrast, saturation):
 async def test_exported_colors_match_the_preview(isolated, color, matrix):
     if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
         pytest.skip("FFmpeg is unavailable")
-    source, pixel = isolated / "source.mp4", (170, 100, 60)
+    source = isolated / "source.mp4"
     # Browsers read a small video without a label as smpte170m.
     labels = f"colorspace={matrix or 'unknown'}:range=tv"
     convert = f"scale=out_color_matrix={matrix or 'smpte170m'}:out_range=tv,format=yuv420p,setparams={labels}"
-    command = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=0xAA643C:s=64x48:r=10:d=1"]
+    command = [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=0xAA643C:s=64x48:r=10:d=1,format=gbrp",
+    ]
     subprocess.run([*command, "-vf", convert, str(source)], check=True)
     saved = await video.publish(source, name="source")
     names = ("brightness", "contrast", "saturation")
@@ -165,13 +179,10 @@ async def test_exported_colors_match_the_preview(isolated, color, matrix):
     exported = await media_converter.probe_colors(video.file(result["id"]))
     assert video.color_labels(exported) == (matrix or "smpte170m",) * 3
     assert "unknown" not in exported.values() and len(exported) == 5
-    raw = subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", str(video.file(result["id"]))]
-        + ["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
-        check=True,
-        capture_output=True,
-    ).stdout
-    assert list(raw[3000:3003]) == pytest.approx(css_filters(pixel, *color), abs=5)
+    # Encoders differ slightly between FFmpeg versions, so the source is measured too.
+    before = one_pixel(source)
+    assert before == pytest.approx([170, 100, 60], abs=8)
+    assert one_pixel(video.file(result["id"])) == pytest.approx(css_filters(before, *color), abs=5)
 
 
 def test_neutral_colors_add_no_conversion():
