@@ -31,7 +31,7 @@ import {
 import { useChatStore } from "@/store/chatStore";
 import { installModuleModels } from "@/api/client";
 import type { ModuleInfo } from "@/api/client";
-import { useT } from "@/store/settingsStore";
+import { serverText, useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import {
   SectionHeader,
@@ -159,6 +159,7 @@ function ModuleRow({
   installProgress: Record<string, { percent: number; status: string }>;
 }) {
   const t = useT();
+  const label = serverText(`modules.${module.name}.label`, module.label);
   const isRequired = module.required;
   const isAvailable = module.available;
   const requirementsMet = module.requirements_met;
@@ -186,7 +187,7 @@ function ModuleRow({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[13.5px] font-medium text-foreground">
-            {module.label}
+            {label}
           </span>
           {isRequired && (
             <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">
@@ -195,13 +196,17 @@ function ModuleRow({
           )}
           {module.estimated_size && isAvailable && (
             <span className="text-[11px] text-muted-foreground">
-              {t("modules.estimatedSize")}: {module.estimated_size}
+              {t("modules.estimatedSize")}:{" "}
+              {serverText(
+                `modules.${module.name}.estimated_size`,
+                module.estimated_size,
+              )}
             </span>
           )}
         </div>
 
         <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-          {module.description}
+          {serverText(`modules.${module.name}.description`, module.description)}
         </p>
 
         {/* Status indicators */}
@@ -308,7 +313,7 @@ function ModuleRow({
           checked={module.enabled}
           onChange={(v) => onToggle(module.name, v)}
           disabled={isDownloading}
-          label={module.label}
+          label={label}
         />
       ) : (
         isRequired && <Check className="mt-1.5 h-4 w-4 shrink-0 text-success" />
