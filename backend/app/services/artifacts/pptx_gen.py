@@ -1018,11 +1018,17 @@ async def _vary_plain_deck(parts: list[str], model: Optional[str]) -> list[str]:
             _log("could not redraw a slide: %s", exc)
             break
         lines = parts[index].strip().splitlines()
-        if not body or slide.lead or not lines[0].startswith("# "):
+        notes = [line for line in lines if line.lstrip().startswith(">")]
+        intro = [slide.lead, ""] if slide.lead else []
+        redrawn = "\n" + "\n".join([lines[0], "", *intro, body, "", *notes]).strip() + "\n"
+        if (
+            not body
+            or not lines[0].startswith("# ")
+            or [one.lead for one in _parse_slides(redrawn)] != [slide.lead]
+        ):
             _log("the redrawn slide is not usable, keeping the bullets")
             continue
-        notes = [line for line in lines if line.lstrip().startswith(">")]
-        parts[index] = "\n" + "\n".join([lines[0], "", body, "", *notes]).strip() + "\n"
+        parts[index] = redrawn
         changed += 1
     return parts
 

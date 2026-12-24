@@ -1643,6 +1643,20 @@ async def test_bullets_that_already_have_a_label_are_not_labelled_again(monkeypa
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("table", ["NONE", _COST_TABLE])
+async def test_the_line_above_the_bullets_is_kept(monkeypatch, table):
+    monkeypatch.setattr(pg.providers, "chat_once", _editor(table, "1. One\n2. Two"))
+    slide = _COSTS.replace("# Costs\n", "# Costs\nWhat both systems cost today.\n\n")
+    parts = [_PLAIN_DECK[0], slide, *_PLAIN_DECK[2:]]
+    assert pg._parse_slides(slide)[0].lead == "What both systems cost today."
+    result = pg._parse_slides((await pg._vary_plain_deck(parts, "m"))[1])[0]
+    assert result.lead == "What both systems cost today."
+    assert result.notes == "Say that prices vary."
+    assert bool(result.tables) is (table != "NONE")
+    assert result.tables or result.bullets[0].startswith("One: ")
+
+
+@pytest.mark.asyncio
 async def test_paragraphs_are_redrawn_as_labelled_sentences(monkeypatch):
     monkeypatch.setattr(pg.providers, "chat_once", _editor("NONE", "1. One\n2. Two"))
     paragraph = "# {}\nPumps move warmth. Boilers burn gas.\n> Note."
