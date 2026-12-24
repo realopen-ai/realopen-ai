@@ -418,7 +418,7 @@ class TestBudgetBuilder:
         assert rows["Total Income"] == "=B7"
         assert rows["Total Expenses"] == "=B14"
         assert rows["Net (Income - Expenses)"] == "=B7-B14"
-        assert 'TEXT((B7-B14)/B7,"0.0%")' in rows["Savings Rate"]
+        assert '(B7-B14)/B7,"n/a")' in rows["Savings Rate"]
 
     def test_no_freeze_panes_budget_scrolls_freely(self):
         # budgets are meant to be scrolled — nothing stays pinned

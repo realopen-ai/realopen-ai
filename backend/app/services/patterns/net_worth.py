@@ -251,11 +251,12 @@ def build_net_worth_spec(params: dict) -> dict:
                     "Debt-to-Asset Ratio",
                     (
                         f"=IF({assets_cell}>0,"
-                        f'TEXT({liab_cell}/{assets_cell},"0.0%"),"n/a")'
+                        f'{liab_cell}/{assets_cell},"n/a")'
                     ),
                 ],
             ],
             "number_formats": {"B": money},
+            "row_number_formats": {3: "0.0%"},
         }
     )
 

@@ -93,6 +93,9 @@ TABLE object:
   number_formats  optional map — keys are column letters ("B") or
                   header names ("Revenue"); values are Excel number
                   format strings ("#,##0.00", "0.0%", "yyyy-mm-dd").
+  row_number_formats  optional map — keys are row positions (0 is the
+                  first row); values replace the column formats of
+                  that row, for "Item | Value" tables that mix units.
   total_row       optional array — appended under the data with a bold
                   style + top rule. Entries may be formulas. The
                   placeholders {first_row}/{last_row} are replaced
@@ -207,6 +210,7 @@ import logging
 import re
 import time
 import uuid
+from copy import copy
 from datetime import date as _date, datetime as _datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -223,6 +227,12 @@ from openpyxl.chart import (
     Series,
 )
 from openpyxl.chart.label import DataLabelList
+from openpyxl.chart.text import RichText
+from openpyxl.drawing.text import (
+    CharacterProperties,
+    Paragraph,
+    ParagraphProperties,
+)
 from openpyxl.chart.marker import DataPoint
 from openpyxl.formatting.rule import CellIsRule, FormulaRule
 from openpyxl.formula.translate import Translator
@@ -319,7 +329,7 @@ MUTED = "5C6470"
 ZEBRA = "F4F6F9"
 CALLOUT_BG = "FAF6EA"
 BORDER_COLOR = "D9DEE7"
-CHART_SERIES_COLORS = [NAVY, GOLD, STEEL, "8A94A3", "C9554B", "3D7A5C"]
+CHART_SERIES_COLORS = [NAVY, GOLD, "5B8DB8", "8A94A3", "C9554B", "3D7A5C"]
 
 
 # ── Cell / range helpers ──────────────────────────────────────────────
@@ -2275,6 +2285,13 @@ def _normalize_spec(spec: dict) -> dict:
                 "auto_filter": bool(table.get("auto_filter", False)),
                 "borders": bool(table.get("borders", True)),
                 "number_formats": numfmts,
+                "row_number_formats": {
+                    int(position): fmt
+                    for position, fmt in (table.get("row_number_formats") or {}).items()
+                    if str(position).isdigit() and valid_number_format(fmt)
+                }
+                if isinstance(table.get("row_number_formats"), dict)
+                else {},
                 "alignments": aligns,
                 "fill_down": (
                     {"rows": fill_down_rows, "exclude_columns": exclude_cols}
@@ -4060,7 +4077,8 @@ class _SheetWriter:
                 font=Font(
                     size=block["font_size"],
                     bold=block["bold"],
-                    italic=block["italic"],
+                    # Slanted Arabic letters are hard to read.
+                    italic=block["italic"] and not is_arabic(block["text"]),
                     color=block["font_color"] or INK,
                 ),
                 align=Alignment(wrap_text=block["wrap"], vertical="center"),
@@ -4166,6 +4184,8 @@ class _SheetWriter:
                 col = start_col + ci
                 col_letter = get_column_letter(col)
                 nf = numfmts.get(col_letter)
+                if nf:
+                    nf = table.get("row_number_formats", {}).get(ri, nf)
                 nf = nf or _default_date_format(value)
                 self._put_styled(
                     r,
@@ -4335,7 +4355,7 @@ class _SheetWriter:
         row = max(self.max_row + 2, 1)
         cell = self.ws.cell(row=row, column=1)
         cell.value = f"{'ملاحظات' if is_arabic(notes) else 'Notes'}: {notes}"
-        cell.font = Font(size=10, italic=True, color=MUTED)
+        cell.font = Font(size=10, italic=not is_arabic(notes), color=MUTED)
         self.long_texts.append(cell)
         self._track(row, 1, 0)  # its length must not widen the column
 
@@ -4452,13 +4472,30 @@ class _SheetWriter:
             if ctype == "line":
                 series.graphicalProperties.line.solidFill = color
                 series.graphicalProperties.line.width = 28575  # ≈ 2.25pt
+                series.smooth = False  # curves invent values between points
             elif ctype == "pie":
                 self._color_pie_slices(series, r2 - r1 + 1)
             else:
                 series.graphicalProperties.solidFill = color
+            if isinstance(chart, BarChart):
+                # Left out, LibreOffice draws negative bars upwards and Excel
+                # may leave them white.
+                series.invertIfNegative = False
 
         if ctype == "pie":
             chart.dataLabels = DataLabelList()
+            # White on the slices: black cannot be read on the dark ones.
+            chart.dataLabels.position = "inEnd"
+            chart.dataLabels.txPr = RichText(
+                p=[
+                    Paragraph(
+                        pPr=ParagraphProperties(
+                            defRPr=CharacterProperties(b=True, solidFill="FFFFFF")
+                        ),
+                        endParaRPr=CharacterProperties(),
+                    )
+                ]
+            )
             # Percent-only labels ("63%") — everything else OFF.
             # Unset OOXML flags render as ON in LibreOffice, which
             # produced cluttered "Category; Series; $1,800.00; 63%"
@@ -4495,6 +4532,10 @@ class _SheetWriter:
         if not isinstance(chart, PieChart):
             chart.x_axis.delete = False
             chart.y_axis.delete = False
+            # Under the chart, not across the bars and lines below zero.
+            chart.x_axis.tickLblPos = "low"
+            if len(series_specs) == 1 and chart_spec.get("title"):
+                chart.legend = None  # it would only repeat the title
         self.ws.add_chart(chart, chart_spec["anchor"])
 
     def _color_pie_slices(self, series, count: int) -> None:
@@ -4653,6 +4694,7 @@ class _SheetWriter:
                 continue
         self._show_cut_off_texts()
         self._wrap_long_texts()
+        self._read_arabic_from_the_right()
 
         if spec.get("freeze_panes"):
             self.ws.freeze_panes = spec["freeze_panes"]
@@ -4698,6 +4740,19 @@ class _SheetWriter:
         dimension = self.ws.column_dimensions.get(get_column_letter(column))
         return dimension.width if dimension else DEFAULT_COLUMN_WIDTH
 
+    def _read_arabic_from_the_right(self) -> None:
+        """Keep full stops and foreign names in Arabic texts in their place.
+
+        Without a direction, a text that starts with a Latin name or a digit
+        is laid out from the left.
+        """
+        for row in self.ws.iter_rows():
+            for cell in row:
+                if cell.data_type == "s" and is_arabic(cell.value):
+                    alignment = copy(cell.alignment)
+                    alignment.readingOrder = 2
+                    cell.alignment = alignment
+
     def _wrap_long_texts(self) -> None:
         """Wrap notes and headings that are longer than the tables are wide.
 
@@ -4708,7 +4763,9 @@ class _SheetWriter:
         charts = []
         for chart in self.spec.get("charts") or []:
             if is_valid_cell(chart.get("anchor")):
-                charts.append(cell_to_indices(chart["anchor"])[1])
+                row, column = cell_to_indices(chart["anchor"])
+                # Rows are about half a centimetre high.
+                charts.append((column, row, row + math.ceil(chart["height"] / 0.5)))
         for cell in self.long_texts:
             if (cell.row, cell.column) in merged or not isinstance(cell.value, str):
                 continue
@@ -4716,8 +4773,11 @@ class _SheetWriter:
             while width < MAX_TEXT_WIDTH:
                 following = last + 1
                 # Not next to the tables, unless the text would be very narrow.
-                outside = following > self.max_col or following in charts
+                beside = [area for area in charts if area[0] == following]
+                outside = following > self.max_col or beside
                 taken = self.ws.cell(row=cell.row, column=following).value is not None
+                # Never under a chart, which would hide the text.
+                taken = taken or any(a <= cell.row <= b for _column, a, b in beside)
                 if taken or (outside and width >= MIN_TEXT_WIDTH):
                     break
                 last, width = following, width + self._width(following)
