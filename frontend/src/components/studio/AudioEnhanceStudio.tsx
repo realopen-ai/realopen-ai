@@ -5,6 +5,8 @@ import {
   audioClient,
   type AudioClip,
   type NoiseReduction,
+  type PauseLength,
+  removedSeconds,
 } from "@/api/audioClient";
 import { AudioPlayer } from "@/components/ui/AudioPlayer";
 import { Button } from "@/components/ui/button";
@@ -12,6 +14,7 @@ import { useT } from "@/store/settingsStore";
 import { AudioExportMenu } from "./AudioExportMenu";
 
 const noiseLevels = ["off", "light", "medium", "strong"] as const;
+const pauseLengths = ["off", "natural", "tight"] as const;
 const panel = "min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4";
 const select =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm";
@@ -27,6 +30,8 @@ function Comparison({
   const [version, setVersion] = useState<"original" | "enhanced">("enhanced");
   const position = useRef(0);
   const [seek, setSeek] = useState({ time: 0 });
+  const originalDuration = clip.original_duration ?? clip.duration;
+  const removed = removedSeconds(clip);
 
   return (
     <div className="space-y-4">
@@ -43,7 +48,12 @@ function Comparison({
             aria-pressed={version === item}
             onClick={() => {
               if (item === version) return;
-              setSeek({ time: position.current });
+              // The same moment, roughly, when the pauses are shorter.
+              const ratio = clip.duration / originalDuration;
+              setSeek({
+                time:
+                  position.current * (item === "enhanced" ? ratio : 1 / ratio),
+              });
               setVersion(item);
             }}
           >
@@ -54,7 +64,7 @@ function Comparison({
       <AudioPlayer
         key={version}
         src={version === "original" ? originalUrl : clip.audio_url}
-        duration={clip.duration}
+        duration={version === "original" ? originalDuration : clip.duration}
         previewPosition={seek}
         analyzeWaveform={false}
         onTimeChange={(time) => {
@@ -62,6 +72,11 @@ function Comparison({
         }}
         label={t(`enhance.${version}`)}
       />
+      {removed >= 0.1 && (
+        <p className="text-xs text-muted-foreground">
+          {t("enhance.pausesRemoved", { seconds: removed.toFixed(1) })}
+        </p>
+      )}
       <AudioExportMenu clipId={clip.id} />
     </div>
   );
@@ -79,6 +94,7 @@ export function AudioEnhanceStudio() {
   const [sourceId, setSourceId] = useState("");
   const [noise, setNoise] = useState<NoiseReduction>("medium");
   const [normalize, setNormalize] = useState(true);
+  const [pauses, setPauses] = useState<PauseLength>("off");
   const [result, setResult] = useState<AudioClip | null>(null);
   const [busy, setBusy] = useState(false);
   const [skipped, setSkipped] = useState(false);
@@ -165,6 +181,7 @@ export function AudioEnhanceStudio() {
         source,
         noise,
         normalize,
+        pauses,
         controller.signal,
       );
       if (controller.signal.aborted) return;
@@ -292,6 +309,30 @@ export function AudioEnhanceStudio() {
               />
               {t("enhance.normalize")}
             </label>
+            <label className="block space-y-1.5 text-sm">
+              <span>{t("enhance.pauses")}</span>
+              <select
+                className={select}
+                value={pauses}
+                onChange={(event) => {
+                  const value = pauseLengths.find(
+                    (length) => length === event.target.value,
+                  );
+                  if (value) setPauses(value);
+                }}
+              >
+                {pauseLengths.map((length) => (
+                  <option key={length} value={length}>
+                    {t(`enhance.pauses.${length}`)}
+                  </option>
+                ))}
+              </select>
+              {pauses !== "off" && (
+                <span className="block text-xs text-muted-foreground">
+                  {t("enhance.pausesHint")}
+                </span>
+              )}
+            </label>
           </fieldset>
           {busy ? (
             <div className="flex items-center justify-between gap-2">
@@ -318,7 +359,7 @@ export function AudioEnhanceStudio() {
               disabled={
                 restoring ||
                 (!file && !sourceId) ||
-                (noise === "off" && !normalize)
+                (noise === "off" && !normalize && pauses === "off")
               }
             >
               <WandSparkles className="size-4" />

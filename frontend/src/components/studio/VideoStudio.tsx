@@ -23,7 +23,10 @@ import {
   videoClient,
   type VideoAsset,
   type VideoConfig,
+  type VideoColor,
   type VideoEdit,
+  colorFilter,
+  neutralColor,
 } from "@/api/videoClient";
 import { imagesClient, type ImageGeneration } from "@/api/imagesClient";
 import { audioClient, type AudioClip } from "@/api/audioClient";
@@ -52,6 +55,57 @@ const initial: VideoEdit = {
   quality: "high",
   scale: "original",
 };
+const colorRanges = [
+  ["brightness", 50, 150],
+  ["contrast", 50, 150],
+  ["saturation", 0, 200],
+] as const;
+function ColorControls({
+  value,
+  onChange,
+}: {
+  value: VideoColor;
+  onChange: (value: VideoColor) => void;
+}) {
+  const t = useT();
+  return (
+    <section className={panel}>
+      <div className="flex min-h-6 items-center justify-between">
+        <span className="text-xs font-medium">{t("studio.video.color")}</span>
+        {colorFilter(value) && (
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => onChange(neutralColor)}
+          >
+            {t("studio.video.colorReset")}
+          </Button>
+        )}
+      </div>
+      {colorRanges.map(([name, min, max]) => (
+        <label key={name} className="block text-xs">
+          <span className="flex justify-between">
+            {t(`studio.video.${name}`)}
+            <span className="tabular-nums text-muted-foreground">
+              {Math.round(value[name] * 100)}%
+            </span>
+          </span>
+          <input
+            type="range"
+            className="mt-1 w-full accent-primary"
+            min={min}
+            max={max}
+            step={5}
+            value={Math.round(value[name] * 100)}
+            onChange={(event) =>
+              onChange({ ...value, [name]: Number(event.target.value) / 100 })
+            }
+          />
+        </label>
+      ))}
+    </section>
+  );
+}
 const trimInitial: ConvertOptions = {
   format: "mp4",
   quality: "high",
@@ -866,6 +920,12 @@ export function VideoStudio({ active }: { active: boolean }) {
                         {t("studio.video.speedHint")}
                       </p>
                     </section>
+                    <ColorControls
+                      value={options.color ?? neutralColor}
+                      onChange={(color) =>
+                        setOptions((current) => ({ ...current, color }))
+                      }
+                    />
                     <section className={panel}>
                       <label className="block text-xs">
                         {t("studio.video.audio")}
@@ -1055,6 +1115,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                     <VideoCropEditor
                       asset={selected}
                       value={options.crop}
+                      filter={colorFilter(options.color)}
                       onChange={(value) =>
                         setOptions({ ...options, crop: value })
                       }
@@ -1069,6 +1130,11 @@ export function VideoStudio({ active }: { active: boolean }) {
                       previewEnd={trim ? options.end : null}
                       previewPosition={seek}
                       onTimeChange={setPosition}
+                      filter={
+                        workspace === "edit"
+                          ? colorFilter(options.color)
+                          : undefined
+                      }
                       overlay={(container) => (
                         <VideoCaptionPreview
                           key={selected.id}
