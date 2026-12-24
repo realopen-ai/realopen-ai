@@ -325,6 +325,24 @@ export function parseSlashCommand(input: string): ParsedSlashCommand {
 
 // ─── Input Area ───────────────────────────────────────────────────
 
+interface SourceSelection {
+  conversationId: string | null;
+  pinnedArtifact?: PinnedArtifact;
+  command: string;
+  ids: string[];
+  titles: Record<string, string>;
+}
+
+/** Unsent messages by conversation; "" is a new one. Gone after a reload. */
+const drafts = new Map<
+  string,
+  {
+    input: string;
+    attachments: AttachedFile[];
+    sourceSelection?: SourceSelection;
+  }
+>();
+
 export function InputArea({
   onSend,
   isStreaming,
@@ -373,13 +391,7 @@ export function InputArea({
   )?.artifactChatDraft;
   const [input, setInput] = useState("");
   const isChangingBranch = useChatStore((state) => state.isChangingBranch);
-  const [sourceSelection, setSourceSelection] = useState<{
-    conversationId: string | null;
-    pinnedArtifact?: PinnedArtifact;
-    command: string;
-    ids: string[];
-    titles: Record<string, string>;
-  }>();
+  const [sourceSelection, setSourceSelection] = useState<SourceSelection>();
   const dictationConversation = useChatStore((s) => s.activeConversationId);
   const [dictation, setDictation] = useState<
     "idle" | "starting" | "recording" | "transcribing"
@@ -530,6 +542,38 @@ export function InputArea({
     });
     textareaRef.current?.focus();
   }, [artifactDraft, conversationId, location.key, sourceGrounded, temporary]);
+
+  // ── One draft per conversation ──
+  // Runs after the effect above, which clears a prefilled text on leaving.
+  const draftKey = conversationId ?? "";
+  const draftKeyRef = useRef(draftKey);
+  useEffect(() => {
+    const previous = draftKeyRef.current;
+    if (previous === draftKey) return;
+    draftKeyRef.current = draftKey;
+    // The same conversation, now saved under its real ID.
+    if (
+      previous.startsWith("local-") &&
+      !useChatStore.getState().conversations.some((c) => c.id === previous)
+    ) {
+      const moved = drafts.get(previous);
+      drafts.delete(previous);
+      if (moved) drafts.set(draftKey, moved);
+      return;
+    }
+    if (artifactDraft && consumedDraft.current === location.key) return;
+    const draft = drafts.get(draftKey);
+    setInput(draft?.input ?? "");
+    setAttachments(draft?.attachments ?? []);
+    setSourceSelection(draft?.sourceSelection);
+  }, [draftKey, artifactDraft, location.key]);
+  // The copy of the composer that the screen size hides never changes its
+  // text, so it does not write over the draft of the visible one.
+  useEffect(() => {
+    if (input || attachments.length)
+      drafts.set(draftKeyRef.current, { input, attachments, sourceSelection });
+    else drafts.delete(draftKeyRef.current);
+  }, [input, attachments, sourceSelection]);
   const sourcePickerRef = useRef<{ openFromComposer: () => void }>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
