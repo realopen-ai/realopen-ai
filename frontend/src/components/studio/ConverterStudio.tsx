@@ -38,6 +38,7 @@ import {
 } from "@/lib/converterBatch";
 import { ConvertedResultCards } from "./ConvertedResultCards";
 import { ConverterBatchList } from "./ConverterBatchList";
+import { ConverterPresets } from "./ConverterPresets";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/store/settingsStore";
 const field =
@@ -541,6 +542,21 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   disabled={uploading || zipBusy}
                   className="space-y-4 disabled:opacity-60"
                 >
+                  <ConverterPresets
+                    options={requestOptions(options, source)}
+                    formats={formats
+                      .filter((item) => item.available)
+                      .map((item) => item.id)}
+                    canSave={targetSizeValid(options, source)}
+                    onApply={(preset) =>
+                      setOptions((previous) => ({
+                        ...initial,
+                        ...preset,
+                        trim_start: previous.trim_start,
+                        trim_end: previous.trim_end,
+                      }))
+                    }
+                  />
                   <label
                     className="block text-xs font-medium"
                     htmlFor="convert-format"
@@ -854,7 +870,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   className="w-full"
                 >
                   <ArrowRightLeft className="size-4" />
-                  {eligible.length
+                  {eligible.length > 1
                     ? t("studio.batch.convertCount", { count: eligible.length })
                     : t("studio.convert.action")}
                 </Button>
