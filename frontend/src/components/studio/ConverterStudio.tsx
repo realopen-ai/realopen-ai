@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowRightLeft, Download, FileUp, Loader2 } from "lucide-react";
+import {
+  ArrowRightLeft,
+  Download,
+  FileText,
+  FileUp,
+  Loader2,
+} from "lucide-react";
 import {
   converterClient,
   compatible,
-  conversionPreviewKind,
+  resultLabel,
+  resultPreviewKind,
   requestOptions,
   savedPercent,
   supportsTargetSize,
@@ -33,6 +40,7 @@ const initial: ConvertOptions = {
   max_edge: 0,
   bitrate: 192,
   fps: 12,
+  dpi: 150,
   gif_seconds: 10,
   trim_start: 0,
   trim_end: null,
@@ -70,6 +78,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
     "source",
   );
   const [options, setOptions] = useState(initial);
+  const targetMb = requestOptions(options, source).target_mb;
   const [trimEnabled, setTrimEnabled] = useState(false);
   const [previewPosition, setPreviewPosition] = useState<{
     sourceId: string;
@@ -174,6 +183,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
       audio: "mp3",
       video: "mp4",
       animation: "gif",
+      document: "png",
     }[source.kind];
     const choice =
       config.formats.find((item) => item.id === preferred && item.available) ||
@@ -199,35 +209,54 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
       !selected?.available ||
       zipBusy ||
       rangeError ||
-      !targetSizeValid(options)
+      !targetSizeValid(options, source)
     )
       return;
     const input = {
-      ...requestOptions(options),
+      ...options,
       gif_seconds: Math.max(1, Math.min(30, options.gif_seconds || 10)),
     };
     if (eligible.length) batch.enqueueReady(input, selected.kind);
     else if (job && canReconvert) batch.enqueue(job.id, input, selected.kind);
     setFocusedPreview("result");
   }
-  async function downloadAll() {
+  // Uploads that are not being converted, in the order shown in the list.
+  const images = jobs.flatMap((item) =>
+    item.source?.kind === "image" &&
+    !item.removing &&
+    !isConversionPending(item)
+      ? [item.source.id]
+      : [],
+  );
+  function downloadAll() {
     const ids = jobs.flatMap((item) =>
       item.state === "completed" && item.source && item.result
         ? [item.source.id]
         : [],
     );
+    return downloadTogether(
+      ids,
+      converterClient.archive,
+      "converted-media.zip",
+    );
+  }
+  async function downloadTogether(
+    ids: string[],
+    build: (ids: string[], signal: AbortSignal) => Promise<Blob>,
+    filename: string,
+  ) {
     if (!ids.length || zipBusy) return;
     const request = new AbortController();
     archiveRequest.current = request;
     setZipBusy(true);
     setError("");
     try {
-      const blob = await converterClient.archive(ids, request.signal);
+      const blob = await build(ids, request.signal);
       if (request.signal.aborted) return;
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "converted-media.zip";
+      link.download = filename;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -323,6 +352,23 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                 {t("studio.batch.cancelAll")}
               </Button>
             )}
+            {images.length > 1 && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={zipBusy || anyBusy}
+                onClick={() =>
+                  void downloadTogether(
+                    images,
+                    converterClient.combine,
+                    "images.pdf",
+                  )
+                }
+              >
+                <FileText className="size-4" />
+                {t("studio.batch.combinePdf", { count: images.length })}
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -348,7 +394,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                 id="converter-file"
                 type="file"
                 multiple
-                accept="image/png,image/jpeg,image/webp,image/tiff,image/bmp,image/gif,image/apng,audio/*,video/*,.flac,.ogg,.mkv"
+                accept="image/png,image/jpeg,image/webp,image/tiff,image/bmp,image/gif,image/apng,audio/*,video/*,application/pdf,.pdf,.flac,.ogg,.mkv"
                 className="sr-only"
                 tabIndex={-1}
                 aria-label={t("studio.convert.choose")}
@@ -403,7 +449,13 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                       ? previewPosition
                       : undefined
                   }
-                  kind={source.kind === "animation" ? "image" : source.kind}
+                  kind={
+                    source.kind === "animation"
+                      ? "image"
+                      : source.kind === "document"
+                        ? null
+                        : source.kind
+                  }
                   label={source.name}
                   active={active && !resultPreviewOpen}
                   shortcutsEnabled={
@@ -493,34 +545,62 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                       ))}
                     </select>
                   </label>
-                  {selected?.kind !== "audio" && (
+                  {source.kind === "document" && (
                     <label
                       className="block text-xs font-medium"
-                      htmlFor="convert-size"
+                      htmlFor="convert-dpi"
                     >
-                      {t("studio.convert.size")}
+                      {t("studio.convert.dpi")}
                       <select
-                        id="convert-size"
+                        id="convert-dpi"
                         className={field}
-                        value={options.max_edge}
+                        value={options.dpi}
                         onChange={(event) =>
                           setOptions({
                             ...options,
-                            max_edge: Number(event.target.value),
+                            dpi: Number(event.target.value),
                           })
                         }
                       >
-                        <option value={0}>
-                          {t("studio.convert.originalSize")}
-                        </option>
-                        {[640, 1280, 1920, 2560, 3840].map((n) => (
+                        {[72, 150, 300].map((n) => (
                           <option key={n} value={n}>
-                            {n}px
+                            {n} dpi
                           </option>
                         ))}
                       </select>
                     </label>
                   )}
+                  {(selected?.kind === "image" ||
+                    selected?.kind === "video" ||
+                    selected?.kind === "animation") &&
+                    source.kind !== "document" && (
+                      <label
+                        className="block text-xs font-medium"
+                        htmlFor="convert-size"
+                      >
+                        {t("studio.convert.size")}
+                        <select
+                          id="convert-size"
+                          className={field}
+                          value={options.max_edge}
+                          onChange={(event) =>
+                            setOptions({
+                              ...options,
+                              max_edge: Number(event.target.value),
+                            })
+                          }
+                        >
+                          <option value={0}>
+                            {t("studio.convert.originalSize")}
+                          </option>
+                          {[640, 1280, 1920, 2560, 3840].map((n) => (
+                            <option key={n} value={n}>
+                              {n}px
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                   {supportsTargetSize(options.format) && (
                     <label
                       className="block text-xs font-medium"
@@ -530,9 +610,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                       <select
                         id="convert-quality"
                         className={field}
-                        value={
-                          options.target_mb == null ? options.quality : "target"
-                        }
+                        value={targetMb == null ? options.quality : "target"}
                         onChange={(event) =>
                           setOptions(
                             event.target.value === "target"
@@ -551,48 +629,45 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                             {t(`studio.convert.quality.${q}`)}
                           </option>
                         ))}
-                        <option value="target">
-                          {t("studio.convert.quality.target")}
-                        </option>
+                        {source.kind !== "document" && (
+                          <option value="target">
+                            {t("studio.convert.quality.target")}
+                          </option>
+                        )}
                       </select>
                     </label>
                   )}
-                  {supportsTargetSize(options.format) &&
-                    options.target_mb != null && (
-                      <label
-                        className="block text-xs font-medium"
-                        htmlFor="convert-target"
+                  {supportsTargetSize(options.format) && targetMb != null && (
+                    <label
+                      className="block text-xs font-medium"
+                      htmlFor="convert-target"
+                    >
+                      {t("studio.convert.target")}
+                      <input
+                        id="convert-target"
+                        className={field}
+                        type="number"
+                        min={TARGET_MIN_MB}
+                        max={TARGET_MAX_MB}
+                        step="any"
+                        value={Number.isFinite(targetMb) ? targetMb : ""}
+                        aria-invalid={!targetSizeValid(options, source)}
+                        aria-describedby="convert-target-hint"
+                        onChange={(event) =>
+                          setOptions({
+                            ...options,
+                            target_mb: event.target.valueAsNumber,
+                          })
+                        }
+                      />
+                      <span
+                        id="convert-target-hint"
+                        className="mt-1 block font-normal text-muted-foreground"
                       >
-                        {t("studio.convert.target")}
-                        <input
-                          id="convert-target"
-                          className={field}
-                          type="number"
-                          min={TARGET_MIN_MB}
-                          max={TARGET_MAX_MB}
-                          step="any"
-                          value={
-                            Number.isFinite(options.target_mb)
-                              ? options.target_mb
-                              : ""
-                          }
-                          aria-invalid={!targetSizeValid(options)}
-                          aria-describedby="convert-target-hint"
-                          onChange={(event) =>
-                            setOptions({
-                              ...options,
-                              target_mb: event.target.valueAsNumber,
-                            })
-                          }
-                        />
-                        <span
-                          id="convert-target-hint"
-                          className="mt-1 block font-normal text-muted-foreground"
-                        >
-                          {t("studio.convert.targetHint")}
-                        </span>
-                      </label>
-                    )}
+                        {t("studio.convert.targetHint")}
+                      </span>
+                    </label>
+                  )}
                   {["mp3", "ogg", "mp4", "webm"].includes(options.format) &&
                     source.audio && (
                       <label
@@ -669,15 +744,21 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                     </>
                   )}
                 </fieldset>
-                {selected?.kind === "image" && source.kind !== "image" && (
+                {source.kind === "document" && (
                   <p className="text-xs text-muted-foreground">
-                    {t(
-                      trimEnabled
-                        ? "studio.trim.frameAtStart"
-                        : "studio.convert.firstFrame",
-                    )}
+                    {t("studio.convert.pdfPages", { count: source.pages ?? 1 })}
                   </p>
                 )}
+                {selected?.kind === "image" &&
+                  ["video", "animation"].includes(source.kind) && (
+                    <p className="text-xs text-muted-foreground">
+                      {t(
+                        trimEnabled
+                          ? "studio.trim.frameAtStart"
+                          : "studio.convert.firstFrame",
+                      )}
+                    </p>
+                  )}
                 <p className="text-xs text-muted-foreground">
                   {t("studio.convert.metadata")}
                   {options.format === "jpeg" && (
@@ -696,7 +777,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   disabled={
                     uploading ||
                     !!rangeError ||
-                    !targetSizeValid(options) ||
+                    !targetSizeValid(options, source) ||
                     zipBusy ||
                     (!eligible.length && !canReconvert) ||
                     !selected?.available ||
@@ -761,7 +842,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   <ConverterPreview
                     key={result.download_url + result.filename}
                     src={`${result.download_url}?preview=true`}
-                    kind={conversionPreviewKind(result.format)}
+                    kind={resultPreviewKind(result)}
                     label={result.filename}
                     active={active}
                     shortcutsEnabled={active && focusedPreview === "result"}
@@ -771,7 +852,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                     {result.filename}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {result.format.toUpperCase()} · {bytes(result.size)}
+                    {resultLabel(result)} · {bytes(result.size)}
                     {savedPercent(result) !== null && (
                       <span className="text-success">
                         {" "}

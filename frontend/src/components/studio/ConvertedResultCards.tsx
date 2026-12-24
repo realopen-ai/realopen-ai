@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Download, Expand, File, Film, Headphones } from "lucide-react";
 import { type ConversionJob } from "@/lib/converterBatch";
 import {
-  conversionPreviewKind,
+  resultLabel,
+  resultPreviewKind,
   savedPercent,
   type ConverterResult,
 } from "@/api/converterClient";
@@ -23,7 +24,7 @@ const sizeLabel = (size: number) =>
 
 function ResultThumbnail({ result }: { result: ConverterResult }) {
   const [failed, setFailed] = useState(false);
-  const kind = conversionPreviewKind(result.format);
+  const kind = resultPreviewKind(result);
   const src = mediaPreviewUrl(
     `${result.download_url}?preview=true`,
     window.location.origin,
@@ -52,9 +53,7 @@ function ResultThumbnail({ result }: { result: ConverterResult }) {
       ) : (
         <div className="flex flex-col items-center gap-2 text-muted-foreground">
           <Icon className="size-9" />
-          <span className="text-[11px] font-medium">
-            {result.format.toUpperCase()}
-          </span>
+          <span className="text-[11px] font-medium">{resultLabel(result)}</span>
         </div>
       )}
       <span
@@ -119,7 +118,7 @@ export function ConvertedResultCards({
                   {result.filename}
                 </p>
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  {result.format.toUpperCase()} · {sizeLabel(result.size)}
+                  {resultLabel(result)} · {sizeLabel(result.size)}
                   {savedPercent(result) !== null && (
                     <span className="text-success">
                       {" "}
@@ -165,14 +164,13 @@ export function ConvertedResultCards({
               {opened.result.filename}
             </DialogTitle>
             <DialogDescription className="mt-1 text-xs text-muted-foreground">
-              {opened.result.format.toUpperCase()} ·{" "}
-              {sizeLabel(opened.result.size)}
+              {resultLabel(opened.result)} · {sizeLabel(opened.result.size)}
             </DialogDescription>
             <div className="mt-4">
               <ConverterPreview
                 key={opened.id}
                 src={`${opened.result.download_url}?preview=true`}
-                kind={conversionPreviewKind(opened.result.format)}
+                kind={resultPreviewKind(opened.result)}
                 label={opened.result.filename}
                 active={open}
                 shortcutsEnabled={open}

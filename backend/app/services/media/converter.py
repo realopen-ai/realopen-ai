@@ -5,6 +5,7 @@ import json
 import math
 import re
 import shutil
+import tempfile
 import time
 import sys
 from contextlib import suppress
@@ -35,11 +36,13 @@ FORMATS = {
     "mp4": ("mp4", "video/mp4", "libx264", "mp4", "video"),
     "webm": ("webm", "video/webm", "libvpx-vp9", "webm", "video"),
     "gif": ("gif", "image/gif", "gif", "gif", "animation"),
+    "pdf": ("pdf", "application/pdf", None, None, "document"),
 }
 TARGET_FORMATS = {"jpeg", "webp", "mp4", "webm"}
 # Settings from the best quality to the smallest file. FFmpeg's JPEG scale is inverted.
 JPEG_QUALITY = {"small": 8, "balanced": 4, "high": 2}
 WEBP_QUALITY = {"small": 60, "balanced": 80, "high": 95}
+PDF_IMAGE_QUALITY = {"small": 60, "balanced": 82, "high": 95}
 IMAGE_QUALITIES = {"jpeg": tuple(range(2, 32)), "webp": tuple(range(95, 4, -5))}
 MIN_VIDEO_BITRATE = 60_000
 VIDEO_ATTEMPTS = 3
@@ -50,12 +53,14 @@ _upload_lock = asyncio.Lock()
 class Options(BaseModel):
     model_config = ConfigDict(extra="forbid")
     format: Literal[
-        "png", "jpeg", "webp", "tiff", "wav", "mp3", "flac", "ogg", "mp4", "webm", "gif"
+        "png", "jpeg", "webp", "tiff", "wav", "mp3", "flac", "ogg", "mp4", "webm", "gif", "pdf"
     ]
     quality: Literal["small", "balanced", "high"] = "balanced"
     max_edge: Literal[0, 640, 1280, 1920, 2560, 3840] = 0
     bitrate: Literal[128, 192, 320] = 192
     fps: Literal[8, 12, 24] = 12
+    # Resolution of images made from PDF pages.
+    dpi: Literal[72, 150, 300] = 150
     gif_seconds: int = Field(default=10, ge=1, le=30)
     trim_start: float = Field(default=0, ge=0, le=1800, allow_inf_nan=False)
     trim_end: float | None = Field(default=None, gt=0, le=1800, allow_inf_nan=False)
@@ -79,8 +84,12 @@ class TargetSizeError(ValueError):
     pass
 
 
+class ConversionBusy(ValueError):
+    pass
+
+
 def trim_range(info, options):
-    if info["kind"] == "image":
+    if info["kind"] in ("image", "document"):
         return 0, None
     start = options.trim_start
     duration = info["duration"]
@@ -143,7 +152,8 @@ def config():
                 "kind": value[4],
                 "available": ready
                 and (
-                    (value[2] in encoders and value[3] in muxers)
+                    key == "pdf"
+                    or (value[2] in encoders and value[3] in muxers)
                     or (
                         key == "webp"
                         and features.check("webp")
@@ -267,6 +277,30 @@ async def probe(source, *, oriented=False):
     return result
 
 
+async def _pdf_worker(*arguments, progress=None, timeout=120):
+    worker = str(Path(__file__).with_name("pdf_worker.py"))
+    await media_ffmpeg.run_process(
+        sys.executable, ["-I", worker, *map(str, arguments)], progress=progress, timeout=timeout
+    )
+
+
+def _is_pdf(source):
+    with source.open("rb") as file:
+        return file.read(5) == b"%PDF-"
+
+
+async def _inspect_pdf(source):
+    details = source.with_name("pdf.json")
+    try:
+        await _pdf_worker("info", source, details, timeout=20)
+        value = json.loads(details.read_text())
+    except (RuntimeError, TimeoutError) as exc:
+        raise ValueError("This PDF could not be read.") from exc
+    finally:
+        details.unlink(missing_ok=True)
+    return {"kind": "document", "duration": 0, "audio": False, **value}
+
+
 async def upload(file):
     async with _upload_lock:
         await asyncio.to_thread(cleanup)
@@ -289,7 +323,8 @@ async def upload(file):
                     await asyncio.to_thread(output.write, data)
             if not size:
                 raise ValueError("Choose a non-empty file.")
-            info = await probe(target / "source")
+            source = target / "source"
+            info = await (_inspect_pdf(source) if _is_pdf(source) else probe(source))
             info.update(
                 id=ident,
                 name=(file.filename or "media").replace("\\", "/").split("/")[-1][:200],
@@ -309,6 +344,7 @@ def allowed(info, format):
     return (
         (kind == "audio" and info["audio"])
         or (kind == "image" and info["kind"] != "audio")
+        or (kind == "document" and info["kind"] == "image")
         or (kind in ("video", "animation") and info["kind"] in ("video", "animation"))
     )
 
@@ -511,6 +547,8 @@ async def convert(ident, options, progress):
     info = load(ident)
     if not allowed(info, options.format):
         raise ValueError("Choose an output format suitable for this file.")
+    if info["kind"] == "document" and options.target_mb is not None:
+        raise ValueError("PDF pages do not support a target size.")
     _active.add(ident)
     target = folder(ident)
     temporary = target / "output.tmp"
@@ -523,7 +561,21 @@ async def convert(ident, options, progress):
         async with media_ffmpeg.slots:
             _, duration = trim_range(info, options)
             progress(None)
-            if options.format in IMAGE_QUALITIES:
+            if info["kind"] == "document":
+                await _pdf_worker(
+                    "render",
+                    target / "source",
+                    temporary,
+                    options.format,
+                    PDF_IMAGE_QUALITY[options.quality],
+                    options.dpi,
+                    MAX_OUTPUT,
+                    progress=lambda pages: progress(min(99, round(100 * pages / info["pages"]))),
+                    timeout=600,
+                )
+            elif options.format == "pdf":
+                await _pdf_worker("build", temporary, target / "source")
+            elif options.format in IMAGE_QUALITIES:
                 await _encode_image(info, options, target, temporary)
             else:
                 await _encode_media(
@@ -544,9 +596,11 @@ async def convert(ident, options, progress):
                 re.sub(r"[^a-z0-9]+", "-", Path(info["name"]).stem.lower()).strip("-")[:60]
                 or "converted-media"
             )
+            # A PDF with several pages becomes a ZIP with one image per page.
+            extension = "zip" if info.get("pages", 1) > 1 else FORMATS[options.format][0]
             result = {
                 "format": options.format,
-                "filename": title + "." + FORMATS[options.format][0],
+                "filename": title + "." + extension,
                 "size": size,
                 "source_size": info["size"],
                 "download_url": f"/api/studio/converter/{ident}/download",
@@ -565,7 +619,33 @@ def download(ident):
     target = folder(ident) / "output"
     if not result or target.is_symlink() or not target.is_file():
         raise FileNotFoundError("Converted file is unavailable")
+    if result["filename"].endswith(".zip"):
+        return target, result["filename"], "application/zip"
     return target, result["filename"], FORMATS[result["format"]][1]
+
+
+async def combine(idents):
+    """Put uploaded images, in the given order, into one PDF. The caller deletes its folder."""
+    idents = [str(ident) for ident in idents]
+    infos = [await asyncio.to_thread(load, ident) for ident in idents]
+    if any(info["kind"] != "image" for info in infos):
+        raise ValueError("Only images can be combined into a PDF.")
+    if _active.intersection(idents):
+        raise ConversionBusy("Wait for conversions to finish.")
+    _active.update(idents)
+    directory = Path(tempfile.mkdtemp(prefix="realopen-converter-pdf-"))
+    try:
+        output = directory / "images.pdf"
+        async with media_ffmpeg.slots:
+            await _pdf_worker("build", output, *(folder(ident) / "source" for ident in idents))
+        if not 0 < output.stat().st_size < MAX_OUTPUT:
+            raise RuntimeError("The PDF is too large or empty.")
+        return output
+    except BaseException:
+        shutil.rmtree(directory, ignore_errors=True)
+        raise
+    finally:
+        _active.difference_update(idents)
 
 
 def delete(ident):

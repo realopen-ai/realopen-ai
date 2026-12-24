@@ -1,6 +1,7 @@
 import {
   converterClient,
   compatible,
+  requestOptions,
   type ConverterSource,
   type ConverterResult,
   type ConvertOptions,
@@ -109,7 +110,7 @@ export class ConverterBatch {
       return;
     this.patch(id, {
       state: "waiting",
-      options: { ...options },
+      options: requestOptions(options, job.source),
       result: undefined,
       error: undefined,
       percent: null,
@@ -126,7 +127,7 @@ export class ConverterBatch {
         ? {
             ...job,
             state: "waiting",
-            options: { ...options },
+            options: requestOptions(options, job.source),
             result: undefined,
             error: undefined,
             percent: null,
