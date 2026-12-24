@@ -5,7 +5,7 @@ from PIL import Image
 
 
 def encode(source, output, quality, max_edge):
-    if quality not in (60, 80, 95) or max_edge not in (0, 640, 1280, 1920, 2560, 3840):
+    if not 1 <= quality <= 100 or max_edge not in (0, 640, 1280, 1920, 2560, 3840):
         raise ValueError("Invalid WebP quality")
     with Image.open(source) as image:
         if image.format != "PNG" or image.width * image.height > 40_000_000:

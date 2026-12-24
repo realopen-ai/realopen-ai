@@ -160,3 +160,40 @@ test("converter previews browser-friendly images, animation, audio and video, le
     assert.equal(conversionPreviewKind(format), "video");
   assert.equal(conversionPreviewKind("tiff"), null);
 });
+
+test("converter sends a target size only to formats that support one", async () => {
+  const { requestOptions, targetSizeValid } =
+    await import("../src/api/converterClient.ts");
+  const target = { ...options, target_mb: 5 };
+  assert.equal(requestOptions({ ...target, format: "mp4" }).target_mb, 5);
+  assert.equal(requestOptions({ ...target, format: "png" }).target_mb, null);
+  assert.equal(requestOptions({ ...options, format: "mp4" }).target_mb, null);
+  for (const [target_mb, valid] of [
+    [null, true],
+    [0.05, true],
+    [200, true],
+    [0, false],
+    [201, false],
+    [NaN, false],
+  ] as const)
+    assert.equal(
+      targetSizeValid({ ...options, format: "webp", target_mb }),
+      valid,
+    );
+  assert.equal(
+    targetSizeValid({ ...options, format: "png", target_mb: NaN }),
+    true,
+  );
+});
+
+test("converter reports the space saved, never an increase", async () => {
+  const { savedPercent } = await import("../src/api/converterClient.ts");
+  const saved = (size: number, source_size?: number) =>
+    savedPercent({ ...parseResult(result, id), size, source_size });
+  assert.equal(saved(25, 100), 75);
+  assert.equal(saved(100, 100), null);
+  assert.equal(saved(150, 100), null);
+  assert.equal(saved(99.9, 100), null);
+  assert.equal(saved(25), null);
+  assert.throws(() => parseResult({ ...result, source_size: NaN }, id));
+});
