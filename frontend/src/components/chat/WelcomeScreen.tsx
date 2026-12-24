@@ -15,27 +15,25 @@ export function WelcomeScreen({
       icon: Lightbulb,
       title: t("welcome.explain"),
       subtitle: t("welcome.explainSub"),
-      prompt: "Explain how transformers work in simple terms",
+      prompt: t("welcome.explainPrompt"),
     },
     {
       icon: Code2,
       title: t("welcome.writeCode"),
       subtitle: t("welcome.writeCodeSub"),
-      prompt:
-        "Write Python code to analyze a CSV dataset with pandas and generate a summary report",
+      prompt: t("welcome.writeCodePrompt"),
     },
     {
       icon: Search,
       title: t("welcome.searchWeb"),
       subtitle: t("welcome.searchWebSub"),
-      prompt: "Search the web for the latest breakthroughs in AI research 2026",
+      prompt: t("welcome.searchWebPrompt"),
     },
     {
       icon: Terminal,
       title: t("welcome.runCode"),
       subtitle: t("welcome.runCodeSub"),
-      prompt:
-        "Write and run Python code to calculate fibonacci numbers efficiently",
+      prompt: t("welcome.runCodePrompt"),
     },
   ];
 
