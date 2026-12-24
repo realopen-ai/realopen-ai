@@ -174,6 +174,12 @@ export function t(
   return interpolate(template, params);
 }
 
+/** Text the server sends in English, in the language of the interface. */
+export function serverText(key: string, fallback: string): string {
+  const text = t(key);
+  return text === key ? fallback : text;
+}
+
 export function useT() {
   const language = useSettingsStore((s) => s.language) as Language;
   return (key: string, params?: Record<string, string | number>) => {
