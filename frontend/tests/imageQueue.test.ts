@@ -144,3 +144,45 @@ test("clear finished preserves pending jobs and subscriptions can disconnect", a
   await tick();
   assert.equal(notifications, before);
 });
+test("a failed image can be tried again with the same settings", async () => {
+  const { queue, calls } = harness();
+  queue.enqueue({ ...input(), source_image: "source" }, 2);
+  calls[0].reject(new Error("Failed to fetch"));
+  await tick();
+  const failed = queue.snapshot()[0];
+  queue.retry(failed.id);
+  queue.retry(failed.id);
+  assert.deepEqual(
+    queue.snapshot().map((job) => job.state),
+    ["running", "waiting"],
+  );
+  assert.notEqual(queue.snapshot()[1].id, failed.id);
+  calls[1].resolve(result("second"));
+  await tick();
+  assert.equal(calls[2].request.source_image, "source");
+  assert.equal(calls[2].request.seed, 42);
+  calls[2].resolve(result("first"));
+  await tick();
+  assert.ok(
+    queue.snapshot().every((job) => job.state === "completed" && !job.input),
+  );
+});
+test("only recent failures keep their settings, and cancelled ones do not", async () => {
+  const { queue, calls } = harness();
+  for (let index = 0; index < QUEUE_LIMIT + 2; index++) {
+    queue.enqueue(input());
+    calls[index].reject(new Error("Failed to fetch"));
+    await tick();
+  }
+  const kept = queue.snapshot().filter((job) => job.input);
+  assert.equal(kept.length, QUEUE_LIMIT);
+  assert.equal(queue.snapshot()[0].input, undefined);
+  queue.clearFinished();
+  queue.enqueue(input());
+  queue.cancel(queue.snapshot()[0].id);
+  calls.at(-1)!.reject(new DOMException("Aborted", "AbortError"));
+  await tick();
+  assert.equal(queue.snapshot()[0].input, undefined);
+  queue.retry(queue.snapshot()[0].id);
+  assert.equal(queue.snapshot()[0].state, "cancelled");
+});

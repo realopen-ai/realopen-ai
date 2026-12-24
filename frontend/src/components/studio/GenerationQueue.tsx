@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { type ImageGeneration } from "@/api/imagesClient";
-import { type ImageJob, isPending, studioQueue } from "@/lib/imageQueue";
+import {
+  type ImageJob,
+  isPending,
+  QUEUE_LIMIT,
+  studioQueue,
+} from "@/lib/imageQueue";
 import { jobText } from "@/lib/jobText";
 import { useImageViewerStore } from "@/store/imageViewerStore";
 import { useT } from "@/store/settingsStore";
@@ -10,10 +15,12 @@ export function GenerationQueue({
   jobs,
   onChoose,
   onReuse,
+  onRetry,
 }: {
   jobs: ImageJob[];
   onChoose: (value: ImageGeneration) => void;
   onReuse: (value: ImageGeneration) => void;
+  onRetry: (id: string) => void;
 }) {
   const t = useT();
   const openViewer = useImageViewerStore((s) => s.open);
@@ -196,6 +203,17 @@ export function GenerationQueue({
                 onClick={() => studioQueue.cancel(job.id)}
               >
                 {t("images.cancel")}
+              </Button>
+            )}
+            {job.state === "failed" && job.input && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={jobs.filter(isPending).length >= QUEUE_LIMIT}
+                onClick={() => onRetry(job.id)}
+              >
+                {t("common.retry")}
               </Button>
             )}
           </li>

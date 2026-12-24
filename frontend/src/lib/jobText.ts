@@ -42,7 +42,8 @@ const STEPS: [RegExp, string][] = [
   [/^Cancelling /, "job.cancelling"],
   [/^Cancelled$/, "job.cancelled"],
   [/^(Free at least 1 GiB|.*not enough free (GPU )?memory)/i, "job.lowMemory"],
-  [/^Image generation could not finish/, "job.imageFailed"],
+  [/^The queue is full/, "job.queueFull"],
+  [/^Image generation (could not finish|failed)/, "job.imageFailed"],
   [
     /^(The )?image (generation runtime is incomplete|model is not ready)/i,
     "job.imageSetup",

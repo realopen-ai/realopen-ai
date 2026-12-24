@@ -6,10 +6,12 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { SetupWizard } from "@/components/setup/SetupWizard";
 import { fetchSetupStatus } from "@/api/setupClient";
 import { ResponseCompletionToasts } from "@/components/ui/ResponseCompletionToasts";
+import { useLeaveGuard } from "@/lib/leaveGuard";
 import { useT } from "@/store/settingsStore";
 
 export default function App() {
   const t = useT();
+  useLeaveGuard();
   const [setupNeeded, setSetupNeeded] = useState<boolean | null>(null);
 
   useEffect(() => {

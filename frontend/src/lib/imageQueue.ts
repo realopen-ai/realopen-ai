@@ -97,6 +97,26 @@ export class ImageQueue {
       this.active.controller.abort();
     } else this.update(id, { state: "cancelled", input: undefined });
   }
+  /** Put a failed image back at the end of the queue with the same settings. */
+  retry(id: string) {
+    const job = this.jobs.find((job) => job.id === id);
+    if (job?.state !== "failed" || !job.input) return;
+    if (this.jobs.filter(isPending).length >= QUEUE_LIMIT) return;
+    this.jobs = [
+      ...this.jobs.filter((job) => job.id !== id),
+      {
+        id: `image-job-${++this.serial}`,
+        prompt: job.prompt,
+        input: job.input,
+        state: "waiting",
+        message: "",
+        done: 0,
+        total: 0,
+      },
+    ];
+    this.publish();
+    void this.pump();
+  }
   clearFinished() {
     this.jobs = this.jobs.filter(isPending);
     this.publish();
@@ -132,8 +152,10 @@ export class ImageQueue {
       this.update(job.id, { state: "completed", result, input: undefined });
     } catch (error) {
       this.update(job.id, {
-        state: controller.signal.aborted ? "cancelled" : "failed",
-        input: undefined,
+        // A failed image keeps its settings so it can be tried again.
+        ...(controller.signal.aborted
+          ? { state: "cancelled", input: undefined }
+          : { state: "failed" }),
         message:
           error instanceof Error ? error.message : "Image generation failed.",
       });
@@ -146,7 +168,19 @@ export class ImageQueue {
           .slice(0, Math.max(0, finished.length - 24))
           .map((job) => job.id),
       );
-      this.jobs = this.jobs.filter((job) => !remove.has(job.id));
+      const retryable = new Set(
+        finished
+          .filter((job) => job.input)
+          .slice(-QUEUE_LIMIT)
+          .map((job) => job.id),
+      );
+      this.jobs = this.jobs
+        .filter((job) => !remove.has(job.id))
+        .map((job) =>
+          job.input && !isPending(job) && !retryable.has(job.id)
+            ? { ...job, input: undefined }
+            : job,
+        );
       this.publish();
       void this.pump();
     }
