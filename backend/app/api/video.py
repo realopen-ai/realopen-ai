@@ -233,6 +233,22 @@ async def thumbnail(ident: UUID):
     )
 
 
+@router.get("/assets/{ident}/clean-up")
+async def clean_up_preview(
+    ident: UUID,
+    time: float = 0,
+    denoise: studio_video.Strength = "off",
+    sharpen: studio_video.Strength = "off",
+):
+    try:
+        data = await studio_video.clean_up_preview(ident, time, denoise, sharpen)
+        return Response(
+            data, media_type="image/jpeg", headers={"X-Content-Type-Options": "nosniff"}
+        )
+    except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
+        raise HTTPException(422, "Choose a frame inside an available video.") from exc
+
+
 @router.get("/assets/{ident}/frame")
 async def frame(ident: UUID, time: float = 0, format: Literal["png", "jpeg"] = "png"):
     try:
