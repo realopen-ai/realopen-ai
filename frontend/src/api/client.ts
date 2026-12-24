@@ -535,6 +535,7 @@ export interface BackendDeliverable {
  * (sidebar "Archived" section). The backend orders pinned conversations
  * first, then most-recently-updated.
  */
+/** Fails when the list cannot be read, so it is not taken for an empty one. */
 export async function fetchConversations(
   limit = 50,
   offset = 0,
@@ -559,8 +560,9 @@ export async function fetchConversations(
     }
   } catch (err) {
     dbgError(`   ❌ fetchConversations error: ${err}`);
+    throw err;
   }
-  return [];
+  throw new Error("Conversations could not be loaded");
 }
 
 export async function createConversation(

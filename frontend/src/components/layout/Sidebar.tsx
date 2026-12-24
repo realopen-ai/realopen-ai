@@ -142,6 +142,9 @@ function RailSeparator() {
 
 export function Sidebar() {
   const conversations = useChatStore((s) => s.conversations);
+  const hasMore = useChatStore((s) => s.hasMoreConversations);
+  const loadingConversations = useChatStore((s) => s.isLoadingConversations);
+  const loadMoreConversations = useChatStore((s) => s.loadMoreConversations);
   const deleteConversation = useChatStore((s) => s.deleteConversation);
   const profileLabel = useChatStore((s) => s.profileLabel);
   const profileName = useChatStore((s) => s.profileName);
@@ -213,6 +216,17 @@ export function Sidebar() {
       .sort((a, b) => b.updatedAt - a.updatedAt);
     return { activeConversations: active, archivedConversations: archived };
   }, [conversations]);
+
+  const showMore = (list: "active" | "archived") =>
+    hasMore[list] && (
+      <button
+        onClick={() => void loadMoreConversations(list)}
+        disabled={loadingConversations}
+        className="flex h-8 w-full items-center rounded-lg px-2.5 text-[12.5px] text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-60"
+      >
+        {t("sidebar.showMore")}
+      </button>
+    );
 
   const handleNewChat = () => {
     // Navigate to home page — the user will start a new conversation
@@ -505,6 +519,8 @@ export function Sidebar() {
               />
             ))}
 
+            {showMore("active")}
+
             {/* Archived conversations (collapsible) */}
             {archivedConversations.length > 0 && (
               <div className="pt-2">
@@ -520,7 +536,8 @@ export function Sidebar() {
                   )}
                   <Archive className="size-3.5 shrink-0" />
                   <span className="truncate">
-                    {t("sidebar.archived")} ({archivedConversations.length})
+                    {t("sidebar.archived")} ({archivedConversations.length}
+                    {hasMore.archived && "+"})
                   </span>
                 </button>
                 {archivedOpen && (
@@ -535,6 +552,7 @@ export function Sidebar() {
                         onDelete={handleDelete}
                       />
                     ))}
+                    {showMore("archived")}
                   </div>
                 )}
               </div>

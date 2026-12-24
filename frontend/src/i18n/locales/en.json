@@ -387,6 +387,7 @@
   "sidebar.unpinChat": "Unpin chat",
   "sidebar.archiveChat": "Archive",
   "sidebar.unarchiveChat": "Unarchive",
+  "sidebar.showMore": "Show more chats",
   "sidebar.exportChat": "Export as Markdown",
   "sidebar.exportFailed": "Export failed. Try again.",
   "chat.export.you": "You",

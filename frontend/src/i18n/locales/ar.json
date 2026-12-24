@@ -387,6 +387,7 @@
   "sidebar.unpinChat": "إلغاء تثبيت المحادثة",
   "sidebar.archiveChat": "أرشفة",
   "sidebar.unarchiveChat": "إلغاء الأرشفة",
+  "sidebar.showMore": "عرض المزيد من المحادثات",
   "sidebar.exportChat": "تصدير بصيغة Markdown",
   "sidebar.exportFailed": "فشل التصدير. حاول مرة أخرى.",
   "chat.export.you": "أنت",

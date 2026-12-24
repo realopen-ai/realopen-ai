@@ -275,6 +275,10 @@ interface ChatState {
 
   // Actions
   loadConversations: () => Promise<void>;
+  /** How many conversations the sidebar asks for; "Show more" raises it. */
+  conversationLimits: { active: number; archived: number };
+  hasMoreConversations: { active: boolean; archived: boolean };
+  loadMoreConversations: (list: "active" | "archived") => Promise<void>;
   createConversation: (
     temporary?: boolean,
     projectId?: string,
@@ -574,8 +578,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
   modules: [],
   isLoadingModules: false,
 
+  conversationLimits: { active: 50, archived: 100 },
+  hasMoreConversations: { active: false, archived: false },
+
+  loadMoreConversations: async (list) => {
+    const before = get().conversationLimits;
+    set({ conversationLimits: { ...before, [list]: before[list] + 50 } });
+    await get().loadConversations();
+  },
+
   loadConversations: async () => {
     const version = ++conversationLoadVersion;
+    const limits = get().conversationLimits;
     const temporaryIds = new Set(
       get()
         .conversations.filter((c) => c.temporary)
@@ -587,8 +601,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       // shows active ones in the main list and archived ones under a
       // collapsible "Archived" section).
       const [activeDtos, archivedDtos] = await Promise.all([
-        fetchConversations(50, 0, false),
-        fetchConversations(100, 0, true),
+        fetchConversations(limits.active, 0, false),
+        fetchConversations(limits.archived, 0, true),
       ]);
       if (version !== conversationLoadVersion) return;
       const dtos = [...activeDtos, ...archivedDtos];
@@ -613,6 +627,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
             return newConv;
           }),
         ],
+        hasMoreConversations: {
+          active: activeDtos.length >= limits.active,
+          archived: archivedDtos.length >= limits.archived,
+        },
         isLoadingConversations: false,
       }));
     } catch {
