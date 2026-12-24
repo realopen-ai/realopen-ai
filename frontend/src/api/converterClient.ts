@@ -20,6 +20,20 @@ export interface ConverterConfig {
   expires_seconds: number;
   formats: { id: OutputFormat; kind: MediaKind; available: boolean }[];
 }
+export const detailKinds = [
+  "location",
+  "device",
+  "author",
+  "date",
+  "title",
+  "software",
+  "comment",
+] as const;
+/** Hidden information found in a file, such as the place of a photo. */
+export interface MediaDetail {
+  kind: (typeof detailKinds)[number];
+  value: string;
+}
 export interface ConverterSource {
   id: string;
   name: string;
@@ -31,6 +45,7 @@ export interface ConverterSource {
   audio: boolean;
   /** Only for PDF files. */
   pages?: number;
+  details?: MediaDetail[];
 }
 export interface ConvertOptions {
   format: OutputFormat;
@@ -120,7 +135,15 @@ export function parseSource(value: unknown): ConverterSource {
     !finite(v.height) ||
     !finite(v.duration) ||
     typeof v.audio !== "boolean" ||
-    (v.kind === "document" && !(finite(v.pages) && v.pages >= 1))
+    (v.kind === "document" && !(finite(v.pages) && v.pages >= 1)) ||
+    (v.details !== undefined &&
+      !(
+        Array.isArray(v.details) &&
+        v.details.every(
+          (item) =>
+            detailKinds.includes(item?.kind) && typeof item.value === "string",
+        )
+      ))
   )
     throw new Error("Invalid uploaded media response.");
   return v;
