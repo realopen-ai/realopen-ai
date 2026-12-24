@@ -70,7 +70,7 @@ async def upload(request: Request, file: UploadFile = File(...)):
         # Only allowlisted validation messages are supplied by our service.
         raise HTTPException(
             422,
-            "This file could not be read. Use a supported media file under 100 MiB, up to 30 minutes and 8192 pixels per side.",
+            "This file could not be read. Use a supported media file under 100 MiB, up to 30 minutes and 8192 pixels per side, or an unprotected PDF of up to 200 pages.",
         ) from exc
     except (OSError, RuntimeError, TimeoutError) as exc:
         logger.exception("Media inspection failed")
@@ -115,6 +115,26 @@ async def convert(ident: UUID, options: converter.Options):
                     {
                         "event": "error",
                         "message": "The trim range is outside this file or exceeds the 30-second GIF limit. Adjust the start/end times and retry.",
+                    }
+                )
+                + "\n"
+            )
+        except converter.FrameLimitError:
+            yield (
+                json.dumps(
+                    {
+                        "event": "error",
+                        "message": "This would export too many images. Choose a longer interval, a shorter segment, or smaller dimensions.",
+                    }
+                )
+                + "\n"
+            )
+        except converter.TargetSizeError:
+            yield (
+                json.dumps(
+                    {
+                        "event": "error",
+                        "message": "This file cannot be made that small. Choose a larger target size, smaller dimensions, or a shorter segment.",
                     }
                 )
                 + "\n"
@@ -173,6 +193,31 @@ async def archive(body: ArchiveRequest):
         path,
         media_type="application/zip",
         filename="converted-media.zip",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.post("/combine")
+async def combine(body: ArchiveRequest):
+    if len(set(body.ids)) != len(body.ids):
+        raise HTTPException(422, "Choose each image only once.")
+    try:
+        path = await converter.combine(body.ids)
+    except converter.ConversionBusy as exc:
+        raise HTTPException(409, "Wait for these images to finish converting.") from exc
+    except (FileNotFoundError, KeyError) as exc:
+        raise HTTPException(
+            404, "An image is unavailable or expired. Upload it again before combining."
+        ) from exc
+    except (OSError, ValueError, RuntimeError) as exc:
+        logger.warning("Combining images failed", exc_info=exc)
+        raise HTTPException(
+            422, "These images could not be combined into a PDF. Remove any damaged file and retry."
+        ) from exc
+    return ArchiveResponse(
+        path,
+        media_type="application/pdf",
+        filename="images.pdf",
         headers={"Cache-Control": "no-store"},
     )
 

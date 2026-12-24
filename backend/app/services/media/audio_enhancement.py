@@ -1,4 +1,4 @@
-"""Local noise reduction and loudness normalization for Studio audio."""
+"""Local noise reduction, loudness normalization and shorter pauses for Studio audio."""
 
 import json
 import math
@@ -10,6 +10,10 @@ from pathlib import Path
 from app.services.media import converter, ffmpeg, studio_audio
 
 NOISE_REDUCTION = {"off": 0, "light": 6, "medium": 12, "strong": 18}
+# The longest pause that is left, in seconds.
+PAUSES = {"natural": 0.7, "tight": 0.3}
+# Quieter than the recording's own loudness by this much counts as a pause (dB).
+PAUSE_DEPTH = 25
 LOUDNESS = "loudnorm=I=-16:TP=-1.5:LRA=11"
 SAMPLE_RATE = 48000
 # afftdn emits the signal one 25 ms window late at the working sample rate.
@@ -51,17 +55,32 @@ async def measure(source, prefix, log_path):
     if not 0 <= start < end:
         raise RuntimeError("FFmpeg loudness measurements are unavailable.")
     data = json.loads(tail[start : end + 1])
-    options = []
+    values = {}
     for field, (name, lower, upper) in MEASUREMENTS.items():
         value = float(data[field])
         if not math.isfinite(value) or not lower <= value <= upper:
             # Silence and audio below the loudness gate have no usable measurement.
             return None
-        options.append(f"{name}={value}")
+        values[name] = value
+    return values
+
+
+def normalization_filter(measured):
+    options = [f"{name}={value}" for name, value in measured.items()]
     return ":".join([LOUDNESS, *options, "linear=true"])
 
 
-async def enhance(*, file, clip_id, noise, normalize):
+def pause_filter(measured, pauses):
+    """Shorten long pauses, judged against how loud the recording is."""
+    longest = PAUSES[pauses]
+    threshold = f"{min(-30, max(-65, measured['measured_I'] - PAUSE_DEPTH)):.1f}dB"
+    return (
+        f"silenceremove=start_periods=1:start_silence={longest}:start_threshold={threshold}"
+        f":stop_periods=-1:stop_duration={longest}:stop_threshold={threshold}"
+    )
+
+
+async def enhance(*, file, clip_id, noise, normalize, pauses="off"):
     upload = None
     async with ffmpeg.slots:
         try:
@@ -123,20 +142,19 @@ async def enhance(*, file, clip_id, noise, normalize):
                             "asetpts=PTS-STARTPTS",
                         ]
                     )
-                normalization = (
+                measured = (
                     await measure(original, filters, Path(staging) / "measure.log")
-                    if normalize
+                    if normalize or pauses != "off"
                     else None
                 )
-                if normalization:
-                    filters.append(normalization)
-                filters.extend(
-                    [
-                        f"aresample={SAMPLE_RATE}",
-                        f"apad=whole_len={frames}",
-                        f"atrim=end_sample={frames}",
-                    ]
-                )
+                shorten = bool(measured) and pauses != "off"
+                if shorten:
+                    filters.append(pause_filter(measured, pauses))
+                if measured and normalize:
+                    filters.append(normalization_filter(measured))
+                filters.append(f"aresample={SAMPLE_RATE}")
+                if not shorten:
+                    filters.extend([f"apad=whole_len={frames}", f"atrim=end_sample={frames}"])
                 await ffmpeg.run(
                     [
                         "-i",
@@ -148,12 +166,17 @@ async def enhance(*, file, clip_id, noise, normalize):
                         str(staged / "audio.wav"),
                     ]
                 )
+                with wave.open(str(staged / "audio.wav"), "rb") as audio:
+                    enhanced_frames = audio.getnframes()
+                if not enhanced_frames:
+                    raise ValueError("Empty enhanced clip")
                 return studio_audio.publish(
                     staged,
                     f"{name} (enhanced)",
                     "",
-                    frames / SAMPLE_RATE,
-                    normalized=bool(normalization),
+                    enhanced_frames / SAMPLE_RATE,
+                    normalized=bool(measured and normalize),
+                    original_duration=frames / SAMPLE_RATE,
                 )
         finally:
             if upload is not None:
