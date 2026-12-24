@@ -21,6 +21,7 @@ import {
   Volume2,
   AudioLines,
   Package,
+  RefreshCw,
 } from "lucide-react";
 import {
   useSetupStore,
@@ -182,6 +183,9 @@ function WelcomeStep() {
 
 function PrerequisitesStep() {
   const setStep = useSetupStore((s) => s.setStep);
+  const checking = useSetupStore((s) => s.isLoadingHardware);
+  const checkError = useSetupStore((s) => s.loadError);
+  const checkAgain = useSetupStore((s) => s.loadHardwareInfo);
   const hardwareInfo = useSetupStore((s) => s.hardwareInfo);
 
   const checks = [
@@ -252,6 +256,23 @@ function PrerequisitesStep() {
           </div>
         ))}
       </div>
+      {checkError && (
+        <p role="alert" className="mt-3 text-[12px] text-danger">
+          {errorText(checkError)}
+        </p>
+      )}
+      {checks.some((check) => !check.ok) && (
+        <button
+          onClick={() => void checkAgain()}
+          disabled={checking}
+          className="mt-3 flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[12.5px] text-foreground transition-colors hover:bg-accent disabled:opacity-60"
+        >
+          <RefreshCw
+            className={cn("h-3.5 w-3.5", checking && "animate-spin")}
+          />
+          {t("setup.prerequisites.checkAgain")}
+        </button>
+      )}
       <div className="flex items-center justify-between mt-6">
         <button
           onClick={() => setStep("welcome")}

@@ -2222,6 +2222,7 @@
   "setup.error.search": "تعذر تحميل مزودي البحث. انقر لإعادة المحاولة.",
   "setup.error.apply": "تعذر تطبيق الإعداد. يُرجى المحاولة مجددًا.",
   "setup.prerequisites.ollamaServer": "خادم Ollama",
+  "setup.prerequisites.checkAgain": "التحقق مرة أخرى",
   "setup.prerequisites.dockerOk": "Docker مثبّت ويعمل",
   "setup.prerequisites.dockerMissing": "Docker لا يعمل — يُرجى تشغيل Docker Desktop",
   "setup.prerequisites.ollamaOk": "Ollama مثبّت",

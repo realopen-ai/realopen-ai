@@ -2222,6 +2222,7 @@
   "setup.error.search": "Could not load search providers. Click to retry.",
   "setup.error.apply": "Could not apply the setup. Please try again.",
   "setup.prerequisites.ollamaServer": "Ollama server",
+  "setup.prerequisites.checkAgain": "Check again",
   "setup.prerequisites.dockerOk": "Docker is installed and running",
   "setup.prerequisites.dockerMissing": "Docker is not running — please start Docker Desktop",
   "setup.prerequisites.ollamaOk": "Ollama is installed",
