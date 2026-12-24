@@ -33,6 +33,7 @@ TRANSLATED_PATTERNS = frozenset(
         "expense_split",
         "event_planner",
         "shift_schedule",
+        "inventory",
     }
 )
 
@@ -56,6 +57,16 @@ KEYWORDS: Dict[str, Tuple[str, ...]] = {
         "مشروع",
         "مشروعي",
         "مهام",
+    ),
+    "inventory": (
+        "inventaire",
+        "liste de mes biens",
+        "numéro de série",
+        "garanties",
+        "جرد",
+        "المخزون",
+        "مخزون",
+        "الضمان",
     ),
     "event_planner": (
         "mariage",
@@ -187,6 +198,10 @@ SHEETS: Dict[str, Pair] = {
     "Analysis": ("Analyse", "التحليل"),
     "Pipeline": ("Affaires", "الصفقات"),
     "Stages": ("Étapes", "المراحل"),
+    "Inventory": ("Inventaire", "المخزون"),
+    "Dashboard": ("Tableau de bord", "لوحة المتابعة"),
+    "Locations": ("Emplacements", "الأماكن"),
+    "Instructions": ("Mode d’emploi", "التعليمات"),
     "Event": ("Événement", "المناسبة"),
     "Guests": ("Invités", "المدعوون"),
     "Vendors": ("Prestataires", "مقدمو الخدمات"),
@@ -235,6 +250,19 @@ CATEGORIES: Dict[str, Pair] = {
     "office supplies": ("fournitures de bureau", "لوازم مكتبية"),
     "entertainment": ("loisirs", "ترفيه"),
     "other": ("autre", "أخرى"),
+    "electronics": ("électronique", "إلكترونيات"),
+    "clothing": ("vêtements", "ملابس"),
+    "kitchen": ("cuisine", "مطبخ"),
+    "furniture": ("meubles", "أثاث"),
+    "tools": ("outils", "أدوات"),
+    "books": ("livres", "كتب"),
+    "sports": ("sport", "رياضة"),
+    "home office": ("bureau", "مكتب المنزل"),
+    "living room": ("salon", "غرفة المعيشة"),
+    "bedroom": ("chambre", "غرفة النوم"),
+    "bathroom": ("salle de bain", "الحمام"),
+    "garage": ("garage", "المرآب"),
+    "storage unit": ("débarras", "المخزن"),
 }
 
 # French and Arabic words (without accents) for the values that templates expect,
@@ -272,6 +300,11 @@ CHOICE_WORDS: Dict[Tuple[str, ...], Dict[str, Tuple[str, ...]]] = {
             "ملغي",
             "ملغاة",
         ),
+        "in stock": ("en stock", "disponible", "متوفر", "متاح"),
+        "lent out": ("prete", "pretee", "معار", "معارة"),
+        "sold": ("vendu", "vendue", "مباع", "مباعة"),
+        "lost": ("perdu", "perdue", "مفقود", "مفقودة"),
+        "retired": ("retire", "retiree", "donne", "jete", "hors service", "مستبعد", "مستبعدة"),
         "confirmed": ("confirme", "confirmee", "مؤكد", "مؤكدة"),
         "taken": ("pris", "prise", "deja pris", "مستهلكة", "منتهية"),
         "planned": ("prevu", "prevue", "planifie", "planifiee", "مخططة", "مخطط"),
@@ -279,6 +312,13 @@ CHOICE_WORDS: Dict[Tuple[str, ...], Dict[str, Tuple[str, ...]]] = {
         "completed": ("termine", "terminee", "fini", "finie", "fait", "مكتمل", "مكتملة", "منجز"),
         "blocked": ("bloque", "bloquee", "متوقف"),
         "on hold": ("en pause", "en attente", "معلق"),
+    },
+    ("condition",): {
+        "New": ("neuf", "neuve", "nouveau", "جديد", "جديدة"),
+        "Good": ("bon", "bonne", "bon etat", "جيد", "جيدة"),
+        "Excellent": ("excellent etat", "tres bon", "tres bon etat", "ممتاز", "ممتازة"),
+        "Fair": ("correct", "moyen", "etat moyen", "مقبول", "مقبولة"),
+        "Poor": ("mauvais", "mauvais etat", "abime", "سيئ", "سيئة"),
     },
     ("rsvp", "response"): {
         "yes": (*_YES, "confirme", "confirmee", "present", "presente", "سيحضر", "مؤكد"),
@@ -353,6 +393,19 @@ CHOICES: Dict[str, Pair] = {
 
 # Choices whose words mean something else in the other templates.
 PATTERN_CHOICES: Dict[str, Dict[str, Pair]] = {
+    "inventory": {
+        "Item": ("Article", "الغرض"),
+        "In Stock": ("En stock", "متوفر"),
+        "Lent Out": ("Prêté", "معار"),
+        "Sold": ("Vendu", "مباع"),
+        "Lost": ("Perdu", "مفقود"),
+        "Retired": ("Retiré", "مستبعد"),
+        "New": ("Neuf", "جديد"),
+        "Excellent": ("Excellent", "ممتاز"),
+        "Good": ("Bon", "جيد"),
+        "Fair": ("Correct", "مقبول"),
+        "Poor": ("Mauvais", "سيئ"),
+    },
     "event_planner": {
         "Pending": ("En attente", "قيد الانتظار"),
         "Confirmed": ("Confirmé", "مؤكد"),
@@ -563,6 +616,229 @@ LABELS: Dict[str, Pair] = {
         "Choisissez Actif ou Résilié : les totaux en dépendent.",
         "اختر نشط أو ملغى: تعتمد المجاميع على هذه الكلمة.",
     ),
+    # Inventory
+    "1. ADDING A NEW ITEM — the Inventory tab": (
+        "1. AJOUTER UN ARTICLE (feuille Inventaire)",
+        "1. إضافة غرض جديد (ورقة المخزون)",
+    ),
+    "2. UPDATES AS THINGS CHANGE": ("2. METTRE À JOUR", "2. التحديث عند التغيير"),
+    "3. LOW STOCK ALERTS": ("3. ALERTES DE STOCK BAS", "3. تنبيهات المخزون المنخفض"),
+    "4. LENDING THINGS OUT": ("4. PRÊTER UN ARTICLE", "4. إعارة الأغراض"),
+    "5. WARRANTY WATCH": ("5. SUIVI DES GARANTIES", "5. متابعة الضمان"),
+    "6. THE DASHBOARD": ("6. LE TABLEAU DE BORD", "6. لوحة المتابعة"),
+    "50 rows are pre-wired — you never need to set up formulas. To go beyond 50: select the last row,": (
+        "50 lignes sont prêtes, sans formule à écrire. Pour aller plus loin : sélectionnez la dernière ligne,",
+        "يوجد 50 صفًا جاهزًا دون كتابة أي صيغة. لتجاوزها: حدد الصف الأخير،",
+    ),
+    "drag-fill it down, then unhide the Calc tab (right-click a tab → Unhide) and drag its helper columns C..J": (
+        "recopiez-la vers le bas, affichez la feuille Calculs (clic droit sur un onglet) et étirez ses colonnes C à J",
+        "واسحبه إلى الأسفل، ثم أظهر ورقة الحسابات (بالنقر الأيمن على إحدى الأوراق) واسحب أعمدتها من C إلى J",
+    ),
+    "down the same number of rows so the Dashboard rankings keep working.": (
+        "du même nombre de lignes pour que les classements restent justes.",
+        "بعدد الصفوف نفسه لتبقى الترتيبات صحيحة.",
+    ),
+    "Brand / Model": ("Marque / Modèle", "العلامة / الطراز"),
+    "C = Top-5 rank key (value + ROW()/1e6 tie-break) · D = recency rank (1 = newest) · E = Lent Out rank": (
+        "Classement par valeur, par date d’ajout et par prêt",
+        "الترتيب حسب القيمة وتاريخ الإضافة والإعارة",
+    ),
+    "F/G/H = lending display values · I/J = category/status display sanitizers": (
+        "Valeurs affichées pour les prêts, les catégories et les statuts",
+        "القيم المعروضة للإعارة والفئات والحالات",
+    ),
+    "Condition": ("État", "حالة الغرض"),
+    "Current Value": ("Valeur actuelle", "القيمة الحالية"),
+    "Date Lent": ("Date du prêt", "تاريخ الإعارة"),
+    "Lent Date": ("Date du prêt", "تاريخ الإعارة"),
+    "Days Out": ("Jours de prêt", "أيام الإعارة"),
+    "Days Owned": ("Jours depuis l’achat", "أيام الملكية"),
+    "Days Owned counts itself from the Purchase Date.": (
+        "Les jours depuis l’achat se calculent seuls.",
+        "تُحسب أيام الملكية تلقائيًا من تاريخ الشراء.",
+    ),
+    "Enter Quantity, Purchase Date and Purchase Price — everything else is optional.": (
+        "Indiquez la quantité, la date et le prix d’achat ; le reste est facultatif.",
+        "أدخل الكمية وتاريخ الشراء وسعره، والباقي اختياري.",
+    ),
+    "Enter Warranty Until dates when items have coverage.": (
+        "Indiquez la date de fin de garantie des articles couverts.",
+        "أدخل تاريخ انتهاء الضمان للأغراض المشمولة به.",
+    ),
+    "Every card, chart and list updates live — never type on the Dashboard.": (
+        "Tout se met à jour seul : n’écrivez rien dans le tableau de bord.",
+        "يتحدث كل شيء تلقائيًا: لا تكتب شيئًا في لوحة المتابعة.",
+    ),
+    "Give an item a Min Stock Level (e.g. keep at least 2 spare phone chargers).": (
+        "Donnez un stock minimum à un article (par exemple 2 chargeurs).",
+        "حدد حدًا أدنى لغرض ما (مثل شاحنين احتياطيين).",
+    ),
+    "Go to the first empty row and type the item's name in the Item Name column.": (
+        "Écrivez le nom de l’article sur la première ligne vide.",
+        "اكتب اسم الغرض في أول صف فارغ.",
+    ),
+    "Hidden helpers — rows run 1:1 with the Inventory sheet.": (
+        "Calculs masqués : une ligne par ligne de l’inventaire.",
+        "حسابات مخفية: صف مقابل كل صف في المخزون.",
+    ),
+    "How to Use Your Inventory Tracker": (
+        "Utiliser votre inventaire",
+        "كيفية استخدام المخزون",
+    ),
+    "In Stock = you have it · Lent Out = with someone · Sold / Lost / Retired = no longer active.": (
+        "En stock = chez vous · Prêté = chez quelqu’un · Vendu, Perdu, Retiré = plus suivi.",
+        "متوفر = لديك · معار = لدى شخص آخر · مباع أو مفقود أو مستبعد = لم يعد متابعًا.",
+    ),
+    "Item ID": ("Numéro", "الرقم"),
+    "Item Name": ("Article", "الغرض"),
+    "Items": ("Articles", "الأغراض"),
+    "Items Lent Out": ("Articles prêtés", "الأغراض المعارة"),
+    "Items Tracked": ("Articles suivis", "الأغراض المسجلة"),
+    "Items by Category": ("Articles par catégorie", "الأغراض حسب الفئة"),
+    "Items by Location": ("Articles par emplacement", "الأغراض حسب المكان"),
+    "LENT OUT NOW": ("PRÊTÉS EN CE MOMENT", "معارة حاليًا"),
+    "Last Updated": ("Mise à jour", "آخر تحديث"),
+    "Lent Rank": ("Rang de prêt", "ترتيب الإعارة"),
+    "Lent To": ("Prêté à", "معار إلى"),
+    "Location": ("Emplacement", "المكان"),
+    "Low Stock Items": ("Articles en stock bas", "أغراض مخزونها منخفض"),
+    "Min Stock": ("Stock minimum", "الحد الأدنى"),
+    "New / Excellent / Good / Fair / Poor.": (
+        "Neuf, Excellent, Bon, Correct ou Mauvais.",
+        "جديد أو ممتاز أو جيد أو مقبول أو سيئ.",
+    ),
+    "Not in the category list": ("Catégorie inconnue", "فئة غير معروفة"),
+    "Not in the location list": ("Emplacement inconnu", "مكان غير معروف"),
+    "OVERVIEW": ("VUE D’ENSEMBLE", "نظرة عامة"),
+    "One category per row. Add a new row and it appears in the Inventory dropdown instantly — the Items column counts itself.": (
+        "Une catégorie par ligne. Elle apparaît aussitôt dans la liste de l’inventaire.",
+        "فئة في كل صف، وتظهر فورًا في قائمة المخزون.",
+    ),
+    "Your storage places, one per row. New rows join the Inventory Location dropdown automatically.": (
+        "Un emplacement par ligne. Il apparaît aussitôt dans la liste de l’inventaire.",
+        "مكان في كل صف، ويظهر فورًا في قائمة المخزون.",
+    ),
+    "Pick a Category and a Location from the dropdowns; type the Brand / Model if you know it.": (
+        "Choisissez une catégorie et un emplacement ; ajoutez la marque si vous la connaissez.",
+        "اختر الفئة والمكان، واكتب العلامة أو الطراز إن عرفته.",
+    ),
+    "Pick a category from the list, or add it on the Categories tab.": (
+        "Choisissez une catégorie de la liste ou ajoutez-la dans la feuille Catégories.",
+        "اختر فئة من القائمة أو أضفها في ورقة الفئات.",
+    ),
+    "Pick a category. New one? Add it on the Categories tab first — it appears here instantly.": (
+        "Choisissez une catégorie. Pour en créer une, ajoutez-la d’abord dans la feuille Catégories.",
+        "اختر فئة. لإنشاء فئة جديدة أضفها أولًا في ورقة الفئات.",
+    ),
+    "Pick a location from the list, or add it on the Locations tab.": (
+        "Choisissez un emplacement de la liste ou ajoutez-le dans la feuille Emplacements.",
+        "اختر مكانًا من القائمة أو أضفه في ورقة الأماكن.",
+    ),
+    "Where the item lives. Add new places on the Locations tab.": (
+        "L’endroit où se trouve l’article. Ajoutez les nouveaux dans la feuille Emplacements.",
+        "مكان وجود الغرض. أضف الأماكن الجديدة في ورقة الأماكن.",
+    ),
+    "Pick one of: In Stock, Lent Out, Sold, Lost, Retired (the lending tracker depends on the exact wording).": (
+        "Choisissez En stock, Prêté, Vendu, Perdu ou Retiré.",
+        "اختر متوفر أو معار أو مباع أو مفقود أو مستبعد.",
+    ),
+    "Purchase Date": ("Date d’achat", "تاريخ الشراء"),
+    "Purchase Price": ("Prix d’achat", "سعر الشراء"),
+    "RECENTLY ADDED": ("AJOUTS RÉCENTS", "أضيفت مؤخرًا"),
+    "Rank": ("Rang", "الترتيب"),
+    "Recency": ("Ajout récent", "الأحدث"),
+    "Serial Number": ("Numéro de série", "الرقم التسلسلي"),
+    "Set the item's Status to Lent Out (dropdown), then fill Lent To and Date Lent.": (
+        "Choisissez le statut Prêté, puis indiquez à qui et à quelle date.",
+        "اختر الحالة «معار» ثم اكتب اسم المستعير والتاريخ.",
+    ),
+    "Stamp Last Updated with today's date whenever you edit a row (seeded rows carry today's date).": (
+        "Indiquez la date du jour dans Mise à jour quand vous modifiez une ligne.",
+        "اكتب تاريخ اليوم في «آخر تحديث» عند تعديل صف.",
+    ),
+    "The Dashboard counts expiries in the next 60 days.": (
+        "Le tableau de bord compte les garanties qui expirent dans les 60 jours.",
+        "تعرض لوحة المتابعة عدد الضمانات المنتهية خلال 60 يومًا.",
+    ),
+    "The Dashboard's Low Stock Items counter lights up the same moment.": (
+        "Le tableau de bord signale aussitôt le stock bas.",
+        "تنبهك لوحة المتابعة فورًا إلى المخزون المنخفض.",
+    ),
+    "The Item ID (INV-001…), Total Purchase Value, Total Current Value and Days Owned fill in automatically.": (
+        "Le numéro (INV-001…), les valeurs totales et les jours depuis l’achat se remplissent seuls.",
+        "يُملأ الرقم (INV-001…) والقيم الإجمالية وأيام الملكية تلقائيًا.",
+    ),
+    "The Status cell turns gold, the Dashboard counts it, and the Lent Out Now list shows": (
+        "Le statut passe en jaune et le tableau de bord indique",
+        "يظهر الوضع بالأصفر وتعرض لوحة المتابعة",
+    ),
+    "who has it, since when, and for how many days.": (
+        "qui a l’article, depuis quand et pour combien de jours.",
+        "من لديه الغرض ومنذ متى وكم يومًا.",
+    ),
+    "The date turns orange inside the 60 days before expiry and red text once expired.": (
+        "La date passe en orange 60 jours avant la fin, puis en rouge.",
+        "يظهر التاريخ بالبرتقالي قبل 60 يومًا من انتهائه ثم بالأحمر.",
+    ),
+    "This tab is documentation — every cell is locked. The Inventory, Dashboard, Categories, Locations and (hidden) Calc tabs do the actual work.": (
+        "Cette feuille est un mode d’emploi ; ses cellules sont verrouillées.",
+        "هذه الورقة دليل استخدام وخلاياها مقفلة.",
+    ),
+    "Today": ("Aujourd’hui", "اليوم"),
+    "Top 5 and the values skip Sold, Lost and Retired items; the pie breaks items down by": (
+        "Le top 5 et les valeurs ignorent les articles vendus, perdus ou retirés. Les graphiques montrent les articles",
+        "لا يشمل ترتيب الأعلى قيمة والمجاميع ما بيع أو فُقد أو استُبعد. تعرض الرسوم الأغراض",
+    ),
+    "category and the bar chart by location; Recently Added lists your newest rows.": (
+        "par catégorie et par emplacement ; les ajouts récents sont vos dernières lignes.",
+        "حسب الفئة والمكان، وتعرض الإضافات الأخيرة أحدث الصفوف.",
+    ),
+    "TOP 5 MOST VALUABLE ITEMS": ("LES 5 ARTICLES LES PLUS CHERS", "أغلى 5 أغراض"),
+    "Top Value": ("Valeur la plus haute", "أعلى قيمة"),
+    "Total Current Value": ("Valeur actuelle totale", "إجمالي القيمة الحالية"),
+    "Total Purchase Value": ("Valeur d’achat totale", "إجمالي قيمة الشراء"),
+    "Type a name in the first empty row and fill what you know — the ID, values and Dashboard update automatically. See the Instructions tab.": (
+        "Écrivez un nom sur la première ligne vide et complétez ce que vous savez. Voir la feuille Mode d’emploi.",
+        "اكتب اسمًا في أول صف فارغ وأكمل ما تعرفه. راجع ورقة التعليمات.",
+    ),
+    "Unique Item Names": ("Noms différents", "الأسماء المختلفة"),
+    "Units In Stock": ("Unités en stock", "الوحدات المتوفرة"),
+    "Unrealized Gain / Loss": (
+        "Plus-value ou moins-value",
+        "الربح أو الخسارة غير المحققة",
+    ),
+    "Update Quantity when you buy or use items; update Current Value when prices move.": (
+        "Changez la quantité après un achat ou une utilisation, et la valeur actuelle quand les prix bougent.",
+        "عدّل الكمية عند الشراء أو الاستعمال، والقيمة الحالية عند تغير الأسعار.",
+    ),
+    "Warranty Expiring (60 days)": (
+        "Garanties expirant sous 60 jours",
+        "ضمانات تنتهي خلال 60 يومًا",
+    ),
+    "Warranty Until": ("Fin de garantie", "انتهاء الضمان"),
+    "When it comes back, set Status back to In Stock and clear Lent To / Date Lent.": (
+        "À son retour, remettez le statut En stock et effacez le nom et la date.",
+        "عند عودته أعد الحالة إلى «متوفر» وامسح الاسم والتاريخ.",
+    ),
+    "When its Qty drops to or below that level, the Qty cell turns red on the Inventory tab.": (
+        "Quand la quantité atteint ce niveau, elle passe en rouge dans l’inventaire.",
+        "عند بلوغ الكمية هذا الحد تظهر بالأحمر في المخزون.",
+    ),
+    "Notes": ("Notes", "ملاحظات"),
+    "Inventory Tracker": ("Inventaire", "المخزون"),
+    "Electronics": ("Électronique", "إلكترونيات"),
+    "Clothing": ("Vêtements", "ملابس"),
+    "Kitchen": ("Cuisine", "مطبخ"),
+    "Furniture": ("Meubles", "أثاث"),
+    "Tools": ("Outils", "أدوات"),
+    "Books": ("Livres", "كتب"),
+    "Sports": ("Sport", "رياضة"),
+    "Home Office": ("Bureau", "مكتب المنزل"),
+    "Living Room": ("Salon", "غرفة المعيشة"),
+    "Bedroom": ("Chambre", "غرفة النوم"),
+    "Bathroom": ("Salle de bain", "الحمام"),
+    "Garage": ("Garage", "المرآب"),
+    "Storage Unit": ("Débarras", "المخزن"),
     # Event planner
     "Event Name": ("Nom de l’événement", "اسم المناسبة"),
     "Event Date": ("Date de l’événement", "تاريخ المناسبة"),
@@ -1032,6 +1308,8 @@ MONTHS: Dict[str, Pair] = {
 }
 
 VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
+    (r"Inventory Tracker — Dashboard", (r"Inventaire — Tableau de bord", r"المخزون — لوحة المتابعة")),
+    (r"(.+) — Dashboard", (r"\1 — Tableau de bord", r"\1 — لوحة المتابعة")),
     (r"(.+) — Project Plan", (r"\1 — Plan de projet", r"\1 — خطة المشروع")),
     (
         r"Shift Rota — Week of (.+)",
@@ -1099,6 +1377,46 @@ VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
 
 # Explanations under the tables, found by their first and last words.
 NOTES: Tuple[Tuple[str, str, Pair], ...] = (
+    (
+        "Every value updates live from the Inventory sheet.",
+        "follows the Status column.",
+        (
+            "Tous les chiffres viennent de la feuille Inventaire. Plus-value = valeur actuelle - valeur d’achat. Stock bas : articles arrivés à leur stock minimum. Garanties : celles qui expirent dans les 60 jours. Ajoutez les nouveaux articles en bas de l’inventaire pour garder la liste des ajouts récents exacte.",
+            "تأتي كل الأرقام من ورقة المخزون. الربح غير المحقق = القيمة الحالية - قيمة الشراء. المخزون المنخفض: أغراض بلغت حدها الأدنى. الضمانات: ما ينتهي خلال 60 يومًا. أضف الأغراض الجديدة أسفل المخزون لتبقى قائمة الإضافات الأخيرة صحيحة.",
+        ),
+    ),
+    (
+        "Hidden calculation sheet. The helper columns C..J",
+        "Unhide to inspect.",
+        (
+            "Feuille de calcul masquée : elle prépare les classements et les listes du tableau de bord. Si vous ajoutez des lignes à l’inventaire, étendez aussi ses colonnes.",
+            "ورقة حساب مخفية تُعد الترتيبات والقوائم للوحة المتابعة. إذا أضفت صفوفًا إلى المخزون فمدّد أعمدتها أيضًا.",
+        ),
+    ),
+    (
+        "Type in the white cells",
+        "whenever you edit a row.",
+        (
+            "Remplissez les cellules blanches : le numéro, les valeurs totales et l’ancienneté sont automatiques. La quantité passe en rouge au stock minimum et la garantie en orange à moins de 60 jours. Ajoutez catégories et emplacements dans leurs feuilles. Indiquez la date du jour dans Mise à jour après une modification.",
+            "املأ الخلايا البيضاء: الرقم والقيم الإجمالية ومدة الملكية تلقائية. تظهر الكمية بالأحمر عند الحد الأدنى والضمان بالبرتقالي قبل 60 يومًا من انتهائه. أضف الفئات والأماكن في ورقتيهما. اكتب تاريخ اليوم في آخر تحديث عند تعديل صف.",
+        ),
+    ),
+    (
+        "Type new categories in column A",
+        "whose Category matches.",
+        (
+            "Ajoutez vos catégories dans la première colonne : elles apparaissent aussitôt dans la liste de l’inventaire. Le nombre d’articles se calcule seul.",
+            "أضف فئاتك في العمود الأول فتظهر فورًا في قائمة المخزون. يُحسب عدد الأغراض تلقائيًا.",
+        ),
+    ),
+    (
+        "Type new locations in column A",
+        "placed here.",
+        (
+            "Ajoutez vos emplacements dans la première colonne : ils apparaissent aussitôt dans la liste de l’inventaire. Le nombre d’articles se calcule seul.",
+            "أضف أماكنك في العمود الأول فتظهر فورًا في قائمة المخزون. يُحسب عدد الأغراض تلقائيًا.",
+        ),
+    ),
     (
         "One event per workbook.",
         "figures recalculate live.",
@@ -1524,6 +1842,7 @@ NOTES: Tuple[Tuple[str, str, Pair], ...] = (
 )
 
 FILENAMES: Dict[str, str] = {  # French only: Arabic keeps the English file names.
+    "inventory_tracker.xlsx": "inventaire.xlsx",
     "shift_schedule.xlsx": "planning_des_equipes.xlsx",
     "kpi_report.xlsx": "indicateurs.xlsx",
     "crm_pipeline.xlsx": "pipeline_commercial.xlsx",

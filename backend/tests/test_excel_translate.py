@@ -259,6 +259,29 @@ CASES = [
             "tasks": [{"task": "~t", "due_date": "2030-01-15", "owner": "~a", "done": True}],
         },
     ),
+    ("inventory", {}),
+    (
+        "inventory",
+        {
+            "inventory_name": "~e",
+            "categories": ["~c"],
+            "locations": ["~l"],
+            "items": [
+                {
+                    "name": "~a",
+                    "category": "~c",
+                    "location": "~l",
+                    "quantity": 1,
+                    "min_stock": 2,
+                    "purchase_price": 30,
+                    "condition": "Good",
+                    "status": "Lent Out",
+                    "lent_to": "~p",
+                },
+                {"name": "~b", "status": "Sold"},
+            ],
+        },
+    ),
     ("shift_schedule", {"week_start": "2030-01-07"}),
     (
         "shift_schedule",
@@ -335,6 +358,9 @@ SAME = {
     "Source",
     "Total",
     "Type",
+    "Excellent",
+    "Garage",
+    "Notes",
     "Code",
     "Codes",
     "center",
@@ -487,6 +513,8 @@ def test_request_language(text, language):
         ("جدول لمتابعة الاشتراكات", "subscription_tracker"),
         ("Fais un plan de projet avec 5 tâches", "project_plan"),
         ("Suivi des ventes de ma boutique", "sales_tracker"),
+        ("Inventaire de mes appareils", "inventory"),
+        ("جرد أغراض المنزل", "inventory"),
         ("Un tableau pour organiser mon mariage", "event_planner"),
         ("جدول تنظيم حفل زفاف", "event_planner"),
         ("Planning des équipes de la semaine", "shift_schedule"),
@@ -735,3 +763,14 @@ def test_arabic_notes_have_an_arabic_heading(tmp_path):
     values = [str(cell.value) for row in load_workbook(path).worksheets[0] for cell in row]
     assert any(value.startswith("ملاحظات: ") for value in values)
     assert not any("Notes" in value for value in values)
+
+
+def test_items_use_the_translated_default_categories_and_places():
+    items = [{"name": "~a", "category": "Electronics", "location": "Home Office"}]
+    params = translate_categories({"items": items, "categories": ["Tools"]}, "fr", "Inventaire")
+    assert params["categories"] == ["Outils"]
+    assert params["items"][0] == {
+        "name": "~a",
+        "category": "Électronique",
+        "location": "Bureau",
+    }

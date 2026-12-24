@@ -168,6 +168,18 @@ def english_choices(value: Any) -> Any:
     }
 
 
+_CATEGORY_KEYS = {"category", "categories", "location", "locations"}
+
+
+def _known_category(text: str, language: str, request: str) -> str:
+    name = text.strip()
+    known = CATEGORIES.get(name.casefold())
+    if not known or re.search(rf"\b{re.escape(name)}\b", request, re.IGNORECASE):
+        return text
+    word = known[_LANGUAGES[language]]
+    return word[0].upper() + word[1:] if name[0].isupper() else word
+
+
 def translate_categories(value: Any, language: str, request: str) -> Any:
     """Params with common English categories translated, unless the user wrote them."""
     if language not in _LANGUAGES:
@@ -176,16 +188,17 @@ def translate_categories(value: Any, language: str, request: str) -> Any:
         return [translate_categories(item, language, request) for item in value]
     if not isinstance(value, dict):
         return value
-    result = {}
-    for key, item in value.items():
-        if key == "category" and isinstance(item, str):
-            name = item.strip()
-            known = CATEGORIES.get(name.casefold())
-            if known and not re.search(rf"\b{re.escape(name)}\b", request, re.IGNORECASE):
-                word = known[_LANGUAGES[language]]
-                item = word[0].upper() + word[1:] if name[0].isupper() else word
-        result[key] = translate_categories(item, language, request)
-    return result
+    return {
+        key: _known_category(item, language, request)
+        if key in _CATEGORY_KEYS and isinstance(item, str)
+        else [
+            _known_category(name, language, request) if isinstance(name, str) else name
+            for name in item
+        ]
+        if key in _CATEGORY_KEYS and isinstance(item, list)
+        else translate_categories(item, language, request)
+        for key, item in value.items()
+    }
 
 
 def translate_template(spec: dict, pattern: str, language: str, params: dict) -> dict:
