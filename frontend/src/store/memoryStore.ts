@@ -114,13 +114,25 @@ export const useMemoryStore = create<MemoryState>((set, get) => ({
   },
 
   deleteMemory: async (id) => {
+    const { memories, searchResults } = get();
+    const memory = memories.find((m) => m.id === id);
+    const result = searchResults.find((m) => m.id === id);
     // Optimistically remove
     set((s) => ({
       memories: s.memories.filter((m) => m.id !== id),
       searchResults: s.searchResults.filter((m) => m.id !== id),
     }));
     try {
-      await apiDeleteMemory(id);
+      if (!(await apiDeleteMemory(id))) {
+        // Still on the server: show it again instead of hiding it.
+        const restore = (list: MemoryItem[], item?: MemoryItem) =>
+          item && !list.some((m) => m.id === id) ? [...list, item] : list;
+        set((s) => ({
+          memories: restore(s.memories, memory),
+          searchResults: restore(s.searchResults, result),
+        }));
+        return;
+      }
       // Refresh categories
       const categories = await apiFetchCategories();
       set({ categories });
@@ -138,7 +150,7 @@ export const useMemoryStore = create<MemoryState>((set, get) => ({
       ),
     }));
     try {
-      await apiPinMemory(id, pinned);
+      if (!(await apiPinMemory(id, pinned))) throw new Error("Not pinned");
     } catch {
       // Revert on error
       set((s) => ({

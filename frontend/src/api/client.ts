@@ -649,7 +649,8 @@ export async function deleteConversation(
     const res = await fetch(`/api/conversations/${conversationId}`, {
       method: "DELETE",
     });
-    return res.ok;
+    // Already gone counts as deleted.
+    return res.ok || res.status === 404;
   } catch {
     return false;
   }

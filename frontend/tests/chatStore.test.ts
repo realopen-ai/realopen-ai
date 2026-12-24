@@ -404,6 +404,28 @@ test("deleteConversation() removes optimistically and clears the active id", asy
   }
 });
 
+test("deleteConversation() shows a conversation again when it could not be deleted", async () => {
+  reset({ conversations: [conversation("a"), conversation("b")] });
+  let status = 500;
+  const mock = installFetch(() => jsonResponse({}, status));
+  const ids = () =>
+    useChatStore
+      .getState()
+      .conversations.map((c) => c.id)
+      .sort();
+  try {
+    await useChatStore.getState().deleteConversation("a");
+    assert.deepEqual(ids(), ["a", "b"]);
+
+    // Already gone on the server: nothing to show again.
+    status = 404;
+    await useChatStore.getState().deleteConversation("a");
+    assert.deepEqual(ids(), ["b"]);
+  } finally {
+    mock.restore();
+  }
+});
+
 test("setActiveConversation() lazily loads messages once", async () => {
   reset({ conversations: [conversation("c1")] });
   let fetches = 0;

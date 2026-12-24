@@ -110,7 +110,8 @@ export async function deleteMemory(id: string): Promise<boolean> {
       method: "DELETE",
     });
     log(`   response  status=${res.status}  ok=${res.ok}`);
-    return res.ok;
+    // Already gone counts as deleted.
+    return res.ok || res.status === 404;
   } catch (err) {
     dbgError(`   ❌ deleteMemory error: ${err}`);
   }

@@ -217,44 +217,39 @@ test("deleteMemory() removes optimistically from list and search results", async
   }
 });
 
-test("deleteMemory() stays optimistic when the backend fails", async () => {
-  reset({ memories: [memory("m1")] });
-  const mock = installFetch(() => jsonResponse({}, 500));
+test("deleteMemory() shows a memory again when it could not be deleted", async () => {
+  reset({ memories: [memory("m1")], searchResults: [memory("m1")] });
+  let status = 500;
+  const mock = installFetch(() => jsonResponse({}, status));
   try {
     await useMemoryStore.getState().deleteMemory("m1");
-    // The removal is not reverted (a retry would be a duplicate delete).
+    assert.equal(useMemoryStore.getState().memories[0]?.id, "m1");
+    assert.equal(useMemoryStore.getState().searchResults[0]?.id, "m1");
+
+    // Already gone on the server: nothing to show again.
+    status = 404;
+    await useMemoryStore.getState().deleteMemory("m1");
     assert.deepEqual(useMemoryStore.getState().memories, []);
+    assert.deepEqual(useMemoryStore.getState().searchResults, []);
   } finally {
     mock.restore();
   }
 });
 
-test("pinMemory() failures never revert the optimistic update", async () => {
-  reset({
-    memories: [memory("m1")],
-    searchResults: [memory("m1")],
-  });
+test("pinMemory() is undone when it could not be saved", async () => {
+  reset({ memories: [memory("m1")], searchResults: [memory("m1")] });
   let transportError = false;
-  const mock = installFetch((url, init) => {
+  const mock = installFetch((url) => {
     assert.equal(url, "/api/memory/m1/pin");
-    assert.deepEqual(JSON.parse(String(init?.body)), { pinned: true });
     if (transportError) throw new TypeError("fetch failed");
     return jsonResponse({}, 500);
   });
   try {
-    await useMemoryStore.getState().pinMemory("m1", true);
-    // HTTP-level failure: pinMemory() resolves false, so the store's
-    // catch-based revert never runs — the optimistic pin stays until reload.
-    assert.equal(useMemoryStore.getState().memories[0].pinned, true);
-    assert.equal(useMemoryStore.getState().searchResults[0].pinned, true);
-
-    transportError = true;
-    await useMemoryStore.getState().pinMemory("m1", false);
-    // Transport-level failure keeps the optimistic value too: memoryClient
-    // catches the fetch error and resolves false instead of rejecting, so
-    // the store's revert branch is unreachable through the real client.
-    assert.equal(useMemoryStore.getState().memories[0].pinned, false);
-    assert.equal(useMemoryStore.getState().searchResults[0].pinned, false);
+    for (transportError of [false, true]) {
+      await useMemoryStore.getState().pinMemory("m1", true);
+      assert.equal(useMemoryStore.getState().memories[0].pinned, false);
+      assert.equal(useMemoryStore.getState().searchResults[0].pinned, false);
+    }
   } finally {
     mock.restore();
   }
