@@ -582,7 +582,8 @@ function CreateImages({
       (job) => job.state === "failed" && !seenErrors.current.has(job.id),
     );
     failures.forEach((job) => seenErrors.current.add(job.id));
-    if (failures.length) setError(errorText(failures[failures.length - 1]));
+    if (failures.length)
+      setError(errorText(failures[failures.length - 1].message));
     const results = jobs
       .flatMap((job) =>
         job.result && !seenResults.current.has(job.result.id)
