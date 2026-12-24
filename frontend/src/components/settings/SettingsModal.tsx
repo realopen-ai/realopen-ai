@@ -221,8 +221,10 @@ function ModuleRow({
                   {module.minimum_requirements && (
                     <span>
                       {" "}
-                      ({module.minimum_requirements.ram} GB RAM,{" "}
-                      {module.minimum_requirements.vram} GB VRAM)
+                      {t("settings.modules.minimumMemory", {
+                        ram: module.minimum_requirements.ram,
+                        vram: module.minimum_requirements.vram,
+                      })}
                     </span>
                   )}
                 </>

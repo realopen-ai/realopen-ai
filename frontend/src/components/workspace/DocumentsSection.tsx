@@ -180,17 +180,19 @@ function sortDocs(docs: DocumentDTO[], key: SortKey): DocumentDTO[] {
 // ─── RAG status line for cards ───────────────────────────────────────
 
 function RagStatus({ doc }: { doc: DocumentDTO }) {
+  useT();
   if (doc.digestion_status === "ready") {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-success">
-        <Check className="h-3 w-3" /> RAG: Indexed
+        <Check className="h-3 w-3" /> {t("workspace.documents.rag.indexed")}
       </span>
     );
   }
   if (doc.digestion_status === "digesting") {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-        <Loader2 className="h-3 w-3 animate-spin" /> RAG: Digesting…
+        <Loader2 className="h-3 w-3 animate-spin" />{" "}
+        {t("workspace.documents.rag.digesting")}
       </span>
     );
   }
@@ -200,20 +202,22 @@ function RagStatus({ doc }: { doc: DocumentDTO }) {
         className="inline-flex items-center gap-1 text-xs text-danger"
         title={doc.digestion_error ?? ""}
       >
-        <AlertCircle className="h-3 w-3" /> RAG: Failed
+        <AlertCircle className="h-3 w-3" />{" "}
+        {t("workspace.documents.rag.failed")}
       </span>
     );
   }
   if (doc.digestion_status === "not_indexed") {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-        <X className="h-3 w-3" /> RAG: Not indexed
+        <X className="h-3 w-3" /> {t("workspace.documents.rag.notIndexed")}
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-      <Loader2 className="h-3 w-3 animate-spin" /> RAG: Pending
+      <Loader2 className="h-3 w-3 animate-spin" />{" "}
+      {t("workspace.documents.rag.pending")}
     </span>
   );
 }
@@ -261,7 +265,7 @@ function DocumentCard({
         ) : (
           <img
             src={documentThumbnailUrl(doc.id)}
-            alt={`${doc.filename} preview`}
+            alt={t("workspace.documents.previewOf", { name: doc.filename })}
             loading="lazy"
             onError={() => setThumbError(true)}
             className="h-full w-full object-cover object-top"
@@ -581,9 +585,12 @@ function UploadDialog({
                 {t("workspace.documents.ready")}
               </p>
               <p className="text-muted-foreground">
-                {doneDoc.filename}: {doneDoc.total_chunks} chunks
+                {doneDoc.filename}:{" "}
+                {t("workspace.documents.chunkCount", {
+                  count: doneDoc.total_chunks,
+                })}
                 {doneDoc.total_images > 0
-                  ? `, ${doneDoc.total_images} images`
+                  ? `, ${t("workspace.documents.imageCount", { count: doneDoc.total_images })}`
                   : ""}
                 .
               </p>

@@ -599,7 +599,7 @@ export function Sidebar() {
           side="left"
           className="sidebar-mobile-sheet w-70 p-0 border-sidebar-border bg-sidebar-bg"
         >
-          <SheetTitle className="sr-only">Navigation</SheetTitle>
+          <SheetTitle className="sr-only">{t("sidebar.navigation")}</SheetTitle>
           {sidebarContent(false)}
         </SheetContent>
       </Sheet>
@@ -621,12 +621,13 @@ export function Sidebar() {
 }
 
 export function MobileMenuButton() {
+  const t = useT();
   const setSidebarMobileOpen = useUIStore((s) => s.setSidebarMobileOpen);
   return (
     <Button
       variant="ghost"
       size="icon"
-      aria-label="Open menu"
+      aria-label={t("sidebar.openMenu")}
       className="md:hidden text-muted-foreground hover:text-foreground"
       onClick={() => setSidebarMobileOpen(true)}
     >

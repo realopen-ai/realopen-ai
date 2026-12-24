@@ -278,7 +278,8 @@ export function SkillsTab() {
                   remarkPlugins={[remarkGfm]}
                   components={markdownCodeComponents}
                 >
-                  {selectedSkill.content || "_No instructions provided._"}
+                  {selectedSkill.content ||
+                    `_${t("brain.skills.noInstructions")}_`}
                 </ReactMarkdown>
               </div>
             </div>
@@ -591,7 +592,7 @@ export function SkillsTab() {
               <div className="absolute right-2.5 top-2.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                 <DropdownMenu>
                   <DropdownMenuTrigger
-                    aria-label={`Actions for ${skill.name}`}
+                    aria-label={t("common.actionsFor", { name: skill.name })}
                     className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 data-[state=open]:bg-secondary data-[state=open]:text-foreground"
                     onClick={(e) => e.stopPropagation()}
                   >

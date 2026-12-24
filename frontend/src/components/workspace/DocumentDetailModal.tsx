@@ -714,11 +714,11 @@ export function DocumentDetailModal({
             className="text-danger hover:bg-danger/10 hover:text-danger"
           >
             {deleting ? <Loader2 className="animate-spin" /> : <Trash2 />}
-            Delete
+            {t("workspace.common.delete")}
           </Button>
           <Button size="sm" onClick={() => downloadDocument(doc)}>
             <Download />
-            Download
+            {t("images.download")}
           </Button>
         </div>
       </div>

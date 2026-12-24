@@ -1,6 +1,7 @@
 import { isValidElement, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import { HighlightedCode } from "@/components/ui/HighlightedCode";
+import { useT } from "@/store/settingsStore";
 
 export function MarkdownCode({
   className,
@@ -14,6 +15,7 @@ export function MarkdownCode({
 }
 
 export function MarkdownPre({ children }: { children?: ReactNode }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   if (!isValidElement<{ className?: string; children?: ReactNode }>(children))
     return <pre>{children}</pre>;
@@ -41,15 +43,15 @@ export function MarkdownPre({ children }: { children?: ReactNode }) {
           type="button"
           onClick={() => void copy()}
           className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-muted-foreground hover:bg-surface-hover hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-          aria-label="Copy code"
-          title="Copy code"
+          aria-label={t("common.copyCode")}
+          title={t("common.copyCode")}
         >
           {copied ? (
             <Check className="h-3 w-3" />
           ) : (
             <Copy className="h-3 w-3" />
           )}
-          {copied ? "Copied" : "Copy"}
+          {t(copied ? "common.copied" : "common.copy")}
         </button>
       </div>
       {/* padding is enforced by .prose .chat-code-block pre (12px) in index.css */}

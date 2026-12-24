@@ -152,7 +152,7 @@ export function TemplatesSection() {
                     <button
                       onClick={() => handleSelect(tpl.id)}
                       className="block w-full text-left focus-visible:outline-none"
-                      aria-label={`Open ${tpl.display_name}`}
+                      aria-label={t("common.open", { name: tpl.display_name })}
                     >
                       <div className="aspect-video overflow-hidden bg-secondary">
                         {tpl.thumbnail ? (
@@ -185,7 +185,9 @@ export function TemplatesSection() {
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            aria-label={`Actions for ${tpl.display_name}`}
+                            aria-label={t("common.actionsFor", {
+                              name: tpl.display_name,
+                            })}
                             className="bg-background/80 backdrop-blur-sm"
                           >
                             <MoreHorizontal />

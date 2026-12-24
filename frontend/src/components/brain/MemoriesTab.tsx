@@ -607,7 +607,9 @@ export function MemoriesTab() {
           <div className="flex items-center justify-center py-12">
             <div className="flex flex-col items-center gap-3">
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-              <p className="text-xs text-muted-foreground">Loading...</p>
+              <p className="text-xs text-muted-foreground">
+                {t("learn.loading")}
+              </p>
             </div>
           </div>
         )}
@@ -617,7 +619,7 @@ export function MemoriesTab() {
           <div className="flex items-center justify-center py-8">
             <div className="flex items-center gap-2 text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span className="text-xs">Searching...</span>
+              <span className="text-xs">{t("globalSearch.loading")}</span>
             </div>
           </div>
         )}

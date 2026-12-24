@@ -353,7 +353,9 @@ export function VoiceTab() {
                   {deleteConfirmId === persona.id ? (
                     <>
                       <button
-                        aria-label={`Confirm delete ${persona.name}`}
+                        aria-label={t("settings.voice.confirmDeleteNamed", {
+                          name: persona.name,
+                        })}
                         title={t("settings.voice.confirmDelete")}
                         onClick={() => deletePersona(persona.id)}
                         className="rounded-md p-1.5 text-danger transition-colors hover:bg-danger/10"
@@ -361,7 +363,9 @@ export function VoiceTab() {
                         <Check className="w-3.5 h-3.5" />
                       </button>
                       <button
-                        aria-label={`Cancel deleting ${persona.name}`}
+                        aria-label={t("settings.voice.cancelDeleteNamed", {
+                          name: persona.name,
+                        })}
                         title={t("workspace.cancel")}
                         onClick={() => setDeleteConfirmId(null)}
                         className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-surface-hover"
@@ -372,7 +376,9 @@ export function VoiceTab() {
                   ) : (
                     <>
                       <button
-                        aria-label={`Edit ${persona.name}`}
+                        aria-label={t("settings.voice.editNamed", {
+                          name: persona.name,
+                        })}
                         title={t("settings.voice.editPersona")}
                         onClick={() => beginPersonaEdit(persona)}
                         className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
@@ -380,7 +386,9 @@ export function VoiceTab() {
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
                       <button
-                        aria-label={`Delete ${persona.name}`}
+                        aria-label={t("settings.voice.deleteNamed", {
+                          name: persona.name,
+                        })}
                         title={t("settings.voice.deletePersona")}
                         onClick={() => setDeleteConfirmId(persona.id)}
                         className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger"
