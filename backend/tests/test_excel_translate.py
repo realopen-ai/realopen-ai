@@ -22,6 +22,7 @@ from app.services.artifacts.excel_translate import (
 )
 from app.services.documents import libreoffice
 from app.services.patterns import PATTERN_BUILDERS
+from app.services.patterns.project_plan import coerce_project_plan_params
 
 LOAN = {"loan_amount": 20000, "annual_rate": 0.045, "term_months": 6, "start_date": "2026-01-01"}
 UNIT = {"fixed_costs": 1000, "price_per_unit": 9, "variable_cost_per_unit": 4}
@@ -427,10 +428,29 @@ async def test_choices_written_in_french_or_arabic_are_understood(
     )
 
 
+@pytest.mark.parametrize(
+    "status,progress,expected",
+    [
+        ("terminée", 1, ("Completed", 1)),
+        ("En cours", 0.5, ("In Progress", 0.5)),
+        ("en cours", 40, ("In Progress", 0.4)),
+        ("à faire", 1, ("Not Started", 0.01)),
+        ("مكتمل", 100, ("Completed", 1)),
+    ],
+)
+def test_task_statuses_and_progress(status, progress, expected):
+    task = {"name": "~a", "status": status, "progress": progress}
+    params = english_choices({"tasks": [task]})
+    (normalized,) = coerce_project_plan_params(params)["tasks"]
+    assert (normalized["status"], normalized["progress"]) == expected
+
+
 def test_every_translated_choice_is_understood():
     """What the app writes in a dropdown is also what it can read back."""
     keys = {"weekly": "cycle", "monthly": "cycle", "quarterly": "cycle", "yearly": "cycle"}
     keys |= {"Active": "status", "Cancelled": "status", "in": "direction", "out": "direction"}
+    keys |= {"Completed": "status", "Blocked": "status", "On Hold": "status"}
+    keys |= {"Not Started": "status", "Hourly": "basis", "Monthly": "basis"}
     keys |= {"Personal": "paid_by", "Company": "paid_by", "Yes": "billable", "No": "billable"}
     for choice, key in keys.items():
         for word in CHOICES[choice]:
