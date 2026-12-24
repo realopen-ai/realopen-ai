@@ -11,7 +11,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from filelock import FileLock, Timeout
-from PIL import Image
+from PIL import Image, ImageStat
 from pydantic import ValidationError
 from app.api import video as api
 from app.services.media import converter as media_converter, ffmpeg as media_ffmpeg
@@ -66,6 +66,60 @@ def client():
     app = FastAPI()
     app.include_router(api.router, prefix="/api")
     return TestClient(app)
+
+
+@pytest.fixture
+def noisy(isolated):
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        pytest.skip("FFmpeg is unavailable")
+    target = isolated / "noisy.mp4"
+    source = "color=gray:s=320x192:r=24:d=1,drawbox=x=160:w=160:h=192:color=0x505050:t=fill"
+    command = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i"]
+    command += [f"{source},noise=alls=20:allf=t", "-c:v", "libx264", "-crf", "8"]
+    subprocess.run([*command, "-pix_fmt", "yuv420p", str(target)], check=True)
+    return target
+
+
+def _noise_and_edge(data):
+    """How much a flat area varies, and the contrast around the vertical edge."""
+    image = Image.open(io.BytesIO(data)).convert("L")
+    flat = ImageStat.Stat(image.crop((20, 20, 140, 170))).stddev[0]
+    columns = image.crop((150, 0, 170, 192)).resize((20, 1), Image.Resampling.BOX)
+    levels = list(columns.tobytes())
+    return flat, max(levels) - min(levels)
+
+
+@pytest.mark.asyncio
+async def test_noise_reduction_and_sharpening(noisy):
+    asset = await video.publish(noisy)
+    measured = {}
+    for name, choice in {
+        "none": {},
+        "light": {"denoise": "light"},
+        "strong": {"denoise": "strong"},
+        "sharp": {"sharpen": "strong"},
+    }.items():
+        preview = await video.clean_up_preview(asset["id"], 0.9, **choice)
+        result = await video.edit(asset["id"], video.EditOptions(**choice))
+        assert result["recipe"].get("denoise") == choice.get("denoise", "off")
+        exported = await video.extract_frame(result["id"], 0.9, "png")
+        measured[name] = _noise_and_edge(preview), _noise_and_edge(exported)
+    for source in (0, 1):  # the preview, then the export
+        noise = {name: values[source][0] for name, values in measured.items()}
+        assert noise["strong"] < noise["light"] < 0.9 * noise["none"]
+        assert measured["sharp"][source][1] > measured["none"][source][1] + 3
+
+
+def test_clean_up_preview_endpoint(noisy):
+    asset = asyncio.run(video.publish(noisy))
+    url = f"/api/studio/video/assets/{asset['id']}/clean-up"
+    with client() as api_client:
+        for time in (0, 0.5, asset["duration"]):
+            reply = api_client.get(url, params={"time": time, "sharpen": "light"})
+            assert reply.status_code == 200 and reply.content.startswith(b"\xff\xd8")
+        assert api_client.get(url, params={"time": 9}).status_code == 422
+        assert api_client.get(url, params={"denoise": "extreme"}).status_code == 422
+        assert api_client.get(url.replace(asset["id"], str(uuid4()))).status_code == 422
 
 
 @pytest.mark.parametrize(

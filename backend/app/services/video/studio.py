@@ -68,6 +68,13 @@ class Color(BaseModel):
         ]
 
 
+Strength = Literal["off", "light", "strong"]
+# hqdn3d is fast enough for long videos, unlike nlmeans. Its default strength hardly
+# changes real noise. More sharpening than this draws halos around edges.
+DENOISE = {"light": "hqdn3d=8:6:12:9", "strong": "hqdn3d=16:12:24:18"}
+SHARPEN = {"light": "unsharp=5:5:0.5:5:5:0", "strong": "unsharp=5:5:1.1:5:5:0"}
+
+
 class EditOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
     start: float = Field(default=0, ge=0, le=1800, allow_inf_nan=False)
@@ -81,6 +88,8 @@ class EditOptions(BaseModel):
     scale: Literal["original", "720p"] = "original"
     captions: CaptionOptions | None = None
     color: Color | None = None
+    denoise: Strength = "off"
+    sharpen: Strength = "off"
 
     @model_validator(mode="after")
     def valid(self):
@@ -265,10 +274,15 @@ def edit_arguments(
         x = min(int(info["width"] * crop.x) // 2 * 2, info["width"] - width)
         y = min(int(info["height"] * crop.y) // 2 * 2, info["height"] - height)
         filters.append(f"crop={width}:{height}:{x}:{y}")
+    if options.denoise != "off":
+        filters.append(DENOISE[options.denoise])
     filters.append(f"setpts=(PTS-STARTPTS)/{options.speed}")
     if options.scale == "720p":
         filters.append("scale=-2:720:flags=lanczos")
     filters.append("pad=ceil(iw/2)*2:ceil(ih/2)*2")
+    if options.sharpen != "off":
+        # After resizing, which softens the picture.
+        filters.append(SHARPEN[options.sharpen])
     if options.color:
         filters.extend(options.color.filters(media_converter.color_labels(colors)))
     if options.captions and options.captions.mode == "burn":
@@ -464,6 +478,49 @@ async def edit(ident, options, progress=None):
                     ),
                 },
             )
+
+
+async def clean_up_preview(ident, position, denoise="off", sharpen="off"):
+    """One frame as the export will show it, without cropping or resizing."""
+    info = detail(ident)
+    if not math.isfinite(position) or not 0 <= position <= info["duration"]:
+        raise ValueError("Choose a frame inside the video")
+    # Noise reduction also compares neighbouring frames, so it needs a few of them.
+    start = max(0, min(position, info["duration"] - 0.1) - 0.5)
+    async with media_ffmpeg.slots:
+        with tempfile.TemporaryDirectory(prefix="studio-video-frame-") as directory:
+            target = Path(directory) / "frame.jpg"
+            filters = [
+                media_converter.label_filter(await media_converter.probe_colors(file(ident))),
+            ]
+            if denoise != "off":
+                filters.append(DENOISE[denoise])
+            if sharpen != "off":
+                filters.append(SHARPEN[sharpen])
+            await media_ffmpeg.run(
+                [
+                    "-protocol_whitelist",
+                    "file,pipe",
+                    "-format_whitelist",
+                    media_converter.DEMUXERS,
+                    "-ss",
+                    str(start),
+                    "-t",
+                    str(max(position - start, 0) + 0.001),
+                    "-i",
+                    str(file(ident)),
+                    "-map",
+                    "0:V:0",
+                    *media_converter.picture_options(filters, "jpeg"),
+                    "-update",
+                    "1",
+                    "-threads",
+                    "1",
+                    str(target),
+                ],
+                timeout=30,
+            )
+            return target.read_bytes()
 
 
 async def extract_frame(ident, position, format="png"):
