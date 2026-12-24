@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useCallback, useState } from "react";
 import {
   Monitor,
@@ -1090,11 +1091,7 @@ function HuggingFaceConnect({ pocket }: { pocket: boolean }) {
               setToken("");
               setConnected(true);
             } catch (cause) {
-              setError(
-                cause instanceof Error
-                  ? cause.message
-                  : t("setup.huggingface.failed"),
-              );
+              setError(errorText(cause, t("setup.huggingface.failed")));
             } finally {
               setBusy(false);
             }

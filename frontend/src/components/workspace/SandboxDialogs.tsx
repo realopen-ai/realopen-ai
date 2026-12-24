@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
 import { Cpu, Database, MemoryStick } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -104,7 +105,7 @@ export function CreateSandboxDialog({
       onOpenChange(false);
       setName("New workspace");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorText(cause));
     } finally {
       setSubmitting(false);
     }
@@ -216,7 +217,7 @@ export function DeleteSandboxDialog({
       await deleteSandbox(sandbox.id);
       onOpenChange(false);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorText(cause));
     } finally {
       setDeleting(false);
     }

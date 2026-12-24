@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useState, useSyncExternalStore } from "react";
 import {
   transcriptionQueue,
@@ -53,7 +54,7 @@ export function TranscriptionQueuePanel({
                 void transcriptionClient
                   .cancel(job.id)
                   .then(() => transcriptionQueue.refresh())
-                  .catch((e) => setError(e.message))
+                  .catch((e) => setError(errorText(e)))
               }
             >
               {t("common.cancel")}

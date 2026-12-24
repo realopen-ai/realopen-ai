@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ExternalLink, Loader2, X } from "lucide-react";
@@ -71,7 +72,7 @@ export function NotebookSourcePreview({
       })
       .catch((e) => {
         if (!controller.signal.aborted) {
-          setError(e.message);
+          setError(errorText(e));
           setLoading(false);
         }
       });
@@ -95,7 +96,7 @@ export function NotebookSourcePreview({
         if (!controller.signal.aborted) setRead(value);
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
+        if (!controller.signal.aborted) setError(errorText(e));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);

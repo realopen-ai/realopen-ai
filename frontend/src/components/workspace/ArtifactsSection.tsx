@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -49,7 +50,7 @@ function ArtifactList() {
       );
       setNext(result.next_offset);
     } catch (e) {
-      if (!signal?.aborted) setError(String(e));
+      if (!signal?.aborted) setError(errorText(e));
     } finally {
       if (!signal?.aborted) setBusy(false);
     }
@@ -137,7 +138,7 @@ function ArtifactEditor({ id }: { id: string }) {
         setDetail(result);
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(String(e));
+        if (!controller.signal.aborted) setError(errorText(e));
       })
       .finally(() => {
         if (!controller.signal.aborted) setBusy(false);
@@ -172,7 +173,7 @@ function ArtifactEditor({ id }: { id: string }) {
       }
     })()
       .catch((e) => {
-        if (!controller.signal.aborted) setError(String(e));
+        if (!controller.signal.aborted) setError(errorText(e));
       })
       .finally(() => {
         if (!controller.signal.aborted) setBusy(false);
@@ -204,7 +205,7 @@ function ArtifactEditor({ id }: { id: string }) {
       setDetail(result);
       select({ version: result.selected_version });
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }

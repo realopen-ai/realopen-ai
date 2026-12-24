@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import {
@@ -49,7 +50,7 @@ export function CardEditor({
       await onSave(input());
       onClose();
     } catch (error) {
-      setError(error instanceof Error ? error.message : t("learn.error"));
+      setError(errorText(error, t("learn.error")));
     } finally {
       setBusy(false);
     }
@@ -87,11 +88,7 @@ export function CardEditor({
                         (await flashcardsApi.rewrite(input(), action)).cards,
                       );
                     } catch (error) {
-                      setError(
-                        error instanceof Error
-                          ? error.message
-                          : t("learn.error"),
-                      );
+                      setError(errorText(error, t("learn.error")));
                     } finally {
                       setBusy(false);
                       setProposing(null);
@@ -129,9 +126,7 @@ export function CardEditor({
                     await onReplace?.(proposal);
                     onClose();
                   } catch (error) {
-                    setError(
-                      error instanceof Error ? error.message : t("learn.error"),
-                    );
+                    setError(errorText(error, t("learn.error")));
                   } finally {
                     setBusy(false);
                   }

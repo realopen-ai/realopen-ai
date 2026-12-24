@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, Pencil, Play, Square, Trash2 } from "lucide-react";
 import { voiceClient, type VoiceCatalog } from "@/api/voiceClient";
@@ -39,7 +40,7 @@ export function VoicePreview({
         if (!controller.signal.aborted) setCatalog(value);
       })
       .catch((reason) => {
-        if (!controller.signal.aborted) setError(reason.message);
+        if (!controller.signal.aborted) setError(errorText(reason));
       });
     return () => controller.abort();
   }, [active, refresh, voice]);
@@ -123,11 +124,7 @@ export function VoicePreview({
       }
     } catch (reason) {
       if (!controller.signal.aborted)
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : t("settings.voice.prepareError"),
-        );
+        setError(errorText(reason, t("settings.voice.prepareError")));
     } finally {
       if (operation.current === controller) {
         operation.current = null;
@@ -254,7 +251,7 @@ export function CustomVoices({
           setSupported(value.management_available);
       })
       .catch((reason) => {
-        if (!controller.signal.aborted) setError(reason.message);
+        if (!controller.signal.aborted) setError(errorText(reason));
       });
     return () => controller.abort();
   }, [check]);
@@ -277,11 +274,7 @@ export function CustomVoices({
       }
     } catch (reason) {
       if (mounted.current)
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : t("settings.voice.prepareError"),
-        );
+        setError(errorText(reason, t("settings.voice.prepareError")));
     } finally {
       if (mounted.current) setBusy(false);
     }

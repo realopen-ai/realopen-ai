@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { VideoCaptionControls } from "./VideoCaptionControls";
 import { VideoCaptionPreview } from "./VideoCaptionPreview";
@@ -270,7 +271,7 @@ export function VideoStudio({ active }: { active: boolean }) {
       setAssets(h.items);
       setMore(h.more);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     }
   }
   useEffect(() => {
@@ -319,7 +320,7 @@ export function VideoStudio({ active }: { active: boolean }) {
         if (live && revision === selectionRevision.current) choose(v);
       })
       .catch((e) => {
-        if (live) setError(e.message);
+        if (live) setError(errorText(e));
       });
     return () => {
       live = false;
@@ -343,7 +344,7 @@ export function VideoStudio({ active }: { active: boolean }) {
         ),
       )
       .catch((error) => {
-        if (!controller.signal.aborted) setError(error.message);
+        if (!controller.signal.aborted) setError(errorText(error));
       });
     return () => controller.abort();
   }, [params, active]);
@@ -371,7 +372,7 @@ export function VideoStudio({ active }: { active: boolean }) {
     try {
       await work();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }

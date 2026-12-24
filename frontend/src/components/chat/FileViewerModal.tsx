@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import {
   useCallback,
   useEffect,
@@ -167,7 +168,7 @@ export function FileViewerModal({
       })
       .catch((e: Error) => {
         if (cancelled) return;
-        setError(e.message || t("viewer.failed"));
+        setError(errorText(e, t("viewer.failed")));
         setLoading(false);
       });
 

@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { useEffect, useRef, useState } from "react";
 import { Sparkles, Loader2, Undo2 } from "lucide-react";
@@ -75,9 +76,7 @@ export function PromptEnhancer({
       setSuggestion(result.prompt);
     } catch (reason) {
       if (!controller.signal.aborted && currentPrompt.current === source)
-        setError(
-          reason instanceof Error ? reason.message : t("images.enhanceFailed"),
-        );
+        setError(errorText(reason, t("images.enhanceFailed")));
     } finally {
       if (active.current === controller) {
         active.current = null;

@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { BookOpen, Plus, Loader2, Search } from "lucide-react";
@@ -32,7 +33,7 @@ export function NotebooksList({ recent = false }: { recent?: boolean }) {
       .list(controller.signal)
       .then(setNotebooks)
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
+        if (!controller.signal.aborted) setError(errorText(e));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -146,7 +147,7 @@ export function NotebooksList({ recent = false }: { recent?: boolean }) {
                     const n = await notebooksApi.create(title.trim());
                     navigate(`/learn/notebooks/${n.id}`);
                   } catch (e) {
-                    setError((e as Error).message);
+                    setError(errorText(e));
                   } finally {
                     setBusy(false);
                   }
