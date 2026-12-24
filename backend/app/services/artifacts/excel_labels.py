@@ -103,6 +103,24 @@ SHEETS: Dict[str, Pair] = {
 
 # Values the formulas compare cells with. They change in both places, and even
 # when they come from the request.
+# Categories that a model tends to name in English, whatever the request.
+CATEGORIES: Dict[str, Pair] = {
+    "accommodation": ("hébergement", "إقامة"),
+    "lodging": ("hébergement", "إقامة"),
+    "hotel": ("hôtel", "فندق"),
+    "meal": ("repas", "وجبات"),
+    "meals": ("repas", "وجبات"),
+    "food": ("repas", "طعام"),
+    "transport": ("transport", "نقل"),
+    "transportation": ("transport", "نقل"),
+    "travel": ("déplacement", "سفر"),
+    "fuel": ("carburant", "وقود"),
+    "parking": ("parking", "موقف السيارات"),
+    "office supplies": ("fournitures de bureau", "لوازم مكتبية"),
+    "entertainment": ("loisirs", "ترفيه"),
+    "other": ("autre", "أخرى"),
+}
+
 CHOICES: Dict[str, Pair] = {
     "Personal": ("Personnel", "شخصي"),
     "Company": ("Entreprise", "الشركة"),

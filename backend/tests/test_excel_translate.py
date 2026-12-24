@@ -14,7 +14,11 @@ from app.services.artifacts.excel_labels import (
     SHEETS,
     TRANSLATED_PATTERNS,
 )
-from app.services.artifacts.excel_translate import request_language, translate_template
+from app.services.artifacts.excel_translate import (
+    request_language,
+    translate_categories,
+    translate_template,
+)
 from app.services.documents import libreoffice
 from app.services.patterns import PATTERN_BUILDERS
 
@@ -201,6 +205,56 @@ def test_request_language(text, language):
 )
 def test_french_and_arabic_requests_reach_the_templates(request_text, pattern):
     assert pattern in excel_gen._shortlist_patterns(request_text)
+
+
+@pytest.mark.parametrize(
+    "word", ["ميزانية", "لميزانية", "الميزانية", "للميزانية", "بالميزانية", "وميزانية", "ولميزانية"]
+)
+def test_arabic_words_are_found_with_their_prefixes(word):
+    brief = f"أنشئ ملف إكسل {word} شهرية"
+    assert excel_gen._PATTERN_GATE_RE.search(brief)
+    assert excel_gen._shortlist_patterns(brief)[0] == "budget"
+
+
+def test_arabic_prefixes_do_not_match_other_words():
+    assert "invoice" not in excel_gen._shortlist_patterns("قائمة الفواكه والخضروات")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "brief,language,name",
+    [
+        ("Crée une facture pour le client Atlas : 3 jours à 450 €", None, "French"),
+        ("Create an invoice for Atlas: 3 days at 450", "ar", "Arabic"),
+        ("Create an invoice for Atlas: 3 days at 450", None, None),
+    ],
+)
+async def test_the_model_is_asked_for_texts_in_the_language_of_the_request(
+    monkeypatch, brief, language, name
+):
+    asked = []
+
+    async def reply(messages, **kwargs):
+        asked.append(messages[-1]["content"])
+        return '{"pattern": "none", "params": {}}'
+
+    monkeypatch.setattr(excel_gen, "_call_llm", reply)
+    assert await excel_gen._try_pattern_spec(brief, "", language=language) is None
+    assert ("titles in" in asked[0]) == bool(name)
+    assert not name or f"titles in {name}" in asked[0]
+
+
+@pytest.mark.parametrize(
+    "language,expected",
+    [("fr", ["Hébergement", "repas", "Taxi", "Food"]), ("ar", ["إقامة", "وجبات", "Taxi", "Food"])],
+)
+def test_common_english_categories_are_translated_unless_the_user_wrote_them(language, expected):
+    names = ["Accommodation", "meals", "Taxi", "Food"]
+    params = {"expenses": [{"category": name, "amount": 5} for name in names]}
+    result = translate_categories(params, language, "Une note de frais, catégorie Food")
+    assert [row["category"] for row in result["expenses"]] == expected
+    assert params["expenses"][0]["category"] == "Accommodation"
+    assert translate_categories(params, "en", "") is params
 
 
 def test_tables_are_complete():

@@ -11,6 +11,7 @@ import re
 from typing import Any, Iterator, Optional, Set
 
 from app.services.artifacts.excel_labels import (
+    CATEGORIES,
     CHOICES,
     FILENAMES,
     FORMULA_TEXTS,
@@ -117,6 +118,26 @@ class _Translator:
         if key in _FORMULA_KEYS or _FORMULA_RE.match(value):
             return self.formula(value)
         return self.text(value)
+
+
+def translate_categories(value: Any, language: str, request: str) -> Any:
+    """Params with common English categories translated, unless the user wrote them."""
+    if language not in _LANGUAGES:
+        return value
+    if isinstance(value, list):
+        return [translate_categories(item, language, request) for item in value]
+    if not isinstance(value, dict):
+        return value
+    result = {}
+    for key, item in value.items():
+        if key == "category" and isinstance(item, str):
+            name = item.strip()
+            known = CATEGORIES.get(name.casefold())
+            if known and not re.search(rf"\b{re.escape(name)}\b", request, re.IGNORECASE):
+                word = known[_LANGUAGES[language]]
+                item = word[0].upper() + word[1:] if name[0].isupper() else word
+        result[key] = translate_categories(item, language, request)
+    return result
 
 
 def translate_template(spec: dict, pattern: str, language: str, params: dict) -> dict:

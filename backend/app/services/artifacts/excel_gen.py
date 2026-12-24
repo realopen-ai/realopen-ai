@@ -239,10 +239,12 @@ from app.services.artifacts.excel_columns import can_be_summed, read_column
 from app.services.artifacts.excel_series import can_continue, next_label
 from app.services.artifacts.excel_formulas import correct_formula, correct_sheet_names
 from app.services.artifacts.excel_labels import KEYWORDS as TRANSLATED_KEYWORDS
+from app.services.artifacts.excel_labels import TRANSLATED_PATTERNS
 from app.services.artifacts.excel_recalc import calculate, is_error
 from app.services.artifacts.excel_translate import (
     is_arabic,
     request_language,
+    translate_categories,
     translate_template,
 )
 from app.services.artifacts.report_evidence import fit_evidence
@@ -3526,8 +3528,12 @@ MAX_SHORTLIST = 10
 _ANY_DIGIT_RE = re.compile(r"\d")
 
 
-def _keyword_regex(keyword: str) -> re.Pattern:
-    """One routing keyword → a word-boundary regex.
+# Arabic writes "and", "for", "with" and "the" as part of the next word.
+_ARABIC_PREFIXES = "(?:[وف]?[بكل]?(?:ال|ل)?)"
+
+
+def _keyword_pattern(keyword: str) -> str:
+    """One routing keyword → a word-boundary pattern.
 
     Single words / stems match any English suffix ("budget" →
     "budgets", "budgeting"; "amortiz" → "amortization"), so pattern
@@ -3535,9 +3541,12 @@ def _keyword_regex(keyword: str) -> re.Pattern:
     verbatim.
     """
     esc = re.escape(keyword.strip().lower())
-    if " " in esc:
-        return re.compile(rf"\b{esc}\b", re.IGNORECASE)
-    return re.compile(rf"\b{esc}\w*", re.IGNORECASE)
+    prefix = _ARABIC_PREFIXES if is_arabic(keyword) else ""
+    return rf"\b{prefix}{esc}" + (r"\b" if " " in esc else r"\w*")
+
+
+def _keyword_regex(keyword: str) -> re.Pattern:
+    return re.compile(_keyword_pattern(keyword), re.IGNORECASE)
 
 
 # English keywords from each pattern, then the translated ones
@@ -3556,15 +3565,7 @@ _PATTERN_KEYWORD_RES: Dict[str, List[re.Pattern]] = {
 # Built dynamically from the pattern registry (each pattern carries
 # its own keywords now); with no keyword-bearing patterns it becomes
 # a never-match regex instead of an accidental match-everything "".
-_GATE_ALTS = [
-    (
-        rf"\b{re.escape(kw.strip().lower())}\w*"
-        if " " not in kw.strip()
-        else rf"\b{re.escape(kw.strip().lower())}\b"
-    )
-    for kws in _ROUTING_KEYWORDS.values()
-    for kw in kws
-]
+_GATE_ALTS = [_keyword_pattern(kw) for kws in _ROUTING_KEYWORDS.values() for kw in kws]
 _PATTERN_GATE_RE = re.compile(
     "|".join(sorted(set(_GATE_ALTS))) or r"(?!)",
     re.IGNORECASE,
@@ -3754,6 +3755,9 @@ def _build_pattern_spec(
     return None
 
 
+_LANGUAGE_NAMES = {"fr": "French", "ar": "Arabic"}
+
+
 async def _try_pattern_spec(
     brief: str,
     requirements: str,
@@ -3803,6 +3807,13 @@ async def _try_pattern_spec(
     user_content = f"Request: {brief}"
     if requirements and requirements.strip():
         user_content += f"\n\nAdditional requirements: {requirements.strip()}"
+    language = language or request_language(brief)
+    if language in _LANGUAGE_NAMES:
+        name = _LANGUAGE_NAMES[language]
+        user_content += (
+            f"\n\nWrite names, descriptions, categories and titles in {name}, with the words of "
+            "the request. Keep JSON keys and the listed choices exactly as given above."
+        )
     user_content += "\n\nRespond with the JSON routing object now."
 
     try:
@@ -3856,6 +3867,11 @@ async def _try_pattern_spec(
             )
             build_params = params
 
+    if pattern in TRANSLATED_PATTERNS:
+        words = f"{brief}\n{requirements}"
+        build_params = translate_categories(build_params, language, words)
+        params = translate_categories(params, language, words)
+
     spec = _build_pattern_spec(builder, pattern, build_params, params)
     if spec is None:
         return None
@@ -3872,7 +3888,7 @@ async def _try_pattern_spec(
     normalized = translate_template(
         _normalize_spec(spec),
         pattern,
-        language or request_language(brief),
+        language,
         build_params,
     )
     _log(
