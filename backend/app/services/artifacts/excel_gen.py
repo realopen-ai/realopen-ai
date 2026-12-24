@@ -210,6 +210,7 @@ import logging
 import re
 import time
 import uuid
+from copy import copy
 from datetime import date as _date, datetime as _datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -4076,7 +4077,8 @@ class _SheetWriter:
                 font=Font(
                     size=block["font_size"],
                     bold=block["bold"],
-                    italic=block["italic"],
+                    # Slanted Arabic letters are hard to read.
+                    italic=block["italic"] and not is_arabic(block["text"]),
                     color=block["font_color"] or INK,
                 ),
                 align=Alignment(wrap_text=block["wrap"], vertical="center"),
@@ -4353,7 +4355,7 @@ class _SheetWriter:
         row = max(self.max_row + 2, 1)
         cell = self.ws.cell(row=row, column=1)
         cell.value = f"{'ملاحظات' if is_arabic(notes) else 'Notes'}: {notes}"
-        cell.font = Font(size=10, italic=True, color=MUTED)
+        cell.font = Font(size=10, italic=not is_arabic(notes), color=MUTED)
         self.long_texts.append(cell)
         self._track(row, 1, 0)  # its length must not widen the column
 
@@ -4692,6 +4694,7 @@ class _SheetWriter:
                 continue
         self._show_cut_off_texts()
         self._wrap_long_texts()
+        self._read_arabic_from_the_right()
 
         if spec.get("freeze_panes"):
             self.ws.freeze_panes = spec["freeze_panes"]
@@ -4736,6 +4739,19 @@ class _SheetWriter:
     def _width(self, column: int) -> float:
         dimension = self.ws.column_dimensions.get(get_column_letter(column))
         return dimension.width if dimension else DEFAULT_COLUMN_WIDTH
+
+    def _read_arabic_from_the_right(self) -> None:
+        """Keep full stops and foreign names in Arabic texts in their place.
+
+        Without a direction, a text that starts with a Latin name or a digit
+        is laid out from the left.
+        """
+        for row in self.ws.iter_rows():
+            for cell in row:
+                if cell.data_type == "s" and is_arabic(cell.value):
+                    alignment = copy(cell.alignment)
+                    alignment.readingOrder = 2
+                    cell.alignment = alignment
 
     def _wrap_long_texts(self) -> None:
         """Wrap notes and headings that are longer than the tables are wide.

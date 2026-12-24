@@ -70,3 +70,12 @@ def test_long_heading_never_covers_the_cell_next_to_it(tmp_path):
     sheet = build(tmp_path, text_blocks=blocks)
     assert sheet["C1"].value in ("2026", 2026)
     assert area(sheet, sheet["A1"]).max_col == 2
+
+
+def test_arabic_texts_read_from_the_right(tmp_path):
+    blocks = [{"cell": "A1", "text": "2026 — ميزانية", "italic": True}]
+    sheet = build(tmp_path, notes="القيم مأخوذة من الجدول.", text_blocks=blocks)
+    assert sheet["A1"].alignment.readingOrder == note(sheet).alignment.readingOrder == 2
+    assert not sheet["A1"].font.italic and not note(sheet).font.italic
+    assert not sheet["A3"].alignment.readingOrder
+    assert note(build(tmp_path, notes="Amounts in euros.")).font.italic
