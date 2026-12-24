@@ -20,6 +20,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
+from app.services.artifacts.excel_translate import is_arabic, request_language
 from app.services.artifacts.pptx_slides import (
     COVER_TEXT,
     Slide,
@@ -326,10 +327,18 @@ def _blank_layout(prs):
 # ── Text fitting ──────────────────────────────────────────────────────
 
 
+# Arabic letters differ more in width than Latin ones. Vowel marks take no room.
+_ARABIC_WIDTHS = {
+    **dict.fromkeys("سشصض", 1.0),
+    **dict.fromkeys("اأإآلدذرزوؤ", 0.4),
+    **dict.fromkeys(map(chr, range(0x064B, 0x0653)), 0.0),
+}
+
+
 def _text_width(text: str, size: float, bold: bool = False) -> float:
     """Estimated width in inches, slightly generous on purpose."""
     units = sum(
-        1.0 if ord(char) > 0x2E7F else 0.3 if char in " .,:;'|!ilj()[]" else 0.62
+        _ARABIC_WIDTHS.get(char, 0.64) if "\u0620" <= char <= "\u0652" else 1.0 if ord(char) > 0x2E7F else 0.3 if char in " .,:;'|!ilj()[]" else 0.62
         if char.isupper() or char in "mwMW%@" else 0.53
         for char in text
     )
@@ -1079,6 +1088,39 @@ def _set_office_theme(prs, theme: ThemeSpec) -> None:
         )
 
 
+def _reads_right_to_left(slides: list[Slide]) -> bool:
+    """Whether most of the deck's text is in Arabic."""
+    texts = [text for sd in slides for text in (sd.title, *sd.texts())]
+    return request_language(" ".join(texts)) == "ar"
+
+
+def _mirror(slide) -> None:
+    """Turn a slide drawn from left to right into one read from the right."""
+    for shape in slide.shapes:
+        shape.left = _SLIDE_W - shape.left - shape.width
+        if shape.has_table:
+            # The columns themselves, as LibreOffice ignores the table's direction.
+            table = shape.table._tbl
+            for row in (table.tblGrid, *table.tr_lst):
+                cells = [item for item in row if item.tag in (qn("a:gridCol"), qn("a:tc"))]
+                for cell in cells:
+                    row.insert(0, cell)
+            frames = [cell.text_frame for cell in shape.table.iter_cells()]
+        else:
+            frames = [shape.text_frame] if shape.has_text_frame else []
+        for paragraph in (paragraph for frame in frames for paragraph in frame.paragraphs):
+            if any(run.font.name == _CODE_FONT for run in paragraph.runs):
+                continue
+            properties = paragraph._p.get_or_add_pPr()
+            if paragraph.alignment != PP_ALIGN.CENTER:
+                # The page number moves to the left. Digits in a table stay lined up.
+                page = paragraph.alignment == PP_ALIGN.RIGHT and not shape.has_table
+                paragraph.alignment = PP_ALIGN.LEFT if page else PP_ALIGN.RIGHT
+            # "2 / 10" would be read as "10 / 2".
+            if is_arabic(paragraph.text) or properties.get("marL"):
+                properties.set("rtl", "1")
+
+
 def _render_deck(
     slides: list[Slide], theme: ThemeSpec, topic: str, output_path: Path
 ) -> None:
@@ -1094,6 +1136,7 @@ def _render_deck(
     total = len(slides)
     end = _deck_end(slides)
     deck_name = _sanitize_text(slides[0].title) if slides else ""
+    right_to_left = _reads_right_to_left(slides)
     section_no = 0
     section = ""
 
@@ -1117,6 +1160,8 @@ def _render_deck(
             _draw_content_slide(slide, sd, theme, section=section, closing=closing)
             page_theme = theme.inverted() if closing and not sd.has_visuals else theme
             _draw_footer(slide, page_theme, deck_name or topic, i + 1, total)
+        if right_to_left:
+            _mirror(slide)
         if sd.notes:
             _set_notes(slide, sd.notes)
 
