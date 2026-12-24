@@ -317,7 +317,7 @@ function NoteDetail({ id }: { id: string }) {
           else navigate("/learn/notes");
         }}
       >
-        <ArrowLeft />
+        <ArrowLeft className="rtl:rotate-180" />
         {t("learn.notes")}
       </Button>
       <div className="my-4">

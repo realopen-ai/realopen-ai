@@ -140,12 +140,12 @@ function SourceCards({
     <div className="mt-1">
       <button
         onClick={() => setExpanded((v) => !v)}
-        className="w-full flex items-center gap-1.5 py-1 text-left text-muted-foreground hover:text-foreground transition-colors rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        className="w-full flex items-center gap-1.5 py-1 text-start text-muted-foreground hover:text-foreground transition-colors rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
       >
         {expanded ? (
           <ChevronDown className="w-3 h-3 shrink-0" />
         ) : (
-          <ChevronRight className="w-3 h-3 shrink-0" />
+          <ChevronRight className="rtl:rotate-180 w-3 h-3 shrink-0" />
         )}
         <Quote className="w-3 h-3 shrink-0" />
         <span className="text-[12px] font-medium">
@@ -161,7 +161,7 @@ function SourceCards({
 
       {/* Source rows */}
       {expanded && (
-        <div className="mt-1 ml-4.5 rounded-lg bg-background/60 divide-y divide-border/40 overflow-hidden">
+        <div className="mt-1 ms-4.5 rounded-lg bg-background/60 divide-y divide-border/40 overflow-hidden">
           {sources.map((s, i) => {
             const isOpen = openIdx === i;
             const locationParts: string[] = [];
@@ -184,12 +184,12 @@ function SourceCards({
                 {/* Row header */}
                 <button
                   onClick={() => setOpenIdx(isOpen ? null : i)}
-                  className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left hover:bg-surface-hover/60 transition-colors"
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 text-start hover:bg-surface-hover/60 transition-colors"
                 >
                   {isOpen ? (
                     <ChevronDown className="w-3 h-3 text-muted-foreground shrink-0" />
                   ) : (
-                    <ChevronRight className="w-3 h-3 text-muted-foreground shrink-0" />
+                    <ChevronRight className="rtl:rotate-180 w-3 h-3 text-muted-foreground shrink-0" />
                   )}
                   <FileText className="w-3 h-3 text-muted-foreground/70 shrink-0" />
                   <span
@@ -339,7 +339,7 @@ function ThinkingBlockView({ block }: { block: MessageBlock }) {
     <div className="mb-2">
       <button
         onClick={() => setExpanded(!expanded)}
-        className="flex items-center gap-1.5 py-1 w-full text-left cursor-pointer rounded-md text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        className="flex items-center gap-1.5 py-1 w-full text-start cursor-pointer rounded-md text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
         style={{ fontSize: "var(--app-font-size)" }}
         aria-expanded={expanded}
       >
@@ -357,11 +357,11 @@ function ThinkingBlockView({ block }: { block: MessageBlock }) {
         {expanded ? (
           <ChevronDown className="w-3 h-3 shrink-0" />
         ) : (
-          <ChevronRight className="w-3 h-3 shrink-0" />
+          <ChevronRight className="rtl:rotate-180 w-3 h-3 shrink-0" />
         )}
       </button>
       {expanded && (
-        <div className="ml-1 mt-1 border-l-2 border-border/60 pl-3 animate-fade-in">
+        <div className="ms-1 mt-1 border-s-2 border-border/60 ps-3 animate-fade-in">
           <p
             dir={textDirection(block.content)}
             className="text-[13px] text-muted-foreground leading-relaxed whitespace-pre-wrap"
@@ -740,7 +740,7 @@ function ToolCallBlockView({
       {/* Activity row — click to toggle details */}
       <button
         onClick={() => setExpanded(!isExpanded)}
-        className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-secondary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start transition-colors hover:bg-secondary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
         aria-expanded={isExpanded}
       >
         {/* Status icon — colored only for terminal states */}
@@ -782,7 +782,7 @@ function ToolCallBlockView({
         {isExpanded ? (
           <ChevronDown className="w-3 h-3 text-muted-foreground/80 shrink-0" />
         ) : (
-          <ChevronRight className="w-3 h-3 text-muted-foreground/80 shrink-0" />
+          <ChevronRight className="rtl:rotate-180 w-3 h-3 text-muted-foreground/80 shrink-0" />
         )}
       </button>
 
@@ -791,7 +791,7 @@ function ToolCallBlockView({
       {isExpanded && (
         <div
           className={cn(
-            "ml-5 mt-0.5 mb-1 rounded-lg bg-secondary px-3 py-2.5",
+            "ms-5 mt-0.5 mb-1 rounded-lg bg-secondary px-3 py-2.5",
             tc.type !== "video_gen" && "max-h-96 overflow-y-auto",
           )}
         >
@@ -1019,7 +1019,7 @@ function ToolOutputDetail({ tc }: { tc: ToolCallResult }) {
         {page.count ? (
           <div
             dir="ltr"
-            className="max-h-64 overflow-auto rounded-md bg-background/50 p-2 text-left"
+            className="max-h-64 overflow-auto rounded-md bg-background/50 p-2 text-start"
           >
             {page.isJson ? (
               <pre className="font-mono text-[11.5px] leading-relaxed">
@@ -1086,7 +1086,7 @@ function ToolAccessDetail({ tc }: { tc: ToolCallResult }) {
       {!access.requested.length && tc.output && (
         <pre
           dir="ltr"
-          className="whitespace-pre-wrap break-words text-left text-muted-foreground"
+          className="whitespace-pre-wrap break-words text-start text-muted-foreground"
         >
           {tc.output}
         </pre>
@@ -1744,7 +1744,7 @@ function ReportDeliverableBadge({
       <a
         href={downloadUrl}
         download={filename}
-        className="flex items-center gap-2.5 flex-1 min-w-0 pl-1.5 pr-1 py-1.5 cursor-pointer"
+        className="flex items-center gap-2.5 flex-1 min-w-0 ps-1.5 pe-1 py-1.5 cursor-pointer"
         title={translate("tool.detail.downloadFile", { filename })}
       >
         <span className="flex h-7 w-7 items-center justify-center rounded-md bg-secondary text-muted-foreground shrink-0">
@@ -1761,7 +1761,7 @@ function ReportDeliverableBadge({
       </a>
 
       {/* Action buttons — separate from download link */}
-      <div className="flex items-center gap-0.5 pr-1 shrink-0">
+      <div className="flex items-center gap-0.5 pe-1 shrink-0">
         {canView && (
           <button
             onClick={onView}
@@ -2462,7 +2462,7 @@ export function MessageBubble({
                     aria-label={translate("message.previousPrompt")}
                     className="rounded p-1 hover:bg-surface-hover disabled:opacity-35"
                   >
-                    <ChevronLeft className="h-3.5 w-3.5" />
+                    <ChevronLeft className="rtl:rotate-180 h-3.5 w-3.5" />
                   </button>
                   <span aria-live="polite">
                     {promptIndex + 1} / {message.promptVersions!.length}
@@ -2477,7 +2477,7 @@ export function MessageBubble({
                     aria-label={translate("message.nextPrompt")}
                     className="rounded p-1 hover:bg-surface-hover disabled:opacity-35"
                   >
-                    <ChevronRight className="h-3.5 w-3.5" />
+                    <ChevronRight className="rtl:rotate-180 h-3.5 w-3.5" />
                   </button>
                 </div>
               )}
@@ -2771,7 +2771,7 @@ export function MessageBubble({
                   void selectVersion((message.responseVersionIndex ?? 0) - 1)
                 }
               >
-                <ChevronLeft className="h-3.5 w-3.5" />
+                <ChevronLeft className="rtl:rotate-180 h-3.5 w-3.5" />
               </button>
               <span aria-live="polite">
                 {(message.responseVersionIndex ?? 0) + 1} /{" "}
@@ -2790,7 +2790,7 @@ export function MessageBubble({
                   void selectVersion((message.responseVersionIndex ?? 0) + 1)
                 }
               >
-                <ChevronRight className="h-3.5 w-3.5" />
+                <ChevronRight className="rtl:rotate-180 h-3.5 w-3.5" />
               </button>
             </div>
           )}
@@ -2801,14 +2801,14 @@ export function MessageBubble({
           )}
           {message.modality === "voice" && (
             <span
-              className="ml-1 inline-flex items-center select-none text-muted-foreground/70"
+              className="ms-1 inline-flex items-center select-none text-muted-foreground/70"
               title={t("voice.message.voiceSent")}
             >
               <Mic className="w-3 h-3" />
             </span>
           )}
           {responseTime && (
-            <span className="text-[11px] text-muted-foreground/70 ml-1.5 select-none tabular-nums">
+            <span className="text-[11px] text-muted-foreground/70 ms-1.5 select-none tabular-nums">
               {responseTime}
             </span>
           )}

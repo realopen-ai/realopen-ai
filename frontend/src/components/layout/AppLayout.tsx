@@ -343,7 +343,7 @@ export function AppLayout() {
           </Group>
 
           {!panelOpen && !fullWidthPage && (
-            <div className="flex shrink-0 items-start justify-center pt-2 pr-1 pl-0.5">
+            <div className="flex shrink-0 items-start justify-center pt-2 pe-1 ps-0.5">
               <RightPanelToggle />
             </div>
           )}
@@ -387,7 +387,7 @@ export function AppLayout() {
               <div className="flex-1 flex flex-col bg-card">
                 <div className="flex h-11 items-center border-b border-border/60 px-2">
                   <MobileMenuButton />
-                  <h2 className="ml-1 text-[13.5px] font-medium text-foreground">
+                  <h2 className="ms-1 text-[13.5px] font-medium text-foreground">
                     {t("panel.fileExplorer")}
                   </h2>
                 </div>
@@ -406,7 +406,7 @@ export function AppLayout() {
               <div className="flex-1 flex flex-col bg-card">
                 <div className="flex h-11 items-center border-b border-border/60 px-2">
                   <MobileMenuButton />
-                  <h2 className="ml-1 text-[13.5px] font-medium text-foreground">
+                  <h2 className="ms-1 text-[13.5px] font-medium text-foreground">
                     {t("panel.terminal")}
                   </h2>
                 </div>

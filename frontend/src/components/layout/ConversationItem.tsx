@@ -134,7 +134,7 @@ export function ConversationItem({
             )}
           >
             {active && (
-              <span className="absolute left-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
+              <span className="absolute start-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
             )}
             {leadIcon}
           </div>
