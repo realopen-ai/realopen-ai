@@ -12,8 +12,13 @@ const browser = (...languages: string[]) =>
     configurable: true,
     value: { languages },
   });
-const { formatBytes, formatDate, formatDateTime, formatNumber } =
-  await import("../src/lib/format.ts");
+const {
+  formatBytes,
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  formatRelative,
+} = await import("../src/lib/format.ts");
 const { useSettingsStore } = await import("../src/store/settingsStore.ts");
 
 const plain = (text: string) =>
@@ -46,6 +51,22 @@ test("empty and broken dates and unknown time zones do not fail", () => {
   assert.equal(formatDate("not a date"), "—");
   assert.equal(formatDateTime(day, "Nowhere/City"), formatDateTime(day));
   assert.match(formatDateTime("2025-12-23T15:05:00Z", "Asia/Tokyo"), /24/);
+});
+
+test("elapsed time follows the app language", () => {
+  browser("en-US");
+  const ago = (minutes: number) =>
+    plain(formatRelative(Date.now() - minutes * 60_000 - 1000));
+  speak("en");
+  assert.deepEqual([0, 1, 125, 1500].map(ago), [
+    "now",
+    "1 minute ago",
+    "2 hours ago",
+    "yesterday",
+  ]);
+  speak("fr");
+  assert.equal(ago(5), "il y a 5 minutes");
+  assert.equal(formatRelative(0), "—");
 });
 
 test("sizes and numbers follow the app language", () => {

@@ -38,6 +38,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { LoadError } from "@/components/ui/LoadError";
 import { useToolsStore } from "@/store/toolsStore";
 import { useAiStore } from "@/store/aiStore";
 import { serverText, useT } from "@/store/settingsStore";
@@ -503,6 +504,7 @@ export function ToolsTab({
   const tools = useToolsStore((s) => s.tools);
   const isLoading = useToolsStore((s) => s.isLoading);
   const load = useToolsStore((s) => s.load);
+  const loadError = useToolsStore((s) => s.loadError);
 
   useEffect(() => {
     load();
@@ -539,7 +541,10 @@ export function ToolsTab({
         ))}
       </div>
 
-      {!isLoading && tools.length === 0 && (
+      {!isLoading && loadError && (
+        <LoadError error={loadError} onRetry={() => void load()} />
+      )}
+      {!isLoading && !loadError && tools.length === 0 && (
         <EmptyState icon={<Wrench />} title={t("brain.tools.empty")} />
       )}
     </div>

@@ -32,6 +32,7 @@ export function visibleWorkspaceTree(nodes: FileNode[]): FileNode[] {
     }));
 }
 export interface Sandbox {
+  last_active_at?: string | null;
   id: string;
   name: string;
   status: string;

@@ -73,6 +73,18 @@ test("load() fetches the tool list and clears the loading flag", async () => {
   }
 });
 
+test("load() keeps the reason when the tools cannot be read", async () => {
+  reset();
+  const mock = installFetch(() => jsonResponse({}, 503));
+  try {
+    await useToolsStore.getState().load();
+    assert.equal(useToolsStore.getState().loadError, "HTTP 503");
+    assert.equal(useToolsStore.getState().isLoading, false);
+  } finally {
+    mock.restore();
+  }
+});
+
 test("updateConfig() PUTs the config and swaps in the server's tool row", async () => {
   reset();
   const updatedTool = {

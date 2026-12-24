@@ -73,19 +73,12 @@ export interface ToolInfo {
 
 // ─── API calls ──────────────────────────────────────────────────────
 
+/** Fails when the server does not answer, so that is not taken for "none". */
 export async function fetchTools(): Promise<ToolInfo[]> {
   log("➡️  fetchTools  url=/api/tools");
-  try {
-    const res = await fetch("/api/tools");
-    if (res.ok) {
-      const data = await res.json();
-      return data.tools ?? [];
-    }
-    dbgError(`   ❌ fetchTools NOT OK  status=${res.status}`);
-  } catch (err) {
-    dbgError(`   ❌ fetchTools error: ${err}`);
-  }
-  return [];
+  const res = await fetch("/api/tools");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()).tools ?? [];
 }
 
 export async function fetchTool(toolName: string): Promise<ToolInfo | null> {

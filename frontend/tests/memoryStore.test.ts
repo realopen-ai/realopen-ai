@@ -78,6 +78,38 @@ test("loadMemories() passes the active category as a query parameter", async () 
   }
 });
 
+test("a slow list or search does not replace a newer one", async () => {
+  reset();
+  const answers: (() => void)[] = [];
+  const mock = installFetch(
+    (_url, init) =>
+      new Promise<Response>((resolve) => {
+        const body = init?.body ? JSON.parse(String(init.body)).query : null;
+        const id = body ?? `list-${answers.length}`;
+        answers.push(() => resolve(jsonResponse({ memories: [memory(id)] })));
+      }),
+  );
+  try {
+    const { loadMemories, searchMemories, clearSearch } =
+      useMemoryStore.getState();
+    const lists = [loadMemories(), loadMemories()];
+    answers[1]();
+    await lists[1];
+    answers[0]();
+    await lists[0];
+    assert.equal(useMemoryStore.getState().memories[0].id, "list-1");
+
+    const search = searchMemories("old");
+    clearSearch();
+    answers[2]();
+    await search;
+    assert.deepEqual(useMemoryStore.getState().searchResults, []);
+    assert.equal(useMemoryStore.getState().isSearching, false);
+  } finally {
+    mock.restore();
+  }
+});
+
 test("loadMemories() survives a failing backend", async () => {
   reset();
   const mock = installFetch(() => jsonResponse({}, 500));
@@ -85,6 +117,7 @@ test("loadMemories() survives a failing backend", async () => {
     await useMemoryStore.getState().loadMemories();
     assert.equal(useMemoryStore.getState().isLoading, false);
     assert.deepEqual(useMemoryStore.getState().memories, []);
+    assert.equal(useMemoryStore.getState().loadError, "HTTP 500");
   } finally {
     mock.restore();
   }
@@ -317,9 +350,10 @@ test("searchMemories() stores the query, results, and clears on failure", async 
     assert.equal(useMemoryStore.getState().isSearching, false);
 
     ok = false;
-    await useMemoryStore.getState().searchMemories("tea");
+    await useMemoryStore.getState().searchMemories("tea", "preference");
     assert.deepEqual(useMemoryStore.getState().searchResults, []);
     assert.equal(useMemoryStore.getState().isSearching, false);
+    assert.equal(useMemoryStore.getState().searchError, "HTTP 500");
   } finally {
     mock.restore();
   }
@@ -341,7 +375,7 @@ test("auditMemories() reloads memories and categories after a successful audit",
     });
   });
   try {
-    await useMemoryStore.getState().auditMemories();
+    assert.equal(await useMemoryStore.getState().auditMemories(), 2);
     assert.deepEqual(
       useMemoryStore.getState().memories.map((m) => m.id),
       ["fresh"],
@@ -364,7 +398,7 @@ test("auditMemories() skips the reload when nothing was audited", async () => {
   reset({ memories: [memory("m1")] });
   const mock = installFetch(() => jsonResponse({}, 500));
   try {
-    await useMemoryStore.getState().auditMemories();
+    assert.equal(await useMemoryStore.getState().auditMemories(), null);
     assert.equal(useMemoryStore.getState().isAuditing, false);
     assert.deepEqual(
       useMemoryStore.getState().memories.map((m) => m.id),
