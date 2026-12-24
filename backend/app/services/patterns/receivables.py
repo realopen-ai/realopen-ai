@@ -216,7 +216,7 @@ def build_receivables_spec(params: dict) -> dict:
                 inv["amount"],
                 inv["paid_amount"],
                 f"=E{r}-F{r}",
-                f'=IF(D{r}="",0,MAX(0,$B$2-D{r}))',
+                f'=IF(OR(D{r}="",F{r}>=E{r}),0,MAX(0,$B$2-D{r}))',
                 (
                     f'=IF(F{r}>=E{r},"Paid",'
                     f'IF(F{r}>0,"Partial",'
@@ -239,7 +239,7 @@ def build_receivables_spec(params: dict) -> dict:
                     None,
                     None,
                     f'=IF($E{r}="","",E{r}-F{r})',
-                    f'=IF($D{r}="","",MAX(0,$B$2-$D{r}))',
+                    f'=IF($D{r}="","",IF(AND($E{r}<>"",$F{r}>=$E{r}),0,MAX(0,$B$2-$D{r})))',
                     (
                         f'=IF(OR($A{r}="",$E{r}=""),"",'
                         f'IF(F{r}>=E{r},"Paid",'

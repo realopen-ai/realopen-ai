@@ -667,13 +667,13 @@ class TestReceivablesBuilder:
         ]
         # per-invoice formulas pin to their own rendered rows (5..8)
         assert table["rows"][0][6] == "=E5-F5"
-        assert table["rows"][0][7] == '=IF(D5="",0,MAX(0,$B$2-D5))'
+        assert table["rows"][0][7] == '=IF(OR(D5="",F5>=E5),0,MAX(0,$B$2-D5))'
         assert table["rows"][0][8] == (
             '=IF(F5>=E5,"Paid",IF(F5>0,"Partial",'
             'IF(AND(D5<>"",D5<$B$2),"Overdue","Current")))'
         )
         assert table["rows"][3][6] == "=E8-F8"
-        assert table["rows"][3][7] == '=IF(D8="",0,MAX(0,$B$2-D8))'
+        assert table["rows"][3][7] == '=IF(OR(D8="",F8>=E8),0,MAX(0,$B$2-D8))'
         assert table["total_row"][4] == "=SUM(E5:E8)"
         assert table["total_row"][5] == "=SUM(F5:F8)"
         assert table["total_row"][6] == "=SUM(G5:G8)"
@@ -817,7 +817,7 @@ class TestReceivablesBuilder:
         assert ws["E5"].value == 1500
         assert ws["E5"].number_format == '#,##0.00" €"'
         assert ws["G6"].value == "=E6-F6"
-        assert ws["H6"].value == '=IF(D6="",0,MAX(0,$B$2-D6))'
+        assert ws["H6"].value == '=IF(OR(D6="",F6>=E6),0,MAX(0,$B$2-D6))'
         assert ws["H6"].number_format == "0"
         assert ws["I7"].value == (
             '=IF(F7>=E7,"Paid",IF(F7>0,"Partial",'
@@ -862,7 +862,7 @@ class TestReceivablesBuilder:
         table = eg._normalize_spec(spec)["sheets"][0]["tables"][0]
         row = table["rows"][0]
         assert row[3] is None  # no due date → empty cell
-        assert row[7] == '=IF(D5="",0,MAX(0,$B$2-D5))'
+        assert row[7] == '=IF(OR(D5="",F5>=E5),0,MAX(0,$B$2-D5))'
         assert row[8] == (
             '=IF(F5>=E5,"Paid",IF(F5>0,"Partial",'
             'IF(AND(D5<>"",D5<$B$2),"Overdue","Current")))'
@@ -908,14 +908,14 @@ class TestReceivablesBuilder:
         assert all(r[:6] == [None] * 6 for r in table["rows"])
         # guarded live formulas on every scaffold row
         assert table["rows"][0][6] == '=IF($E5="","",E5-F5)'
-        assert table["rows"][0][7] == '=IF($D5="","",MAX(0,$B$2-$D5))'
+        assert table["rows"][0][7] == '=IF($D5="","",IF(AND($E5<>"",$F5>=$E5),0,MAX(0,$B$2-$D5)))'
         assert table["rows"][0][8] == (
             '=IF(OR($A5="",$E5=""),"",'
             'IF(F5>=E5,"Paid",'
             'IF(F5>0,"Partial",'
             'IF(AND(D5<>"",D5<$B$2),"Overdue","Current"))))'
         )
-        assert table["rows"][7][7] == '=IF($D12="","",MAX(0,$B$2-$D12))'
+        assert table["rows"][7][7] == '=IF($D12="","",IF(AND($E12<>"",$F12>=$E12),0,MAX(0,$B$2-$D12)))'
         # totals SUM over the scaffold band (blank → 0)
         assert table["total_row"][4] == "=SUM(E5:E12)"
         assert table["total_row"][6] == "=SUM(G5:G12)"
@@ -954,7 +954,7 @@ class TestReceivablesBuilder:
         ws = wb["Receivables"]
         assert ws["A5"].value is None
         assert ws["G5"].value == '=IF($E5="","",E5-F5)'
-        assert ws["H5"].value == '=IF($D5="","",MAX(0,$B$2-$D5))'
+        assert ws["H5"].value == '=IF($D5="","",IF(AND($E5<>"",$F5>=$E5),0,MAX(0,$B$2-$D5)))'
         assert ws["I5"].value == (
             '=IF(OR($A5="",$E5=""),"",'
             'IF(F5>=E5,"Paid",'
