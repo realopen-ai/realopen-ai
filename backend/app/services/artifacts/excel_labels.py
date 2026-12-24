@@ -21,11 +21,24 @@ TRANSLATED_PATTERNS = frozenset(
         "net_worth",
         "price_list",
         "savings_goal",
+        "subscription_tracker",
+        "timesheet",
     }
 )
 
 # Words that route a request to a template. The English ones are in each pattern.
 KEYWORDS: Dict[str, Tuple[str, ...]] = {
+    "subscription_tracker": ("abonnement", "اشتراك", "اشتراكات", "اشتراكاتي"),
+    "timesheet": (
+        "feuille de temps",
+        "feuille d'heures",
+        "relevé d'heures",
+        "heures travaillées",
+        "heures de travail",
+        "ساعات العمل",
+        "ساعات عمل",
+        "ساعات عملي",
+    ),
     "amortization": (
         "prêt",
         "emprunt",
@@ -87,6 +100,8 @@ KEYWORDS: Dict[str, Tuple[str, ...]] = {
 }
 
 SHEETS: Dict[str, Pair] = {
+    "Subscriptions": ("Abonnements", "الاشتراكات"),
+    "Timesheet": ("Heures", "ساعات العمل"),
     "Amortization": ("Amortissement", "السداد"),
     "BreakEven": ("Rentabilité", "نقطة التعادل"),
     "Breakdown": ("Répartition", "التوزيع"),
@@ -122,6 +137,12 @@ CATEGORIES: Dict[str, Pair] = {
 }
 
 CHOICES: Dict[str, Pair] = {
+    "Active": ("Actif", "نشط"),
+    "Cancelled": ("Résilié", "ملغى"),
+    "weekly": ("hebdo", "أسبوعي"),
+    "monthly": ("mensuel", "شهري"),
+    "quarterly": ("trimestriel", "ربع سنوي"),
+    "yearly": ("annuel", "سنوي"),
     "Personal": ("Personnel", "شخصي"),
     "Company": ("Entreprise", "الشركة"),
     "Yes": ("Oui", "نعم"),
@@ -132,12 +153,94 @@ CHOICES: Dict[str, Pair] = {
 
 # Text produced by a formula.
 FORMULA_TEXTS: Dict[str, Pair] = {
+    " active / ": (" actif(s) / ", " نشطة / "),
+    " cancelled": (" résilié(s)", " ملغاة"),
+    "no renewal dates": ("aucune date", "لا توجد تواريخ"),
     "Not reached": ("Non atteint", "لم يتحقق"),
     " of ": (" sur ", " من "),
     " months": (" mois", " أشهر"),
 }
 
 LABELS: Dict[str, Pair] = {
+    # Timesheet
+    "Project": ("Projet", "المشروع"),
+    "Total Hours": ("Total des heures", "مجموع الساعات"),
+    "ASSUMPTIONS": ("HYPOTHÈSES", "الافتراضات"),
+    "Hourly Rate": ("Taux horaire", "أجر الساعة"),
+    "Overtime Threshold (Hours/Week)": (
+        "Seuil des heures supplémentaires (heures/semaine)",
+        "حد الساعات الإضافية (ساعة/أسبوع)",
+    ),
+    "Overtime Multiplier": (
+        "Majoration des heures supplémentaires",
+        "معامل الساعات الإضافية",
+    ),
+    "PAY SUMMARY": ("RÉSUMÉ DE LA PAIE", "ملخص الأجر"),
+    "Regular Hours": ("Heures normales", "الساعات العادية"),
+    "Overtime Hours": ("Heures supplémentaires", "الساعات الإضافية"),
+    "Regular Pay": ("Paie des heures normales", "أجر الساعات العادية"),
+    "Overtime Pay": ("Paie des heures supplémentaires", "أجر الساعات الإضافية"),
+    "Total Pay": ("Paie totale", "مجموع الأجر"),
+    "Enter hours per day — Total Hours, day totals and pay compute automatically. "
+    "Days you didn't work stay blank.": (
+        "Saisissez les heures par jour : les totaux et la paie sont calculés "
+        "automatiquement. Laissez vides les jours non travaillés.",
+        "أدخل ساعات كل يوم: تُحسب المجاميع والأجر تلقائيًا. اترك الأيام التي لم تعمل فيها فارغة.",
+    ),
+    # Subscriptions
+    "Subscription Tracker": ("Suivi des abonnements", "متابعة الاشتراكات"),
+    "Name": ("Nom", "الاسم"),
+    "Cycle": ("Périodicité", "الدورية"),
+    "Next Renewal": ("Prochaine échéance", "التجديد القادم"),
+    "Days to Renewal": ("Jours restants", "الأيام المتبقية"),
+    "Monthly Equivalent": ("Équivalent mensuel", "ما يعادله شهريًا"),
+    "Yearly Equivalent": ("Équivalent annuel", "ما يعادله سنويًا"),
+    "Status": ("Statut", "الحالة"),
+    "Total (Active)": ("Total (actifs)", "المجموع (النشطة)"),
+    "Spend Summary": ("Résumé des dépenses", "ملخص المصاريف"),
+    "Metric": ("Indicateur", "المؤشر"),
+    "Active / Cancelled Counts": ("Nombre d’actifs / résiliés", "عدد النشطة / الملغاة"),
+    "Total Monthly Spend (Active)": (
+        "Dépense mensuelle totale (actifs)",
+        "مجموع المصاريف الشهرية (النشطة)",
+    ),
+    "Total Yearly Spend (Active)": (
+        "Dépense annuelle totale (actifs)",
+        "مجموع المصاريف السنوية (النشطة)",
+    ),
+    "Average Monthly per Active Sub": (
+        "Moyenne mensuelle par abonnement actif",
+        "المتوسط الشهري لكل اشتراك نشط",
+    ),
+    "Next Renewal (Earliest)": (
+        "Prochaine échéance (la plus proche)",
+        "أقرب تجديد",
+    ),
+    "Priciest Yearly Cost": ("Coût annuel le plus élevé", "أعلى تكلفة سنوية"),
+    "Yearly Cost by Subscription": (
+        "Coût annuel par abonnement",
+        "التكلفة السنوية لكل اشتراك",
+    ),
+    "Billing cycle": ("Périodicité", "الدورية"),
+    "monthly / quarterly / yearly / weekly.": (
+        "mensuel / trimestriel / annuel / hebdo.",
+        "شهري / ربع سنوي / سنوي / أسبوعي.",
+    ),
+    "Invalid cycle": ("Périodicité non valide", "دورية غير صالحة"),
+    "Pick one of: monthly, quarterly, yearly, weekly (the equivalent columns key on "
+    "the exact wording).": (
+        "Choisissez mensuel, trimestriel, annuel ou hebdo : les équivalents en dépendent.",
+        "اختر شهري أو ربع سنوي أو سنوي أو أسبوعي: تعتمد الحسابات على هذه الكلمات.",
+    ),
+    "Active counts toward the totals; Cancelled does not.": (
+        "Un abonnement actif compte dans les totaux, un abonnement résilié non.",
+        "يُحسب الاشتراك النشط في المجاميع، ولا يُحسب الملغى.",
+    ),
+    "Invalid status": ("Statut non valide", "حالة غير صالحة"),
+    "Pick Active or Cancelled (the SUMIF totals key on it).": (
+        "Choisissez Actif ou Résilié : les totaux en dépendent.",
+        "اختر نشط أو ملغى: تعتمد المجاميع على هذه الكلمة.",
+    ),
     # Shared
     "Amount": ("Montant", "المبلغ"),
     "Category": ("Catégorie", "الفئة"),
@@ -373,7 +476,43 @@ LABELS: Dict[str, Pair] = {
 }
 
 # Labels with a variable part, as regular expressions over the whole text.
+DAYS: Dict[str, Pair] = {
+    "Mon": ("Lun", "الإثنين"),
+    "Tue": ("Mar", "الثلاثاء"),
+    "Wed": ("Mer", "الأربعاء"),
+    "Thu": ("Jeu", "الخميس"),
+    "Fri": ("Ven", "الجمعة"),
+    "Sat": ("Sam", "السبت"),
+    "Sun": ("Dim", "الأحد"),
+}
+MONTHS: Dict[str, Pair] = {
+    "Jan": ("janv.", "يناير"),
+    "Feb": ("févr.", "فبراير"),
+    "Mar": ("mars", "مارس"),
+    "Apr": ("avr.", "أبريل"),
+    "May": ("mai", "مايو"),
+    "Jun": ("juin", "يونيو"),
+    "Jul": ("juil.", "يوليو"),
+    "Aug": ("août", "أغسطس"),
+    "Sep": ("sept.", "سبتمبر"),
+    "Oct": ("oct.", "أكتوبر"),
+    "Nov": ("nov.", "نوفمبر"),
+    "Dec": ("déc.", "ديسمبر"),
+}
+
 VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
+    (
+        r"Timesheet — Week of (.+)",
+        (r"Feuille d’heures — semaine du \1", r"ساعات العمل — أسبوع \1"),
+    ),
+    (
+        r"Timesheet — (.+) — Week of (.+)",
+        (r"Feuille d’heures — \1 — semaine du \2", r"ساعات العمل — \1 — أسبوع \2"),
+    ),
+    (
+        r"Hours by Project — Week of (.+)",
+        (r"Heures par projet — semaine du \1", r"الساعات حسب المشروع — أسبوع \1"),
+    ),
     (r"ID: (.+)", (r"Identifiant : \1", r"المعرّف: \1")),
     (r"Phone: (.+)", (r"Tél. : \1", r"الهاتف: \1")),
     (r"Email: (.+)", (r"E-mail : \1", r"البريد الإلكتروني: \1")),
@@ -401,6 +540,32 @@ VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
 
 # Explanations under the tables, found by their first and last words.
 NOTES: Tuple[Tuple[str, str, Pair], ...] = (
+    (
+        "Type the hours you worked",
+        "over 12 red.",
+        (
+            "Saisissez les heures de chaque jour (vide = jour non travaillé). Les totaux et "
+            "le graphique sont mis à jour. Avec un taux horaire, vous pouvez modifier les "
+            "hypothèses : taux, seuil des heures supplémentaires (40 heures par semaine par "
+            "défaut) et majoration (1,5 par défaut). Les jours de plus de 8 heures sont en "
+            "orange, ceux de plus de 12 heures en rouge.",
+            "أدخل ساعات كل يوم (فارغ = يوم بلا عمل). تُحدَّث المجاميع والرسم البياني تلقائيًا. "
+            "عند وجود أجر للساعة يمكنك تعديل الافتراضات: الأجر، وحد الساعات الإضافية "
+            "(40 ساعة في الأسبوع افتراضيًا)، والمعامل (1.5 افتراضيًا). تظهر الأيام التي "
+            "تتجاوز 8 ساعات بالبرتقالي، والتي تتجاوز 12 ساعة بالأحمر.",
+        ),
+    ),
+    (
+        "Template-built subscription tracker",
+        "follow TODAY().",
+        (
+            "Saisissez vos abonnements dans les lignes vides, puis choisissez la périodicité "
+            "et le statut dans les listes. Les équivalents, les totaux des abonnements actifs "
+            "et les jours restants sont calculés automatiquement.",
+            "أدخل اشتراكاتك في الصفوف الفارغة، ثم اختر الدورية والحالة من القوائم. تُحسب "
+            "المبالغ المعادلة ومجاميع الاشتراكات النشطة والأيام المتبقية تلقائيًا.",
+        ),
+    ),
     (
         "Template-built budget",
         "to plan scenarios.",
@@ -584,6 +749,8 @@ NOTES: Tuple[Tuple[str, str, Pair], ...] = (
 )
 
 FILENAMES: Dict[str, str] = {  # French only: Arabic keeps the English file names.
+    "subscription_tracker.xlsx": "suivi_des_abonnements.xlsx",
+    "timesheet.xlsx": "feuille_d_heures.xlsx",
     "annual_budget.xlsx": "budget_annuel.xlsx",
     "break_even.xlsx": "seuil_de_rentabilite.xlsx",
     "cashflow_forecast.xlsx": "previsions_de_tresorerie.xlsx",
