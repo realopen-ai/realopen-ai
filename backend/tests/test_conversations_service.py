@@ -27,7 +27,7 @@ in-memory factory — the real engine is never connected to.
 import asyncio
 import sys
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -423,7 +423,7 @@ def test_conversation_to_dict_serializes_all_keys():
     assert d["pinnedAt"] is None
     assert d["archivedAt"] is None
     assert d["summary"] == "Discussed budgets"
-    assert d["summaryAt"] == int(summary_at.timestamp() * 1000)
+    assert d["summaryAt"] == int(summary_at.replace(tzinfo=timezone.utc).timestamp() * 1000)
 
 
 def test_conversation_to_dict_handles_missing_dates_and_summary():
@@ -451,7 +451,7 @@ def test_message_to_dict_full_payload():
     assert d["deliverables"] == [{"type": "report"}]
     assert "modality" not in d  # omitted when NULL
     assert d["completionStatus"] == "completed"
-    assert d["createdAt"] == int(datetime(2024, 5, 1, 12, 0, 0).timestamp() * 1000)
+    assert d["createdAt"] == int(datetime(2024, 5, 1, 12, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
 
 
 def test_message_to_dict_minimal_payload():

@@ -29,6 +29,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, delete, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.times import epoch, epoch_ms
 from app.db.models import Template
 from app.db.session import get_db
 from app.services.artifacts.pptx_gen import get_custom_templates_dir, is_builtin_template
@@ -106,8 +107,8 @@ def _template_to_dict(t: Template) -> dict:
         "tags": t.tags or [],
         "thumbnail": t.thumbnail,
         "path": t.path,
-        "created_at": int(t.created_at.timestamp() * 1000) if t.created_at else 0,
-        "updated_at": int(t.updated_at.timestamp() * 1000) if t.updated_at else 0,
+        "created_at": epoch_ms(t.created_at),
+        "updated_at": epoch_ms(t.updated_at),
     }
 
 
@@ -502,7 +503,7 @@ async def list_generated_files(
                 "created_at": (
                     int(row[5])
                     if row[5]
-                    else (int(row[10].timestamp()) if row[10] else 0)
+                    else epoch(row[10])
                 ),
                 "message_id": row[6],
                 "conversation_id": row[7],

@@ -12,6 +12,7 @@ import uuid
 
 from fastapi import HTTPException
 from sqlalchemy import select, update, or_, false, text
+from app.core.times import iso
 from app.db.models import Artifact, ArtifactVersion, Document, Message
 from app.services.safe_paths import confined_path
 from app.services.artifacts.sources import sections_for, workbook_spec
@@ -199,7 +200,7 @@ def metadata(artifact):
         "conversation_id": (
             str(artifact.conversation_id) if artifact.conversation_id else None
         ),
-        "created_at": artifact.created_at.isoformat() if artifact.created_at else None,
+        "created_at": iso(artifact.created_at),
     }
 
 
@@ -263,7 +264,7 @@ async def catalog(
             "conversation_id": (
                 str(doc.conversation_id) if doc.conversation_id else None
             ),
-            "created_at": doc.created_at.isoformat() if doc.created_at else None,
+            "created_at": iso(doc.created_at),
         }
         for doc in documents
     ]

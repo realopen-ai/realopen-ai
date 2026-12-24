@@ -25,7 +25,7 @@ other test modules (see conftest.py).
 import asyncio
 import sys
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -261,8 +261,8 @@ def test_to_dict_includes_flag_keys():
     )
     assert d["pinned"] is True
     assert d["archived"] is True
-    assert d["pinnedAt"] == int(pinned_at.timestamp() * 1000)
-    assert d["archivedAt"] == int(archived_at.timestamp() * 1000)
+    assert d["pinnedAt"] == int(pinned_at.replace(tzinfo=timezone.utc).timestamp() * 1000)
+    assert d["archivedAt"] == int(archived_at.replace(tzinfo=timezone.utc).timestamp() * 1000)
 
 
 def test_to_dict_defaults_when_unset():

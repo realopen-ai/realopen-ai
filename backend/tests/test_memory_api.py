@@ -29,7 +29,7 @@ What is mocked:
 
 import sys
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -150,8 +150,8 @@ async def test_list_memories_maps_fields(api):
     assert entry["uses"] == 3
     assert entry["conversation_id"] is None
     # datetimes serialized as epoch millis
-    assert entry["created_at"] == int(datetime(2024, 5, 1, 12).timestamp() * 1000)
-    assert entry["updated_at"] == int(datetime(2024, 5, 2, 12).timestamp() * 1000)
+    assert entry["created_at"] == int(datetime(2024, 5, 1, 12, tzinfo=timezone.utc).timestamp() * 1000)
+    assert entry["updated_at"] == int(datetime(2024, 5, 2, 12, tzinfo=timezone.utc).timestamp() * 1000)
 
 
 @pytest.mark.asyncio

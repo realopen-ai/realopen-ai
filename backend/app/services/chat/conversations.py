@@ -14,6 +14,7 @@ from sqlalchemy import select, update, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
+from app.core.times import epoch_ms
 from app.db.models import Conversation, Message, Document
 from app.services.chat.streams import get_stream
 
@@ -375,22 +376,18 @@ async def conversation_to_dict(conv: Conversation) -> dict:
         "title": conv.title,
         "model": conv.model,
         "sandboxId": str(conv.sandbox_id) if conv.sandbox_id else None,
-        "createdAt": int(conv.created_at.timestamp() * 1000) if conv.created_at else 0,
-        "updatedAt": int(conv.updated_at.timestamp() * 1000) if conv.updated_at else 0,
+        "createdAt": epoch_ms(conv.created_at),
+        "updatedAt": epoch_ms(conv.updated_at),
         # Sidebar organization flags (three-dots menu)
         "pinned": bool(conv.pinned),
         "archived": bool(conv.archived),
-        "pinnedAt": (
-            int(conv.pinned_at.timestamp() * 1000) if getattr(conv, "pinned_at", None) else None
-        ),
-        "archivedAt": (
-            int(conv.archived_at.timestamp() * 1000) if getattr(conv, "archived_at", None) else None
-        ),
+        "pinnedAt": epoch_ms(conv.pinned_at) if getattr(conv, "pinned_at", None) else None,
+        "archivedAt": epoch_ms(conv.archived_at) if getattr(conv, "archived_at", None) else None,
         # Cross-session context visibility — lets the Brain page show
         # which conversations have been summarized and what the summary is.
         "summary": conv.summary if hasattr(conv, "summary") else None,
         "summaryAt": (
-            int(conv.summary_at.timestamp() * 1000)
+            epoch_ms(conv.summary_at)
             if hasattr(conv, "summary_at") and conv.summary_at
             else None
         ),
@@ -410,7 +407,7 @@ async def message_to_dict(msg: Message) -> dict:
         "hasDocument": msg.has_document,
         "imageCount": msg.image_count,
         "documentCount": msg.document_count,
-        "createdAt": int(msg.created_at.timestamp() * 1000) if msg.created_at else 0,
+        "createdAt": epoch_ms(msg.created_at),
     }
 
     # User command selections share the JSONB column with assistant blocks.

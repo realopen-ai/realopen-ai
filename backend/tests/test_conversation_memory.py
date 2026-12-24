@@ -25,7 +25,7 @@ What is mocked:
 """
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -300,7 +300,7 @@ async def test_get_recent_summaries_maps_rows():
     assert len(out) == 2
     assert out[0]["title"] == "Untitled"  # None title → fallback
     assert out[0]["summary"] == "s1"
-    assert out[0]["summary_at"] == int(now.timestamp())
+    assert out[0]["summary_at"] == int(now.replace(tzinfo=timezone.utc).timestamp())
     assert out[1]["title"] == "Titled"
     assert out[1]["model"] is None
     assert all("id" in entry for entry in out)
