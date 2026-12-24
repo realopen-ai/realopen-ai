@@ -22,6 +22,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { errorText } from "@/lib/errorText";
 import { cn } from "@/lib/utils";
 import { t, useT } from "@/store/settingsStore";
 
@@ -49,17 +50,17 @@ export function TemplatesSection() {
   const [isLoading, setIsLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [formMode, setFormMode] = useState<FormMode>("view");
+  const [error, setError] = useState("");
 
   const loadTemplates = useCallback(async () => {
     setIsLoading(true);
     try {
       const res = await fetch("/api/workspace/templates");
-      if (res.ok) {
-        const data = await res.json();
-        setTemplates(data.templates ?? []);
-      }
-    } catch {
-      /* ignore */
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setTemplates((await res.json()).templates ?? []);
+      setError("");
+    } catch (cause) {
+      setError(errorText(cause, t("workspace.templates.loadFailed")));
     }
     setIsLoading(false);
   }, []);
@@ -85,14 +86,18 @@ export function TemplatesSection() {
 
   const handleDelete = async (id: string) => {
     try {
-      await fetch(`/api/workspace/templates/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/workspace/templates/${id}`, {
+        method: "DELETE",
+      });
+      // Already gone is what the person asked for.
+      if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
       if (selectedId === id) {
         setSelectedId(null);
         setFormMode("view");
       }
-      loadTemplates();
-    } catch {
-      /* ignore */
+      await loadTemplates();
+    } catch (cause) {
+      setError(errorText(cause, t("workspace.templates.deleteFailed")));
     }
   };
 
@@ -120,11 +125,27 @@ export function TemplatesSection() {
         </div>
         <ScrollArea className="min-h-0 flex-1">
           <div className="mx-auto w-full max-w-300 px-6 pb-16 pt-4 lg:px-10">
+            {error && (
+              <div
+                role="alert"
+                className="mb-4 flex items-center gap-3 text-[13px] text-destructive"
+              >
+                {error}
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={() => void loadTemplates()}
+                >
+                  {t("common.retry")}
+                </Button>
+              </div>
+            )}
             {isLoading ? (
               <div className="flex items-center justify-center py-16 text-muted-foreground">
                 <Loader2 className="h-5 w-5 animate-spin" />
               </div>
-            ) : templates.length === 0 ? (
+            ) : templates.length === 0 && error ? null : templates.length ===
+              0 ? (
               <EmptyState
                 icon={<FileText />}
                 title={t("workspace.templates.empty")}
@@ -245,6 +266,7 @@ export function TemplatesSection() {
           ) : selectedTemplate ? (
             formMode === "edit" ? (
               <TemplateForm
+                key={selectedTemplate.id}
                 mode="edit"
                 template={selectedTemplate}
                 onSaved={() => {
@@ -255,6 +277,7 @@ export function TemplatesSection() {
               />
             ) : (
               <TemplateDetail
+                key={selectedTemplate.id}
                 template={selectedTemplate}
                 onEdit={() => handleEdit(selectedTemplate.id)}
                 onDelete={() => handleDelete(selectedTemplate.id)}
@@ -466,12 +489,14 @@ function TemplateForm({
         if (data.valid) {
           setValidationState("valid");
           setValidationDetails(
-            `Valid: ${data.details?.layouts} layouts, ${data.details?.slide_width} × ${data.details?.slide_height}, ratio ${data.details?.aspect_ratio}`,
+            t("workspace.templates.ready", {
+              count: data.details?.layouts ?? 0,
+            }),
           );
         } else {
           setValidationState("invalid");
           setValidationError(
-            data.error || t("workspace.templates.validationFailed"),
+            errorText(data.error, t("workspace.templates.validationFailed")),
           );
         }
       } else if (mode === "edit") {
@@ -483,7 +508,7 @@ function TemplateForm({
     } catch (e) {
       setValidationState("invalid");
       setValidationError(
-        t("workspace.templates.networkError", { error: String(e) }),
+        errorText(e, t("workspace.templates.validationFailed")),
       );
     }
   };
@@ -530,9 +555,7 @@ function TemplateForm({
       onSaved();
     } catch (e) {
       setValidationState("invalid");
-      setValidationError(
-        t("workspace.templates.saveFailed", { error: String(e) }),
-      );
+      setValidationError(errorText(e, t("workspace.templates.saveError")));
     } finally {
       setIsSaving(false);
     }

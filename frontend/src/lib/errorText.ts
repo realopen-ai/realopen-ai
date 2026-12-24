@@ -17,6 +17,13 @@ const SERVER_MESSAGES = new Map(
     "Chat not found.": "errors.chatMissing",
     "Project not found.": "errors.projectMissing",
     "Template not found": "errors.templateMissing",
+    "A template with this name already exists.": "errors.templateName",
+    "This template needs at least 3 slide layouts.": "errors.templateLayouts",
+    "This template needs a slide layout with a title.": "errors.templateTitle",
+    "This template needs a slide layout with a title and a text area.":
+      "errors.templateText",
+    "Only widescreen (16:9) templates are supported.": "errors.templateWide",
+    "This template could not be used to make a slide.": "errors.templateSlide",
     "Memory not found": "errors.memoryMissing",
     "Skill not found": "errors.skillMissing",
     "Audio clip is unavailable.": "errors.audioMissing",
