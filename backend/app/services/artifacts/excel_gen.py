@@ -237,7 +237,11 @@ from app.services.inference import providers
 from app.services.agent_runtime.context_compactor import context_budget
 from app.services.artifacts.excel_columns import can_be_summed, read_column
 from app.services.artifacts.excel_series import can_continue, next_label
-from app.services.artifacts.excel_formulas import correct_formula, correct_sheet_names
+from app.services.artifacts.excel_formulas import (
+    correct_formula,
+    correct_sheet_names,
+    share_of_total,
+)
 from app.services.artifacts.excel_labels import KEYWORDS as TRANSLATED_KEYWORDS
 from app.services.artifacts.excel_labels import TRANSLATED_PATTERNS
 from app.services.artifacts.excel_recalc import calculate, is_error, start_bars_at_zero
@@ -1578,6 +1582,38 @@ def _cover_all_rows_in_totals(spec: dict) -> None:
             _align_total_row(table, first, last, col_lo)
 
 
+def _correct_shares(spec: dict) -> None:
+    """Divide by the table's own total in share columns that give an error."""
+    for sheet in spec["sheets"]:
+        for table in sheet.get("tables") or []:
+            geometry = _table_geometry(table)
+            if geometry is None or table.get("fill_down"):
+                continue
+            _header, first, last, col_lo, _col_hi = geometry
+            for i, header in enumerate(table["headers"]):
+                share = share_of_total(str(header), [row[i] for row in table["rows"]], first)
+                if share is None:
+                    continue
+                left, right, formulas = share
+                start = column_index_from_string(left) - col_lo
+                end = column_index_from_string(right) - col_lo
+                if not 0 <= start <= end < i or any(
+                    isinstance(value, bool) or not isinstance(value, (int, float))
+                    for row in table["rows"]
+                    for value in row[start : end + 1]
+                ):
+                    continue
+                for row, formula in zip(table["rows"], formulas):
+                    row[i] = formula
+                letter = get_column_letter(col_lo + i)
+                if "%" not in table["number_formats"].get(letter, ""):
+                    table["number_formats"][letter] = "0.0%"
+                total = table.get("total_row")
+                if total and isinstance(total[i], str) and total[i].startswith("="):
+                    total[i] = f"=SUM({letter}{first}:{letter}{last})"
+                _log("share column %r now uses the total of its table", header)
+
+
 _COLUMN_TOTAL_RE = re.compile(
     r"^=[A-Z]+\(\$?([A-Z]{1,3})\$?(\d+):\$?([A-Z]{1,3})\$?(\d+)\)$", re.IGNORECASE
 )
@@ -2367,6 +2403,7 @@ def _normalize_spec(spec: dict) -> dict:
     # and shift the model's in-band refs down 1 row — including
     # cross-sheet refs, sheet formulas, charts and freeze panes.
     _heal_off_by_one_formula_rows(out)
+    _correct_shares(out)
     _cover_all_rows_in_totals(out)
 
     return out
