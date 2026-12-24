@@ -181,6 +181,24 @@ CASES = [
             ],
         },
     ),
+    ("travel_planner", {"activities": ["~a"]}),
+    (
+        "travel_planner",
+        {
+            "trip_name": "~t",
+            "destination": "~d",
+            "start_date": "2026-05-01",
+            "end_date": "2026-05-04",
+            "travelers": 2,
+            "notes": "~n",
+            "bookings": [
+                {"type": "~f", "provider": "~p", "cost": 300, "status": "confirmed", "paid": True},
+                {"type": "~h", "cost": 200, "status": "Cancelled", "date": "2026-05-01"},
+            ],
+            "activities": [{"day": 1, "time": "~9", "activity": "~a", "estimated_cost": 40}],
+        },
+    ),
+    ("travel_planner", {"destination": "~d", "bookings": [{"provider": "~p", "cost": 5}]}),
     ("timesheet", {}),
     (
         "timesheet",
@@ -211,8 +229,10 @@ SAME = {
     "Budget",
     "Date",
     "Description",
+    "Destination",
     "Source",
     "Total",
+    "Type",
     "center",
     "mmm yyyy",
     "yyyy-mm-dd",
@@ -339,6 +359,9 @@ def test_request_language(text, language):
         ("سجل المبيعات الشهرية", "sales_tracker"),
         ("جدول رواتب الموظفين", "payroll"),
         ("جدول مستحقات العملاء", "receivables"),
+        ("Organise mon voyage à Rome dans un tableau", "travel_planner"),
+        ("Un tableau pour nos vacances en Espagne", "travel_planner"),
+        ("جدول لرحلة إلى إسطنبول", "travel_planner"),
     ],
 )
 def test_french_and_arabic_requests_reach_the_templates(request_text, pattern):
@@ -445,12 +468,58 @@ def test_task_statuses_and_progress(status, progress, expected):
     assert (normalized["status"], normalized["progress"]) == expected
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "language,statuses,paid,expected",
+    [
+        (
+            "fr",
+            ["confirmé", "en attente", "annulée"],
+            "oui",
+            ["Confirmé", "En attente", "Annulé", "Oui", "Vol", "voyage_Rome.xlsx"],
+        ),
+        (
+            "ar",
+            ["مؤكد", "قيد الانتظار", "ملغى"],
+            "نعم",
+            ["مؤكد", "قيد الانتظار", "ملغى", "نعم", "طيران", "Rome_trip.xlsx"],
+        ),
+        (
+            "en",
+            ["confirmed", "pending", "canceled"],
+            "yes",
+            ["Confirmed", "Pending", "Cancelled", "Yes", "Flight", "Rome_trip.xlsx"],
+        ),
+    ],
+)
+async def test_booking_statuses_match_the_dropdown(monkeypatch, language, statuses, paid, expected):
+    bookings = [{"type": "Flight", "cost": 90, "status": s, "paid": paid} for s in statuses]
+
+    async def reply(messages, **kwargs):
+        params = {"destination": "Rome", "bookings": bookings}
+        return json.dumps({"pattern": "travel_planner", "params": params})
+
+    monkeypatch.setattr(excel_gen, "_call_llm", reply)
+    spec, _ = await excel_gen._try_pattern_spec("Plan my trip to Rome", "", language=language)
+    sheet = spec["sheets"][2]
+    rows = sheet["tables"][0]["rows"][:3]
+    assert [row[4] for row in rows] == expected[:3]
+    assert sheet["data_validation"][0]["values"] == expected[:3]
+    assert [rule["value"] for rule in sheet["conditional_formats"][0]["rules"]] == expected[:3]
+    assert (rows[0][5], rows[0][0].capitalize()) == (expected[3], expected[4])
+    assert spec["filename"] == expected[5]
+    # The amount already paid is found with the translated word.
+    formulas = [text for _, text in texts(spec["sheets"][0]) if "SUMIF" in text]
+    assert f'"{expected[3]}"' in formulas[0]
+
+
 def test_every_translated_choice_is_understood():
     """What the app writes in a dropdown is also what it can read back."""
     keys = {"weekly": "cycle", "monthly": "cycle", "quarterly": "cycle", "yearly": "cycle"}
     keys |= {"Active": "status", "Cancelled": "status", "in": "direction", "out": "direction"}
     keys |= {"Completed": "status", "Blocked": "status", "On Hold": "status"}
     keys |= {"Not Started": "status", "Hourly": "basis", "Monthly": "basis"}
+    keys |= {"Confirmed": "status"}
     keys |= {"Personal": "paid_by", "Company": "paid_by", "Yes": "billable", "No": "billable"}
     for choice, key in keys.items():
         for word in CHOICES[choice]:

@@ -87,6 +87,12 @@ DATE_FMT = "yyyy-mm-dd"
 INT_FMT = "0"
 
 BOOKING_STATUS_OPTIONS = ("Confirmed", "Pending", "Cancelled")
+# Statuses that the colors and the dropdown would otherwise not recognize.
+_STATUS_NAMES = {
+    **{option.lower(): option for option in BOOKING_STATUS_OPTIONS},
+    "canceled": "Cancelled",
+    "on hold": "Pending",
+}
 
 
 def _clean_text(value: Any, limit: int) -> Optional[str]:
@@ -117,6 +123,8 @@ def _normalize_booking(entry: Any) -> Optional[dict]:
         return None
     cost = to_number(_pick(entry, "cost", "price", "amount", "total"))
     status = _clean_text(_pick(entry, "status", "state"), 40)
+    if status:
+        status = _STATUS_NAMES.get(status.lower(), status)
     return {
         "type": btype,
         "provider": provider,

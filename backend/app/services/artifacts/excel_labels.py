@@ -27,11 +27,26 @@ TRANSLATED_PATTERNS = frozenset(
         "project_plan",
         "sales_tracker",
         "payroll",
+        "travel_planner",
     }
 )
 
 # Words that route a request to a template. The English ones are in each pattern.
 KEYWORDS: Dict[str, Tuple[str, ...]] = {
+    "travel_planner": (
+        "voyage",
+        "itinéraire",
+        "séjour",
+        "vacances",
+        "escapade",
+        "رحلة",
+        "الرحلة",
+        "رحلتي",
+        "رحلتنا",
+        "السفر",
+        "عطلة",
+        "العطلة",
+    ),
     "receivables": (
         "créance",
         "impayé",
@@ -134,6 +149,9 @@ KEYWORDS: Dict[str, Tuple[str, ...]] = {
 }
 
 SHEETS: Dict[str, Pair] = {
+    "Trip": ("Voyage", "الرحلة"),
+    "Itinerary": ("Itinéraire", "البرنامج"),
+    "Bookings": ("Réservations", "الحجوزات"),
     "Analysis": ("Analyse", "التحليل"),
     "Payroll": ("Paie", "الرواتب"),
     "Plan": ("Plan", "الخطة"),
@@ -162,6 +180,11 @@ CATEGORIES: Dict[str, Pair] = {
     "accommodation": ("hébergement", "إقامة"),
     "lodging": ("hébergement", "إقامة"),
     "hotel": ("hôtel", "فندق"),
+    "flight": ("vol", "طيران"),
+    "train": ("train", "قطار"),
+    "bus": ("bus", "حافلة"),
+    "car rental": ("location de voiture", "كراء سيارة"),
+    "activity": ("activité", "نشاط"),
     "meal": ("repas", "وجبات"),
     "meals": ("repas", "وجبات"),
     "food": ("repas", "طعام"),
@@ -213,7 +236,8 @@ CHOICE_WORDS: Dict[Tuple[str, ...], Dict[str, Tuple[str, ...]]] = {
         "not started": ("a faire", "pas commence", "non commence", "لم يبدا"),
         "completed": ("termine", "terminee", "fini", "finie", "fait", "مكتمل", "مكتملة", "منجز"),
         "blocked": ("bloque", "bloquee", "متوقف"),
-        "on hold": ("en pause", "en attente", "معلق"),
+        "on hold": ("en pause", "en attente", "معلق", "قيد الانتظار"),
+        "confirmed": ("confirme", "confirmee", "reserve", "reservee", "موكد", "موكدة", "محجوز"),
     },
     ("direction",): {
         "in": ("entree", "encaissement", "recette", "دخول", "دخل", "وارد"),
@@ -227,8 +251,8 @@ CHOICE_WORDS: Dict[Tuple[str, ...], Dict[str, Tuple[str, ...]]] = {
         "percent": ("pourcentage", "pourcent", "pour cent", "نسبة", "نسبة مئوية"),
         "amount": ("montant", "مبلغ"),
     },
-    ("active", "is_active", "cancelled", "billable", "receipt", "milestone"): {
-        "yes": _YES,
+    ("active", "is_active", "cancelled", "billable", "receipt", "milestone", "paid", "is_paid"): {
+        "yes": (*_YES, "paye", "payee", "مدفوع", "مدفوعة"),
         "no": _NO,
     },
 }
@@ -243,6 +267,8 @@ CHOICES: Dict[str, Pair] = {
     "Completed": ("Terminé", "مكتمل"),
     "Blocked": ("Bloqué", "متوقف"),
     "On Hold": ("En pause", "معلّق"),
+    "Confirmed": ("Confirmé", "مؤكد"),
+    "Pending": ("En attente", "قيد الانتظار"),
     "Hourly": ("Horaire", "بالساعة"),
     "Monthly": ("Mensuel", "شهري"),
     "Active": ("Actif", "نشط"),
@@ -259,6 +285,11 @@ CHOICES: Dict[str, Pair] = {
     "out": ("sortie", "خروج"),
 }
 
+# Values that need another word in one template.
+PATTERN_CHOICES: Dict[str, Dict[str, Pair]] = {
+    "travel_planner": {"Cancelled": ("Annulé", "ملغى")},
+}
+
 # Text produced by a formula.
 FORMULA_TEXTS: Dict[str, Pair] = {
     "<>Completed": ("<>Terminé", "<>مكتمل"),
@@ -271,6 +302,27 @@ FORMULA_TEXTS: Dict[str, Pair] = {
 }
 
 LABELS: Dict[str, Pair] = {
+    # Travel planner
+    "Trip Plan": ("Plan de voyage", "خطة الرحلة"),
+    "Trip Name": ("Nom du voyage", "اسم الرحلة"),
+    "Destination": ("Destination", "الوجهة"),
+    "End Date": ("Date de fin", "تاريخ النهاية"),
+    "Trip Length (days)": ("Durée du voyage (jours)", "مدة الرحلة (أيام)"),
+    "Travelers": ("Voyageurs", "المسافرون"),
+    "Countdown (Days Until Trip)": ("Jours avant le départ", "الأيام المتبقية للسفر"),
+    "Cost Summary": ("Résumé des coûts", "ملخص التكاليف"),
+    "Total Bookings": ("Total des réservations", "مجموع الحجوزات"),
+    "Total Activities Est.": ("Total estimé des activités", "المجموع التقديري للأنشطة"),
+    "Total Trip Cost": ("Coût total du voyage", "التكلفة الإجمالية للرحلة"),
+    "Paid To Date": ("Déjà payé", "المدفوع حتى الآن"),
+    "Per-Traveler Share": ("Part par voyageur", "حصة كل مسافر"),
+    "Day": ("Jour", "اليوم"),
+    "Time": ("Heure", "الوقت"),
+    "Activity": ("Activité", "النشاط"),
+    "Estimated Cost": ("Coût estimé", "التكلفة التقديرية"),
+    "Estimated Cost by Day": ("Coût estimé par jour", "التكلفة التقديرية حسب اليوم"),
+    "Type": ("Type", "النوع"),
+    "Provider": ("Prestataire", "مقدم الخدمة"),
     # Receivables, project plan, sales and payroll
     "Customer": ("Client", "العميل"),
     "Outstanding": ("Reste dû", "المبلغ المتبقي"),
@@ -685,6 +737,7 @@ MONTHS: Dict[str, Pair] = {
 }
 
 VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
+    (r"(.+) Trip", (r"Voyage : \1", r"رحلة: \1")),
     (r"(.+) — Project Plan", (r"\1 — Plan de projet", r"\1 — خطة المشروع")),
     (r"Sales Log — (.+)", (r"Journal des ventes — \1", r"سجل المبيعات — \1")),
     (r"Payroll — (.+)", (r"Paie — \1", r"الرواتب — \1")),
@@ -727,6 +780,38 @@ VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
 
 # Explanations under the tables, found by their first and last words.
 NOTES: Tuple[Tuple[str, str, Pair], ...] = (
+    (
+        "The countdown and the cost summary",
+        "including the per-traveler share.",
+        (
+            "Le compte à rebours et les coûts sont calculés automatiquement à partir des feuilles Itinéraire et Réservations.",
+            "يُحسب العد التنازلي والتكاليف تلقائيًا من ورقتي البرنامج والحجوزات.",
+        ),
+    ),
+    (
+        "One trip per workbook.",
+        "by the Travelers count.",
+        (
+            "Un classeur par voyage. La feuille Itinéraire organise les journées et la feuille Réservations suit les paiements. La part par voyageur est le coût total divisé par le nombre de voyageurs.",
+            "ملف واحد لكل رحلة. تنظم ورقة البرنامج الأيام وتتابع ورقة الحجوزات المدفوعات. حصة كل مسافر هي التكلفة الإجمالية مقسومة على عدد المسافرين.",
+        ),
+    ),
+    (
+        "One row per planned activity",
+        "activity estimate stay live.",
+        (
+            "Une ligne par activité. Le jour est le numéro du jour de voyage. Indiquez le coût estimé seulement si vous le connaissez : les totaux sont mis à jour.",
+            "سطر لكل نشاط. اليوم هو رقم يوم الرحلة. أدخل التكلفة التقديرية فقط إذا كنت تعرفها، وتُحدَّث المجاميع تلقائيًا.",
+        ),
+    ),
+    (
+        "One row per flight/hotel",
+        "Cancelled red.",
+        (
+            "Une ligne par vol, hôtel, train ou location de voiture. Passez Payé à Oui après le règlement : les montants de la feuille Voyage sont mis à jour. Confirmé est en vert, En attente en jaune, Annulé en rouge.",
+            "سطر لكل رحلة طيران أو فندق أو قطار أو سيارة. غيّر مدفوع إلى نعم بعد الدفع لتُحدَّث المبالغ في ورقة الرحلة. المؤكد بالأخضر وقيد الانتظار بالأصفر والملغى بالأحمر.",
+        ),
+    ),
     (
         "Blank tracker template",
         "until invoices are logged).",
@@ -1032,6 +1117,8 @@ NOTES: Tuple[Tuple[str, str, Pair], ...] = (
 )
 
 FILENAMES: Dict[str, str] = {  # French only: Arabic keeps the English file names.
+    "travel_planner.xlsx": "plan_de_voyage.xlsx",
+    "trip_planner.xlsx": "plan_de_voyage.xlsx",
     "receivables.xlsx": "creances.xlsx",
     "project_plan.xlsx": "plan_de_projet.xlsx",
     "sales_tracker.xlsx": "suivi_des_ventes.xlsx",

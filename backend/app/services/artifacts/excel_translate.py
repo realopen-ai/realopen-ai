@@ -21,6 +21,7 @@ from app.services.artifacts.excel_labels import (
     LABELS,
     MONTHS,
     NOTES,
+    PATTERN_CHOICES,
     SHEETS,
     TRANSLATED_PATTERNS,
     VARIABLE_LABELS,
@@ -74,13 +75,14 @@ def _strings(value: Any) -> Iterator[str]:
 
 
 class _Translator:
-    def __init__(self, language: str, own_words: Set[str]):
+    def __init__(self, language: str, own_words: Set[str], pattern: str):
         self.index = _LANGUAGES[language]
         self.french = language == "fr"
         self.own_words = own_words
+        self.choices = {**CHOICES, **PATTERN_CHOICES.get(pattern, {})}
 
     def formula(self, text: str) -> str:
-        texts = {**CHOICES, **FORMULA_TEXTS}
+        texts = {**self.choices, **FORMULA_TEXTS}
 
         def literal(match: re.Match) -> str:
             pair = texts.get(match[1])
@@ -92,8 +94,8 @@ class _Translator:
         return _SHEET_REF_RE.sub(sheet, _STRING_RE.sub(literal, text))
 
     def text(self, text: str) -> str:
-        if text in CHOICES:
-            return CHOICES[text][self.index]
+        if text in self.choices:
+            return self.choices[text][self.index]
         if text.strip() in self.own_words:
             return text  # The user's words, even when they match a label.
         pair = LABELS.get(text) or SHEETS.get(text)
@@ -126,7 +128,8 @@ class _Translator:
         if key == "filename":
             if not self.french:
                 return value
-            return FILENAMES.get(value) or re.sub(r"^invoice_", "facture_", value)
+            value = FILENAMES.get(value) or re.sub(r"^invoice_", "facture_", value)
+            return re.sub(r"^(.+)_trip\.xlsx$", r"voyage_\1.xlsx", value)
         if key in _FORMULA_KEYS or _FORMULA_RE.match(value):
             return self.formula(value)
         return self.text(value)
@@ -171,7 +174,7 @@ def translate_categories(value: Any, language: str, request: str) -> Any:
         return value
     result = {}
     for key, item in value.items():
-        if key == "category" and isinstance(item, str):
+        if key in ("category", "type") and isinstance(item, str):
             name = item.strip()
             known = CATEGORIES.get(name.casefold())
             if known and not re.search(rf"\b{re.escape(name)}\b", request, re.IGNORECASE):
@@ -185,4 +188,4 @@ def translate_template(spec: dict, pattern: str, language: str, params: dict) ->
     """A normalized template spec in the given language, when it has a translation."""
     if language not in _LANGUAGES or pattern not in TRANSLATED_PATTERNS:
         return spec
-    return _Translator(language, set(_strings(params))).apply(spec)
+    return _Translator(language, set(_strings(params)), pattern).apply(spec)
