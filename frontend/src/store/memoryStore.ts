@@ -18,6 +18,9 @@ interface MemoryState {
   memories: MemoryItem[];
   categories: CategoryCount[];
   isLoading: boolean;
+  /** Why the list or the search failed, as the server or browser said it. */
+  loadError: string | null;
+  searchError: string | null;
   isSearching: boolean;
   isAuditing: boolean;
   activeCategory: string; // "all" or a specific category
@@ -44,16 +47,23 @@ interface MemoryState {
   searchMemories: (query: string, category?: string) => Promise<void>;
   setActiveCategory: (category: string) => void;
   clearSearch: () => void;
-  auditMemories: () => Promise<void>;
+  /** How many duplicates were removed, or null when tidying failed. */
+  auditMemories: () => Promise<number | null>;
   setExtracting: (extracting: boolean) => void;
   setLastExtraction: (count: number) => void;
   clearLastExtraction: () => void;
 }
 
+// A slower, older answer must not replace the one for the current choice.
+let loadVersion = 0;
+let searchVersion = 0;
+
 export const useMemoryStore = create<MemoryState>((set, get) => ({
   memories: [],
   categories: [],
   isLoading: false,
+  loadError: null,
+  searchError: null,
   isSearching: false,
   isAuditing: false,
   activeCategory: "all",
@@ -63,14 +73,21 @@ export const useMemoryStore = create<MemoryState>((set, get) => ({
   lastExtraction: null,
 
   loadMemories: async () => {
+    const version = ++loadVersion;
     set({ isLoading: true });
     try {
       const category =
         get().activeCategory === "all" ? undefined : get().activeCategory;
       const memories = await apiFetchMemories(category);
-      set({ memories, isLoading: false });
-    } catch {
-      set({ isLoading: false });
+      if (version === loadVersion)
+        set({ memories, loadError: null, isLoading: false });
+    } catch (error) {
+      if (version === loadVersion)
+        set({
+          memories: [],
+          loadError: (error as Error).message,
+          isLoading: false,
+        });
     }
   },
 
@@ -162,12 +179,19 @@ export const useMemoryStore = create<MemoryState>((set, get) => ({
   },
 
   searchMemories: async (query, category) => {
+    const version = ++searchVersion;
     set({ isSearching: true, searchQuery: query });
     try {
       const results = await apiSearchMemories(query, category);
-      set({ searchResults: results, isSearching: false });
-    } catch {
-      set({ searchResults: [], isSearching: false });
+      if (version === searchVersion)
+        set({ searchResults: results, searchError: null, isSearching: false });
+    } catch (error) {
+      if (version === searchVersion)
+        set({
+          searchResults: [],
+          searchError: (error as Error).message,
+          isSearching: false,
+        });
     }
   },
 
@@ -176,7 +200,13 @@ export const useMemoryStore = create<MemoryState>((set, get) => ({
   },
 
   clearSearch: () => {
-    set({ searchQuery: "", searchResults: [] });
+    searchVersion++;
+    set({
+      searchQuery: "",
+      searchResults: [],
+      searchError: null,
+      isSearching: false,
+    });
   },
 
   auditMemories: async () => {
@@ -188,8 +218,10 @@ export const useMemoryStore = create<MemoryState>((set, get) => ({
         await get().loadMemories();
         await get().loadCategories();
       }
-      set({ isAuditing: false });
+      return result && result.ok !== false ? result.removed : null;
     } catch {
+      return null;
+    } finally {
       set({ isAuditing: false });
     }
   },

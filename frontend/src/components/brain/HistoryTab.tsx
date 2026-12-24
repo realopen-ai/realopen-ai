@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { Search, X, Loader2, History, ArrowUpRight } from "lucide-react";
 import { useT } from "@/store/settingsStore";
 import {
@@ -6,19 +6,10 @@ import {
   type PastConversationResult,
 } from "@/api/client";
 import { EmptyState } from "@/components/ui/primitives";
+import { LoadError } from "@/components/ui/LoadError";
+import { errorText } from "@/lib/errorText";
+import { formatRelative } from "@/lib/format";
 import { Button } from "@/components/ui/button";
-
-// ─── Relative time ──────────────────────────────────────────────
-
-function relativeTime(timestamp: number): string {
-  const diff = Math.floor(Date.now() / 1000 - timestamp);
-
-  if (diff < 60) return "just now";
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-
-  return `${Math.floor(diff / 86400)}d ago`;
-}
 
 // ─── Excerpt with highlighted query matches ──────────────────────
 
@@ -88,7 +79,7 @@ function ResultRow({
             <span aria-hidden="true" className="text-muted-foreground/70">
               ·
             </span>
-            <span>{relativeTime(result.created_at)}</span>
+            <span>{formatRelative(result.created_at * 1000)}</span>
             <span aria-hidden="true" className="text-muted-foreground/70">
               ·
             </span>
@@ -128,37 +119,39 @@ export function HistoryTab({
   const [results, setResults] = useState<PastConversationResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
-  const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
-  const handleSearch = useCallback(async (value: string) => {
-    setQuery(value);
-    if (searchTimeoutRef.current) {
-      clearTimeout(searchTimeoutRef.current);
-    }
-    if (!value.trim()) {
+  useEffect(() => {
+    const text = query.trim();
+    setError("");
+    if (!text) {
       setResults([]);
       setHasSearched(false);
+      setIsSearching(false);
       return;
     }
-    searchTimeoutRef.current = setTimeout(async () => {
+    // Only the answer to the text on screen is shown.
+    let active = true;
+    const timer = setTimeout(async () => {
       setIsSearching(true);
       setHasSearched(true);
       try {
-        const r = await searchPastConversations(value.trim(), undefined, 15);
-        setResults(r);
-      } catch {
+        const found = await searchPastConversations(text, undefined, 15);
+        if (active) setResults(found);
+      } catch (reason) {
+        if (!active) return;
         setResults([]);
+        setError(errorText(reason));
       } finally {
-        setIsSearching(false);
+        if (active) setIsSearching(false);
       }
     }, 350);
-  }, []);
-
-  const handleClear = () => {
-    setQuery("");
-    setResults([]);
-    setHasSearched(false);
-  };
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [query, attempt]);
 
   const handleOpen = (conversationId: string) => {
     if (onOpenConversation) {
@@ -176,15 +169,15 @@ export function HistoryTab({
             <input
               type="text"
               value={query}
-              onChange={(e) => handleSearch(e.target.value)}
+              onChange={(e) => setQuery(e.target.value)}
               placeholder={t("brain.history.search")}
               className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-8 text-[13px] text-foreground placeholder:text-muted-foreground/80 transition-colors focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20"
               autoFocus
             />
             {query && (
               <button
-                onClick={handleClear}
-                aria-label={t("brain.history.search")}
+                onClick={() => setQuery("")}
+                aria-label={t("brain.history.clear")}
                 className="absolute end-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground/80 transition-colors hover:bg-surface-hover hover:text-foreground"
               >
                 <X className="h-3 w-3" />
@@ -215,7 +208,13 @@ export function HistoryTab({
         )}
 
         {/* Empty search results */}
-        {!isSearching && hasSearched && results.length === 0 && (
+        {!isSearching && error && (
+          <LoadError
+            error={error}
+            onRetry={() => setAttempt((current) => current + 1)}
+          />
+        )}
+        {!isSearching && !error && hasSearched && results.length === 0 && (
           <EmptyState icon={<Search />} title={t("brain.history.empty")} />
         )}
 
@@ -235,7 +234,12 @@ export function HistoryTab({
       {/* Result count */}
       {!isSearching && results.length > 0 && (
         <p className="pt-4 text-center text-xs text-muted-foreground/80">
-          {results.length} {results.length === 1 ? "result" : "results"}
+          {t(
+            results.length === 1
+              ? "brain.history.count"
+              : "brain.history.countPlural",
+            { count: results.length },
+          )}
         </p>
       )}
     </div>

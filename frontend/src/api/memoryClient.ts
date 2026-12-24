@@ -23,23 +23,17 @@ export interface CategoryCount {
 
 // ─── API Functions ──────────────────────────────────────────────
 
+/** Fails when the server does not answer, so that is not taken for "none". */
 export async function fetchMemories(category?: string): Promise<MemoryItem[]> {
   const url = category
     ? `/api/memory?category=${encodeURIComponent(category)}`
     : "/api/memory";
   log(`➡️  fetchMemories  url=${url}`);
-  try {
-    const res = await fetch(url);
-    log(`   response  status=${res.status}  ok=${res.ok}`);
-    if (res.ok) {
-      const data = await res.json();
-      return data.memories ?? data ?? [];
-    }
-    dbgError(`   ❌ fetchMemories NOT OK  status=${res.status}`);
-  } catch (err) {
-    dbgError(`   ❌ fetchMemories error: ${err}`);
-  }
-  return [];
+  const res = await fetch(url);
+  log(`   response  status=${res.status}  ok=${res.ok}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  return data.memories ?? data ?? [];
 }
 
 export async function fetchMemoryCategories(): Promise<CategoryCount[]> {
@@ -138,32 +132,28 @@ export async function pinMemory(id: string, pinned: boolean): Promise<boolean> {
   return false;
 }
 
+/** Fails when the server does not answer, so that is not taken for "none". */
 export async function searchMemories(
   query: string,
   category?: string,
 ): Promise<MemoryItem[]> {
   log(`➡️  searchMemories  query=${query}`);
-  try {
-    const body: Record<string, string> = { query };
-    if (category) body.category = category;
-    const res = await fetch("/api/memory/search", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    log(`   response  status=${res.status}  ok=${res.ok}`);
-    if (res.ok) {
-      const data = await res.json();
-      return data.memories ?? data ?? [];
-    }
-    dbgError(`   ❌ searchMemories NOT OK  status=${res.status}`);
-  } catch (err) {
-    dbgError(`   ❌ searchMemories error: ${err}`);
-  }
-  return [];
+  const body: Record<string, string> = { query };
+  if (category) body.category = category;
+  const res = await fetch("/api/memory/search", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  log(`   response  status=${res.status}  ok=${res.ok}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  return data.memories ?? data ?? [];
 }
 
 export async function auditMemories(): Promise<{
+  /** False when the check stopped and nothing was removed. */
+  ok?: boolean;
   before: number;
   after: number;
   removed: number;

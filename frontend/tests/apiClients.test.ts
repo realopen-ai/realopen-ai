@@ -42,7 +42,7 @@ test("toolsClient fetches the tool list and unwraps data.tools", async () => {
 
   const failing = installFetch(() => jsonResponse({}, 500));
   try {
-    assert.deepEqual(await toolsClient.fetchTools(), []);
+    await assert.rejects(toolsClient.fetchTools(), /HTTP 500/);
   } finally {
     failing.restore();
   }
@@ -216,13 +216,13 @@ test("memoryClient CRUD helpers use the right verbs and bodies", async () => {
     ]);
 
     scenario = "throw";
-    assert.deepEqual(await memoryClient.fetchMemories(), []);
+    await assert.rejects(memoryClient.fetchMemories());
     assert.deepEqual(await memoryClient.fetchMemoryCategories(), []);
     assert.equal(await memoryClient.addMemory("x", "y"), null);
     assert.equal(await memoryClient.updateMemory("m1", "x"), false);
     assert.equal(await memoryClient.deleteMemory("m1"), false);
     assert.equal(await memoryClient.pinMemory("m1", true), false);
-    assert.deepEqual(await memoryClient.searchMemories("x"), []);
+    await assert.rejects(memoryClient.searchMemories("x"));
     assert.equal(await memoryClient.auditMemories(), null);
   } finally {
     mock.restore();

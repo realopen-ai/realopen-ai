@@ -741,30 +741,23 @@ export interface PastConversationResult {
   created_at: number;
 }
 
+/** Fails when the server does not answer, so that is not taken for "none". */
 export async function searchPastConversations(
   query: string,
   excludeConversationId?: string,
   limit = 10,
 ): Promise<PastConversationResult[]> {
   log(`➡️  searchPastConversations  query=${query}`);
-  try {
-    const params = new URLSearchParams({ query, limit: String(limit) });
-    if (excludeConversationId) {
-      params.set("exclude_conversation_id", excludeConversationId);
-    }
-    const res = await fetch(`/api/conversations/search?${params.toString()}`, {
-      method: "POST",
-    });
-    log(`   response  status=${res.status}  ok=${res.ok}`);
-    if (res.ok) {
-      const data = await res.json();
-      return data.results ?? [];
-    }
-    dbgError(`   ❌ searchPastConversations NOT OK  status=${res.status}`);
-  } catch (err) {
-    dbgError(`   ❌ searchPastConversations error: ${err}`);
+  const params = new URLSearchParams({ query, limit: String(limit) });
+  if (excludeConversationId) {
+    params.set("exclude_conversation_id", excludeConversationId);
   }
-  return [];
+  const res = await fetch(`/api/conversations/search?${params.toString()}`, {
+    method: "POST",
+  });
+  log(`   response  status=${res.status}  ok=${res.ok}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()).results ?? [];
 }
 
 export async function editUserMessage(

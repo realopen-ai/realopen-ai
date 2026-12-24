@@ -42,6 +42,18 @@ export function formatDateTime(value: DateValue, timeZone?: string): string {
   return format(value, { ...DAY, ...TIME, timeZone });
 }
 
+/** How long ago something happened, such as "5 minutes ago". */
+export function formatRelative(value: DateValue): string {
+  const time = new Date(value).getTime();
+  if (!value || Number.isNaN(time)) return "—";
+  const minutes = Math.max(0, Math.floor((Date.now() - time) / 60_000));
+  const relative = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" });
+  if (minutes < 1) return relative.format(0, "second");
+  if (minutes < 60) return relative.format(-minutes, "minute");
+  if (minutes < 1440) return relative.format(-Math.floor(minutes / 60), "hour");
+  return relative.format(-Math.floor(minutes / 1440), "day");
+}
+
 export function formatNumber(value: number): string {
   return new Intl.NumberFormat(locale()).format(value);
 }
