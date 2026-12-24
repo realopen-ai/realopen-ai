@@ -2395,7 +2395,7 @@ export function MessageBubble({
                 <p
                   dir={textDirection(remainingContent)}
                   className={cn(
-                    "whitespace-pre-wrap leading-relaxed",
+                    "whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere]",
                     command && "mt-1.5",
                   )}
                   style={{ fontSize: "var(--app-font-size)" }}

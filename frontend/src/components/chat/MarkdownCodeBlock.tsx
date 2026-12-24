@@ -60,7 +60,17 @@ export function MarkdownPre({ children }: { children?: ReactNode }) {
   );
 }
 
+/** A wide table scrolls by itself instead of running off a narrow screen. */
+export function MarkdownTable({ children }: { children?: ReactNode }) {
+  return (
+    <div className="markdown-table" tabIndex={0}>
+      <table>{children}</table>
+    </div>
+  );
+}
+
 export const markdownCodeComponents = {
   code: MarkdownCode,
   pre: MarkdownPre,
+  table: MarkdownTable,
 };
