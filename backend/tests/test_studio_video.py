@@ -81,6 +81,9 @@ def client():
         {"audio": "keep", "audio_clip_id": str(uuid4())},
         {"audio": "replace", "audio_clip_id": str(uuid4()), "audio_upload_id": str(uuid4())},
         {"scale": "480p"},
+        {"color": {"brightness": 0.2}},
+        {"color": {"saturation": float("nan")}},
+        {"color": {"hue": 1}},
     ],
 )
 def test_recipe_rejects_invalid_values(options):
@@ -130,6 +133,70 @@ async def test_real_trim_crop_speed_audio_and_original_preserved(clip):
     mute = await video.edit(saved["id"], video.EditOptions(audio="mute", speed=0.5))
     assert not mute["audio"] and abs(mute["duration"] - 4) < 0.15
     assert len(video.history()["items"]) == 3
+
+
+def css_filters(rgb, brightness, contrast, saturation):
+    """The filter functions as the CSS specification defines them."""
+    values = [min(1, value / 255 * brightness) for value in rgb]
+    values = [min(1, max(0, (value - 0.5) * contrast + 0.5)) for value in values]
+    grey = 0.213 * values[0] + 0.715 * values[1] + 0.072 * values[2]
+    return [min(1, max(0, grey + (v - grey) * saturation)) * 255 for v in values]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("matrix", ["bt709", "smpte170m", None])
+@pytest.mark.parametrize(
+    "color", [(1.3, 1, 1), (0.7, 1, 1), (1, 1.4, 1), (1, 1, 0), (1, 1, 1.6), (1.2, 0.8, 1.3)]
+)
+async def test_exported_colors_match_the_preview(isolated, color, matrix):
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        pytest.skip("FFmpeg is unavailable")
+    source, pixel = isolated / "source.mp4", (170, 100, 60)
+    # Browsers read a small video without a label as smpte170m.
+    labels = f"colorspace={matrix or 'unknown'}:range=tv"
+    convert = f"scale=out_color_matrix={matrix or 'smpte170m'}:out_range=tv,format=yuv420p,setparams={labels}"
+    command = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=0xAA643C:s=64x48:r=10:d=1"]
+    subprocess.run([*command, "-vf", convert, str(source)], check=True)
+    saved = await video.publish(source, name="source")
+    names = ("brightness", "contrast", "saturation")
+    options = video.EditOptions(color=dict(zip(names, color)))
+    result = await video.edit(saved["id"], options)
+    assert result["recipe"]["color"] == dict(zip(names, color))
+    exported = await media_converter.probe_colors(video.file(result["id"]))
+    assert video.color_labels(exported) == (matrix or "smpte170m",) * 3
+    assert "unknown" not in exported.values() and len(exported) == 5
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(video.file(result["id"]))]
+        + ["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+        check=True,
+        capture_output=True,
+    ).stdout
+    assert list(raw[3000:3003]) == pytest.approx(css_filters(pixel, *color), abs=5)
+
+
+def test_neutral_colors_add_no_conversion():
+    assert video.Color().filters(("bt709", "bt709", "bt709")) == []
+
+
+@pytest.mark.parametrize(
+    "stream,labels",
+    [
+        ({"height": 480}, ("smpte170m", "smpte170m", "smpte170m")),
+        ({"height": 1080, "color_space": "unknown"}, ("bt709", "bt709", "bt709")),
+        ({"height": 480, "color_space": "bt709"}, ("bt709", "bt709", "bt709")),
+        ({"height": 576, "color_space": "bt470bg"}, ("bt470bg", "bt470bg", "smpte170m")),
+        (
+            {"height": 2160, "color_space": "bt2020nc", "color_transfer": "arib-std-b67"},
+            ("bt2020nc", "bt2020", "arib-std-b67"),
+        ),
+        (
+            {"height": 1080, "color_space": "bt709", "color_primaries": "smpte432"},
+            ("bt709", "smpte432", "bt709"),
+        ),
+    ],
+)
+def test_color_labels_are_kept_and_completed(stream, labels):
+    assert video.color_labels(stream) == labels
 
 
 @pytest.mark.asyncio

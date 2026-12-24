@@ -8,10 +8,12 @@ export function VideoCropEditor({
   asset,
   value,
   onChange,
+  filter,
 }: {
   asset: VideoAsset;
   value: VideoCrop | null;
   onChange: (value: VideoCrop | null) => void;
+  filter?: string;
 }) {
   const t = useT();
   const root = useRef<HTMLDivElement>(null);
@@ -99,6 +101,7 @@ export function VideoCropEditor({
           src={asset.thumbnail_url}
           alt=""
           className="h-full w-full object-fill"
+          style={{ filter }}
           draggable={false}
         />
         <div

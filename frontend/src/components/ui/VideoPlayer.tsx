@@ -29,6 +29,7 @@ export function VideoPlayer({
   previewPosition,
   onTimeChange,
   overlay,
+  filter,
 }: {
   src: string;
   label: string;
@@ -38,6 +39,8 @@ export function VideoPlayer({
   previewPosition?: { time: number };
   onTimeChange?: (seconds: number) => void;
   overlay?: (container: RefObject<HTMLDivElement | null>) => ReactNode;
+  /** CSS filter for the picture only; captions and controls keep their colors. */
+  filter?: string;
 }) {
   const t = useT();
   const mediaSrc = mediaPreviewUrl(src, window.location.origin);
@@ -144,6 +147,7 @@ export function VideoPlayer({
           onTimeChange?.(event.currentTarget.currentTime)
         }
         src={mediaSrc}
+        style={{ filter }}
         aria-label={label}
         playsInline
         preload="metadata"
