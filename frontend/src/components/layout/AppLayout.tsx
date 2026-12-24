@@ -68,6 +68,17 @@ function TerminalLoader() {
 
 export function AppLayout() {
   useEffect(connectModelManagerEvents, []);
+  const chatListFailed = useChatStore((s) => s.conversationsError !== null);
+  useEffect(() => {
+    if (!chatListFailed) return;
+    const timer = setInterval(() => {
+      const { isLoadingConversations, loadConversations } =
+        useChatStore.getState();
+      // A newer load would replace one that is only slow.
+      if (!isLoadingConversations) void loadConversations();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [chatListFailed]);
   useEffect(() => {
     const controller = new AbortController();
     const events = new EventSource("/api/automations/events");
