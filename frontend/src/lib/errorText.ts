@@ -48,6 +48,39 @@ const SERVER_MESSAGES = new Map(
       "errors.modelDownload",
     "Video model setup failed. Check the runtime log and retry.":
       "errors.modelDownload",
+    "Not enough free space for the model cache and runtime import. Free disk space and retry.":
+      "errors.modelDisk",
+    "Not enough free disk space to upload these model files.":
+      "errors.modelDisk",
+    "Not enough disk space to continue the upload.": "errors.modelDisk",
+    "Download requires access approval or authentication on Hugging Face.":
+      "errors.modelPrivate",
+    "This repository is gated or private. Public, ungated models are supported; check access and license on the source site.":
+      "errors.modelPrivate",
+    "The downloaded file is incomplete. Retry to resume it.":
+      "errors.modelIncomplete",
+    "Model checksum verification failed. Retry to download a fresh copy.":
+      "errors.modelIncomplete",
+    "Invalid resume response. Retry the model download.":
+      "errors.modelIncomplete",
+    "The downloaded file exceeds its catalog size.": "errors.modelIncomplete",
+    "Cannot reach the model catalog or read its metadata. Check connectivity and try again.":
+      "errors.modelCatalog",
+    "The catalog is rate limited. Please try again later.":
+      "errors.modelCatalog",
+    "Model or variant not found in this catalog.": "errors.modelMissing",
+    "That model tag is not listed in Ollama Hub.": "errors.modelMissing",
+    "The selected variant is no longer available. Inspect the model again.":
+      "errors.modelMissing",
+    "This model already has an active installation job.": "errors.modelBusy",
+    "That model name is already installed. Choose another name or remove it first.":
+      "errors.modelName",
+    "The selected runtime is offline. Start it before installing a model.":
+      "errors.modelOffline",
+    "Ollama rejected the operation. Check your runtime version and model compatibility.":
+      "errors.modelRejected",
+    "Ollama could not install this model. Check runtime logs for architecture, storage, or version requirements.":
+      "errors.modelRejected",
     "Voice is disabled": "errors.voiceOff",
     "Enable Voice before preparing a voice.": "errors.voiceOff",
     "Enable Image Generation to create images.": "errors.imagesOff",

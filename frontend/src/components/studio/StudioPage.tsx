@@ -575,7 +575,7 @@ function CreateImages({
       setMobileView("results");
       setError(null);
     } catch (reason) {
-      setError(errorText(reason, t("images.failed")));
+      setError(jobText((reason as Error).message));
     }
   }
   useEffect(() => {
@@ -584,7 +584,7 @@ function CreateImages({
     );
     failures.forEach((job) => seenErrors.current.add(job.id));
     if (failures.length)
-      setError(errorText(failures[failures.length - 1].message));
+      setError(jobText(failures[failures.length - 1].message));
     const results = jobs
       .flatMap((job) =>
         job.result && !seenResults.current.has(job.result.id)
@@ -915,6 +915,10 @@ function CreateImages({
               onReuse={(value) => {
                 choose(value, true);
                 onQueueOpenChange(false);
+              }}
+              onRetry={(id) => {
+                setError(null);
+                studioQueue.retry(id);
               }}
             />
 
