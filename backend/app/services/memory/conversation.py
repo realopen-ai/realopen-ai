@@ -15,6 +15,7 @@ from typing import Any, List, Optional
 from sqlalchemy import select, text, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.times import epoch
 from app.services.chat.branches import active_message_ids
 from app.db.models import Conversation, Message
 from app.services.retrieval.embeddings import get_embedding
@@ -161,7 +162,7 @@ async def get_recent_summaries(
                 "id": str(c.id),
                 "title": c.title or "Untitled",
                 "summary": c.summary,
-                "summary_at": int(c.summary_at.timestamp()) if c.summary_at else 0,
+                "summary_at": epoch(c.summary_at),
                 "model": c.model,
             }
             for c in conversations
@@ -295,7 +296,7 @@ async def _keyword_summary_search(
                     "id": str(c.id),
                     "title": c.title or "Untitled",
                     "summary": c.summary,
-                    "summary_at": int(c.summary_at.timestamp()) if c.summary_at else 0,
+                    "summary_at": epoch(c.summary_at),
                     "model": c.model,
                     "score": 0.0,
                 }

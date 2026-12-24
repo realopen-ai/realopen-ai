@@ -105,7 +105,7 @@ class CodeExecTool(BaseTool):
                     stdout=stdout,
                     stderr=stderr,
                     exit_code=exit_code,
-                    started_at=datetime.fromtimestamp(start),
+                    started_at=datetime.utcfromtimestamp(start),
                     completed_at=datetime.utcnow(),
                 )
             except Exception as exc:

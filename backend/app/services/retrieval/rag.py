@@ -57,6 +57,7 @@ import httpx
 from sqlalchemy import and_, delete, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.times import epoch_ms
 from app.config import settings
 from app.db.models import Document, DocumentChunk
 from app.db.session import async_session_factory
@@ -2316,8 +2317,8 @@ def document_to_dict(doc: Document, *, include_chunks: bool = False) -> dict:
         "digestion_status": doc.digestion_status,
         "digestion_error": doc.digestion_error,
         "collections": list(doc.collections) if doc.collections else [],
-        "created_at": int(doc.created_at.timestamp() * 1000) if doc.created_at else 0,
-        "updated_at": int(doc.updated_at.timestamp() * 1000) if doc.updated_at else 0,
+        "created_at": epoch_ms(doc.created_at),
+        "updated_at": epoch_ms(doc.updated_at),
     }
     if include_chunks and hasattr(doc, "chunks"):
         d["chunks"] = [

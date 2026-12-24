@@ -42,7 +42,7 @@ import base64
 import io
 import sys
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -285,7 +285,7 @@ async def test_list_templates_serializes_rows(db, client):
     assert row["slug"] == "quarterly_review"
     assert row["tags"] == ["finance"]
     assert row["path"] == "quarterly_review.pptx"
-    assert row["created_at"] == int(t.created_at.timestamp() * 1000)
+    assert row["created_at"] == int(t.created_at.replace(tzinfo=timezone.utc).timestamp() * 1000)
 
 
 @pytest.mark.asyncio
@@ -785,7 +785,7 @@ async def test_generated_files_pptx_thumbnail_url_and_fallbacks(db, client, dirs
     item = r.json()["files"][0]
     assert item["file_size"] is None
     assert item["thumbnail_url"] == "/api/reports/r9/thumbnail"
-    assert item["created_at"] == int(datetime(2024, 1, 1).timestamp())
+    assert item["created_at"] == int(datetime(2024, 1, 1, tzinfo=timezone.utc).timestamp())
     assert item["conversation_title"] == "Untitled"
 
 
