@@ -7,12 +7,15 @@ export interface AudioClip {
   audio_url: string;
   original_url?: string;
   normalized?: boolean;
+  /** Missing on clips enhanced before pauses could be shortened. */
+  original_duration?: number;
 }
 export interface SpeechInput {
   text: string;
   voice: string;
 }
 export type NoiseReduction = "off" | "light" | "medium" | "strong";
+export type PauseLength = "off" | "natural" | "tight";
 export type AudioExportFormat = "wav" | "mp3" | "flac";
 export interface AudioExportCapabilities {
   ffmpeg_available: boolean;
@@ -66,16 +69,25 @@ export function parseAudioClip(value: unknown): AudioClip {
     clip.audio_url !== `/api/studio/audio/${clip.id}/audio` ||
     (clip.original_url !== undefined &&
       (clip.original_url !== `/api/studio/audio-enhance/${clip.id}/original` ||
-        typeof clip.normalized !== "boolean"))
+        typeof clip.normalized !== "boolean" ||
+        (clip.original_duration !== undefined &&
+          !(
+            Number.isFinite(clip.original_duration) &&
+            clip.original_duration > 0
+          ))))
   )
     throw new Error("Invalid saved audio response.");
   return clip;
 }
+/** Seconds removed from the pauses of an enhanced clip. */
+export const removedSeconds = (clip: AudioClip) =>
+  Math.max(0, (clip.original_duration ?? clip.duration) - clip.duration);
 export const audioClient = {
   async enhance(
     source: File | string,
     noise: NoiseReduction,
     normalize: boolean,
+    pauses: PauseLength,
     signal: AbortSignal,
   ) {
     const body = new FormData();
@@ -83,6 +95,7 @@ export const audioClient = {
     else body.set("file", source);
     body.set("noise", noise);
     body.set("normalize", String(normalize));
+    body.set("pauses", pauses);
     const response = await request("/api/studio/audio-enhance/upload", {
       method: "POST",
       body,
