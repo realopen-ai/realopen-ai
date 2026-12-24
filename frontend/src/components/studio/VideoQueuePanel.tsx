@@ -1,6 +1,7 @@
 import { errorText } from "@/lib/errorText";
 import { useSyncExternalStore, useState } from "react";
 import { videoQueue, videoPending } from "@/lib/videoQueue";
+import { jobText } from "@/lib/jobText";
 import { videoClient, type VideoAsset } from "@/api/videoClient";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/store/settingsStore";
@@ -51,7 +52,7 @@ export function VideoQueuePanel({
               job.state === "failed" ? "text-danger" : "text-muted-foreground"
             }
           >
-            {job.message}
+            {jobText(job.message)}
           </p>
           {videoPending(job) && (
             <Button

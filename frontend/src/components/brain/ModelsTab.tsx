@@ -40,6 +40,7 @@ import { LocalModelImport } from "@/components/brain/LocalModelImport";
 import { SectionHeader } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/format";
+import { jobText } from "@/lib/jobText";
 
 const input =
   "h-10 rounded-xl border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50 min-w-0";
@@ -337,7 +338,7 @@ export function ModelsTab() {
                   )}
                 </div>
                 <p className="mt-2 break-words text-xs text-muted-foreground">
-                  {job.message}
+                  {jobText(job.message)}
                 </p>
                 {active && (
                   <div className="mt-3">

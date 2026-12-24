@@ -39,6 +39,7 @@ import { videoQueue, videoPending } from "@/lib/videoQueue";
 import { mediaPreviewUrl } from "@/lib/mediaPreviewUrl";
 import { trimError } from "@/lib/trimRange";
 import { confirmDialog } from "@/lib/appDialogs";
+import { jobText } from "@/lib/jobText";
 import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { Button } from "@/components/ui/button";
 import { TrimControls } from "./TrimControls";
@@ -821,7 +822,9 @@ export function VideoStudio({ active }: { active: boolean }) {
                                 if (event.event === "pull_error")
                                   failure = String(event.error);
                                 if (event.status)
-                                  setInstallMessage(String(event.status));
+                                  setInstallMessage(
+                                    jobText(String(event.status)),
+                                  );
                               },
                               undefined,
                               chosenModel.id,
@@ -1414,7 +1417,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                       className="flex items-center gap-2 text-muted-foreground"
                     >
                       <Loader2 className="size-3 animate-spin" />
-                      {job.message}
+                      {jobText(job.message)}
                     </p>
                     <Button
                       size="xs"
@@ -1441,7 +1444,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                   role="alert"
                   className="rounded-xl border border-danger/30 p-3 text-xs text-danger"
                 >
-                  {j.message}
+                  {jobText(j.message)}
                 </p>
               ))}
           </div>

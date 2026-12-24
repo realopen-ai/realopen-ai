@@ -4,6 +4,7 @@ import {
   transcriptionQueue,
   transcriptPending,
 } from "@/lib/transcriptionQueue";
+import { jobText } from "@/lib/jobText";
 import { transcriptionClient } from "@/api/transcriptionClient";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/store/settingsStore";
@@ -40,7 +41,7 @@ export function TranscriptionQueuePanel({
               job.state === "failed" ? "text-danger" : "text-muted-foreground"
             }
           >
-            {job.message}
+            {jobText(job.message)}
           </p>
           <Button size="xs" variant="ghost" onClick={() => onOpen(job.id)}>
             {t("transcribe.open")}

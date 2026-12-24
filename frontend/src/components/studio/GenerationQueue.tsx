@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { type ImageGeneration } from "@/api/imagesClient";
 import { type ImageJob, isPending, studioQueue } from "@/lib/imageQueue";
+import { jobText } from "@/lib/jobText";
 import { useImageViewerStore } from "@/store/imageViewerStore";
 import { useT } from "@/store/settingsStore";
 import { Button } from "@/components/ui/button";
@@ -137,7 +138,7 @@ export function GenerationQueue({
               </p>
               {job.state === "running" && job.message && (
                 <p className="mt-1 break-words text-[11px] text-muted-foreground">
-                  {job.message}
+                  {jobText(job.message)}
                 </p>
               )}
               {job.state === "failed" && (
@@ -145,7 +146,7 @@ export function GenerationQueue({
                   role="alert"
                   className="mt-1 break-words text-xs text-danger"
                 >
-                  {job.message}
+                  {jobText(job.message)}
                 </p>
               )}
               {job.state === "running" && job.total > 0 && (
