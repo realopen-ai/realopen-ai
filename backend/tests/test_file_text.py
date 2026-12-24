@@ -1,0 +1,183 @@
+"""Uploaded files are read completely, whatever part of the file holds the text."""
+
+import io
+
+import pytest
+from docx import Document
+from docx.opc.packuri import PackURI
+from docx.opc.part import Part
+from docx.oxml import parse_xml
+from docx.oxml.ns import nsdecls
+from openpyxl import Workbook
+from openpyxl.comments import Comment
+from pptx import Presentation
+from pptx.chart.data import CategoryChartData, XyChartData
+from pptx.enum.chart import XL_CHART_TYPE
+from pptx.opc.package import Part as SlidePart
+from pptx.opc.packuri import PackURI as SlidePackURI
+
+from app.services.documents import file_text
+from app.services.documents.file_text import decode_text
+from app.services.documents.rendering import _read_text_bytes
+from app.services.retrieval.rag import extract_content
+
+
+def _text(source, name: str, page: int = 0) -> str:
+    out = io.BytesIO()
+    source.save(out)
+    return extract_content(out.getvalue(), name).pages[page].text
+
+
+@pytest.mark.parametrize(
+    "text,encoding",
+    [
+        ("Déjà vu — 5 €", "utf-8"),
+        ("Déjà vu", "utf-8-sig"),
+        ("Déjà vu", "utf-16"),
+        ("Élodie paie 5 € — d’accord", "cp1252"),
+        ("الاسم,المبلغ\nسارة,3", "cp1256"),
+        ("ÉTÉ À PARIS, ÇA VA", "cp1252"),
+    ],
+)
+def test_text_encodings(text, encoding):
+    assert decode_text(text.encode(encoding)) == text
+
+
+def test_a_long_file_cut_inside_a_letter_keeps_its_accents():
+    text = _read_text_bytes(("a" + "é" * 300_000).encode())
+    assert text == "a" + "é" * 199_999
+
+
+def _paragraph(xml: str):
+    return parse_xml(f"<w:p {nsdecls('w')}>{xml}</w:p>")
+
+
+def test_word_parts_are_read_in_order():
+    document = Document()
+    document.sections[0].header.paragraphs[0].text = "Contract 42"
+    document.sections[0].footer.paragraphs[0].text = "3"
+    document.add_heading("Terms", 1)
+    document.add_paragraph("First", style="List Bullet")
+    body = document.element.body
+    last = body.sectPr
+    last.addprevious(
+        parse_xml(
+            f"<w:sdt {nsdecls('w')}><w:sdtContent><w:p><w:r><w:t>Form field</w:t></w:r></w:p>"
+            "</w:sdtContent></w:sdt>"
+        )
+    )
+    last.addprevious(
+        _paragraph(
+            "<w:r><w:t>Paid </w:t></w:r><w:ins><w:r><w:t>monthly</w:t></w:r></w:ins>"
+            "<w:del><w:r><w:delText>yearly</w:delText></w:r></w:del>"
+        )
+    )
+    last.addprevious(
+        _paragraph(
+            "<w:r><w:t>Anchor</w:t></w:r><w:r><w:pict><w:txbxContent><w:p><w:r>"
+            "<w:t>In a box</w:t></w:r></w:p></w:txbxContent></w:pict></w:r>"
+        )
+    )
+    table = document.add_table(2, 3)
+    for index, cell in enumerate(table._cells):
+        cell.text = f"c{index}"
+    table.cell(0, 0).merge(table.cell(0, 1))
+    table.cell(1, 1).add_table(1, 1).cell(0, 0).text = "nested"
+    run = document.add_paragraph("Reviewed").runs[0]
+    document.add_comment(run, text="Check the date", author="Sam")
+
+    assert _text(document, "a.docx").split("\n") == [
+        "[Header] Contract 42",
+        "# Terms",
+        "- First",
+        "Form field",
+        "Paid monthly",
+        "Anchor",
+        "In a box",
+        "| c0 c1 |  | c2 |",
+        "| --- | --- | --- |",
+        "| c3 | c4 nested | c5 |",
+        "Reviewed",
+        "[Comment by Sam] Check the date",
+    ]
+
+
+def test_a_damaged_word_part_does_not_lose_the_text(monkeypatch):
+    def broken(document):
+        raise ValueError("damaged")
+
+    monkeypatch.setattr(file_text, "_comments", broken)
+    document = Document()
+    document.add_paragraph("Kept")
+    assert _text(document, "a.docx") == "Kept"
+
+
+def test_spreadsheet_values_formulas_and_comments():
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Sales"
+    sheet.append(["Rate", "Name", "Total"])
+    sheet.append([0.25, "Lee, Ann\nParis", "=A2*4"])
+    sheet["A2"].number_format = "0%"
+    sheet["B2"].comment = Comment("Call back", "Sam")
+    assert _text(book, "a.xlsx") == (
+        '# Sheet: Sales\nRate,Name,Total\n25%,"Lee, Ann Paris",=A2*4\n[Comment on B2] Call back'
+    )
+
+
+def test_slide_groups_and_charts():
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[6])
+    group = slide.shapes.add_group_shape()
+    group.shapes.add_textbox(0, 0, 9999, 9999).text_frame.text = "Grouped"
+    data = CategoryChartData()
+    data.categories = ["Q1", "Q2"]
+    data.add_series("Sales", (4, 7))
+    slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, 0, 0, 9999, 9999, data)
+    points = XyChartData()
+    points.add_series("Points").add_data_point(1, 2)
+    slide.shapes.add_chart(XL_CHART_TYPE.XY_SCATTER, 0, 0, 9999, 9999, points)
+    text = _text(deck, "a.pptx")
+    assert "Grouped" in text
+    assert "| Sales\nQ1 | 4.0\nQ2 | 7.0" in text
+    assert "Points: 2.0" in text
+
+
+def test_word_footnotes():
+    document = Document()
+    paragraph = document.add_paragraph("Sales grew")
+    paragraph._p.append(parse_xml(f'<w:r {nsdecls("w")}><w:footnoteReference w:id="2"/></w:r>'))
+    notes = (
+        f"<w:footnotes {nsdecls('w')}>"
+        '<w:footnote w:type="separator" w:id="0"><w:p/></w:footnote>'
+        '<w:footnote w:id="2"><w:p><w:r><w:t>Audited figure</w:t></w:r></w:p></w:footnote>'
+        "</w:footnotes>"
+    )
+    kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes"
+    part = Part(PackURI("/word/footnotes.xml"), "application/xml", notes.encode(), None)
+    document.part.relate_to(part, kind)
+    assert _text(document, "a.docx") == "Sales grew[^2]\n[^2]: Audited figure"
+
+
+def test_slide_diagrams():
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[6])
+    drawing = "http://schemas.openxmlformats.org/drawingml/2006/main"
+    diagram = "http://schemas.openxmlformats.org/drawingml/2006/diagram"
+    relations = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    data = (
+        f'<d:dataModel xmlns:d="{diagram}" xmlns:a="{drawing}"><d:t><a:p><a:r><a:t>Plan</a:t>'
+        "</a:r></a:p></d:t><d:t><a:p><a:r><a:t>Build</a:t></a:r></a:p></d:t></d:dataModel>"
+    )
+    part = SlidePart(
+        SlidePackURI("/ppt/diagrams/data1.xml"), "application/xml", None, data.encode()
+    )
+    link = slide.part.relate_to(part, f"{relations}/diagramData")
+    frame = slide.shapes.add_table(1, 1, 0, 0, 9999, 9999)._element
+    content = frame.find(f".//{{{drawing}}}graphicData")
+    content.clear()
+    content.set("uri", diagram)
+    content.append(
+        parse_xml(f'<d:relIds xmlns:d="{diagram}" xmlns:r="{relations}" r:dm="{link}"/>')
+    )
+    assert _text(deck, "a.pptx") == "Plan\nBuild"
