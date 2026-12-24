@@ -1552,3 +1552,32 @@ test("a failed chat list is reported, keeps the chats and recovers", async () =>
     mock.restore();
   }
 });
+
+test("a chat change that could not be saved is undone and reported", async () => {
+  const store = useChatStore.getState();
+  let status = 503;
+  const mock = installFetch(() => jsonResponse({}, status));
+  try {
+    for (const [change, deleting] of [
+      [() => store.renameConversation("a", "New"), false],
+      [() => store.togglePinConversation("a"), false],
+      [() => store.toggleArchiveConversation("a"), false],
+      [() => store.deleteConversation("a"), true],
+    ] as const) {
+      reset({ conversations: [conversation("a", { title: "Tea" })] });
+      status = 503;
+      await change();
+      const { conversations, failedChange } = useChatStore.getState();
+      assert.deepEqual(failedChange, { title: "Tea", deleting });
+      assert.equal(conversations[0].title, "Tea");
+      assert.equal(conversations[0].pinned, false);
+      assert.equal(conversations[0].archived, false);
+
+      status = 200;
+      await change();
+      assert.equal(useChatStore.getState().failedChange, null);
+    }
+  } finally {
+    mock.restore();
+  }
+});
