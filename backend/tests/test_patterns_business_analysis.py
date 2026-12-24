@@ -1508,7 +1508,7 @@ class TestKpiReportCoercion:
             }
         )
         units = [k["unit"] for k in p["kpis"]]
-        assert units == ["currency", "percent", "days", "number"]
+        assert units == ["currency", "percent", "hours", "number"]
 
     def test_aliases_and_defaults(self):
         p = ep.coerce_kpi_report_params(

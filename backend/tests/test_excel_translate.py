@@ -191,6 +191,57 @@ CASES = [
             "entries": [{"project": "~p", "mon": 9, "tue": 13}, {"project": "~q", "wed": 30}],
         },
     ),
+    (
+        "kpi_report",
+        {
+            "report_name": "~r",
+            "period": "~q",
+            "notes": "~n",
+            "kpis": [
+                {"name": "~a", "unit": "currency", "target": 9, "actual": 8, "category": "~c"},
+                {"name": "~b", "unit": "percent", "target": 9, "actual": 8},
+                {"name": "~d", "unit": "days", "target": 9, "actual": 8, "higher_is_better": False},
+                {"name": "~e", "unit": "heures", "target": 9, "actual": 8},
+                {"name": "~f", "unit": "number", "target": 9, "actual": 8},
+            ],
+        },
+    ),
+    (
+        "kpi_report",
+        {
+            "kpis": [
+                {"name": "~a", "unit": "currency", "target": 9, "actual": 5},
+                {"name": "~b", "unit": "currency", "target": 9, "actual": 9},
+            ]
+        },
+    ),
+    (
+        "kpi_report",
+        {
+            "kpis": [
+                {"name": "~a", "unit": "days", "target": 9, "actual": 5},
+                {"name": "~b", "unit": "days", "target": 9, "actual": 9},
+            ]
+        },
+    ),
+    (
+        "kpi_report",
+        {
+            "kpis": [
+                {"name": "~a", "unit": "hours", "target": 9, "actual": 5},
+                {"name": "~b", "unit": "hours", "target": 9, "actual": 9},
+            ]
+        },
+    ),
+    (
+        "kpi_report",
+        {
+            "kpis": [
+                {"name": "~a", "unit": "number", "target": 9, "actual": 5},
+                {"name": "~b", "unit": "number", "target": 9, "actual": 9},
+            ]
+        },
+    ),
     ("crm_pipeline", {}),
     ("crm_pipeline", {"notes": "~n", "deals": [{"name": "~a", "value": 5, "owner": "~o"}]}),
     (
@@ -375,6 +426,8 @@ def test_request_language(text, language):
         ("جدول لمتابعة الاشتراكات", "subscription_tracker"),
         ("Fais un plan de projet avec 5 tâches", "project_plan"),
         ("Suivi des ventes de ma boutique", "sales_tracker"),
+        ("Un tableau des indicateurs clés du trimestre", "kpi_report"),
+        ("جدول مؤشرات الأداء", "kpi_report"),
         ("Un pipeline commercial avec mes affaires", "crm_pipeline"),
         ("جدول لمتابعة مسار المبيعات", "crm_pipeline"),
         ("Un tableau de mes factures impayées", "receivables"),

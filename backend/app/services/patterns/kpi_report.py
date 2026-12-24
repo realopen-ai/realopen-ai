@@ -80,11 +80,13 @@ UNIT_FORMATS = {
     "number": QTY_FMT,  # "#,##0.##" — ints clean, decimals to 2dp
     "percent": PCT_FMT,  # "0.00%"
     "days": "#,##0",
+    "hours": "#,##0.0",
 }
 UNIT_TITLES = {
     "currency": "Currency KPIs",
     "percent": "Percentage KPIs",
     "days": "Duration KPIs (days)",
+    "hours": "Duration KPIs (hours)",
     "number": "Number KPIs",
 }
 
@@ -130,9 +132,17 @@ def _normalize_unit(value: Any) -> str:
     s = str(value or "").strip().lower()
     if s in ("percent", "percentage", "%", "pct", "rate", "ratio", "share"):
         return "percent"
+    if s in ("pourcentage", "pourcent", "pour cent", "taux", "نسبة", "نسبة مئوية"):
+        return "percent"
     if s in ("currency", "money", "usd", "amount", "monetary", "dollar", "euro"):
         return "currency"
-    if s in ("days", "day", "duration", "d", "hours", "hrs"):
+    if s in ("eur", "mad", "gbp", "€", "$", "£", "euros", "dollars", "dh", "dirham", "dirhams"):
+        return "currency"
+    if s in ("devise", "monnaie", "montant", "عملة", "مبلغ", "درهم", "يورو", "دولار"):
+        return "currency"
+    if s in ("hours", "hour", "hrs", "h", "heures", "heure", "ساعات", "ساعة"):
+        return "hours"
+    if s in ("days", "day", "duration", "d", "jours", "jour", "durée", "أيام", "يوم"):
         return "days"
     return "number"
 
