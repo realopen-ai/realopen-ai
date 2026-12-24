@@ -196,7 +196,7 @@ def _write(target, info):
     target.touch()
 
 
-async def probe(source, *, oriented=False):
+async def _ffprobe(source, entries):
     executable = shutil.which("ffprobe")
     if not executable:
         raise RuntimeError("FFmpeg is unavailable")
@@ -209,7 +209,7 @@ async def probe(source, *, oriented=False):
         "-format_whitelist",
         DEMUXERS,
         "-show_entries",
-        "format=duration,format_name:stream=codec_type,codec_name,width,height,duration:stream_disposition=attached_pic:stream_side_data=rotation",
+        entries,
         "-of",
         "json",
         str(source),
@@ -220,12 +220,28 @@ async def probe(source, *, oriented=False):
         data, _ = await asyncio.wait_for(process.communicate(), 20)
         if process.returncode or len(data) > 1024**2:
             raise ValueError("Choose a supported image, audio, video, or GIF file.")
-        value = json.loads(data)
+        return json.loads(data)
     finally:
         if process.returncode is None:
             with suppress(ProcessLookupError):
                 process.kill()
             await process.wait()
+
+
+async def probe_colors(source):
+    """How the first video stream says its colors are encoded."""
+    entries = (
+        "stream=height,color_space,color_primaries,color_transfer:stream_disposition=attached_pic"
+    )
+    streams = (await _ffprobe(source, entries)).get("streams", [])
+    return next(s for s in streams if s.get("height") and not s["disposition"]["attached_pic"])
+
+
+async def probe(source, *, oriented=False):
+    value = await _ffprobe(
+        source,
+        "format=duration,format_name:stream=codec_type,codec_name,width,height,duration:stream_disposition=attached_pic:stream_side_data=rotation",
+    )
     streams = value.get("streams", [])
     video = next(
         (

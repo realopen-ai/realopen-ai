@@ -57,7 +57,23 @@ export interface VideoCrop {
   width: number;
   height: number;
 }
+export interface VideoColor {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+}
+export const neutralColor: VideoColor = {
+  brightness: 1,
+  contrast: 1,
+  saturation: 1,
+};
+/** The CSS filter that shows the colors the export will have. */
+export const colorFilter = (color?: VideoColor | null) =>
+  color && Object.values(color).some((value) => value !== 1)
+    ? `brightness(${color.brightness}) contrast(${color.contrast}) saturate(${color.saturation})`
+    : undefined;
 export interface VideoEdit {
+  color?: VideoColor | null;
   captions?: VideoCaptions | null;
   start: number;
   end: number | null;
