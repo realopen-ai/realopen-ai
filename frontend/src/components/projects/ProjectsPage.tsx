@@ -18,6 +18,8 @@ import {
 import { MobileMenuButton } from "@/components/layout/Sidebar";
 import { Button } from "@/components/ui/button";
 import { confirmDialog } from "@/lib/appDialogs";
+import { formDraft, unsavedForms } from "@/lib/unsavedWork";
+import { useKeepDraft } from "@/lib/useKeepDraft";
 import { useChatStore } from "@/store/chatStore";
 import { useT } from "@/store/settingsStore";
 
@@ -25,6 +27,8 @@ const input =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm";
 const card = "min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4";
 const row = "flex min-w-0 items-center gap-2 rounded-lg px-3 py-2 text-sm";
+
+const projectDraftKey = (id?: string) => `project:${id ?? "new"}`;
 
 function ProjectSettingsForm({
   project,
@@ -38,11 +42,19 @@ function ProjectSettingsForm({
   footer?: ReactNode;
 }) {
   const t = useT();
-  const [name, setName] = useState(project?.name ?? "");
-  const [instructions, setInstructions] = useState(project?.instructions ?? "");
+  const key = projectDraftKey(project?.id);
+  const base = JSON.stringify([project?.name, project?.instructions]);
+  const [left] = useState(() =>
+    formDraft<{ name: string; instructions: string }>(key, base),
+  );
+  const [name, setName] = useState(left?.name ?? project?.name ?? "");
+  const [instructions, setInstructions] = useState(
+    left?.instructions ?? project?.instructions ?? "",
+  );
   const dirty =
-    name.trim() !== project?.name ||
-    instructions.trim() !== project?.instructions;
+    name.trim() !== (project?.name ?? "") ||
+    instructions.trim() !== (project?.instructions ?? "");
+  useKeepDraft(key, base, { name, instructions }, dirty);
   return (
     <form
       className={card}
@@ -187,6 +199,7 @@ function ProjectWorkspace({
       return;
     await run(async () => {
       await projectsClient.remove(id);
+      unsavedForms.delete(projectDraftKey(id));
       useChatStore.setState((state) => ({
         conversations: state.conversations.map((chat) =>
           chat.projectId === id ? { ...chat, projectId: null } : chat,
@@ -428,6 +441,7 @@ export function ProjectsPage() {
     setError(false);
     try {
       const project = await projectsClient.create(settings);
+      unsavedForms.delete(projectDraftKey());
       refresh();
       navigate(`/projects/${project.id}`);
     } catch {

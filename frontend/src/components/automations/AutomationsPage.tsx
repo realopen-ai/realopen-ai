@@ -14,7 +14,8 @@ import {
 } from "@/api/automationsClient";
 import { projectsClient, type Project } from "@/api/projectsClient";
 import { MobileMenuButton } from "@/components/layout/Sidebar";
-import { AutomationEditor } from "./AutomationEditor";
+import { AutomationEditor, automationDraftKey } from "./AutomationEditor";
+import { unsavedForms } from "@/lib/unsavedWork";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { confirmDialog } from "@/lib/appDialogs";
@@ -186,6 +187,7 @@ export function AutomationsPage() {
       return;
     await act(async () => {
       await automationsClient.remove(item.id);
+      unsavedForms.delete(automationDraftKey(item.id));
       if (filter === item.id) setFilter("");
       setOffset(0);
     });
@@ -380,14 +382,11 @@ export function AutomationsPage() {
             error={editError}
             onClose={() => setEditor(null)}
             onSave={(settings) =>
-              void act(
-                () =>
-                  automationsClient.save(
-                    settings,
-                    editor === "new" ? undefined : editor.id,
-                  ),
-                true,
-              )
+              void act(async () => {
+                const id = editor === "new" ? undefined : editor.id;
+                await automationsClient.save(settings, id);
+                unsavedForms.delete(automationDraftKey(id));
+              }, true)
             }
           />
         )}
