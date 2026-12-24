@@ -182,13 +182,13 @@ function SlashCommandMenu({
   }, [commands, selectedIndex]);
 
   return (
-    <div className="absolute bottom-full left-0 right-0 mb-2 max-w-3xl mx-auto z-40">
+    <div className="absolute bottom-full start-0 end-0 mb-2 max-w-3xl mx-auto z-40">
       <div className="bg-popover border border-border rounded-xl shadow-2xl overflow-hidden">
         <div className="px-3 py-2 border-b border-border/50">
           <div className="flex items-center gap-1.5 text-muted-foreground">
             <Slash className="w-3.5 h-3.5" />
             <span className="text-[12px] font-medium">{t("input.slash")}</span>
-            <span className="ml-auto flex items-center gap-1 text-[11px] text-muted-foreground/70">
+            <span className="ms-auto flex items-center gap-1 text-[11px] text-muted-foreground/70">
               <kbd className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-secondary border border-border/50 text-[10.5px] font-mono leading-none">
                 ↹
               </kbd>
@@ -209,7 +209,7 @@ function SlashCommandMenu({
                 onClick={() => onSelect(cmd)}
                 disabled={!!cmd.disabledReasonKey}
                 className={cn(
-                  "w-full flex items-center gap-3 px-3 py-2.5 text-left transition-colors",
+                  "w-full flex items-center gap-3 px-3 py-2.5 text-start transition-colors",
                   i === selectedIndex && "bg-accent",
                   cmd.disabledReasonKey
                     ? "cursor-not-allowed text-muted-foreground"
@@ -290,7 +290,7 @@ function AttachmentPreview({
       </div>
       <button
         onClick={onRemove}
-        className="absolute -top-1.5 -right-1.5 w-4.5 h-4.5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+        className="absolute -top-1.5 -end-1.5 w-4.5 h-4.5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
       >
         <X className="w-3 h-3" />
       </button>
@@ -976,7 +976,7 @@ export function InputArea({
                 <ChevronDown className="w-3 h-3 shrink-0" />
               </button>
               {showModelMenu && (
-                <div className="absolute bottom-full mb-2 left-0 w-64 rounded-xl border border-border/60 bg-popover shadow-2xl z-50 max-h-70 overflow-y-auto py-1">
+                <div className="absolute bottom-full mb-2 start-0 w-64 rounded-xl border border-border/60 bg-popover shadow-2xl z-50 max-h-70 overflow-y-auto py-1">
                   {Object.entries(modelGroups).map(([type, groupModels]) => (
                     <div key={type}>
                       <div className="px-3 pt-1.5 pb-1 text-[11px] font-semibold text-muted-foreground/80 uppercase tracking-wider">
@@ -997,7 +997,7 @@ export function InputArea({
                               setShowModelMenu(false);
                             }}
                             className={cn(
-                              "w-full text-left px-3 py-1.5 transition-colors",
+                              "w-full text-start px-3 py-1.5 transition-colors",
                               isSelected
                                 ? "bg-primary/10"
                                 : "hover:bg-surface-hover/60",
@@ -1020,7 +1020,7 @@ export function InputArea({
                               />
                               <span className="truncate">{name}</span>
                             </div>
-                            <div className="text-[10.5px] text-muted-foreground/70 truncate pl-4.5">
+                            <div className="text-[10.5px] text-muted-foreground/70 truncate ps-4.5">
                               {m.id} · {m.size}
                             </div>
                           </button>
