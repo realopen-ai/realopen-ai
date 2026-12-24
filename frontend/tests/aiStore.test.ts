@@ -301,11 +301,11 @@ test("disconnectGroq() reloads only on success", async () => {
     throw new Error(`Unexpected fetch in test: ${url}`);
   });
   try {
-    await useAiStore.getState().disconnectGroq();
+    assert.equal(await useAiStore.getState().disconnectGroq(), true);
     assert.equal(modelFetches, 1);
 
     ok = false;
-    await useAiStore.getState().disconnectGroq();
+    assert.equal(await useAiStore.getState().disconnectGroq(), false);
     assert.equal(modelFetches, 1);
   } finally {
     mock.restore();

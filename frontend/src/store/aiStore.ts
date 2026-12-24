@@ -39,7 +39,8 @@ interface AiState {
   loadProviders: () => Promise<void>;
   selectModel: (task: string, model: string | null) => Promise<void>;
   connectGroq: (apiKey: string) => Promise<boolean>;
-  disconnectGroq: () => Promise<void>;
+  /** False when the key could not be removed. */
+  disconnectGroq: () => Promise<boolean>;
 }
 
 export const useAiStore = create<AiState>((set, get) => ({
@@ -138,6 +139,6 @@ export const useAiStore = create<AiState>((set, get) => ({
     if (ok) {
       await get().load();
     }
-    return;
+    return ok;
   },
 }));

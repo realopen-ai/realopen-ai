@@ -539,6 +539,8 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                 active={active}
                 onDirty={setSubtitleDirty}
                 onSaved={(value) => {
+                  // Another transcript may have been opened during the save.
+                  if (selection.current !== value.id) return;
                   setSelected(value);
                   setText(value.text ?? "");
                   setSubtitleDirty(false);
@@ -616,6 +618,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
               >
                 <button
                   className="min-w-0 flex-1 text-start text-xs"
+                  disabled={busy}
                   onClick={() => void action(() => choose(job))}
                 >
                   <p className="truncate">{job.name}</p>

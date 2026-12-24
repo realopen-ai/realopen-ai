@@ -16,7 +16,8 @@ import {
 } from "lucide-react";
 
 import { useAiStore } from "@/store/aiStore";
-import { useT, useSettingsStore } from "@/store/settingsStore";
+import { errorText } from "@/lib/errorText";
+import { useT } from "@/store/settingsStore";
 import { ModelSelect } from "@/components/settings/ModelSelect";
 import { AdvancedAiSettings } from "@/components/settings/AdvancedAiSettings";
 import { Button } from "@/components/ui/button";
@@ -47,7 +48,6 @@ function TaskIcon({ task, className }: { task: string; className?: string }) {
 
 function ProvidersSection() {
   const t = useT();
-  const language = useSettingsStore((s) => s.language);
   const providers = useAiStore((s) => s.providers);
   const isLoading = useAiStore((s) => s.isLoadingProviders);
   const isConnecting = useAiStore((s) => s.isConnectingGroq);
@@ -62,12 +62,14 @@ function ProvidersSection() {
   const ollama = providers.find((p) => p.id === "ollama");
   const groq = providers.find((p) => p.id === "groq");
 
-  const modelsLabel = (count: number) => {
-    if (language === "fr") {
-      return `${count} ${count === 1 ? "modèle disponible" : "modèles disponibles"}`;
-    }
-    return `${count} ${count === 1 ? "model available" : "models available"}`;
-  };
+  const [disconnectFailed, setDisconnectFailed] = useState(false);
+  const modelsLabel = (count: number) =>
+    t(
+      count === 1
+        ? "settings.ai.providers.modelsAvailable_one"
+        : "settings.ai.providers.modelsAvailable",
+      { count },
+    );
 
   const handleConnect = async () => {
     if (!apiKey.trim() || isConnecting) return;
@@ -122,13 +124,21 @@ function ProvidersSection() {
 
               {groq?.connected && (
                 <button
-                  onClick={() => disconnectGroq()}
+                  onClick={() =>
+                    void disconnectGroq().then((ok) => setDisconnectFailed(!ok))
+                  }
                   className="shrink-0 rounded-md px-2 py-1 text-[12px] text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger"
                 >
                   {t("settings.ai.providers.disconnect")}
                 </button>
               )}
             </div>
+
+            {groq?.connected && disconnectFailed && (
+              <p role="alert" className="mt-2 text-[12px] text-danger">
+                {t("settings.ai.providers.disconnectError")}
+              </p>
+            )}
 
             {/* Connect form (only when not connected) */}
             {groq && !groq.connected && (
@@ -162,7 +172,12 @@ function ProvidersSection() {
                 </div>
 
                 {groqError && (
-                  <p className="text-[12px] text-danger">{groqError}</p>
+                  <p role="alert" className="text-[12px] text-danger">
+                    {errorText(
+                      groqError,
+                      t("settings.ai.providers.connectError"),
+                    )}
+                  </p>
                 )}
                 <p className="text-[11.5px] leading-relaxed text-muted-foreground">
                   {t("settings.ai.providers.connectHint")}

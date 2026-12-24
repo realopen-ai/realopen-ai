@@ -58,11 +58,12 @@ export async function fetchMemoryCategories(): Promise<CategoryCount[]> {
   return [];
 }
 
+/** The new memory, or "duplicate" when it is already known. */
 export async function addMemory(
   text: string,
   category: string,
   source?: string,
-): Promise<MemoryItem | null> {
+): Promise<MemoryItem | "duplicate" | null> {
   log(`➡️  addMemory  category=${category}`);
   try {
     const body: Record<string, string> = { text, category };
@@ -73,7 +74,10 @@ export async function addMemory(
       body: JSON.stringify(body),
     });
     log(`   response  status=${res.status}  ok=${res.ok}`);
-    if (res.ok) return await res.json();
+    if (res.ok) {
+      const data = await res.json();
+      return data.duplicate_of ? "duplicate" : (data.memory ?? null);
+    }
     dbgError(`   ❌ addMemory NOT OK  status=${res.status}`);
   } catch (err) {
     dbgError(`   ❌ addMemory error: ${err}`);
