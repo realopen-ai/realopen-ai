@@ -127,6 +127,7 @@ export function DocumentDetailModal({
 
   // ── Deletion state ────────────────────────────────────────────────
   const [deleting, setDeleting] = useState(false);
+  const [changeError, setChangeError] = useState("");
 
   // Fetch the pages manifest when the modal opens (or after reindex)
   const loadPreview = useCallback(async () => {
@@ -202,18 +203,26 @@ export function DocumentDetailModal({
     )
       return;
     setAction("remove");
+    setChangeError("");
     const updated = await removeDocumentKnowledge(doc.id);
     setAction(null);
     if (updated) onChanged(updated);
+    else setChangeError(t("errors.unexpected"));
   };
 
   // ── Collections handlers ──────────────────────────────────────────
   const persistCollections = async (next: string[]) => {
     setCollections(next);
     setCollectionsBusy(true);
-    const updated = await updateDocument(doc.id, { collections: next });
-    setCollectionsBusy(false);
-    if (updated) onChanged(updated);
+    setChangeError("");
+    try {
+      onChanged(await updateDocument(doc.id, { collections: next }));
+    } catch (reason) {
+      setCollections(collections);
+      setChangeError(errorText(reason));
+    } finally {
+      setCollectionsBusy(false);
+    }
   };
 
   const addCollection = () => {
@@ -236,8 +245,12 @@ export function DocumentDetailModal({
     const newName = renameValue.trim();
     setRenaming(false);
     if (!newName || newName === doc.filename) return;
-    const updated = await updateDocument(doc.id, { filename: newName });
-    if (updated) onChanged(updated);
+    setChangeError("");
+    try {
+      onChanged(await updateDocument(doc.id, { filename: newName }));
+    } catch (reason) {
+      setChangeError(errorText(reason));
+    }
   };
 
   const handleDelete = async () => {
@@ -248,9 +261,15 @@ export function DocumentDetailModal({
     )
       return;
     setDeleting(true);
-    const ok = await deleteDocument(doc.id);
-    setDeleting(false);
-    if (ok) onDeleted(doc.id);
+    setChangeError("");
+    try {
+      await deleteDocument(doc.id);
+      onDeleted(doc.id);
+    } catch (reason) {
+      setChangeError(errorText(reason));
+    } finally {
+      setDeleting(false);
+    }
   };
 
   // ── Derived knowledge UI state ────────────────────────────────────
@@ -283,7 +302,11 @@ export function DocumentDetailModal({
               onChange={(e) => setRenameValue(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") confirmRename();
-                if (e.key === "Escape") setRenaming(false);
+                if (e.key === "Escape") {
+                  // Leave the name as it was and keep the window open.
+                  e.preventDefault();
+                  setRenaming(false);
+                }
               }}
               onBlur={confirmRename}
               className="h-8 min-w-0 flex-1 rounded-lg border border-primary/50 bg-transparent px-2.5 text-[15px] font-semibold text-foreground outline-none"
@@ -320,6 +343,15 @@ export function DocumentDetailModal({
             <X />
           </Button>
         </div>
+
+        {changeError && (
+          <p
+            role="alert"
+            className="shrink-0 border-b border-danger/25 bg-danger/5 px-5 py-2.5 text-[12.5px] text-danger"
+          >
+            {changeError}
+          </p>
+        )}
 
         {/* Body */}
         <div className="min-h-0 flex-1 overflow-y-auto">

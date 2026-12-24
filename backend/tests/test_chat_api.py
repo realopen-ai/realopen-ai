@@ -431,8 +431,8 @@ def env(monkeypatch, db_override):
     )
 
     # ── conversation service (in-memory recorder) ──
-    async def fake_list(db, limit=50, offset=0, archived=None):
-        e.list_kwargs = {"limit": limit, "offset": offset, "archived": archived}
+    async def fake_list(db, limit=50, offset=0, archived=None, query=""):
+        e.list_kwargs = {"limit": limit, "offset": offset, "archived": archived, "query": query}
         return e.list_result
 
     async def fake_to_dict(conv):
@@ -1529,10 +1529,10 @@ async def test_resume_stream_live_200(client, env):
 @pytest.mark.asyncio
 async def test_list_conversations_forwards_query_params(client, env):
     r = await client.get(
-        "/api/conversations", params={"limit": 7, "offset": 3, "archived": "true"}
+        "/api/conversations", params={"limit": 7, "offset": 3, "archived": "true", "q": "trip"}
     )
     assert r.status_code == 200
-    assert env.list_kwargs == {"limit": 7, "offset": 3, "archived": True}
+    assert env.list_kwargs == {"limit": 7, "offset": 3, "archived": True, "query": "trip"}
     body = r.json()
     assert body["conversations"][0]["id"] == str(CONV_ID)
     assert body["conversations"][0]["title"] == "Test Chat"

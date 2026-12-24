@@ -1565,6 +1565,7 @@ async def list_conversations(
     limit: int = 50,
     offset: int = 0,
     archived: Optional[bool] = None,
+    q: str = "",
     db: AsyncSession = Depends(get_db),
 ):
     """List conversations.
@@ -1576,6 +1577,8 @@ async def list_conversations(
       * omitted — all conversations
       * ``false`` — only active conversations (sidebar main list)
       * ``true``  — only archived conversations (sidebar "Archived" section)
+
+    ``q`` keeps the conversations whose title contains it.
     """
     dbg(
         "🔵 GET /conversations  limit=%d  offset=%d  archived=%s",
@@ -1584,7 +1587,7 @@ async def list_conversations(
         archived,
     )
     convs = await conv_service.list_conversations(
-        db, limit=limit, offset=offset, archived=archived
+        db, limit=limit, offset=offset, archived=archived, query=q
     )
     dbg("   returning %d conversations", len(convs))
     return {

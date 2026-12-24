@@ -111,6 +111,14 @@ export interface DigestProgress {
 
 // ─── List / get ──────────────────────────────────────────────────────
 
+async function failure(res: Response): Promise<Error> {
+  const body = await res.json().catch(() => null);
+  return new Error(
+    typeof body?.detail === "string" ? body.detail : `HTTP ${res.status}`,
+  );
+}
+
+/** Fails when the list cannot be read, so it is not taken for an empty one. */
 export async function listDocuments(
   opts: { scope?: DocumentScope; conversationId?: string } = {},
 ): Promise<DocumentDTO[]> {
@@ -119,17 +127,9 @@ export async function listDocuments(
   if (opts.conversationId) params.set("conversation_id", opts.conversationId);
   const qs = params.toString() ? `?${params.toString()}` : "";
   log(`➡️  listDocuments  qs=${qs || "(none)"}`);
-  try {
-    const res = await fetch(`/api/documents${qs}`);
-    if (res.ok) {
-      const data = await res.json();
-      return data.documents ?? [];
-    }
-    dbgError(`   ❌ listDocuments status=${res.status}`);
-  } catch (err) {
-    dbgError(`   ❌ listDocuments error: ${err}`);
-  }
-  return [];
+  const res = await fetch(`/api/documents${qs}`);
+  if (!res.ok) throw await failure(res);
+  return (await res.json()).documents ?? [];
 }
 
 export async function getDocument(
@@ -200,35 +200,24 @@ export async function updateDocument(
     conversation_id?: string | null;
     collections?: string[];
   },
-): Promise<DocumentDTO | null> {
+): Promise<DocumentDTO> {
   log(`➡️  updateDocument  id=${id}  updates=${JSON.stringify(updates)}`);
-  try {
-    const res = await fetch(`/api/documents/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(updates),
-    });
-    if (res.ok) return await res.json();
-    const text = await res.text();
-    dbgError(`   ❌ updateDocument status=${res.status}  body=${text}`);
-  } catch (err) {
-    dbgError(`   ❌ updateDocument error: ${err}`);
-  }
-  return null;
+  const res = await fetch(`/api/documents/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(updates),
+  });
+  if (!res.ok) throw await failure(res);
+  return await res.json();
 }
 
 // ─── Delete ──────────────────────────────────────────────────────────
 
-export async function deleteDocument(id: string): Promise<boolean> {
+export async function deleteDocument(id: string): Promise<void> {
   log(`➡️  deleteDocument  id=${id}`);
-  try {
-    const res = await fetch(`/api/documents/${id}`, { method: "DELETE" });
-    if (res.ok) return true;
-    dbgError(`   ❌ deleteDocument status=${res.status}`);
-  } catch (err) {
-    dbgError(`   ❌ deleteDocument error: ${err}`);
-  }
-  return false;
+  const res = await fetch(`/api/documents/${id}`, { method: "DELETE" });
+  // A document that is already gone needs no message.
+  if (!res.ok && res.status !== 404) throw await failure(res);
 }
 
 // ─── Upload (SSE streaming with progress) ────────────────────────────

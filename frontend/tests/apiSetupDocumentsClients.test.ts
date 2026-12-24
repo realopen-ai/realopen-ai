@@ -255,7 +255,7 @@ test("updateDocument() PATCHes and deleteDocument()/removeDocumentKnowledge() DE
     );
 
     scenario = "delete";
-    assert.equal(await documentsClient.deleteDocument("d1"), true);
+    await documentsClient.deleteDocument("d1");
 
     scenario = "knowledge";
     assert.deepEqual(await documentsClient.removeDocumentKnowledge("d1"), {
@@ -264,9 +264,28 @@ test("updateDocument() PATCHes and deleteDocument()/removeDocumentKnowledge() DE
     });
 
     scenario = "throw";
-    assert.equal(await documentsClient.updateDocument("d1", {}), null);
-    assert.equal(await documentsClient.deleteDocument("d1"), false);
+    await assert.rejects(documentsClient.updateDocument("d1", {}), /fetch/);
+    await assert.rejects(documentsClient.deleteDocument("d1"), /fetch/);
+    await assert.rejects(documentsClient.listDocuments(), /fetch/);
     assert.equal(await documentsClient.removeDocumentKnowledge("d1"), null);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("a refused document change gives the reason, and a missing one counts as deleted", async () => {
+  let status = 409;
+  const mock = installFetch(() =>
+    jsonResponse({ detail: "Document is busy" }, status),
+  );
+  try {
+    await assert.rejects(
+      documentsClient.updateDocument("d1", { scope: "private" }),
+      /Document is busy/,
+    );
+    await assert.rejects(documentsClient.deleteDocument("d1"), /busy/);
+    status = 404;
+    await documentsClient.deleteDocument("d1");
   } finally {
     mock.restore();
   }

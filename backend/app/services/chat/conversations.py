@@ -56,6 +56,7 @@ async def list_conversations(
     limit: int = 50,
     offset: int = 0,
     archived: Optional[bool] = None,
+    query: str = "",
 ) -> List[Conversation]:
     """List conversations.
 
@@ -66,8 +67,12 @@ async def list_conversations(
       * ``None``  — all conversations (pinned-first ordering still applies)
       * ``False`` — only active conversations (sidebar main list)
       * ``True``  — only archived conversations (sidebar "Archived" section)
+
+    ``query`` keeps the conversations whose title contains it.
     """
     stmt = select(Conversation).where(Conversation.is_notebook.is_(False))
+    if query.strip():
+        stmt = stmt.where(Conversation.title.icontains(query.strip(), autoescape=True))
     if archived is not None:
         stmt = stmt.where(Conversation.archived.is_(archived))
     stmt = stmt.order_by(
