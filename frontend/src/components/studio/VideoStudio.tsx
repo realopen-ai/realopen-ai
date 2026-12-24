@@ -26,6 +26,7 @@ import {
   type VideoColor,
   type VideoEdit,
   colorFilter,
+  type VideoStrength,
   neutralColor,
 } from "@/api/videoClient";
 import { imagesClient, type ImageGeneration } from "@/api/imagesClient";
@@ -103,6 +104,90 @@ function ColorControls({
           />
         </label>
       ))}
+    </section>
+  );
+}
+const strengths: VideoStrength[] = ["off", "light", "strong"];
+/** A browser cannot imitate these filters, so the server draws one frame. */
+function CleanUpControls({
+  asset,
+  position,
+  denoise,
+  sharpen,
+  onChange,
+}: {
+  asset: string;
+  position: number;
+  denoise: VideoStrength;
+  sharpen: VideoStrength;
+  onChange: (value: {
+    denoise?: VideoStrength;
+    sharpen?: VideoStrength;
+  }) => void;
+}) {
+  const t = useT();
+  const [time, setTime] = useState(position);
+  const frame = (noise: VideoStrength, sharpness: VideoStrength) =>
+    `/api/studio/video/assets/${asset}/clean-up?time=${time}&denoise=${noise}&sharpen=${sharpness}`;
+  const controls = [
+    ["denoise", denoise],
+    ["sharpen", sharpen],
+  ] as const;
+  return (
+    <section className={panel}>
+      <h3 className="text-xs font-medium">{t("studio.video.cleanUp")}</h3>
+      <div className="grid grid-cols-2 gap-2">
+        {controls.map(([name, value]) => (
+          <label key={name} className="block text-xs">
+            {t(`studio.video.${name}`)}
+            <select
+              className={`${field} mt-1`}
+              value={value}
+              onChange={(event) => {
+                setTime(position);
+                onChange({ [name]: event.target.value as VideoStrength });
+              }}
+            >
+              {strengths.map((strength) => (
+                <option key={strength} value={strength}>
+                  {t(`studio.video.strength.${strength}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+      {(denoise !== "off" || sharpen !== "off") && (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ["before", frame("off", "off")],
+                ["after", frame(denoise, sharpen)],
+              ] as const
+            ).map(([name, src]) => (
+              <figure key={name} className="min-w-0 space-y-1">
+                <img
+                  src={src}
+                  alt={t(`studio.video.${name}`)}
+                  className="h-36 w-full rounded-lg bg-muted object-none"
+                />
+                <figcaption className="text-center text-[11px] text-muted-foreground">
+                  {t(`studio.video.${name}`)}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={time === position}
+            onClick={() => setTime(position)}
+          >
+            {t("studio.video.useCurrentFrame")}
+          </Button>
+        </>
+      )}
     </section>
   );
 }
@@ -926,6 +1011,18 @@ export function VideoStudio({ active }: { active: boolean }) {
                         setOptions((current) => ({ ...current, color }))
                       }
                     />
+                    {selected && (
+                      <CleanUpControls
+                        key={selected.id}
+                        asset={selected.id}
+                        position={position}
+                        denoise={options.denoise ?? "off"}
+                        sharpen={options.sharpen ?? "off"}
+                        onChange={(value) =>
+                          setOptions((current) => ({ ...current, ...value }))
+                        }
+                      />
+                    )}
                     <section className={panel}>
                       <label className="block text-xs">
                         {t("studio.video.audio")}
