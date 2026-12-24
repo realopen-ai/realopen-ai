@@ -48,6 +48,7 @@ import { useChatStore } from "@/store/chatStore";
 import { t, useT } from "@/store/settingsStore";
 import { useVoiceStore } from "@/voice/voiceStore";
 import { LoadError } from "@/components/ui/LoadError";
+import { ChatDrafts, type SourceSelection } from "@/lib/chatDrafts";
 import { cn } from "@/lib/utils";
 import { DictationRecorder, appendDictation } from "@/voice/dictation";
 import { DictationWaveform, WAVEFORM_BARS } from "./DictationWaveform";
@@ -326,23 +327,7 @@ export function parseSlashCommand(input: string): ParsedSlashCommand {
 
 // ─── Input Area ───────────────────────────────────────────────────
 
-interface SourceSelection {
-  conversationId: string | null;
-  pinnedArtifact?: PinnedArtifact;
-  command: string;
-  ids: string[];
-  titles: Record<string, string>;
-}
-
-/** Unsent messages by conversation; "" is a new one. Gone after a reload. */
-const drafts = new Map<
-  string,
-  {
-    input: string;
-    attachments: AttachedFile[];
-    sourceSelection?: SourceSelection;
-  }
->();
+const drafts = new ChatDrafts<AttachedFile>();
 
 export function InputArea({
   onSend,
@@ -390,9 +375,12 @@ export function InputArea({
   const artifactDraft = (
     location.state as { artifactChatDraft?: ArtifactChatDraft } | null
   )?.artifactChatDraft;
-  const [input, setInput] = useState("");
+  const draftKey = conversationId ?? "";
+  const [input, setInput] = useState(() => drafts.get(draftKey)?.input ?? "");
   const isChangingBranch = useChatStore((state) => state.isChangingBranch);
-  const [sourceSelection, setSourceSelection] = useState<SourceSelection>();
+  const [sourceSelection, setSourceSelection] = useState<
+    SourceSelection | undefined
+  >(() => drafts.get(draftKey)?.sourceSelection);
   const dictationConversation = useChatStore((s) => s.activeConversationId);
   const [dictation, setDictation] = useState<
     "idle" | "starting" | "recording" | "transcribing"
@@ -535,6 +523,13 @@ export function InputArea({
       return;
     consumedDraft.current = location.key;
     const { command, source, title } = artifactDraft;
+    // The page was reloaded after more was written: keep that text.
+    const draft = drafts.get(artifactDraft.conversationId ?? "");
+    if (
+      draft?.input.startsWith(`/${command} `) &&
+      draft.sourceSelection?.pinnedArtifact?.artifact_id === source.artifact_id
+    )
+      return;
     setInput(`/${command} `);
     setSourceSelection({
       conversationId: artifactDraft.conversationId,
@@ -548,7 +543,6 @@ export function InputArea({
 
   // ── One draft per conversation ──
   // Runs after the effect above, which clears a prefilled text on leaving.
-  const draftKey = conversationId ?? "";
   const draftKeyRef = useRef(draftKey);
   useEffect(() => {
     const previous = draftKeyRef.current;
@@ -559,9 +553,7 @@ export function InputArea({
       previous.startsWith("local-") &&
       !useChatStore.getState().conversations.some((c) => c.id === previous)
     ) {
-      const moved = drafts.get(previous);
-      drafts.delete(previous);
-      if (moved) drafts.set(draftKey, moved);
+      drafts.move(previous, draftKey);
       return;
     }
     if (artifactDraft && consumedDraft.current === location.key) return;
@@ -573,10 +565,13 @@ export function InputArea({
   // The copy of the composer that the screen size hides never changes its
   // text, so it does not write over the draft of the visible one.
   useEffect(() => {
-    if (input || attachments.length)
-      drafts.set(draftKeyRef.current, { input, attachments, sourceSelection });
-    else drafts.delete(draftKeyRef.current);
-  }, [input, attachments, sourceSelection]);
+    drafts.set(draftKeyRef.current, {
+      input,
+      attachments,
+      sourceSelection,
+      temporary,
+    });
+  }, [input, attachments, sourceSelection, temporary]);
   const sourcePickerRef = useRef<{ openFromComposer: () => void }>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
