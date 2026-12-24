@@ -967,7 +967,10 @@ async def _vary_plain_deck(parts: list[str], model: Optional[str]) -> list[str]:
     The model never rewrites a statement: it only names the bullets, or arranges
     figures that the slide already has. Titles and notes are kept.
     """
-    slides = [_parse_slides(part)[0] for part in parts]
+    # Parsed together: a paragraph is shown as a list, except on the first slide.
+    slides = _parse_slides("\n---\n".join(parts))
+    if len(slides) != len(parts):
+        return parts
     end = _deck_end(slides)
     content = [
         index for index in range(1, end) if not _is_closing_slide(slides[index], index, end)

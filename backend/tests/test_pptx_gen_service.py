@@ -1614,6 +1614,20 @@ async def test_bullets_that_already_have_a_label_are_not_labelled_again(monkeypa
     assert result[2] == sourced and result[1] != parts[1] and result[3] != parts[3]
 
 
+@pytest.mark.asyncio
+async def test_paragraphs_are_redrawn_as_labelled_sentences(monkeypatch):
+    monkeypatch.setattr(pg.providers, "chat_once", _editor("NONE", "1. One\n2. Two"))
+    paragraph = "# {}\nPumps move warmth. Boilers burn gas.\n> Note."
+    parts = [_PLAIN_DECK[0], *(paragraph.format(t) for t in "ABC"), _PLAIN_DECK[4]]
+    result = await pg._vary_plain_deck(parts, "m")
+    changed = [part for before, part in zip(parts, result) if before != part]
+    assert len(changed) == 2
+    for part in changed:
+        slide = pg._parse_slides(part)[0]
+        assert slide.bullets == ["One: Pumps move warmth.", "Two: Boilers burn gas."]
+        assert slide.notes == "Note."
+
+
 @pytest.fixture
 def no_redraw(monkeypatch):
     """Keep the layout step out of tests about the number of slides."""
