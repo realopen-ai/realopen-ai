@@ -1106,6 +1106,33 @@ async def recover_interrupted_documents() -> None:
         await db.commit()
 
 
+async def flag_unsearchable_documents() -> None:
+    """Mark documents saved without their embeddings before this was recorded.
+
+    They look indexed, but search cannot find them. The limit is the one that
+    `digest_document` uses: more than a tenth of the chunks.
+    """
+    missing = func.count() - func.count(DocumentChunk.embedding)
+    incomplete = (
+        select(DocumentChunk.document_id)
+        .group_by(DocumentChunk.document_id)
+        .having(missing * 10 > func.count())
+    )
+    async with async_session_factory() as db:
+        await db.execute(
+            update(Document)
+            .where(
+                Document.digestion_status == "ready",
+                Document.digestion_error.is_(None),
+                Document.id.in_(incomplete),
+            )
+            # Nothing changed for the user: keep the date.
+            .values(digestion_error=NOT_SEARCHABLE, updated_at=Document.updated_at)
+            .execution_options(synchronize_session=False)
+        )
+        await db.commit()
+
+
 async def digest_document(
     db: AsyncSession,
     *,
@@ -1166,6 +1193,7 @@ async def digest_document(
     # re-digestion and return the existing document. This prevents
     # re-embedding a 200-page PDF that was already uploaded.
     content_hash = _sha256(file_bytes)
+    unsearchable = None
     if reuse_doc_id is None:
         try:
             dedup_stmt = select(Document).where(Document.content_hash == content_hash)
@@ -1178,7 +1206,13 @@ async def digest_document(
                 dedup_stmt = dedup_stmt.where(Document.scope == safe_scope)
             dedup_result = await db.execute(dedup_stmt)
             existing_doc = dedup_result.scalar_one_or_none()
-            if existing_doc and existing_doc.digestion_status == "ready":
+            if (
+                existing_doc
+                and existing_doc.digestion_status == "ready"
+                and existing_doc.digestion_error == NOT_SEARCHABLE
+            ):
+                unsearchable = existing_doc
+            elif existing_doc and existing_doc.digestion_status == "ready":
                 _log(
                     "digest: SKIP — content_hash %s already digested as doc %s",
                     content_hash[:12],
@@ -1197,6 +1231,18 @@ async def digest_document(
                 return existing_doc
         except Exception as e:
             _log("digest: dedup check failed (non-fatal): %s", e)
+    if unsearchable is not None:
+        # Adding the file again is a request to finish it, not a duplicate.
+        _log("digest: finishing the index of doc %s", unsearchable.id)
+        return await digest_document(
+            db,
+            file_bytes=file_bytes,
+            filename=unsearchable.filename,
+            scope=safe_scope,
+            conversation_id=conversation_id,
+            progress=progress,
+            reuse_doc_id=unsearchable.id,
+        )
 
     _log(
         "digest_document START  filename=%s  size=%d  scope=%s  conv=%s  doc_id=%s",

@@ -327,6 +327,7 @@ def mocked_lifespan_deps(main, monkeypatch):
     monkeypatch.setattr("alembic.command.upgrade", upgrade)
     recover_documents = mock.AsyncMock()
     monkeypatch.setattr(main, "recover_interrupted_documents", recover_documents)
+    monkeypatch.setattr(main, "flag_unsearchable_documents", mock.AsyncMock())
     seed_templates = mock.AsyncMock()
     monkeypatch.setattr(main, "_seed_default_templates", seed_templates)
     seed_and_load = mock.AsyncMock(return_value={"seeded": 2, "loaded": 5})
