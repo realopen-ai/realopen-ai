@@ -59,6 +59,7 @@ from app.services.patterns.utils import (
     _pick,
     to_number,
     to_iso_date,
+    without_accents,
 )
 
 # Registry key — must match the pattern stanza in
@@ -129,6 +130,72 @@ _MEAL_ALIASES: Tuple[Tuple[str, str], ...] = (
     ("snack", "Snack"),
 )
 
+# French and Arabic words, without accents.
+_LOCAL_DAYS = {
+    name: day
+    for day, names in enumerate(
+        (
+            ("lundi", "الاثنين", "اثنين"),
+            ("mardi", "الثلاثاء", "ثلاثاء"),
+            ("mercredi", "الاربعاء", "اربعاء"),
+            ("jeudi", "الخميس", "خميس"),
+            ("vendredi", "الجمعة", "جمعة"),
+            ("samedi", "السبت", "سبت"),
+            ("dimanche", "الاحد", "احد"),
+        )
+    )
+    for name in names
+}
+_LOCAL_MEALS = {
+    name: meal
+    for meal, names in {
+        "Breakfast": ("petit dejeuner", "petit-dejeuner", "فطور", "الفطور", "الافطار"),
+        "Lunch": ("dejeuner", "repas de midi", "غداء", "الغداء"),
+        "Dinner": ("diner", "souper", "repas du soir", "عشاء", "العشاء"),
+        "Snack": ("collation", "gouter", "en-cas", "وجبة خفيفة", "لمجة"),
+    }.items()
+    for name in names
+}
+_LOCAL_UNITS = {
+    "piece": "pcs",
+    "pieces": "pcs",
+    "pc": "pcs",
+    "unite": "pcs",
+    "unites": "pcs",
+    "item": "pcs",
+    "items": "pcs",
+    "حبة": "pcs",
+    "قطعة": "pcs",
+    "gram": "g",
+    "grams": "g",
+    "gr": "g",
+    "gramme": "g",
+    "grammes": "g",
+    "غرام": "g",
+    "kilo": "kg",
+    "kilos": "kg",
+    "kilogram": "kg",
+    "kilograms": "kg",
+    "kilogramme": "kg",
+    "kilogrammes": "kg",
+    "كيلو": "kg",
+    "كيلوغرام": "kg",
+    "liter": "L",
+    "liters": "L",
+    "litre": "L",
+    "litres": "L",
+    "لتر": "L",
+    "milliliter": "ml",
+    "milliliters": "ml",
+    "millilitre": "ml",
+    "millilitres": "ml",
+    "packs": "pack",
+    "packet": "pack",
+    "packets": "pack",
+    "paquet": "pack",
+    "paquets": "pack",
+}
+
 # Design tokens (same palette as the converter).
 NAVY = "16304F"
 STEEL = "1B3A5C"
@@ -162,7 +229,9 @@ def _next_monday(today: Optional[date] = None) -> date:
 def _canonical_day(raw: Any) -> Optional[int]:
     if not isinstance(raw, str):
         return None
-    s = raw.strip().lower()
+    s = without_accents(raw)
+    if s in _LOCAL_DAYS:
+        return _LOCAL_DAYS[s]
     if not s:
         return None
     for alias, idx in _DAY_ALIASES:
@@ -174,7 +243,9 @@ def _canonical_day(raw: Any) -> Optional[int]:
 def _canonical_meal(raw: Any) -> Optional[str]:
     if not isinstance(raw, str):
         return None
-    s = raw.strip().lower()
+    s = without_accents(raw)
+    if s in _LOCAL_MEALS:
+        return _LOCAL_MEALS[s]
     if not s:
         return None
     for alias, canonical in _MEAL_ALIASES:
@@ -190,24 +261,12 @@ def _clean_text(raw: Any, limit: int) -> str:
 
 
 def _clean_unit(raw: Any) -> str:
-    """Unit word → one of the dropdown units (default pcs)."""
-    if not isinstance(raw, str):
+    """Unit word → a dropdown unit, or the user's own unit such as "cups"."""
+    if not isinstance(raw, str) or not raw.strip():
         return "pcs"
-    s = raw.strip().lower()
-    if not s:
-        return "pcs"
-    for unit in UNITS:
-        if s == unit.lower():
-            return unit
-    if s in ("piece", "pieces", "item", "items"):
-        return "pcs"
-    if s in ("gram", "grams", "gr"):
-        return "g"
-    if s in ("kilo", "kilos", "kilogram", "kilograms"):
-        return "kg"
-    if s in ("liter", "liters", "litre", "litres"):
-        return "L"
-    return "pcs"
+    name = without_accents(raw)
+    known = next((unit for unit in UNITS if name == unit.lower()), None)
+    return known or _LOCAL_UNITS.get(name) or raw.strip().replace(",", " ")[:14]
 
 
 def coerce_meal_planner_params(params: dict) -> dict:
@@ -324,6 +383,11 @@ def build_meal_planner_spec(params: dict) -> dict:
     grid: List[List[str]] = p["grid"]
     items: List[dict] = p["items"]
     notes = p["notes"]
+    units = list(UNITS)
+    for item in items:
+        # Excel separates the choices with commas and allows 255 characters.
+        if item["unit"] not in units and len(units) < 14:
+            units.append(item["unit"])
 
     # ── geometry ────────────────────────────────────────────────────
     r0 = 5  # first grid data row
@@ -559,12 +623,12 @@ def build_meal_planner_spec(params: dict) -> dict:
         "data_validation": [
             {
                 "range": f"C{s0}:C{sN}",
-                "values": list(UNITS),
+                "values": units,
                 "allow_blank": True,
                 "prompt_title": "Unit",
-                "prompt": "g · kg · ml · L · pcs · pack",
+                "prompt": " · ".join(units),
                 "error_title": "Invalid unit",
-                "error": "Pick one of the six units.",
+                "error": "Pick one of the listed units.",
                 "error_style": "stop",
             }
         ],
