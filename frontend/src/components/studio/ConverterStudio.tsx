@@ -78,6 +78,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
     "source",
   );
   const [options, setOptions] = useState(initial);
+  const compressesPdf = source?.kind === "document" && options.format === "pdf";
   const targetMb = requestOptions(options, source).target_mb;
   const [trimEnabled, setTrimEnabled] = useState(false);
   const [previewPosition, setPreviewPosition] = useState<{
@@ -537,7 +538,9 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                           value={item.id}
                           disabled={!item.available}
                         >
-                          {item.id.toUpperCase()}
+                          {item.id === "pdf" && source.kind === "document"
+                            ? t("studio.convert.compressPdf")
+                            : item.id.toUpperCase()}
                           {!item.available
                             ? ` · ${t("studio.convert.unavailable")}`
                             : ""}
@@ -545,7 +548,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                       ))}
                     </select>
                   </label>
-                  {source.kind === "document" && (
+                  {source.kind === "document" && !compressesPdf && (
                     <label
                       className="block text-xs font-medium"
                       htmlFor="convert-dpi"
@@ -601,7 +604,8 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                         </select>
                       </label>
                     )}
-                  {supportsTargetSize(options.format) && (
+                  {(["jpeg", "webp", "mp4", "webm"].includes(options.format) ||
+                    compressesPdf) && (
                     <label
                       className="block text-xs font-medium"
                       htmlFor="convert-quality"
@@ -629,7 +633,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                             {t(`studio.convert.quality.${q}`)}
                           </option>
                         ))}
-                        {source.kind !== "document" && (
+                        {supportsTargetSize(options.format, source) && (
                           <option value="target">
                             {t("studio.convert.quality.target")}
                           </option>
@@ -637,37 +641,38 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                       </select>
                     </label>
                   )}
-                  {supportsTargetSize(options.format) && targetMb != null && (
-                    <label
-                      className="block text-xs font-medium"
-                      htmlFor="convert-target"
-                    >
-                      {t("studio.convert.target")}
-                      <input
-                        id="convert-target"
-                        className={field}
-                        type="number"
-                        min={TARGET_MIN_MB}
-                        max={TARGET_MAX_MB}
-                        step="any"
-                        value={Number.isFinite(targetMb) ? targetMb : ""}
-                        aria-invalid={!targetSizeValid(options, source)}
-                        aria-describedby="convert-target-hint"
-                        onChange={(event) =>
-                          setOptions({
-                            ...options,
-                            target_mb: event.target.valueAsNumber,
-                          })
-                        }
-                      />
-                      <span
-                        id="convert-target-hint"
-                        className="mt-1 block font-normal text-muted-foreground"
+                  {supportsTargetSize(options.format, source) &&
+                    targetMb != null && (
+                      <label
+                        className="block text-xs font-medium"
+                        htmlFor="convert-target"
                       >
-                        {t("studio.convert.targetHint")}
-                      </span>
-                    </label>
-                  )}
+                        {t("studio.convert.target")}
+                        <input
+                          id="convert-target"
+                          className={field}
+                          type="number"
+                          min={TARGET_MIN_MB}
+                          max={TARGET_MAX_MB}
+                          step="any"
+                          value={Number.isFinite(targetMb) ? targetMb : ""}
+                          aria-invalid={!targetSizeValid(options, source)}
+                          aria-describedby="convert-target-hint"
+                          onChange={(event) =>
+                            setOptions({
+                              ...options,
+                              target_mb: event.target.valueAsNumber,
+                            })
+                          }
+                        />
+                        <span
+                          id="convert-target-hint"
+                          className="mt-1 block font-normal text-muted-foreground"
+                        >
+                          {t("studio.convert.targetHint")}
+                        </span>
+                      </label>
+                    )}
                   {["mp3", "ogg", "mp4", "webm"].includes(options.format) &&
                     source.audio && (
                       <label
@@ -746,7 +751,11 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                 </fieldset>
                 {source.kind === "document" && (
                   <p className="text-xs text-muted-foreground">
-                    {t("studio.convert.pdfPages", { count: source.pages ?? 1 })}
+                    {compressesPdf
+                      ? t("studio.convert.pdfCompress")
+                      : t("studio.convert.pdfPages", {
+                          count: source.pages ?? 1,
+                        })}
                   </p>
                 )}
                 {selected?.kind === "image" &&

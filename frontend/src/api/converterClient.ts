@@ -48,15 +48,20 @@ export interface ConvertOptions {
 }
 export const TARGET_MIN_MB = 0.05;
 export const TARGET_MAX_MB = 200;
-export const supportsTargetSize = (format: OutputFormat) =>
-  ["jpeg", "webp", "mp4", "webm"].includes(format);
+/** PDF files can be compressed to a size; pictures made from or into a PDF cannot. */
+export const supportsTargetSize = (
+  format: OutputFormat,
+  source?: ConverterSource | null,
+) =>
+  source?.kind === "document"
+    ? format === "pdf"
+    : ["jpeg", "webp", "mp4", "webm"].includes(format);
 /** Drop the target for files and formats that do not accept one. */
 export const requestOptions = (
   options: ConvertOptions,
   source?: ConverterSource | null,
 ): ConvertOptions =>
-  options.target_mb == null ||
-  (supportsTargetSize(options.format) && source?.kind !== "document")
+  options.target_mb == null || supportsTargetSize(options.format, source)
     ? { ...options }
     : { ...options, target_mb: null };
 export const targetSizeValid = (
@@ -129,7 +134,7 @@ export function compatible(source: ConverterSource, kind: MediaKind): boolean {
     : kind === "image"
       ? source.kind !== "audio"
       : kind === "document"
-        ? source.kind === "image"
+        ? source.kind === "image" || source.kind === "document"
         : source.kind === "video" || source.kind === "animation";
 }
 async function checked(response: Response) {

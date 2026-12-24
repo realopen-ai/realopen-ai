@@ -206,13 +206,17 @@ test("converter turns PDF pages into images and only images into PDFs", async ()
   assert.throws(() => parseSource({ ...pdf, pages: undefined }));
   assert.throws(() => parseSource({ ...pdf, pages: 0 }));
   assert.equal(compatible(pdf, "image"), true);
-  for (const kind of ["audio", "video", "animation", "document"] as const)
+  for (const kind of ["audio", "video", "animation"] as const)
     assert.equal(compatible(pdf, kind), false);
+  assert.equal(compatible(pdf, "document"), true);
   assert.equal(compatible(source, "document"), true);
   assert.equal(compatible({ ...source, kind: "video" }, "document"), false);
   const target = { ...options, format: "jpeg" as const, target_mb: 1 };
   assert.equal(requestOptions(target, source).target_mb, 1);
   assert.equal(requestOptions(target, pdf).target_mb, null);
+  const compress = { ...target, format: "pdf" as const };
+  assert.equal(requestOptions(compress, pdf).target_mb, 1);
+  assert.equal(requestOptions(compress, source).target_mb, null);
   const zip = { ...parseResult(result, id), filename: "photo.zip" };
   assert.equal(resultPreviewKind(zip), null);
   assert.equal(resultLabel(zip), "PNG · ZIP");
