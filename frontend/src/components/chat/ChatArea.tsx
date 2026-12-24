@@ -181,6 +181,9 @@ export function ChatArea({
       return;
     }
 
+    // Just saved under its real ID: the address is about to follow.
+    if (pendingConvId && urlConvId.startsWith("local-")) return;
+
     // Not in store — try to load from backend
     setIsLoadingConv(true);
     useChatStore
@@ -748,6 +751,13 @@ export function ChatArea({
           { pathname, search, hash },
           { replace: true, state: nextState },
         );
+      } else if (convId?.startsWith("local-")) {
+        const savedId = await store.saveLocalConversation(convId);
+        if (savedId !== convId) {
+          convId = savedId;
+          setPendingConvId(convId);
+          navigate(`/${convId}`, { replace: true });
+        }
       } else if (!convId) {
         log("No active conversation — creating one...");
         convId = await store.createConversation(temporary);
@@ -952,20 +962,19 @@ export function ChatArea({
             streamOptions,
           );
         }
-      } catch {
+      } catch (error) {
         if (DEMO_MODE) {
           // Fallback to demo mode if backend is unreachable
           await streamChatDemo(content, callbacks);
         } else {
           // streamChat / streamChatWithFiles already handle errors via onError callback.
-          // Only use demo as last resort if the assistant message is still empty.
+          // Anything else must not leave an empty answer behind.
           const currentMsg = useChatStore
             .getState()
             .conversations.find((c) => c.id === capturedConvId)
             ?.messages.find((m) => m.id === assistantMsgId);
-          if (!currentMsg?.content) {
-            await streamChatDemo(content, callbacks);
-          }
+          if (!currentMsg?.content && !currentMsg?.blocks?.length)
+            callbacks.onError(error instanceof Error ? error.message : "");
         }
       }
     },
@@ -1110,12 +1119,15 @@ export function ChatArea({
         selectedSourceTitles,
         regenerateMessageId,
         reuseUserMessageId,
+        images,
       } = (e as CustomEvent).detail;
-      if (conversationId !== effectiveConvId) return;
+      // Only the copy on screen answers, or the question would be sent twice.
+      if (conversationId !== effectiveConvId || !drawMessages) return;
       const { command } = parseSlashCommand(content);
       handleSend(content, {
         reuseUserMessageId,
         regenerateMessageId,
+        images,
         modelOverride: command?.modelOverride,
         shrug: command?.shrug,
         selectedSourceIds,
@@ -1125,7 +1137,7 @@ export function ChatArea({
     };
     window.addEventListener("regenerate-message", handler);
     return () => window.removeEventListener("regenerate-message", handler);
-  }, [effectiveConvId, handleSend]);
+  }, [effectiveConvId, handleSend, drawMessages]);
 
   useEffect(() => {
     const handler = (event: Event) => {

@@ -111,6 +111,7 @@
   "message.previousVersion": "Réponse précédente",
   "message.nextVersion": "Réponse suivante",
   "message.versionError": "Impossible de changer de réponse. Réessayez.",
+  "message.resendFiles": "Cette question n’a pas été enregistrée. Renvoyez-la avec ses fichiers.",
   "quiz.mixed": "Mixte",
   "quiz.easy": "Facile",
   "quiz.medium": "Moyen",

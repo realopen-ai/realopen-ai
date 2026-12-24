@@ -296,7 +296,10 @@ interface ChatState {
     messageId: string,
     targetId: string,
   ) => Promise<void>;
-  loadMessages: (conversationId: string) => Promise<void>;
+  /** False when the messages could not be read; those shown then stay. */
+  loadMessages: (conversationId: string) => Promise<boolean>;
+  /** Save a chat started while the server was unreachable. Returns its new id. */
+  saveLocalConversation: (id: string) => Promise<string>;
   loadConversationById: (id: string) => Promise<boolean>;
   addMessage: (
     conversationId: string,
@@ -682,6 +685,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
     return id;
   },
 
+  saveLocalConversation: async (id) => {
+    const dto = await apiCreateConversation("New Chat", get().selectedModel);
+    if (!dto) return id;
+    set((s) => ({
+      conversations: s.conversations.map((c) =>
+        c.id === id ? { ...c, id: dto.id } : c,
+      ),
+      activeConversationId:
+        s.activeConversationId === id ? dto.id : s.activeConversationId,
+    }));
+    return dto.id;
+  },
+
   saveTemporaryConversation: async (id) => {
     const conversation = get().conversations.find((c) => c.id === id);
     if (
@@ -914,7 +930,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   loadMessages: async (conversationId) => {
     if (get().conversations.some((c) => c.id === conversationId && c.temporary))
-      return;
+      return true;
     try {
       const dtos = await fetchConversationMessages(conversationId);
       const messages = dtos.map(dtoToMessage);
@@ -923,8 +939,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
           c.id === conversationId ? { ...c, messages } : c,
         ),
       }));
+      return true;
     } catch {
-      /* ignore - messages will stay empty */
+      return false;
     }
   },
 

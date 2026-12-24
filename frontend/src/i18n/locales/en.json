@@ -111,6 +111,7 @@
   "message.previousVersion": "Previous response",
   "message.nextVersion": "Next response",
   "message.versionError": "Could not switch response. Please retry.",
+  "message.resendFiles": "This question was not saved. Send it again with its files.",
   "quiz.mixed": "Mixed",
   "quiz.easy": "Easy",
   "quiz.medium": "Medium",

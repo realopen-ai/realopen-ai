@@ -626,20 +626,15 @@ export async function importTemporaryConversation(body: {
   return response.json();
 }
 
+/** Fails when the messages cannot be read, so the chat is not taken for empty. */
 export async function fetchConversationMessages(
   conversationId: string,
 ): Promise<MessageDTO[]> {
   log(`➡️  fetchConversationMessages  convId=${conversationId}`);
-  try {
-    const res = await fetch(`/api/conversations/${conversationId}`);
-    if (res.ok) {
-      const data = await res.json();
-      return data.messages ?? [];
-    }
-  } catch {
-    /* ignore */
-  }
-  return [];
+  const res = await fetch(`/api/conversations/${conversationId}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  return data.messages ?? [];
 }
 
 export async function deleteConversation(
