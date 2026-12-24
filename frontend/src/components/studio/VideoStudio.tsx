@@ -466,7 +466,7 @@ export function VideoStudio({ active }: { active: boolean }) {
           <div className="flex flex-wrap items-center gap-2">
             <Film className="size-4 text-muted-foreground" />
             <h2 className="text-sm font-medium">{t("studio.video.title")}</h2>
-            <div className="ml-2 flex rounded-lg bg-secondary/60 p-0.5">
+            <div className="ms-2 flex rounded-lg bg-secondary/60 p-0.5">
               {(["generate", "extend", "edit"] as const).map((mode) => (
                 <Button
                   key={mode}

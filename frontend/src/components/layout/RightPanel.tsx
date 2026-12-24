@@ -372,7 +372,7 @@ export function RightPanel({
         <div className="relative min-w-0 flex-1">
           <select
             aria-label={t("panel.linkedWorkspace")}
-            className="h-7 w-full cursor-pointer appearance-none truncate rounded-md bg-transparent pl-1.5 pr-5 text-[12.5px] font-medium text-foreground outline-none transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover disabled:pointer-events-none disabled:opacity-50"
+            className="h-7 w-full cursor-pointer appearance-none truncate rounded-md bg-transparent ps-1.5 pe-5 text-[12.5px] font-medium text-foreground outline-none transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover disabled:pointer-events-none disabled:opacity-50"
             value={sandboxId ?? ""}
             onChange={(e) =>
               conversationId &&
@@ -388,7 +388,7 @@ export function RightPanel({
               </option>
             ))}
           </select>
-          <ChevronDown className="pointer-events-none absolute right-1 top-1/2 size-3 -translate-y-1/2 text-muted-foreground/70" />
+          <ChevronDown className="pointer-events-none absolute end-1 top-1/2 size-3 -translate-y-1/2 text-muted-foreground/70" />
         </div>
         {active && activeTone && (
           <StatusDot

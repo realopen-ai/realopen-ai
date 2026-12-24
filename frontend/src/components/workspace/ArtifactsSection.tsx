@@ -233,7 +233,7 @@ function ArtifactEditor({ id }: { id: string }) {
             if (await canLeave()) navigate("/workspace/artifacts");
           }}
         >
-          <ArrowLeft />
+          <ArrowLeft className="rtl:rotate-180" />
         </Button>
         <h2 className="min-w-0 flex-1 truncate text-xl font-semibold">
           {detail.title}

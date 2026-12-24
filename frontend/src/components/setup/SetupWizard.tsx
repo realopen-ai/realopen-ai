@@ -393,7 +393,7 @@ function HardwareStep() {
 
             {/* Other profiles — only shown when expanded */}
             {showAllProfiles && (
-              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-64 overflow-y-auto pe-1">
                 {otherEntries.map(([name, profile]) => (
                   <ProfileCard
                     key={name}

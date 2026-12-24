@@ -1,8 +1,13 @@
 import * as React from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import { cn } from "@/lib/utils";
+import { useDirection } from "@/store/settingsStore";
 
-const Tabs = TabsPrimitive.Root;
+function Tabs(
+  props: React.ComponentPropsWithoutRef<typeof TabsPrimitive.Root>,
+) {
+  return <TabsPrimitive.Root dir={useDirection()} {...props} />;
+}
 
 const TabsList = React.forwardRef<
   React.ComponentRef<typeof TabsPrimitive.List>,

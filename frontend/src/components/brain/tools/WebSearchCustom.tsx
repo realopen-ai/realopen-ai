@@ -168,7 +168,7 @@ function NumberField({
           setLocal(String(n));
           if (n !== value) onCommit(n);
         }}
-        className={`${inputClass} w-20 text-right`}
+        className={`${inputClass} w-20 text-end`}
       />
     </CardField>
   );
