@@ -40,6 +40,8 @@ export interface ConvertOptions {
   fps: number;
   /** Resolution of images made from PDF pages. */
   dpi?: number;
+  /** Seconds between the images taken from a video; 0 takes a single one. */
+  frame_every?: number;
   gif_seconds: number;
   trim_start?: number;
   trim_end?: number | null;
@@ -56,12 +58,21 @@ export const supportsTargetSize = (
   source?.kind === "document"
     ? format === "pdf"
     : ["jpeg", "webp", "mp4", "webm"].includes(format);
+const imageFormats: OutputFormat[] = ["png", "jpeg", "webp", "tiff"];
+export const canTakeFrames = (
+  format: OutputFormat,
+  source?: ConverterSource | null,
+) =>
+  imageFormats.includes(format) &&
+  (source?.kind === "video" || source?.kind === "animation");
 /** Drop the target for files and formats that do not accept one. */
 export const requestOptions = (
   options: ConvertOptions,
   source?: ConverterSource | null,
 ): ConvertOptions =>
-  options.target_mb == null || supportsTargetSize(options.format, source)
+  options.target_mb == null ||
+  (supportsTargetSize(options.format, source) &&
+    !(options.frame_every && canTakeFrames(options.format, source)))
     ? { ...options }
     : { ...options, target_mb: null };
 export const targetSizeValid = (
