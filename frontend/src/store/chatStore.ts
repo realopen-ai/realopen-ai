@@ -787,8 +787,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
       void fetch(`/api/chat/temporary/${id}/discard`, { method: "POST" }).catch(
         () => {},
       );
-    } else {
-      await apiDeleteConversation(id);
+    } else if (!(await apiDeleteConversation(id)) && conv) {
+      // Still on the server: show it again instead of hiding it.
+      set((s) => ({
+        conversations: s.conversations.some((c) => c.id === id)
+          ? s.conversations
+          : [...s.conversations, conv],
+      }));
     }
   },
 
