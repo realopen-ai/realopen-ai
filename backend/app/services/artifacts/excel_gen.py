@@ -202,6 +202,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import logging
 import re
 import time
@@ -3985,6 +3986,10 @@ _ALL_THIN = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
 _TOP_GOLD = Side(style="medium", color=GOLD)
 
 
+# Widths of a text above or below the tables, in characters.
+DEFAULT_COLUMN_WIDTH = 8.43
+MIN_TEXT_WIDTH = 60
+MAX_TEXT_WIDTH = 120
 MAX_FITTED_WIDTH = 45  # characters
 
 
@@ -3996,6 +4001,7 @@ class _SheetWriter:
         self.spec = spec
         self.sheet_name = sheet_name
         self.max_row = 0
+        self.long_texts: List[Any] = []  # written above or below the tables
         self.max_col = 0
         # (first column, last column, first data row, last data row) per table
         self.table_spans: List[Tuple[int, int, int, int]] = []
@@ -4061,6 +4067,8 @@ class _SheetWriter:
                 number_format=block.get("number_format")
                 or _default_date_format(block["text"]),
             )
+            if isinstance(block["text"], str) and not block["text"].startswith("="):
+                self.long_texts.append(self.ws.cell(row=row, column=col))
             if block["wrap"]:
                 span = 6  # merged-ish visual width for wrapped labels
                 for c in range(col, col + span):
@@ -4325,13 +4333,11 @@ class _SheetWriter:
         if not notes:
             return
         row = max(self.max_row + 2, 1)
-        self._put_styled(
-            row,
-            1,
-            f"{'ملاحظات' if is_arabic(notes) else 'Notes'}: {notes}",
-            font=Font(size=10, italic=True, color=MUTED),
-            align=Alignment(vertical="top"),
-        )
+        cell = self.ws.cell(row=row, column=1)
+        cell.value = f"{'ملاحظات' if is_arabic(notes) else 'Notes'}: {notes}"
+        cell.font = Font(size=10, italic=True, color=MUTED)
+        self.long_texts.append(cell)
+        self._track(row, 1, 0)  # its length must not widen the column
 
     def write_merged_cells(self) -> None:
         for rng in self.spec.get("merged_cells", []):
@@ -4646,6 +4652,7 @@ class _SheetWriter:
             except Exception:
                 continue
         self._show_cut_off_texts()
+        self._wrap_long_texts()
 
         if spec.get("freeze_panes"):
             self.ws.freeze_panes = spec["freeze_panes"]
@@ -4686,6 +4693,54 @@ class _SheetWriter:
                 column = self.ws.column_dimensions[cell.column_letter]
                 if column.width < needed:
                     column.width = round(needed, 1)
+
+    def _width(self, column: int) -> float:
+        dimension = self.ws.column_dimensions.get(get_column_letter(column))
+        return dimension.width if dimension else DEFAULT_COLUMN_WIDTH
+
+    def _wrap_long_texts(self) -> None:
+        """Wrap notes and headings that are longer than the tables are wide.
+
+        On one line they run far past the tables, and a page that is fitted to
+        their length shows everything else too small to read.
+        """
+        merged = {cell for area in self.ws.merged_cells.ranges for cell in area.cells}
+        charts = []
+        for chart in self.spec.get("charts") or []:
+            if is_valid_cell(chart.get("anchor")):
+                charts.append(cell_to_indices(chart["anchor"])[1])
+        for cell in self.long_texts:
+            if (cell.row, cell.column) in merged or not isinstance(cell.value, str):
+                continue
+            last, width = cell.column, self._width(cell.column)
+            while width < MAX_TEXT_WIDTH:
+                following = last + 1
+                # Not next to the tables, unless the text would be very narrow.
+                outside = following > self.max_col or following in charts
+                taken = self.ws.cell(row=cell.row, column=following).value is not None
+                if taken or (outside and width >= MIN_TEXT_WIDTH):
+                    break
+                last, width = following, width + self._width(following)
+            size = cell.font.size or 11
+            # Column widths count characters of 11 points.
+            per_line = max(1.0, width * 11 / size * (0.9 if cell.font.bold else 1.0))
+            lines = sum(
+                max(1, math.ceil(len(line) / per_line)) for line in cell.value.split("\n")
+            )
+            if lines == 1:
+                continue
+            if last > cell.column:
+                self.ws.merge_cells(
+                    start_row=cell.row,
+                    end_row=cell.row,
+                    start_column=cell.column,
+                    end_column=last,
+                )
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+            # Merged cells do not grow with their text. Excel allows 409 points.
+            height = min(409.0, lines * size * 1.35 + 3)
+            row = self.ws.row_dimensions[cell.row]
+            row.height = max(row.height or 0, height)
 
     def _has_header_row(self) -> bool:
         return bool(self.spec.get("tables"))
