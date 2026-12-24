@@ -1183,6 +1183,7 @@
   "workspace.templates.pptxFile": "PPTX file",
   "workspace.templates.uploadPptx": "Click to upload a .pptx file",
   "workspace.templates.displayName": "Display name",
+  "workspace.templates.nameFixed": "The name of a built-in template cannot be changed. You can edit the rest.",
   "workspace.templates.namePlaceholder": "e.g. Research template",
   "workspace.templates.descriptionPlaceholder": "1–4 words (e.g. Navy professional)",
   "workspace.templates.tagsOptional": "Tags (optional)",

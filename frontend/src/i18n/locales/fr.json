@@ -1183,6 +1183,7 @@
   "workspace.templates.pptxFile": "Fichier PPTX",
   "workspace.templates.uploadPptx": "Cliquez pour importer un fichier .pptx",
   "workspace.templates.displayName": "Nom affiché",
+  "workspace.templates.nameFixed": "Le nom d’un modèle intégré ne peut pas être modifié. Vous pouvez modifier le reste.",
   "workspace.templates.namePlaceholder": "ex. Modèle de recherche",
   "workspace.templates.descriptionPlaceholder": "1 à 4 mots (ex. Bleu professionnel)",
   "workspace.templates.tagsOptional": "Étiquettes (facultatif)",
