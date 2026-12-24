@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { InputHTMLAttributes, ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
@@ -81,9 +82,7 @@ export function SkillsTab() {
       setSkills(await skillsClient.list());
       setError(null);
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("brain.skills.loadFailed"),
-      );
+      setError(errorText(cause, t("brain.skills.loadFailed")));
     }
   };
 
@@ -115,9 +114,7 @@ export function SkillsTab() {
       setSelectedSkill(null);
       setError(null);
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("brain.skills.openFailed"),
-      );
+      setError(errorText(cause, t("brain.skills.openFailed")));
     } finally {
       setBusy(false);
     }
@@ -131,9 +128,7 @@ export function SkillsTab() {
       setResourceContent(null);
       setError(null);
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("brain.skills.openFailed"),
-      );
+      setError(errorText(cause, t("brain.skills.openFailed")));
     } finally {
       setBusy(false);
     }
@@ -147,11 +142,7 @@ export function SkillsTab() {
       setResourceContent(await skillsClient.resource(selectedSkill.id, path));
       setError(null);
     } catch (cause) {
-      setResourceContent(
-        cause instanceof Error
-          ? cause.message
-          : t("brain.skills.previewFailed"),
-      );
+      setResourceContent(errorText(cause, t("brain.skills.previewFailed")));
     }
   };
 
@@ -165,9 +156,7 @@ export function SkillsTab() {
       setEditingId(null);
       await refresh();
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("brain.skills.saveFailed"),
-      );
+      setError(errorText(cause, t("brain.skills.saveFailed")));
     } finally {
       setBusy(false);
     }
@@ -180,9 +169,7 @@ export function SkillsTab() {
       setDeletingId(null);
       await refresh();
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("brain.skills.deleteFailed"),
-      );
+      setError(errorText(cause, t("brain.skills.deleteFailed")));
     } finally {
       setBusy(false);
     }
@@ -203,9 +190,7 @@ export function SkillsTab() {
       await skillsClient.import(form);
       await refresh();
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("brain.skills.importFailed"),
-      );
+      setError(errorText(cause, t("brain.skills.importFailed")));
     } finally {
       setBusy(false);
       if (archiveRef.current) archiveRef.current.value = "";
@@ -224,10 +209,10 @@ export function SkillsTab() {
               variant="ghost"
               size="sm"
               aria-label={t("brain.skills.back")}
-              className="-ml-2 mt-0.5"
+              className="-ms-2 mt-0.5"
               onClick={() => setSelectedSkill(null)}
             >
-              <ChevronLeft />
+              <ChevronLeft className="rtl:rotate-180" />
               {t("brain.skills")}
             </Button>
             <div className="min-w-0">
@@ -273,7 +258,7 @@ export function SkillsTab() {
               className="rounded-xl border border-border/60 bg-card p-6"
               dir="ltr"
             >
-              <div className="prose prose-sm dark:prose-invert max-w-none text-left leading-relaxed">
+              <div className="prose prose-sm dark:prose-invert max-w-none text-start leading-relaxed">
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
                   components={markdownCodeComponents}
@@ -319,7 +304,7 @@ export function SkillsTab() {
                     <button
                       key={path}
                       className={cn(
-                        "flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-xs transition-colors",
+                        "flex w-full items-center gap-2.5 px-3 py-2.5 text-start text-xs transition-colors",
                         selectedResource === path
                           ? "bg-primary/10 text-primary"
                           : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
@@ -450,7 +435,7 @@ export function SkillsTab() {
                   {t(`brain.skills.role.${role}`)}
                 </button>
               ))}
-              <span className="ml-1.5 self-center text-xs text-muted-foreground/70">
+              <span className="ms-1.5 self-center text-xs text-muted-foreground/70">
                 {draft.roles.length
                   ? t("brain.skills.selectedRoles")
                   : t("brain.skills.globalRoles")}
@@ -506,9 +491,9 @@ export function SkillsTab() {
       {/* Toolbar: search + actions */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/80" />
+          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/80" />
           <input
-            className="h-9 w-full rounded-lg border border-border/60 bg-transparent pl-9 pr-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/80 focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+            className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/80 focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t("brain.skills.search")}
@@ -589,7 +574,7 @@ export function SkillsTab() {
           >
             {/* Hover action menu */}
             {deletingId !== skill.id && (
-              <div className="absolute right-2.5 top-2.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+              <div className="absolute end-2.5 top-2.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     aria-label={t("common.actionsFor", { name: skill.name })}
@@ -625,7 +610,7 @@ export function SkillsTab() {
               </div>
             )}
 
-            <div className="min-w-0 pr-7">
+            <div className="min-w-0 pe-7">
               <div className="flex items-center gap-2">
                 <h3 className="truncate text-[14px] font-medium text-foreground">
                   {skill.name}
@@ -644,7 +629,7 @@ export function SkillsTab() {
             <div className="mt-auto pt-4">
               {deletingId === skill.id ? (
                 <div className="flex items-center justify-end gap-2 border-t border-border/60 pt-3">
-                  <span className="mr-auto text-xs text-muted-foreground">
+                  <span className="me-auto text-xs text-muted-foreground">
                     {t("brain.skills.deleteConfirm")}
                   </span>
                   <Button

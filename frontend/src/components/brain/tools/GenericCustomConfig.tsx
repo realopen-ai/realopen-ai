@@ -116,7 +116,7 @@ function FieldRow({
             const n = parseInt(e.target.value, 10);
             if (!isNaN(n)) commit(n);
           }}
-          className={`${inputClass} w-20 text-right`}
+          className={`${inputClass} w-20 text-end`}
         />
       )}
       {field.type === "float" && (
@@ -132,7 +132,7 @@ function FieldRow({
             const n = parseFloat(e.target.value);
             if (!isNaN(n)) commit(n);
           }}
-          className={`${inputClass} w-20 text-right`}
+          className={`${inputClass} w-20 text-end`}
         />
       )}
       {field.type === "select" && (

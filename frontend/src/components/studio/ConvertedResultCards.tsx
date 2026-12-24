@@ -58,7 +58,7 @@ function ResultThumbnail({ result }: { result: ConverterResult }) {
       )}
       <span
         aria-hidden
-        className="absolute right-2 top-2 rounded-md bg-black/50 p-1.5 text-white opacity-0 transition-opacity group-hover/result:opacity-100 group-focus-visible/result:opacity-100"
+        className="absolute end-2 top-2 rounded-md bg-black/50 p-1.5 text-white opacity-0 transition-opacity group-hover/result:opacity-100 group-focus-visible/result:opacity-100"
       >
         <Expand className="size-3.5" />
       </span>

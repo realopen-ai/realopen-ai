@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -92,7 +93,7 @@ export function CoderTaskPanel({
         );
       } catch (cause) {
         if (!controller.signal.aborted) {
-          setError(cause instanceof Error ? cause.message : String(cause));
+          setError(errorText(cause));
           timer = setTimeout(refresh, 5000);
         }
       }
@@ -123,7 +124,7 @@ export function CoderTaskPanel({
       if (action === "resume") await onResume(task.id);
       else setTask(await controlCoderTask(conversationId, task.id, action));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorText(cause));
     } finally {
       setPending(false);
     }

@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useLocation } from "react-router-dom";
 import { Plus, Pencil, Trash2 } from "lucide-react";
@@ -213,7 +214,7 @@ function QuizEditor({
                 ),
               );
             } catch (e) {
-              setError((e as Error).message);
+              setError(errorText(e));
             } finally {
               setBusy(false);
             }
@@ -242,7 +243,7 @@ export function QuizzesList({ recent = false }: { recent?: boolean }) {
           if (active) setQuizzes(rows);
         })
         .catch((e) => {
-          if (active) setError(e.message);
+          if (active) setError(errorText(e));
         });
     }, 200);
     return () => {
@@ -343,7 +344,7 @@ export function QuizzesPage() {
         }
       })
       .catch((e) => {
-        if (active) setError(e.message);
+        if (active) setError(errorText(e));
       });
     return () => {
       active = false;
@@ -416,7 +417,7 @@ export function QuizzesPage() {
                   quizzesApi
                     .editor(quiz.id)
                     .then(setEditor)
-                    .catch((e) => setError(e.message))
+                    .catch((e) => setError(errorText(e)))
                 }
               >
                 <Pencil className="size-4" />

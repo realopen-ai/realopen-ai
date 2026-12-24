@@ -80,7 +80,7 @@ function NavRow({
       )}
     >
       <Icon className="size-4 shrink-0" />
-      <span className="min-w-0 truncate text-left">{label}</span>
+      <span className="min-w-0 truncate text-start">{label}</span>
     </button>
   );
 }
@@ -121,7 +121,7 @@ function RailButton({
           )}
         >
           {active && (
-            <span className="absolute left-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
+            <span className="absolute start-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
           )}
           <Icon className="size-4" />
         </button>
@@ -409,7 +409,7 @@ export function Sidebar() {
         {/* sidebar-chats-row: inside the mobile drawer, extra right padding keeps
             the search icon clear of the Sheet's built-in close (X) button */}
         <div className="shrink-0 px-2 pb-1 pt-3">
-          <div className="sidebar-chats-row flex h-10 items-center justify-between pl-1.5 pr-1">
+          <div className="sidebar-chats-row flex h-10 items-center justify-between ps-1.5 pe-1">
             <span className="text-[15px] font-semibold tracking-[-0.01em] text-foreground">
               {t("sidebar.chats")}
             </span>
@@ -516,7 +516,7 @@ export function Sidebar() {
                   {archivedOpen ? (
                     <ChevronDown className="size-3.5 shrink-0" />
                   ) : (
-                    <ChevronRight className="size-3.5 shrink-0" />
+                    <ChevronRight className="rtl:rotate-180 size-3.5 shrink-0" />
                   )}
                   <Archive className="size-3.5 shrink-0" />
                   <span className="truncate">
@@ -558,10 +558,10 @@ export function Sidebar() {
                 {profileLabel || profileName || "—"}
               </span>
             </div>
-            <p className="mt-0.5 pl-3.5 text-[11px] text-muted-foreground">
+            <p className="mt-0.5 ps-3.5 text-[11px] text-muted-foreground">
               {t("sidebar.hardwareProfile")}
             </p>
-            <p className="pl-3.5 text-[10.5px] text-muted-foreground/80">
+            <p className="ps-3.5 text-[10.5px] text-muted-foreground/80">
               {t("sidebar.offlinePrivate")}
             </p>
           </div>
@@ -586,7 +586,7 @@ export function Sidebar() {
       {/* Desktop: persistent rail */}
       <aside
         className={cn(
-          "hidden md:flex flex-col border-r border-sidebar-border transition-[width] duration-200 ease-out",
+          "hidden md:flex flex-col border-e border-sidebar-border transition-[width] duration-200 ease-out",
           sidebarCollapsed ? "w-13" : "w-65",
         )}
       >

@@ -359,7 +359,7 @@ export function AutomationsPage() {
                 disabled={offset === 0}
                 onClick={() => setOffset(offset - PAGE_SIZE)}
               >
-                <ChevronLeft />
+                <ChevronLeft className="rtl:rotate-180" />
                 {t("automations.previous")}
               </Button>
               <Button
@@ -369,7 +369,7 @@ export function AutomationsPage() {
                 onClick={() => setOffset(offset + PAGE_SIZE)}
               >
                 {t("automations.more")}
-                <ChevronRight />
+                <ChevronRight className="rtl:rotate-180" />
               </Button>
             </div>
           )}

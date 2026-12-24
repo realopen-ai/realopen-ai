@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useCallback, useState } from "react";
 import {
   Monitor,
@@ -393,7 +394,7 @@ function HardwareStep() {
 
             {/* Other profiles — only shown when expanded */}
             {showAllProfiles && (
-              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-64 overflow-y-auto pe-1">
                 {otherEntries.map(([name, profile]) => (
                   <ProfileCard
                     key={name}
@@ -1090,11 +1091,7 @@ function HuggingFaceConnect({ pocket }: { pocket: boolean }) {
               setToken("");
               setConnected(true);
             } catch (cause) {
-              setError(
-                cause instanceof Error
-                  ? cause.message
-                  : t("setup.huggingface.failed"),
-              );
+              setError(errorText(cause, t("setup.huggingface.failed")));
             } finally {
               setBusy(false);
             }

@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useRef } from "react";
 import { ArrowLeft, ArrowRight, Trash2 } from "lucide-react";
 import type { ImageReference, ImageGeneration } from "@/api/imagesClient";
@@ -76,7 +77,7 @@ export function ReferenceImages({
                   onChange(next);
                 }}
               >
-                <ArrowLeft className="size-3" />
+                <ArrowLeft className="rtl:rotate-180 size-3" />
               </Button>
               <Button
                 type="button"
@@ -102,7 +103,7 @@ export function ReferenceImages({
                   onChange(next);
                 }}
               >
-                <ArrowRight className="size-3" />
+                <ArrowRight className="rtl:rotate-180 size-3" />
               </Button>
             </div>
           </div>
@@ -117,7 +118,7 @@ export function ReferenceImages({
               multiple
               accept="image/png,image/jpeg,image/webp"
               disabled={blocked}
-              className="mt-2 block w-full text-xs file:mr-2 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-foreground"
+              className="mt-2 block w-full text-xs file:me-2 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-foreground"
               onChange={async (event) => {
                 const files = Array.from(event.currentTarget.files || []);
                 event.currentTarget.value = "";
@@ -160,11 +161,7 @@ export function ReferenceImages({
                     onChange([...value, ...refs]);
                 } catch (error) {
                   if (current === version.current)
-                    onError(
-                      error instanceof Error
-                        ? error.message
-                        : t("images.sourceFailed"),
-                    );
+                    onError(errorText(error, t("images.sourceFailed")));
                 } finally {
                   if (current === version.current) onReading(false);
                 }
