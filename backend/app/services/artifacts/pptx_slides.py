@@ -173,12 +173,46 @@ def _parse_slide(raw: str) -> Slide:
     return slide
 
 
+def split_slides(markdown: str) -> list[str]:
+    """Split a deck at its "---" lines, except those that belong to a code block."""
+    lines = markdown.split("\n")
+    dividers: list[int] = []
+    inside: list[int] = []  # dividers since the open fence
+    fence: Optional[int] = None
+    for number, line in enumerate(lines):
+        text = line.strip()
+        if text.startswith("```") and "```" not in text[3:]:
+            tag = text.strip("`").strip().lower()
+            if fence is not None and not tag:
+                block = lines[fence + 1 : number]
+                opened = lines[fence].strip().strip("`").strip().lower()
+                # A whole deck in one block is still a deck.
+                if opened in ("markdown", "md") or (
+                    not opened and any(part.startswith("# ") for part in block)
+                ):
+                    dividers += inside
+                fence, inside = None, []
+            else:
+                # A second opening fence: the first one was never closed.
+                dividers += inside
+                fence, inside = number, []
+        elif text == "---":
+            (dividers if fence is None else inside).append(number)
+    dividers += inside
+    parts = []
+    start = 0
+    for number in [*sorted(dividers), len(lines)]:
+        parts.append("\n".join(lines[start:number]))
+        start = number + 1
+    return parts
+
+
 # The longest single text that a cover shows below its title.
 COVER_TEXT = 320
 
 
 def _parse_slides(markdown_content: str) -> list[Slide]:
-    raw_slides = re.split(r"^\s*---\s*$", markdown_content, flags=re.MULTILINE)
+    raw_slides = split_slides(markdown_content)
     slides = [_parse_slide(raw.strip()) for raw in raw_slides if raw.strip()]
     slides = [slide for slide in slides if slide.title or slide.has_content or slide.notes]
 
