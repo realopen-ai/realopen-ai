@@ -6,6 +6,7 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { SetupWizard } from "@/components/setup/SetupWizard";
 import { fetchSetupStatus } from "@/api/setupClient";
 import { ResponseCompletionToasts } from "@/components/ui/ResponseCompletionToasts";
+import { LoadError } from "@/components/ui/LoadError";
 import { useLeaveGuard } from "@/lib/leaveGuard";
 import { useT } from "@/store/settingsStore";
 
@@ -14,27 +15,45 @@ export default function App() {
   useLeaveGuard();
   const [setupNeeded, setSetupNeeded] = useState<boolean | null>(null);
 
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
-    // Check if setup is needed on app load
+    // The server may still be starting: ask again until it answers. No answer
+    // says nothing about whether setup was done.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let current = true;
     fetchSetupStatus()
       .then((status) => {
-        setSetupNeeded(!status.setup_complete);
+        if (current) setSetupNeeded(!status.setup_complete);
       })
-      .catch(() => {
-        // If API fails, assume setup is needed (first run)
-        setSetupNeeded(true);
+      .catch((reason: Error) => {
+        if (!current) return;
+        setError(reason.message);
+        timer = setTimeout(() => setAttempt((count) => count + 1), 3000);
       });
-  }, []);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [attempt]);
 
   // Still checking
   if (setupNeeded === null) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="min-h-screen flex items-center justify-center bg-background p-4">
+        <ThemeManager />
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
           <p className="text-[14px] text-muted-foreground">
             {t("learn.loading")}
           </p>
+          {error && (
+            <LoadError
+              error={error}
+              onRetry={() => setAttempt((count) => count + 1)}
+            />
+          )}
         </div>
       </div>
     );

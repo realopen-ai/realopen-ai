@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/ui/LoadError";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useCallback, useState } from "react";
 import {
@@ -1453,16 +1454,26 @@ export function SetupWizard() {
   const loadModules = useSetupStore((s) => s.loadModules);
   const setupComplete = useSetupStore((s) => s.setupComplete);
 
+  const loadError = useSetupStore((s) => s.loadError);
+  // The steps in between describe this computer: never guess before it answers.
+  const loaded = useSetupStore(
+    (s) =>
+      s.hardwareInfo !== null &&
+      Object.keys(s.profiles).length > 0 &&
+      s.modules.length > 0,
+  );
+  const waiting = !loaded && !["welcome", "installing", "done"].includes(step);
+
+  const load = useCallback(async () => {
+    const complete = await checkSetupStatus();
+    if (!complete && !useSetupStore.getState().loadError)
+      await Promise.all([loadHardwareInfo(), loadProfiles(), loadModules()]);
+  }, [checkSetupStatus, loadHardwareInfo, loadProfiles, loadModules]);
+
   // Load data on mount
   useEffect(() => {
-    const init = async () => {
-      const complete = await checkSetupStatus();
-      if (!complete) {
-        await Promise.all([loadHardwareInfo(), loadProfiles(), loadModules()]);
-      }
-    };
-    init();
-  }, []);
+    void load();
+  }, [load]);
 
   // Reload page when setup is complete
   useEffect(() => {
@@ -1497,11 +1508,17 @@ export function SetupWizard() {
 
         {/* Content card */}
         <div className="bg-card border border-border rounded-2xl shadow-2xl p-6">
+          {loadError && !loaded && (
+            <LoadError error={loadError} onRetry={load} />
+          )}
+          {waiting && !loadError && (
+            <Loader2 className="mx-auto my-10 h-6 w-6 animate-spin text-primary" />
+          )}
           {step === "welcome" && <WelcomeStep />}
-          {step === "prerequisites" && <PrerequisitesStep />}
-          {step === "hardware" && <HardwareStep />}
-          {step === "modules" && <ModulesStep />}
-          {step === "review" && <ReviewStep />}
+          {!waiting && step === "prerequisites" && <PrerequisitesStep />}
+          {!waiting && step === "hardware" && <HardwareStep />}
+          {!waiting && step === "modules" && <ModulesStep />}
+          {!waiting && step === "review" && <ReviewStep />}
           {step === "installing" && <InstallingStep />}
           {step === "done" && <DoneStep />}
         </div>
