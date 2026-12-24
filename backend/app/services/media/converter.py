@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import math
 import re
 import shutil
@@ -18,8 +19,10 @@ from typing import Literal
 from app.config import settings
 from app.services.media import ffmpeg as media_ffmpeg
 from app.services.media import image_metadata
+from app.services.media import media_details
 from PIL import features
 
+logger = logging.getLogger(__name__)
 MAX_UPLOAD = 100 * 1024**2
 MAX_OUTPUT = 200 * 1024**2
 LIFETIME = 3600
@@ -382,6 +385,23 @@ async def _compress_pdf(source, temporary, options):
         raise TargetSizeError("The target size is too small for this PDF")
 
 
+async def _details(source, info):
+    """Hidden information in the file. Unreadable tags never block an upload."""
+    try:
+        if info["kind"] == "document":
+            return media_details.from_pdf(info.pop("metadata"))
+        if info["kind"] == "image":
+            return await asyncio.to_thread(media_details.from_image, source)
+        value = await _ffprobe(source, "format_tags:stream_tags")
+        tags = {}
+        for part in [*value.get("streams", []), value.get("format", {})]:
+            tags.update(part.get("tags", {}))
+        return media_details.from_tags(tags)
+    except Exception as exc:
+        logger.info("The file details could not be read: %s", exc)
+        return []
+
+
 async def upload(file):
     async with _upload_lock:
         await asyncio.to_thread(cleanup)
@@ -410,6 +430,7 @@ async def upload(file):
                 id=ident,
                 name=(file.filename or "media").replace("\\", "/").split("/")[-1][:200],
                 size=size,
+                details=await _details(source, info),
             )
             _write(target, info)
             return info

@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   ArrowRightLeft,
   Download,
@@ -462,6 +468,28 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   }
                   onFocus={() => setFocusedPreview("source")}
                 />
+                {!!source.details?.length && (
+                  <div className="mt-3 rounded-xl border border-border/70 p-3 text-xs">
+                    <h4 className="font-medium">
+                      {t("studio.convert.details")}
+                    </h4>
+                    <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+                      {source.details.map((item) => (
+                        <Fragment key={item.kind}>
+                          <dt className="text-muted-foreground">
+                            {t(`studio.convert.details.${item.kind}`)}
+                          </dt>
+                          <dd className="line-clamp-2 break-words" dir="auto">
+                            {item.value}
+                          </dd>
+                        </Fragment>
+                      ))}
+                    </dl>
+                    <p className="mt-2 text-muted-foreground">
+                      {t("studio.convert.detailsHint")}
+                    </p>
+                  </div>
+                )}
                 <fieldset
                   disabled={uploading || zipBusy}
                   className="mt-3 disabled:opacity-60"

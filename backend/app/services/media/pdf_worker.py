@@ -41,6 +41,7 @@ def info(source, output):
             "pages": document.page_count,
             "width": round(page.width),
             "height": round(page.height),
+            "metadata": document.metadata or {},
         }
     with open(output, "w") as file:
         json.dump(value, file)
