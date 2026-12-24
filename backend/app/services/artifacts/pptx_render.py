@@ -21,6 +21,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
 from app.services.artifacts.pptx_slides import (
+    COVER_TEXT,
     Slide,
     _WEIRD_WS_RE,
     _XML_INVALID_RE,
@@ -553,18 +554,24 @@ def _draw_cards(slide, area: Area, cards, theme: ThemeSpec) -> None:
     heading = _fit(
         [longest], width, min(0.8, height * 0.3), (28, 26, 24, 22, 20, 18, 16, 14, 12), bold=True
     )
-    heading_space = 0.15 + max(
-        _text_height([card[0]], heading, width, bold=True) for card in cards
-    )
     sizes = (24, 22, 20, 18, 16, 14, 12, 11, 10, 9)
-    size = min(
-        _fit(texts or [""], width - 0.35, height - heading_space, sizes, gap=0.45)
-        for _, texts in cards
-    )
+    # Only lists need room for a bullet.
+    text_width = width - (0.35 if any(len(texts) > 1 for _, texts in cards) else 0.05)
+    # A large heading must not leave its text tiny.
+    for heading in [size for size in (28, 26, 24, 22, 20, 18, 16, 14, 12) if size <= heading]:
+        heading_space = 0.15 + max(
+            _text_height([card[0]], heading, width, bold=True) for card in cards
+        )
+        size = min(
+            _fit(texts or [""], text_width, height - heading_space, sizes, gap=0.45)
+            for _, texts in cards
+        )
+        if heading <= 1.4 * size:
+            break
     if count <= 3:
         # A single row ends with its text instead of leaving tall empty cards.
         needed = heading_space + max(
-            _text_height(texts or [""], size, width - 0.35, gap=0.45)
+            _text_height(texts or [""], size, text_width, gap=0.45)
             for _, texts in cards
         )
         areas = [
@@ -1097,7 +1104,7 @@ def _render_deck(
         # Covers have room for a short subtitle only. Never select one when
         # doing so would discard authored content (including after edits).
         length = sum(map(len, [sd.lead, *sd.bullets]))
-        short = len(sd.bullets) <= 2 and length <= (160 if len(sd.bullets) > 1 else 320)
+        short = len(sd.bullets) <= 2 and length <= (160 if len(sd.bullets) > 1 else COVER_TEXT)
         if i == 0 and short and not sd.has_visuals:
             _draw_title_slide(slide, sd, theme, topic)
         elif sd.is_section and not sd.has_content:

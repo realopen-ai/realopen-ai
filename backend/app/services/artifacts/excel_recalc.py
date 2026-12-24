@@ -14,10 +14,11 @@ import tempfile
 import zipfile
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
-from xml.sax.saxutils import escape
+from typing import Any, Callable, Dict, List, Optional, Tuple
+from xml.sax.saxutils import escape, unescape
 
 from openpyxl import load_workbook
+from openpyxl.utils.cell import range_to_tuple
 from openpyxl.utils.datetime import to_excel
 
 from app.services.documents.libreoffice import convert_legacy_document
@@ -28,6 +29,8 @@ _FORMULA_CELL_RE = re.compile(
     r'<c r="([A-Z]+\d+)"((?: s="\d+")?)(?: t="\w+")?><f>(.*?)</f><v\s*(?:/>|></v>)</c>',
     re.DOTALL,
 )
+_CHART_VALUES_RE = re.compile(r"<val><numRef><f>(.*?)</f>")
+_VALUE_AXIS_RE = re.compile(r'(<valAx>.*?<orientation val="\w+"/>)(?=</scaling>)')
 _ERROR_RE = re.compile(r"^(?:#(?:REF!|NAME\?|VALUE!|DIV/0!|N/A|NUM!|NULL!)|Err:\d+)$")
 
 
@@ -62,33 +65,83 @@ def _cell_xml(value: Any) -> Tuple[str, str]:
     return "e" if is_error(value) else "str", escape(str(value))
 
 
-def _save_results(path: Path, results: Dict[Cell, Any]) -> None:
-    """Put the results next to their formulas; nothing else in the file changes."""
-    names = load_workbook(path, read_only=True).sheetnames
-    # openpyxl numbers the sheet files in workbook order.
-    files = {f"xl/worksheets/sheet{i}.xml": name for i, name in enumerate(names, 1)}
+def _rewrite(path: Path, change: Callable[[str, bytes], bytes]) -> None:
+    """Replace a workbook by a copy whose inner files went through *change*."""
     target = path.with_name(f"{path.stem}-values.xlsx")
     try:
         with zipfile.ZipFile(path) as source, zipfile.ZipFile(
             target, "w", zipfile.ZIP_DEFLATED
         ) as output:
             for item in source.infolist():
-                data = source.read(item)
-                if sheet := files.get(item.filename):
-
-                    def add(m: "re.Match") -> str:
-                        value = results.get((sheet, m[1]))
-                        if value is None:
-                            return m[0]
-                        kind, text = _cell_xml(value)
-                        return f'<c r="{m[1]}"{m[2]} t="{kind}"><f>{m[3]}</f><v>{text}</v></c>'
-
-                    data = _FORMULA_CELL_RE.sub(add, data.decode("utf-8")).encode("utf-8")
-                output.writestr(item, data)
+                output.writestr(item, change(item.filename, source.read(item)))
         load_workbook(target).close()
         target.replace(path)
     finally:
         target.unlink(missing_ok=True)
+
+
+def _save_results(path: Path, results: Dict[Cell, Any]) -> None:
+    """Put the results next to their formulas; nothing else in the file changes."""
+    names = load_workbook(path, read_only=True).sheetnames
+    # openpyxl numbers the sheet files in workbook order.
+    files = {f"xl/worksheets/sheet{i}.xml": name for i, name in enumerate(names, 1)}
+
+    def change(filename: str, data: bytes) -> bytes:
+        sheet = files.get(filename)
+        if not sheet:
+            return data
+
+        def add(m: "re.Match") -> str:
+            value = results.get((sheet, m[1]))
+            if value is None:
+                return m[0]
+            kind, text = _cell_xml(value)
+            return f'<c r="{m[1]}"{m[2]} t="{kind}"><f>{m[3]}</f><v>{text}</v></c>'
+
+        return _FORMULA_CELL_RE.sub(add, data.decode("utf-8")).encode("utf-8")
+
+    _rewrite(path, change)
+
+
+def start_bars_at_zero(path: Path, results: Dict[Cell, Any]) -> None:
+    """Keep the length of bars in proportion to their values.
+
+    Spreadsheet apps cut the axis when all values are close together, so that
+    3,350 looks three times 3,000. Other charts are left to the app: a fixed
+    minimum would hide values that become negative after an edit.
+    """
+    with zipfile.ZipFile(path) as file:
+        charts = {
+            name: file.read(name).decode("utf-8")
+            for name in file.namelist()
+            if name.startswith("xl/charts/chart")
+        }
+    charts = {name: xml for name, xml in charts.items() if "<barChart>" in xml}
+    if not charts:
+        return
+    workbook = load_workbook(path)
+
+    def close_together(xml: str) -> bool:
+        values = []
+        for reference in _CHART_VALUES_RE.findall(xml):
+            sheet, (left, top, right, bottom) = range_to_tuple(unescape(reference))
+            for row in workbook[sheet].iter_rows(top, bottom, left, right):
+                for cell in row:
+                    value = results.get((sheet, cell.coordinate), cell.value)
+                    if value in (None, ""):
+                        continue
+                    if isinstance(value, bool) or not isinstance(value, (int, float)):
+                        return False
+                    values.append(value)
+        return bool(values) and 0 < 0.8 * max(values) <= min(values)
+
+    changed = {
+        name: _VALUE_AXIS_RE.sub(r'\1<min val="0"/>', xml).encode("utf-8")
+        for name, xml in charts.items()
+        if close_together(xml)
+    }
+    if changed:
+        _rewrite(path, lambda filename, data: changed.get(filename, data))
 
 
 async def calculate(path: Path) -> Optional[Dict[Cell, Any]]:

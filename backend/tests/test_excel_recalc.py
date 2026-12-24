@@ -114,3 +114,34 @@ async def test_real_calculation(tmp_path, monkeypatch, excel_calculation):
     assert results["S", "C2"] == 20
     assert excel_recalc.is_error(results["S", "C3"])
     assert load_workbook(path, data_only=True)["S"]["C2"].value == 20
+
+
+@pytest.mark.parametrize(
+    "values,results,chart,fixed",
+    [
+        ((3350, 3000), {}, "bar", True),
+        ((3350, "=B2-350"), {("Pay & tax", "B3"): 3000}, "bar_h", True),
+        # Far apart, negative or unknown values, and lines, are left to the app.
+        ((3350, 900), {}, "bar", False),
+        ((-3350, -3000), {}, "bar", False),
+        ((0, 0), {}, "bar", False),
+        ((3350, "=B2-350"), {}, "bar", False),
+        ((3350, 3000), {}, "line", False),
+    ],
+)
+def test_bars_start_at_zero_when_values_are_close(tmp_path, values, results, chart, fixed):
+    table = {"headers": ["Name", "Pay"], "rows": [["a", values[0]], ["b", values[1]]]}
+    charts = [
+        {"type": chart, "title": "Pay", "anchor": "E2", "categories_range": "A2:A3"}
+        | {"series": [{"name": "Pay", "values_range": "B2:B3"}]}
+    ]
+    sheet = {"name": "Pay & tax", "tables": [table], "charts": charts}
+    path = tmp_path / "book.xlsx"
+    built = excel_gen._normalize_spec(excel_gen._post_process_spec({"sheets": [sheet]}))
+    excel_gen._build_xlsx(built, path)
+    before = path.read_bytes()
+    excel_recalc.start_bars_at_zero(path, results)
+    (drawn,) = load_workbook(path)["Pay & tax"]._charts
+    assert drawn.y_axis.scaling.min == (0 if fixed else None)
+    assert drawn.x_axis.scaling.min is None
+    assert (path.read_bytes() == before) is not fixed

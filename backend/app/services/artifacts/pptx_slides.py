@@ -79,7 +79,10 @@ class Slide:
 _FIGURE_RE = re.compile(r"^\*\*([^*]{1,12})\*\*(.+)$")
 _FIGURE_START_RE = re.compile(r"^[~<>+−±≈$€£¥-]?\s?\d")
 # Three letters or digits before the stop, so "Dr. Lee" stays together.
-_SENTENCE_END_RE = re.compile(r"(?<=[^\W_]{3}[.!?])\s+(?=[^\W\d_a-z])")
+# A closing quote or bracket can stand on either side of the stop.
+_SENTENCE_END_RE = re.compile(
+    r"(?:(?<=[^\W_]{3}[.!?؟])|(?<=[»”\")][.!?؟])|(?<=[^\W_]{3}[.!?؟][»”\")]))\s+(?=[^\W\d_a-z])"
+)
 _TABLE_RULE_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$")
 
 
@@ -168,13 +171,19 @@ def _parse_slide(raw: str) -> Slide:
     return slide
 
 
+# The longest single text that a cover shows below its title.
+COVER_TEXT = 320
+
+
 def _parse_slides(markdown_content: str) -> list[Slide]:
     raw_slides = re.split(r"^\s*---\s*$", markdown_content, flags=re.MULTILINE)
     slides = [_parse_slide(raw.strip()) for raw in raw_slides if raw.strip()]
     slides = [slide for slide in slides if slide.title or slide.has_content or slide.notes]
 
     # A paragraph is hard to read on a slide: show its sentences as a list.
-    for slide in slides[1:]:
+    for index, slide in enumerate(slides):
+        if index == 0 and len("".join(slide.bullets)) <= COVER_TEXT:
+            continue
         if len(slide.bullets) == 1 and not (slide.lead or slide.figures or slide.has_visuals):
             slide.bullets = _SENTENCE_END_RE.split(slide.bullets[0])
 

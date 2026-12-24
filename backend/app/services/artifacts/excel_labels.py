@@ -1,0 +1,823 @@
+"""French and Arabic texts of the spreadsheet templates.
+
+The templates write English labels. These tables hold their translations for the
+templates in TRANSLATED_PATTERNS, which are applied by excel_translate.py.
+"""
+
+from __future__ import annotations
+
+from typing import Dict, Tuple
+
+Pair = Tuple[str, str]  # French, Arabic
+
+TRANSLATED_PATTERNS = frozenset(
+    {
+        "amortization",
+        "break_even",
+        "budget",
+        "cashflow_forecast",
+        "expense_report",
+        "invoice",
+        "net_worth",
+        "price_list",
+        "savings_goal",
+        "subscription_tracker",
+        "timesheet",
+    }
+)
+
+# Words that route a request to a template. The English ones are in each pattern.
+KEYWORDS: Dict[str, Tuple[str, ...]] = {
+    "subscription_tracker": ("abonnement", "اشتراك", "اشتراكات", "اشتراكاتي"),
+    "timesheet": (
+        "feuille de temps",
+        "feuille d'heures",
+        "relevé d'heures",
+        "heures travaillées",
+        "heures de travail",
+        "ساعات العمل",
+        "ساعات عمل",
+        "ساعات عملي",
+    ),
+    "amortization": (
+        "prêt",
+        "emprunt",
+        "crédit",
+        "mensualité",
+        "amortissement",
+        "hypothécaire",
+        "قرض",
+        "القرض",
+        "أقساط",
+    ),
+    "break_even": (
+        "seuil de rentabilité",
+        "point mort",
+        "coûts fixes",
+        "coûts variables",
+        "charges fixes",
+        "نقطة التعادل",
+    ),
+    "budget": (
+        "dépense",
+        "revenus",
+        "épargne",
+        "ميزانية",
+        "الميزانية",
+        "مصاريف",
+        "المصاريف",
+    ),
+    "cashflow_forecast": ("trésorerie", "تدفق نقدي", "التدفق النقدي", "التدفقات النقدية"),
+    "expense_report": (
+        "note de frais",
+        "notes de frais",
+        "frais",
+        "remboursement",
+        "مصاريف",
+        "المصاريف",
+        "تقرير المصاريف",
+    ),
+    "invoice": ("facture", "فاتورة", "الفاتورة"),
+    "net_worth": ("patrimoine", "valeur nette", "صافي الثروة", "ثروتي"),
+    "price_list": (
+        "liste de prix",
+        "liste des prix",
+        "grille tarifaire",
+        "tarifs",
+        "قائمة أسعار",
+        "قائمة الأسعار",
+    ),
+    "savings_goal": (
+        "objectif d'épargne",
+        "objectif d’épargne",
+        "épargner",
+        "économiser",
+        "mettre de côté",
+        "ادخار",
+        "الادخار",
+        "توفير",
+    ),
+}
+
+SHEETS: Dict[str, Pair] = {
+    "Subscriptions": ("Abonnements", "الاشتراكات"),
+    "Timesheet": ("Heures", "ساعات العمل"),
+    "Amortization": ("Amortissement", "السداد"),
+    "BreakEven": ("Rentabilité", "نقطة التعادل"),
+    "Breakdown": ("Répartition", "التوزيع"),
+    "Budget": ("Budget", "الميزانية"),
+    "Categories": ("Catégories", "الفئات"),
+    "Expenses": ("Dépenses", "المصاريف"),
+    "Forecast": ("Prévisions", "التوقعات"),
+    "Invoice": ("Facture", "فاتورة"),
+    "NetWorth": ("Patrimoine", "صافي الثروة"),
+    "Pricing": ("Tarifs", "الأسعار"),
+    "Savings": ("Épargne", "الادخار"),
+    "Summary": ("Résumé", "الملخص"),
+}
+
+# Values the formulas compare cells with. They change in both places, and even
+# when they come from the request.
+# Categories that a model tends to name in English, whatever the request.
+CATEGORIES: Dict[str, Pair] = {
+    "accommodation": ("hébergement", "إقامة"),
+    "lodging": ("hébergement", "إقامة"),
+    "hotel": ("hôtel", "فندق"),
+    "meal": ("repas", "وجبات"),
+    "meals": ("repas", "وجبات"),
+    "food": ("repas", "طعام"),
+    "transport": ("transport", "نقل"),
+    "transportation": ("transport", "نقل"),
+    "travel": ("déplacement", "سفر"),
+    "fuel": ("carburant", "وقود"),
+    "parking": ("parking", "موقف السيارات"),
+    "office supplies": ("fournitures de bureau", "لوازم مكتبية"),
+    "entertainment": ("loisirs", "ترفيه"),
+    "other": ("autre", "أخرى"),
+}
+
+# French and Arabic words (without accents) for the values that templates expect,
+# by the parameter they are used in. Unknown words would silently become a default.
+_YES = ("oui", "vrai", "نعم")
+_NO = ("non", "faux", "لا")
+CHOICE_WORDS: Dict[Tuple[str, ...], Dict[str, Tuple[str, ...]]] = {
+    ("cycle", "billing_cycle", "frequency", "interval", "period"): {
+        "monthly": ("mensuel", "mensuelle", "par mois", "mois", "شهري", "شهريا", "شهر"),
+        "yearly": ("annuel", "annuelle", "par an", "an", "سنوي", "سنويا", "سنة"),
+        "quarterly": ("trimestriel", "trimestrielle", "par trimestre", "ربع سنوي", "فصلي"),
+        "weekly": (
+            "hebdo",
+            "hebdomadaire",
+            "par semaine",
+            "semaine",
+            "اسبوعي",
+            "اسبوعيا",
+            "اسبوع",
+        ),
+    },
+    ("pay_basis", "basis", "pay_type"): {
+        "hourly": ("horaire", "a l'heure", "par heure", "heure", "بالساعة", "ساعة"),
+        "monthly": ("mensuel", "mensuelle", "par mois", "mois", "salaire", "شهري", "شهر"),
+    },
+    ("active", "is_active", "status", "state"): {
+        "active": ("actif", "active", "en cours", "نشط", "نشطة"),
+        "cancelled": (
+            "resilie",
+            "resiliee",
+            "annule",
+            "annulee",
+            "inactif",
+            "ملغى",
+            "ملغي",
+            "ملغاة",
+        ),
+        "not started": ("a faire", "pas commence", "non commence", "لم يبدا"),
+        "completed": ("termine", "terminee", "fini", "finie", "fait", "مكتمل", "مكتملة", "منجز"),
+        "blocked": ("bloque", "bloquee", "متوقف"),
+        "on hold": ("en pause", "en attente", "معلق"),
+    },
+    ("direction",): {
+        "in": ("entree", "encaissement", "recette", "دخول", "دخل", "وارد"),
+        "out": ("sortie", "decaissement", "depense", "خروج", "مصروف", "صادر"),
+    },
+    ("paid_by",): {
+        "Company": ("entreprise", "societe", "l'entreprise", "الشركة", "شركة"),
+        "Personal": ("personnel", "personnelle", "employe", "شخصي"),
+    },
+    ("discount_type",): {
+        "percent": ("pourcentage", "pourcent", "pour cent", "نسبة", "نسبة مئوية"),
+        "amount": ("montant", "مبلغ"),
+    },
+    ("active", "is_active", "cancelled", "billable", "receipt", "milestone"): {
+        "yes": _YES,
+        "no": _NO,
+    },
+}
+
+CHOICES: Dict[str, Pair] = {
+    "Active": ("Actif", "نشط"),
+    "Cancelled": ("Résilié", "ملغى"),
+    "weekly": ("hebdo", "أسبوعي"),
+    "monthly": ("mensuel", "شهري"),
+    "quarterly": ("trimestriel", "ربع سنوي"),
+    "yearly": ("annuel", "سنوي"),
+    "Personal": ("Personnel", "شخصي"),
+    "Company": ("Entreprise", "الشركة"),
+    "Yes": ("Oui", "نعم"),
+    "No": ("Non", "لا"),
+    "in": ("entrée", "دخول"),
+    "out": ("sortie", "خروج"),
+}
+
+# Text produced by a formula.
+FORMULA_TEXTS: Dict[str, Pair] = {
+    " active / ": (" actif(s) / ", " نشطة / "),
+    " cancelled": (" résilié(s)", " ملغاة"),
+    "no renewal dates": ("aucune date", "لا توجد تواريخ"),
+    "Not reached": ("Non atteint", "لم يتحقق"),
+    " of ": (" sur ", " من "),
+    " months": (" mois", " أشهر"),
+}
+
+LABELS: Dict[str, Pair] = {
+    # Timesheet
+    "Project": ("Projet", "المشروع"),
+    "Total Hours": ("Total des heures", "مجموع الساعات"),
+    "ASSUMPTIONS": ("HYPOTHÈSES", "الافتراضات"),
+    "Hourly Rate": ("Taux horaire", "أجر الساعة"),
+    "Overtime Threshold (Hours/Week)": (
+        "Seuil des heures supplémentaires (heures/semaine)",
+        "حد الساعات الإضافية (ساعة/أسبوع)",
+    ),
+    "Overtime Multiplier": (
+        "Majoration des heures supplémentaires",
+        "معامل الساعات الإضافية",
+    ),
+    "PAY SUMMARY": ("RÉSUMÉ DE LA PAIE", "ملخص الأجر"),
+    "Regular Hours": ("Heures normales", "الساعات العادية"),
+    "Overtime Hours": ("Heures supplémentaires", "الساعات الإضافية"),
+    "Regular Pay": ("Paie des heures normales", "أجر الساعات العادية"),
+    "Overtime Pay": ("Paie des heures supplémentaires", "أجر الساعات الإضافية"),
+    "Total Pay": ("Paie totale", "مجموع الأجر"),
+    "Enter hours per day — Total Hours, day totals and pay compute automatically. "
+    "Days you didn't work stay blank.": (
+        "Saisissez les heures par jour : les totaux et la paie sont calculés "
+        "automatiquement. Laissez vides les jours non travaillés.",
+        "أدخل ساعات كل يوم: تُحسب المجاميع والأجر تلقائيًا. اترك الأيام التي لم تعمل فيها فارغة.",
+    ),
+    # Subscriptions
+    "Subscription Tracker": ("Suivi des abonnements", "متابعة الاشتراكات"),
+    "Name": ("Nom", "الاسم"),
+    "Cycle": ("Périodicité", "الدورية"),
+    "Next Renewal": ("Prochaine échéance", "التجديد القادم"),
+    "Days to Renewal": ("Jours restants", "الأيام المتبقية"),
+    "Monthly Equivalent": ("Équivalent mensuel", "ما يعادله شهريًا"),
+    "Yearly Equivalent": ("Équivalent annuel", "ما يعادله سنويًا"),
+    "Status": ("Statut", "الحالة"),
+    "Total (Active)": ("Total (actifs)", "المجموع (النشطة)"),
+    "Spend Summary": ("Résumé des dépenses", "ملخص المصاريف"),
+    "Metric": ("Indicateur", "المؤشر"),
+    "Active / Cancelled Counts": ("Nombre d’actifs / résiliés", "عدد النشطة / الملغاة"),
+    "Total Monthly Spend (Active)": (
+        "Dépense mensuelle totale (actifs)",
+        "مجموع المصاريف الشهرية (النشطة)",
+    ),
+    "Total Yearly Spend (Active)": (
+        "Dépense annuelle totale (actifs)",
+        "مجموع المصاريف السنوية (النشطة)",
+    ),
+    "Average Monthly per Active Sub": (
+        "Moyenne mensuelle par abonnement actif",
+        "المتوسط الشهري لكل اشتراك نشط",
+    ),
+    "Next Renewal (Earliest)": (
+        "Prochaine échéance (la plus proche)",
+        "أقرب تجديد",
+    ),
+    "Priciest Yearly Cost": ("Coût annuel le plus élevé", "أعلى تكلفة سنوية"),
+    "Yearly Cost by Subscription": (
+        "Coût annuel par abonnement",
+        "التكلفة السنوية لكل اشتراك",
+    ),
+    "Billing cycle": ("Périodicité", "الدورية"),
+    "monthly / quarterly / yearly / weekly.": (
+        "mensuel / trimestriel / annuel / hebdo.",
+        "شهري / ربع سنوي / سنوي / أسبوعي.",
+    ),
+    "Invalid cycle": ("Périodicité non valide", "دورية غير صالحة"),
+    "Pick one of: monthly, quarterly, yearly, weekly (the equivalent columns key on "
+    "the exact wording).": (
+        "Choisissez mensuel, trimestriel, annuel ou hebdo : les équivalents en dépendent.",
+        "اختر شهري أو ربع سنوي أو سنوي أو أسبوعي: تعتمد الحسابات على هذه الكلمات.",
+    ),
+    "Active counts toward the totals; Cancelled does not.": (
+        "Un abonnement actif compte dans les totaux, un abonnement résilié non.",
+        "يُحسب الاشتراك النشط في المجاميع، ولا يُحسب الملغى.",
+    ),
+    "Invalid status": ("Statut non valide", "حالة غير صالحة"),
+    "Pick Active or Cancelled (the SUMIF totals key on it).": (
+        "Choisissez Actif ou Résilié : les totaux en dépendent.",
+        "اختر نشط أو ملغى: تعتمد المجاميع على هذه الكلمة.",
+    ),
+    # Shared
+    "Amount": ("Montant", "المبلغ"),
+    "Category": ("Catégorie", "الفئة"),
+    "Date": ("Date", "التاريخ"),
+    "Description": ("Description", "الوصف"),
+    "Interest": ("Intérêts", "الفائدة"),
+    "Item": ("Élément", "البند"),
+    "Month": ("Mois", "الشهر"),
+    "Other": ("Autre", "أخرى"),
+    "Share": ("Part", "النسبة"),
+    "Source": ("Source", "المصدر"),
+    "Start Date": ("Date de début", "تاريخ البداية"),
+    "Total": ("Total", "المجموع"),
+    "Uncategorized": ("Sans catégorie", "بدون فئة"),
+    "Value": ("Valeur", "القيمة"),
+    "Income": ("Revenus", "الدخل"),
+    "Total Expenses": ("Total des dépenses", "مجموع المصاريف"),
+    "Opening Balance": ("Solde initial", "الرصيد الافتتاحي"),
+    "Closing Balance": ("Solde final", "الرصيد الختامي"),
+    "Invalid value": ("Valeur non valide", "قيمة غير صالحة"),
+    # Invoice
+    "INVOICE": ("FACTURE", "فاتورة"),
+    "Invoice #": ("Facture n°", "رقم الفاتورة"),
+    "Due Date": ("Échéance", "تاريخ الاستحقاق"),
+    "From": ("Émetteur", "من"),
+    "Bill To": ("Client", "إلى"),
+    "Qty": ("Qté", "الكمية"),
+    "Unit Price": ("Prix unitaire", "سعر الوحدة"),
+    "Subtotal": ("Sous-total", "المجموع الفرعي"),
+    "Discount": ("Remise", "الخصم"),
+    "TOTAL DUE": ("TOTAL À PAYER", "المبلغ المستحق"),
+    "Notes / Terms & Conditions": ("Notes et conditions", "ملاحظات وشروط"),
+    # Budget
+    "Total Income": ("Total des revenus", "مجموع الدخل"),
+    "Net (Income - Expenses)": ("Solde (revenus - dépenses)", "الصافي (الدخل - المصاريف)"),
+    "Savings Rate": ("Taux d’épargne", "معدل الادخار"),
+    "Monthly Budget": ("Budget mensuel", "الميزانية الشهرية"),
+    "Annual Budget": ("Budget annuel", "الميزانية السنوية"),
+    "Weekly Budget": ("Budget hebdomadaire", "الميزانية الأسبوعية"),
+    "Monthly Expenses": ("Dépenses mensuelles", "المصاريف الشهرية"),
+    "Annual Expenses": ("Dépenses annuelles", "المصاريف السنوية"),
+    "Weekly Expenses": ("Dépenses hebdomadaires", "المصاريف الأسبوعية"),
+    "No income lines provided": ("Aucun revenu indiqué", "لم يُذكر أي دخل"),
+    "No expense lines provided": ("Aucune dépense indiquée", "لم تُذكر أي مصاريف"),
+    # Loan
+    "Payment": ("Mensualité", "القسط"),
+    "Principal": ("Capital", "أصل القرض"),
+    "Remaining Balance": ("Capital restant dû", "الرصيد المتبقي"),
+    "Loan Amortization Schedule": ("Tableau d’amortissement du prêt", "جدول سداد القرض"),
+    "Loan Amount": ("Montant du prêt", "مبلغ القرض"),
+    "Annual Interest Rate": ("Taux d’intérêt annuel", "معدل الفائدة السنوي"),
+    "Term (Months)": ("Durée (mois)", "المدة (بالأشهر)"),
+    "Monthly Payment": ("Mensualité", "القسط الشهري"),
+    "Total Paid": ("Total payé", "مجموع المدفوعات"),
+    "Total Interest": ("Total des intérêts", "مجموع الفوائد"),
+    "Final Balance": ("Solde final", "الرصيد النهائي"),
+    "Loan Summary": ("Résumé du prêt", "ملخص القرض"),
+    # Savings goal
+    "Savings Goal": ("Objectif d’épargne", "هدف الادخار"),
+    "Deposit": ("Versement", "الإيداع"),
+    "% of Goal": ("% de l’objectif", "% من الهدف"),
+    "Target": ("Objectif", "الهدف"),
+    "Total Deposits": ("Total des versements", "مجموع الإيداعات"),
+    "Total Interest Earned": ("Total des intérêts gagnés", "مجموع الفوائد المكتسبة"),
+    "Final Projected Balance": ("Solde final prévu", "الرصيد النهائي المتوقع"),
+    "Target Amount": ("Montant visé", "المبلغ المستهدف"),
+    "Current Savings": ("Épargne actuelle", "المدخرات الحالية"),
+    "Monthly Deposit": ("Versement mensuel", "الإيداع الشهري"),
+    "Annual Return": ("Rendement annuel", "العائد السنوي"),
+    "Months to Goal": ("Mois avant l’objectif", "الأشهر حتى بلوغ الهدف"),
+    "Goal Reached Date": ("Date d’atteinte de l’objectif", "تاريخ بلوغ الهدف"),
+    "Starting Progress": ("Progression de départ", "التقدم عند البداية"),
+    # Expense report
+    "Expense Report": ("Note de frais", "تقرير المصاريف"),
+    "Employee": ("Employé(e)", "الموظف"),
+    "Purpose": ("Motif", "الغرض"),
+    "Period": ("Période", "الفترة"),
+    "Paid By": ("Payé par", "الدافع"),
+    "Paid by": ("Payé par", "الدافع"),
+    "Billable": ("Remboursable", "قابل للتعويض"),
+    "Receipt": ("Justificatif", "الإيصال"),
+    "By Category": ("Par catégorie", "حسب الفئة"),
+    "Personal = you paid, Company = paid directly.": (
+        "Personnel = payé par vous, Entreprise = payé directement.",
+        "شخصي = دفعته أنت، الشركة = دفعته الشركة مباشرة.",
+    ),
+    "Invalid payer": ("Payeur non valide", "دافع غير صالح"),
+    "Pick Personal or Company (the totals key on it).": (
+        "Choisissez Personnel ou Entreprise (les totaux en dépendent).",
+        "اختر شخصي أو الشركة (تعتمد المجاميع على ذلك).",
+    ),
+    "Yes = reimbursable / client-billable expense.": (
+        "Oui = dépense remboursable ou refacturable au client.",
+        "نعم = مصروف قابل للتعويض أو يُحمَّل على العميل.",
+    ),
+    "Pick Yes or No (the reimbursement math keys on it).": (
+        "Choisissez Oui ou Non (le remboursement en dépend).",
+        "اختر نعم أو لا (يعتمد حساب التعويض على ذلك).",
+    ),
+    "Do you have the receipt for this expense?": (
+        "Avez-vous le justificatif de cette dépense ?",
+        "هل لديك إيصال لهذا المصروف؟",
+    ),
+    "Pick Yes or No.": ("Choisissez Oui ou Non.", "اختر نعم أو لا."),
+    "Paid Personally (total)": ("Payé personnellement (total)", "المدفوع شخصيًا (المجموع)"),
+    "Paid by Company (total)": ("Payé par l’entreprise (total)", "المدفوع من الشركة (المجموع)"),
+    "Reimbursable (paid personally, billable)": (
+        "À rembourser (payé personnellement, remboursable)",
+        "يستحق التعويض (مدفوع شخصيًا وقابل للتعويض)",
+    ),
+    "Personal non-billable (not reimbursable)": (
+        "Personnel non remboursable",
+        "شخصي غير قابل للتعويض",
+    ),
+    "Company-paid non-billable (owe back)": (
+        "Payé par l’entreprise, non remboursable (à rendre)",
+        "مدفوع من الشركة وغير قابل للتعويض (يجب رده)",
+    ),
+    "Net Due to Employee": ("Net dû à l’employé(e)", "الصافي المستحق للموظف"),
+    "Reimbursement Summary": ("Résumé du remboursement", "ملخص التعويض"),
+    # Price list
+    "Price List": ("Liste de prix", "قائمة الأسعار"),
+    "SKU": ("Référence", "رمز المنتج"),
+    "Product": ("Produit", "المنتج"),
+    "Products": ("Produits", "المنتجات"),
+    "Cost": ("Coût", "التكلفة"),
+    "Net Price": ("Prix HT", "السعر الصافي"),
+    "Gross Price": ("Prix TTC", "السعر شامل الضريبة"),
+    "Markup %": ("Taux de marge %", "نسبة الزيادة %"),
+    "Margin %": ("Taux de marque %", "هامش الربح %"),
+    "Avg Margin %": ("Taux de marque moyen %", "متوسط هامش الربح %"),
+    "VAT Rate": ("Taux de TVA", "معدل الضريبة"),
+    "Total / Average": ("Total / Moyenne", "المجموع / المتوسط"),
+    "Total Cost": ("Coût total", "مجموع التكلفة"),
+    "Total Price": ("Prix total", "مجموع الأسعار"),
+    "Gross Margin by Product": ("Taux de marque par produit", "هامش الربح حسب المنتج"),
+    "Category Summary": ("Résumé par catégorie", "ملخص حسب الفئة"),
+    # Net worth
+    "Assets": ("Actifs", "الأصول"),
+    "Total Assets": ("Total des actifs", "مجموع الأصول"),
+    "Liabilities": ("Dettes", "الديون"),
+    "Total Liabilities": ("Total des dettes", "مجموع الديون"),
+    "Net Worth": ("Patrimoine net", "صافي الثروة"),
+    "Debt-to-Asset Ratio": ("Taux d’endettement", "نسبة الديون إلى الأصول"),
+    "Net Worth Summary": ("Résumé du patrimoine", "ملخص صافي الثروة"),
+    "Net Worth Statement": ("État du patrimoine", "بيان صافي الثروة"),
+    "Assets vs Liabilities": ("Actifs et dettes", "الأصول والديون"),
+    "As of": ("Au", "بتاريخ"),
+    "% of Assets": ("% des actifs", "% من الأصول"),
+    "% of Liabilities": ("% des dettes", "% من الديون"),
+    "Assets by Category": ("Actifs par catégorie", "الأصول حسب الفئة"),
+    "Liabilities by Category": ("Dettes par catégorie", "الديون حسب الفئة"),
+    "Category Breakdown": ("Répartition par catégorie", "التوزيع حسب الفئة"),
+    "No assets provided": ("Aucun actif indiqué", "لم تُذكر أي أصول"),
+    "No liabilities provided": ("Aucune dette indiquée", "لم تُذكر أي ديون"),
+    # Break-even
+    "Units Sold": ("Unités vendues", "الوحدات المبيعة"),
+    "Fixed Costs": ("Coûts fixes", "التكاليف الثابتة"),
+    "Variable Costs": ("Coûts variables", "التكاليف المتغيرة"),
+    "Total Costs": ("Coûts totaux", "مجموع التكاليف"),
+    "Revenue": ("Chiffre d’affaires", "الإيرادات"),
+    "Profit / (Loss)": ("Bénéfice / (perte)", "الربح / (الخسارة)"),
+    "Sensitivity Analysis": ("Analyse de sensibilité", "تحليل الحساسية"),
+    "Cost, Revenue & Profit vs Units": (
+        "Coûts, chiffre d’affaires et bénéfice par volume",
+        "التكاليف والإيرادات والربح حسب الوحدات",
+    ),
+    "Price per Unit": ("Prix unitaire", "سعر الوحدة"),
+    "Variable Cost per Unit": ("Coût variable unitaire", "التكلفة المتغيرة للوحدة"),
+    "Target Profit": ("Bénéfice visé", "الربح المستهدف"),
+    "Break-Even Results": ("Résultats du seuil de rentabilité", "نتائج نقطة التعادل"),
+    "Contribution Margin per Unit": ("Marge sur coût variable unitaire", "هامش المساهمة للوحدة"),
+    "Contribution Margin Ratio": ("Taux de marge sur coût variable", "نسبة هامش المساهمة"),
+    "Break-Even Units": ("Seuil de rentabilité (unités)", "نقطة التعادل (وحدات)"),
+    "Break-Even Revenue": ("Seuil de rentabilité (chiffre d’affaires)", "نقطة التعادل (إيرادات)"),
+    "Units for Target Profit": ("Unités pour le bénéfice visé", "الوحدات اللازمة للربح المستهدف"),
+    "Revenue for Target Profit": (
+        "Chiffre d’affaires pour le bénéfice visé",
+        "الإيرادات اللازمة للربح المستهدف",
+    ),
+    # Cash flow
+    "Direction": ("Sens", "الاتجاه"),
+    "in = adds cash this month, out = removes it.": (
+        "entrée = ajoute de l’argent ce mois-ci, sortie = en retire.",
+        "دخول = يضيف نقدًا هذا الشهر، خروج = يخصمه.",
+    ),
+    "Invalid direction": ("Sens non valide", "اتجاه غير صالح"),
+    "Use in or out (the forecast SUMIFS keys on it).": (
+        "Utilisez entrée ou sortie (les prévisions en dépendent).",
+        "استخدم دخول أو خروج (تعتمد التوقعات على ذلك).",
+    ),
+    "Monthly Income (repeats every month)": (
+        "Revenus mensuels (répétés chaque mois)",
+        "الدخل الشهري (يتكرر كل شهر)",
+    ),
+    "Total Monthly Income": ("Total des revenus mensuels", "مجموع الدخل الشهري"),
+    "Monthly Expenses (repeat every month)": (
+        "Dépenses mensuelles (répétées chaque mois)",
+        "المصاريف الشهرية (تتكرر كل شهر)",
+    ),
+    "Total Monthly Expenses": ("Total des dépenses mensuelles", "مجموع المصاريف الشهرية"),
+    "One-Off Items (specific months only)": (
+        "Éléments ponctuels (certains mois seulement)",
+        "بنود لمرة واحدة (أشهر محددة فقط)",
+    ),
+    "Extra In": ("Entrées ponctuelles", "دخول إضافي"),
+    "Extra Out": ("Sorties ponctuelles", "خروج إضافي"),
+    "Net Cash Flow": ("Flux de trésorerie net", "صافي التدفق النقدي"),
+    "Cash Flow by Month": ("Flux de trésorerie par mois", "التدفق النقدي حسب الشهر"),
+    "Closing Balance by Month": ("Solde final par mois", "الرصيد الختامي حسب الشهر"),
+    "Cash Flow Forecast": ("Prévisions de trésorerie", "توقعات التدفق النقدي"),
+    "Start Month": ("Mois de début", "شهر البداية"),
+    "Horizon (Months)": ("Durée (mois)", "المدة (بالأشهر)"),
+    "Total Income (horizon)": ("Total des revenus (période)", "مجموع الدخل (الفترة)"),
+    "Total Expenses (horizon)": ("Total des dépenses (période)", "مجموع المصاريف (الفترة)"),
+    "Total One-Off In": ("Total des entrées ponctuelles", "مجموع الدخول الإضافي"),
+    "Total One-Off Out": ("Total des sorties ponctuelles", "مجموع الخروج الإضافي"),
+    "Net Change": ("Variation nette", "صافي التغير"),
+    "Final Closing Balance": ("Solde final de la période", "الرصيد الختامي النهائي"),
+    "Lowest Balance": ("Solde le plus bas", "أدنى رصيد"),
+    "Negative-Balance Months": ("Mois à solde négatif", "أشهر الرصيد السالب"),
+    "Average Monthly Net": ("Flux net mensuel moyen", "متوسط الصافي الشهري"),
+    "No monthly income lines provided": ("Aucun revenu mensuel indiqué", "لم يُذكر أي دخل شهري"),
+    "No monthly expense lines provided": (
+        "Aucune dépense mensuelle indiquée",
+        "لم تُذكر أي مصاريف شهرية",
+    ),
+    "One-off item": ("Élément ponctuel", "بند لمرة واحدة"),
+    "Expenses by Category": ("Dépenses par catégorie", "المصاريف حسب الفئة"),
+    "Asset Mix": ("Composition des actifs", "توزيع الأصول"),
+    "Cost vs Price by Category": ("Coût et prix par catégorie", "التكلفة والسعر حسب الفئة"),
+    "Forecast Summary": ("Résumé des prévisions", "ملخص التوقعات"),
+}
+
+# Labels with a variable part, as regular expressions over the whole text.
+DAYS: Dict[str, Pair] = {
+    "Mon": ("Lun", "الإثنين"),
+    "Tue": ("Mar", "الثلاثاء"),
+    "Wed": ("Mer", "الأربعاء"),
+    "Thu": ("Jeu", "الخميس"),
+    "Fri": ("Ven", "الجمعة"),
+    "Sat": ("Sam", "السبت"),
+    "Sun": ("Dim", "الأحد"),
+}
+MONTHS: Dict[str, Pair] = {
+    "Jan": ("janv.", "يناير"),
+    "Feb": ("févr.", "فبراير"),
+    "Mar": ("mars", "مارس"),
+    "Apr": ("avr.", "أبريل"),
+    "May": ("mai", "مايو"),
+    "Jun": ("juin", "يونيو"),
+    "Jul": ("juil.", "يوليو"),
+    "Aug": ("août", "أغسطس"),
+    "Sep": ("sept.", "سبتمبر"),
+    "Oct": ("oct.", "أكتوبر"),
+    "Nov": ("nov.", "نوفمبر"),
+    "Dec": ("déc.", "ديسمبر"),
+}
+
+VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
+    (
+        r"Timesheet — Week of (.+)",
+        (r"Feuille d’heures — semaine du \1", r"ساعات العمل — أسبوع \1"),
+    ),
+    (
+        r"Timesheet — (.+) — Week of (.+)",
+        (r"Feuille d’heures — \1 — semaine du \2", r"ساعات العمل — \1 — أسبوع \2"),
+    ),
+    (
+        r"Hours by Project — Week of (.+)",
+        (r"Heures par projet — semaine du \1", r"الساعات حسب المشروع — أسبوع \1"),
+    ),
+    (r"ID: (.+)", (r"Identifiant : \1", r"المعرّف: \1")),
+    (r"Phone: (.+)", (r"Tél. : \1", r"الهاتف: \1")),
+    (r"Email: (.+)", (r"E-mail : \1", r"البريد الإلكتروني: \1")),
+    (r"Fax: (.+)", (r"Fax : \1", r"الفاكس: \1")),
+    (r"Tax \((.+)%\)", (r"TVA (\1 %)", r"الضريبة (\1%)")),
+    (r"Discount \((.+)%\)", (r"Remise (\1 %)", r"الخصم (\1%)")),
+    (r"Expense Report — (.+)", (r"Note de frais — \1", r"تقرير المصاريف — \1")),
+    (r"(\d{4}-\d\d-\d\d) to (\d{4}-\d\d-\d\d)", (r"du \1 au \2", r"من \1 إلى \2")),
+    (r"from (\d{4}-\d\d-\d\d)", (r"à partir du \1", r"ابتداءً من \1")),
+    (r"to (\d{4}-\d\d-\d\d)", (r"jusqu’au \1", r"حتى \1")),
+    (r"(.+) — Savings Goal", (r"\1 — Objectif d’épargne", r"\1 — هدف الادخار")),
+    (r"(.+) Growth", (r"Progression : \1", r"التقدم: \1")),
+    (
+        r"Break-Even Analysis — Product",
+        (r"Analyse du seuil de rentabilité", r"تحليل نقطة التعادل"),
+    ),
+    (
+        r"Break-Even Analysis — (.+)",
+        (r"Analyse du seuil de rentabilité — \1", r"تحليل نقطة التعادل — \1"),
+    ),
+    (r"(.+) Cash Flow Forecast", (r"Prévisions de trésorerie — \1", r"توقعات التدفق النقدي — \1")),
+    (r"(.+) Budget", (r"Budget — \1", r"الميزانية — \1")),
+    (r"(.+) Expenses", (r"Dépenses — \1", r"المصاريف — \1")),
+)
+
+# Explanations under the tables, found by their first and last words.
+NOTES: Tuple[Tuple[str, str, Pair], ...] = (
+    (
+        "Type the hours you worked",
+        "over 12 red.",
+        (
+            "Saisissez les heures de chaque jour (vide = jour non travaillé). Les totaux et "
+            "le graphique sont mis à jour. Avec un taux horaire, vous pouvez modifier les "
+            "hypothèses : taux, seuil des heures supplémentaires (40 heures par semaine par "
+            "défaut) et majoration (1,5 par défaut). Les jours de plus de 8 heures sont en "
+            "orange, ceux de plus de 12 heures en rouge.",
+            "أدخل ساعات كل يوم (فارغ = يوم بلا عمل). تُحدَّث المجاميع والرسم البياني تلقائيًا. "
+            "عند وجود أجر للساعة يمكنك تعديل الافتراضات: الأجر، وحد الساعات الإضافية "
+            "(40 ساعة في الأسبوع افتراضيًا)، والمعامل (1.5 افتراضيًا). تظهر الأيام التي "
+            "تتجاوز 8 ساعات بالبرتقالي، والتي تتجاوز 12 ساعة بالأحمر.",
+        ),
+    ),
+    (
+        "Template-built subscription tracker",
+        "follow TODAY().",
+        (
+            "Saisissez vos abonnements dans les lignes vides, puis choisissez la périodicité "
+            "et le statut dans les listes. Les équivalents, les totaux des abonnements actifs "
+            "et les jours restants sont calculés automatiquement.",
+            "أدخل اشتراكاتك في الصفوف الفارغة، ثم اختر الدورية والحالة من القوائم. تُحسب "
+            "المبالغ المعادلة ومجاميع الاشتراكات النشطة والأيام المتبقية تلقائيًا.",
+        ),
+    ),
+    (
+        "Template-built budget",
+        "to plan scenarios.",
+        (
+            "Les totaux et le résumé sont des formules. Modifiez un montant pour "
+            "tester un scénario.",
+            "المجاميع والملخص صيغ تُحسب تلقائيًا. غيّر أي مبلغ لتجربة سيناريو آخر.",
+        ),
+    ),
+    (
+        "Edit B2 (loan)",
+        "previous balance - principal.",
+        (
+            "Modifiez B2 (prêt), B3 (taux) ou B4 (durée) et tout est recalculé : "
+            "mensualité = -PMT(taux/12, durée, prêt), intérêts = solde précédent x "
+            "taux/12, capital = mensualité - intérêts, solde = solde précédent - capital.",
+            "غيّر B2 (القرض) أو B3 (المعدل) أو B4 (المدة) ليُعاد حساب كل شيء: "
+            "القسط = -PMT(المعدل/12, المدة, القرض)، الفائدة = الرصيد السابق x المعدل/12، "
+            "أصل القرض = القسط - الفائدة، الرصيد = الرصيد السابق - أصل القرض.",
+        ),
+    ),
+    (
+        "All values reference the Amortization",
+        "this summary updates.",
+        (
+            "Toutes les valeurs viennent de la feuille Amortissement : modifiez-y les "
+            "données et ce résumé est mis à jour.",
+            "كل القيم مأخوذة من ورقة السداد: غيّر البيانات هناك ليُحدَّث هذا الملخص.",
+        ),
+    ),
+    (
+        "Edit B2 (target)",
+        "land at month end.",
+        (
+            "Modifiez B2 (objectif), B3 (épargne actuelle), B4 (versement mensuel), B5 "
+            "(rendement annuel) ou B6 (date de début) et toute la projection est "
+            "recalculée : solde initial = solde final précédent, intérêts = solde "
+            "initial x rendement annuel / 12, solde final = solde initial + versement + "
+            "intérêts. Les versements sont supposés faits en fin de mois.",
+            "غيّر B2 (الهدف) أو B3 (المدخرات الحالية) أو B4 (الإيداع الشهري) أو B5 "
+            "(العائد السنوي) أو B6 (تاريخ البداية) ليُعاد حساب التوقع كاملًا: الرصيد "
+            "الافتتاحي = الرصيد الختامي السابق، الفائدة = الرصيد الافتتاحي x العائد "
+            "السنوي / 12، الرصيد الختامي = الرصيد الافتتاحي + الإيداع + الفائدة. "
+            "يُفترض أن الإيداع يتم في نهاية الشهر.",
+        ),
+    ),
+    (
+        "Template-built expense report",
+        "red when you owe it.",
+        (
+            "Remplissez les lignes (date, catégorie, description, montant) et choisissez "
+            "Payé par, Remboursable et Justificatif dans les listes : les totaux et le "
+            "résumé sont recalculés. À rembourser = payé personnellement ET remboursable. "
+            "La case Net dû est verte quand l’entreprise vous doit de l’argent et rouge "
+            "quand vous lui en devez.",
+            "املأ الأسطر (التاريخ والفئة والوصف والمبلغ) واختر الدافع وقابلية التعويض "
+            "والإيصال من القوائم ليُعاد حساب المجاميع والملخص. يستحق التعويض ما دُفع "
+            "شخصيًا وكان قابلًا للتعويض. تظهر خانة الصافي بالأخضر عندما تدين لك الشركة "
+            "وبالأحمر عندما تدين لها.",
+        ),
+    ),
+    (
+        "Blank pricing template",
+        "compute themselves.",
+        (
+            "Modèle vide : saisissez vos produits et les formules se calculent.",
+            "نموذج فارغ: أدخل منتجاتك وستُحسب الصيغ تلقائيًا.",
+        ),
+    ),
+    (
+        "Markup % =",
+        "instead of an error.",
+        (
+            "Taux de marge = (prix HT - coût) / coût et taux de marque = (prix HT - coût) "
+            '/ prix HT ; un coût ou un prix manquant affiche "n/a".',
+            "نسبة الزيادة = (السعر الصافي - التكلفة) / التكلفة، وهامش الربح = (السعر "
+            'الصافي - التكلفة) / السعر الصافي؛ إذا غاب أحدهما يظهر "n/a".',
+        ),
+    ),
+    (
+        "Gross Price = Net Price",
+        "gross price reprices.",
+        (
+            "Prix TTC = prix HT x (1 + taux de TVA) ; modifiez le taux en B2 et tous les "
+            "prix TTC changent.",
+            "السعر شامل الضريبة = السعر الصافي x (1 + معدل الضريبة)؛ غيّر المعدل في B2 "
+            "لتتغير كل الأسعار.",
+        ),
+    ),
+    (
+        "The total row sums",
+        "formulas over this table.",
+        (
+            "La ligne de total additionne les montants et fait la moyenne des taux (moins "
+            "de 20 % en orange, négatif en rouge). Les catégories viennent de la feuille "
+            "Catégories, qui calcule un sous-total pour chacune.",
+            "يجمع سطر المجموع المبالغ ويحسب متوسط النسب (أقل من 20% بالبرتقالي والسالب "
+            "بالأحمر). تأتي الفئات من ورقة الفئات التي تحسب مجموعًا لكل فئة.",
+        ),
+    ),
+    (
+        "Every value is a live COUNTIF",
+        "are yours to define).",
+        (
+            "Les valeurs sont calculées à partir de la feuille Tarifs. Saisissez vos "
+            "catégories dans la colonne A : elles alimentent la liste déroulante de la "
+            "feuille Tarifs et les sous-totaux.",
+            "تُحسب القيم من ورقة الأسعار. أدخل فئاتك في العمود A لتظهر في القائمة "
+            "المنسدلة بورقة الأسعار وفي المجاميع.",
+        ),
+    ),
+    (
+        "Every value is a live COUNTIF",
+        "Pricing category column.",
+        (
+            "Les valeurs sont calculées à partir de la feuille Tarifs. La colonne A "
+            "alimente la liste déroulante des catégories de la feuille Tarifs.",
+            "تُحسب القيم من ورقة الأسعار. يغذي العمود A قائمة الفئات المنسدلة في ورقة الأسعار.",
+        ),
+    ),
+    (
+        "Live rollups:",
+        "guards a zero total.",
+        (
+            "Chaque total est calculé à partir de la feuille Patrimoine : changez la "
+            "catégorie d’un élément et ces tableaux et graphiques sont mis à jour.",
+            "يُحسب كل مجموع من ورقة صافي الثروة: غيّر فئة أي بند لتُحدَّث هذه الجداول والرسوم.",
+        ),
+    ),
+    (
+        "Edit any value or category",
+        "the Breakdown sheet's lists.",
+        (
+            "Modifiez une valeur ou une catégorie et les totaux, le patrimoine net et la "
+            "feuille Répartition sont recalculés. Patrimoine net = total des actifs - "
+            "total des dettes ; le taux d’endettement est la part des dettes dans les "
+            "actifs. Les listes de catégories viennent de la feuille Répartition.",
+            "غيّر أي قيمة أو فئة ليُعاد حساب المجاميع وصافي الثروة وورقة التوزيع. صافي "
+            "الثروة = مجموع الأصول - مجموع الديون، ونسبة الديون هي حصة الديون من الأصول. "
+            "تأتي قوائم الفئات من ورقة التوزيع.",
+        ),
+    ),
+    (
+        "Edit B2 (fixed costs)",
+        "below the variable cost.",
+        (
+            "Modifiez B2 (coûts fixes), B3 (prix), B4 (coût variable) ou B5 (bénéfice "
+            "visé) et tous les résultats sont recalculés. Seuil de rentabilité = coûts "
+            "fixes / (prix - coût variable), à arrondir à l’unité supérieure. Le bénéfice "
+            "devient vert quand le chiffre d’affaires couvre les coûts. Les cases "
+            "affichent n/a si le prix ne dépasse pas le coût variable.",
+            "غيّر B2 (التكاليف الثابتة) أو B3 (السعر) أو B4 (التكلفة المتغيرة) أو B5 "
+            "(الربح المستهدف) ليُعاد حساب كل النتائج. نقطة التعادل = التكاليف الثابتة / "
+            "(السعر - التكلفة المتغيرة)، وتُقرَّب إلى الوحدة الأعلى. يظهر الربح بالأخضر "
+            "عندما تغطي الإيرادات التكاليف. تظهر n/a إذا لم يتجاوز السعر التكلفة "
+            "المتغيرة.",
+        ),
+    ),
+    (
+        "All values reference the Forecast",
+        "this summary updates.",
+        (
+            "Toutes les valeurs viennent de la feuille Prévisions : modifiez-y les données "
+            "et ce résumé est mis à jour.",
+            "كل القيم مأخوذة من ورقة التوقعات: غيّر البيانات هناك ليُحدَّث هذا الملخص.",
+        ),
+    ),
+    (
+        "Template-built forecast",
+        "previous closing balance.",
+        (
+            "Modifiez B3 (solde initial), B4 (mois de début) ou B5 (durée) et tout le "
+            "tableau est recalculé. Les revenus et dépenses se répètent chaque mois, les "
+            "éléments ponctuels comptent pour leur mois et leur sens, et chaque solde "
+            "initial reprend le solde final précédent.",
+            "غيّر B3 (الرصيد الافتتاحي) أو B4 (شهر البداية) أو B5 (المدة) ليُعاد حساب "
+            "الجدول كاملًا. يتكرر الدخل والمصاريف كل شهر، وتُحسب البنود الإضافية في شهرها "
+            "وحسب اتجاهها، ويساوي كل رصيد افتتاحي الرصيد الختامي السابق.",
+        ),
+    ),
+)
+
+FILENAMES: Dict[str, str] = {  # French only: Arabic keeps the English file names.
+    "subscription_tracker.xlsx": "suivi_des_abonnements.xlsx",
+    "timesheet.xlsx": "feuille_d_heures.xlsx",
+    "annual_budget.xlsx": "budget_annuel.xlsx",
+    "break_even.xlsx": "seuil_de_rentabilite.xlsx",
+    "cashflow_forecast.xlsx": "previsions_de_tresorerie.xlsx",
+    "expense_report.xlsx": "note_de_frais.xlsx",
+    "invoice.xlsx": "facture.xlsx",
+    "loan_amortization_schedule.xlsx": "tableau_d_amortissement.xlsx",
+    "monthly_budget.xlsx": "budget_mensuel.xlsx",
+    "net_worth.xlsx": "patrimoine.xlsx",
+    "price_list.xlsx": "liste_de_prix.xlsx",
+    "savings_goal.xlsx": "objectif_d_epargne.xlsx",
+    "weekly_budget.xlsx": "budget_hebdomadaire.xlsx",
+}

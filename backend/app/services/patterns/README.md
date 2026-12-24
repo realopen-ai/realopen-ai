@@ -51,6 +51,13 @@ construction.
 | `workout_log`           | `workout_log.py`           | Training log (volume, Epley e1RM, per-exercise summary, volume chart)                        |
 | `subscription_tracker`  | `subscription_tracker.py`  | Recurring subscriptions (cycle equivalents, renewal countdown, totals)                       |
 
+## Languages
+
+Patterns always build English labels. For the patterns listed in `TRANSLATED_PATTERNS`
+(`services/artifacts/excel_labels.py`), French and Arabic requests get translated labels,
+sheet names and dropdown values. When you change a label in one of them, update its entry
+there: `tests/test_excel_translate.py` fails on any text left in English.
+
 ## How the machinery works
 
 ```
