@@ -66,6 +66,7 @@ from app.services.documents.file_text import (
     word_text,
     workbook_pages,
 )
+from app.services.documents.pdf_text import pdf_pages
 from app.services.retrieval.embeddings import get_embedding, get_embeddings
 from app.services.inference import model_prefs
 from app.services.inference import providers
@@ -391,30 +392,12 @@ def _extract_docx(buf: bytes) -> ExtractionResult:
     )
 
 
-def _extract_pdf(buf: bytes) -> ExtractionResult:
-    """PDF — text page-by-page + embedded images via pdfplumber + pypdf.
-
-    pdfplumber gives us page-level text (so citations can point at a page
-    number). pypdf's image extraction is more reliable for pulling the
-    actual image bytes; we use it as a fallback when pdfplumber's
-    `.images` doesn't expose the raw stream cleanly.
-
-    This function is SYNCHRONOUS and CPU-bound — it MUST be called via
-    asyncio.to_thread() from the async digestion pipeline so it doesn't
-    block the event loop.
-    """
+def _pdf_pages_fallback(buf: bytes) -> List[ExtractedPage]:
+    """Page texts of a PDF that PDFium cannot open: pdfplumber, then pypdf."""
     import pdfplumber
     from pypdf import PdfReader
 
     pages: List[ExtractedPage] = []
-    images: List[ExtractedImage] = []
-
-    _log("pdf extract: starting (buf=%d bytes)", len(buf))
-
-    # Text — pdfplumber. Sanitize EVERY page's text to strip NUL bytes
-    # (0x00) — pdfplumber emits these for garbled PDF text streams and
-    # PostgreSQL TEXT columns reject them, which crashed the entire
-    # chunk INSERT in production.
     try:
         with pdfplumber.open(io.BytesIO(buf)) as pdf:
             for i, page in enumerate(pdf.pages, start=1):
@@ -443,6 +426,35 @@ def _extract_pdf(buf: bytes) -> ExtractionResult:
         except Exception as inner2:
             _log("pypdf fallback failed: %s", inner2)
             raise
+    return pages
+
+
+def _extract_pdf(buf: bytes) -> ExtractionResult:
+    """PDF — text page-by-page (so citations can point at a page number)
+    and embedded images via pypdf.
+
+    This function is SYNCHRONOUS and CPU-bound — it MUST be called via
+    asyncio.to_thread() from the async digestion pipeline so it doesn't
+    block the event loop.
+    """
+    from pypdf import PdfReader
+
+    pages: List[ExtractedPage] = []
+    images: List[ExtractedImage] = []
+
+    _log("pdf extract: starting (buf=%d bytes)", len(buf))
+
+    # Every page's text is sanitized: garbled PDF text streams hold NUL bytes
+    # (0x00), which PostgreSQL TEXT columns reject.
+    try:
+        pages = [
+            ExtractedPage(page_number=number, text=_sanitize_text_for_pg(text))
+            for number, text in enumerate(pdf_pages(buf), start=1)
+        ]
+        _log("pdf extract: pdfium got %d pages", len(pages))
+    except Exception as e:
+        _log("pdfium open failed: %s", e)
+        pages = _pdf_pages_fallback(buf)
 
     # Images — pypdf. Walk every page's /XObject resources looking for
     # image XObjects, extract their streams.
