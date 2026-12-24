@@ -109,6 +109,8 @@ interface SandboxState {
   isLoadingTree: boolean;
   activeFile: string | null;
   activeFileContent: string | null;
+  /** Why the open file could not be loaded. */
+  fileError: Error | null;
   previewUrl: string | null;
   previewPort: number | null;
   terminalHistory: string[];
@@ -138,6 +140,7 @@ interface SandboxState {
   fetchFileTree: () => Promise<void>;
   fetchFileContent: (path: string) => Promise<void>;
   saveFileContent: (path: string, content: string) => Promise<void>;
+  uploadFile: (file: File) => Promise<void>;
 }
 
 let conversationLoadRevision = 0;
@@ -162,6 +165,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   isLoadingTree: false,
   activeFile: null,
   activeFileContent: null,
+  fileError: null,
   previewUrl: null,
   previewPort: null,
   terminalHistory: [],
@@ -272,7 +276,13 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   loadForConversation: async (conversationId) => {
     const revision = ++conversationLoadRevision;
     if (!conversationId) {
-      set({ sandboxId: null, fileTree: [], terminalHistory: [] });
+      set({
+        sandboxId: null,
+        fileTree: [],
+        activeFile: null,
+        activeFileContent: null,
+        terminalHistory: [],
+      });
       return;
     }
     try {
@@ -284,7 +294,13 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
         sandboxId: d.sandbox?.id ?? null,
         terminalHistory: [],
         ...(state.sandboxId !== (d.sandbox?.id ?? null)
-          ? { previewUrl: null, previewPort: null }
+          ? {
+              // An open file belongs to the workspace it was opened from.
+              activeFile: null,
+              activeFileContent: null,
+              previewUrl: null,
+              previewPort: null,
+            }
           : {}),
         sandboxes: d.sandbox
           ? [
@@ -416,14 +432,16 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   fetchFileContent: async (path) => {
     const id = get().sandboxId;
     if (!id) return;
-    set({ activeFile: path, activeFileContent: null });
+    const isOpen = () => get().sandboxId === id && get().activeFile === path;
+    set({ activeFile: path, activeFileContent: null, fileError: null });
     try {
       const d = await request<{ content: string }>(
         `/api/sandboxes/${id}/file?path=${encodeURIComponent(path)}`,
       );
-      set({ activeFileContent: d.content });
+      if (isOpen()) set({ activeFileContent: d.content });
     } catch (e) {
-      set({ error: String(e) });
+      if (isOpen())
+        set({ fileError: e instanceof Error ? e : new Error(String(e)) });
     }
   },
   saveFileContent: async (path, content) => {
@@ -433,7 +451,21 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
       method: "PUT",
       body: JSON.stringify({ path, content }),
     });
-    set({ activeFileContent: content });
+    if (get().sandboxId === id && get().activeFile === path)
+      set({ activeFileContent: content });
+    await get().fetchFileTree();
+  },
+  uploadFile: async (file) => {
+    const form = new FormData();
+    form.append("upload", file);
+    const response = await fetch(`/api/sandboxes/${get().sandboxId}/upload`, {
+      method: "POST",
+      body: form,
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.detail || `Request failed (${response.status})`);
+    }
     await get().fetchFileTree();
   },
 }));
