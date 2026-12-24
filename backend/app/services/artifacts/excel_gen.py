@@ -238,7 +238,13 @@ from app.services.agent_runtime.context_compactor import context_budget
 from app.services.artifacts.excel_columns import can_be_summed, read_column
 from app.services.artifacts.excel_series import can_continue, next_label
 from app.services.artifacts.excel_formulas import correct_formula, correct_sheet_names
+from app.services.artifacts.excel_labels import KEYWORDS as TRANSLATED_KEYWORDS
 from app.services.artifacts.excel_recalc import calculate, is_error
+from app.services.artifacts.excel_translate import (
+    is_arabic,
+    request_language,
+    translate_template,
+)
 from app.services.artifacts.report_evidence import fit_evidence
 from app.services.artifacts.sources import capture_source, workbook_json
 from app.services.patterns import PATTERN_BUILDERS, PATTERN_FILLABLE, PATTERN_KEYWORDS
@@ -3534,10 +3540,16 @@ def _keyword_regex(keyword: str) -> re.Pattern:
     return re.compile(rf"\b{esc}\w*", re.IGNORECASE)
 
 
+# English keywords from each pattern, then the translated ones
+_ROUTING_KEYWORDS = {
+    name: (*kws, *TRANSLATED_KEYWORDS.get(name, ()))
+    for name, kws in PATTERN_KEYWORDS.items()
+}
+
 # name → one compiled regex per routing keyword
 _PATTERN_KEYWORD_RES: Dict[str, List[re.Pattern]] = {
     name: [_keyword_regex(kw) for kw in kws]
-    for name, kws in sorted(PATTERN_KEYWORDS.items())
+    for name, kws in sorted(_ROUTING_KEYWORDS.items())
 }
 
 # Union of EVERY pattern's routing keywords — the cheap pre-gate.
@@ -3550,7 +3562,7 @@ _GATE_ALTS = [
         if " " not in kw.strip()
         else rf"\b{re.escape(kw.strip().lower())}\b"
     )
-    for kws in PATTERN_KEYWORDS.values()
+    for kws in _ROUTING_KEYWORDS.values()
     for kw in kws
 ]
 _PATTERN_GATE_RE = re.compile(
@@ -3743,7 +3755,11 @@ def _build_pattern_spec(
 
 
 async def _try_pattern_spec(
-    brief: str, requirements: str, model: Optional[str] = None, evidence=None
+    brief: str,
+    requirements: str,
+    model: Optional[str] = None,
+    evidence=None,
+    language: Optional[str] = None,
 ) -> Optional[Tuple[dict, str]]:
     """Route the brief to a deterministic template when one matches.
 
@@ -3853,7 +3869,12 @@ async def _try_pattern_spec(
         )
         return None
 
-    normalized = _normalize_spec(spec)
+    normalized = translate_template(
+        _normalize_spec(spec),
+        pattern,
+        language or request_language(brief),
+        build_params,
+    )
     _log(
         "pattern %r applied: deterministic template spec, %d sheets",
         pattern,
@@ -3875,6 +3896,9 @@ def _get_reports_dir() -> Path:
 _THIN = Side(style="thin", color=BORDER_COLOR)
 _ALL_THIN = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
 _TOP_GOLD = Side(style="medium", color=GOLD)
+
+
+MAX_FITTED_WIDTH = 45  # characters
 
 
 class _SheetWriter:
@@ -4217,7 +4241,7 @@ class _SheetWriter:
         self._put_styled(
             row,
             1,
-            f"Notes: {notes}",
+            f"{'ملاحظات' if is_arabic(notes) else 'Notes'}: {notes}",
             font=Font(size=10, italic=True, color=MUTED),
             align=Alignment(vertical="top"),
         )
@@ -4534,6 +4558,7 @@ class _SheetWriter:
                 self.ws.column_dimensions[letter.upper()].width = width
             except Exception:
                 continue
+        self._show_cut_off_texts()
 
         if spec.get("freeze_panes"):
             self.ws.freeze_panes = spec["freeze_panes"]
@@ -4555,6 +4580,25 @@ class _SheetWriter:
 
         if spec.get("tab_color"):
             self.ws.sheet_properties.tabColor = spec["tab_color"]
+
+    def _show_cut_off_texts(self) -> None:
+        """Widen columns whose text is hidden by the filled cell next to it."""
+        merged = {cell for area in self.ws.merged_cells.ranges for cell in area.cells}
+        for row in self.ws.iter_rows():
+            for cell, following in zip(row, row[1:]):
+                if (
+                    cell.data_type != "s"
+                    or following.value in (None, "")
+                    or (cell.row, cell.column) in merged
+                    or cell.alignment.wrap_text
+                    or cell.alignment.text_rotation
+                ):
+                    continue
+                per_character = 1.2 if cell.font.bold else 1.05
+                needed = min(MAX_FITTED_WIDTH, len(cell.value) * per_character + 2)
+                column = self.ws.column_dimensions[cell.column_letter]
+                if column.width < needed:
+                    column.width = round(needed, 1)
 
     def _has_header_row(self) -> bool:
         return bool(self.spec.get("tables"))
@@ -4593,6 +4637,17 @@ def _apply_print_setup(ws) -> None:
                 ws.print_title_rows = f"1:{anchor_row - 1}"
 
 
+def _reads_right_to_left(sheet: dict) -> bool:
+    """Arabic sheets start on the right, whoever wrote their headers."""
+    headers = [
+        header
+        for table in sheet.get("tables") or []
+        for header in table.get("headers") or []
+        if isinstance(header, str) and header.strip()
+    ]
+    return bool(headers) and sum(map(is_arabic, headers)) * 2 > len(headers)
+
+
 def _build_xlsx(spec: dict, output_path: Path) -> None:
     """Deterministic JSON spec → .xlsx (pure openpyxl, no LLM)."""
     wb = Workbook()
@@ -4615,6 +4670,7 @@ def _build_xlsx(spec: dict, output_path: Path) -> None:
         writer.write_data_validation()  # dropdown lists
         writer.write_conditional_formats()  # done/missed/today highlighting
         writer.apply_layout()
+        ws.sheet_view.rightToLeft = _reads_right_to_left(sheet_spec)
         writer.apply_sheet_state()  # hidden helper sheets
         writer.apply_protection()  # unlock the user-editable ranges LAST
         _apply_print_setup(ws)  # print-friendly pagination for the XLSX preview
@@ -4771,7 +4827,12 @@ async def generate_spreadsheet(
     ]
     warnings: List[str] = []
     pattern_result = await _try_pattern_spec(
-        request, requirements, model=model, evidence=evidence
+        request,
+        requirements,
+        model=model,
+        evidence=evidence,
+        # The brief may be an English rewrite of a request in another language.
+        language=request_language(user_request or brief),
     )
     if pattern_result is not None:
         spec, pattern_name = pattern_result

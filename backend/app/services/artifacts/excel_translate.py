@@ -1,0 +1,126 @@
+"""Write template workbooks in the language of the request.
+
+The templates are built in English. Their fixed texts are replaced afterwards,
+together with the sheet names and values that the formulas refer to, so the
+calculations stay the same.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Iterator, Optional, Set
+
+from app.services.artifacts.excel_labels import (
+    CHOICES,
+    FILENAMES,
+    FORMULA_TEXTS,
+    LABELS,
+    NOTES,
+    SHEETS,
+    TRANSLATED_PATTERNS,
+    VARIABLE_LABELS,
+)
+
+_LANGUAGES = {"fr": 0, "ar": 1}
+_FRENCH_RE = re.compile(
+    r"\b(?:au|aux|avec|chaque|dans|de|des|du|en|et|je|la|le|les|ma|mes|moi|mois|mon|"
+    r"mensuel|par|pour|sur|un|une)\b|\b(?:d|l|j|qu)['’]",
+    re.IGNORECASE,
+)
+_ENGLISH_RE = re.compile(
+    r"\b(?:a|an|and|at|each|for|from|in|is|me|month|my|of|on|per|the|to|with)\b", re.IGNORECASE
+)
+_ARABIC_RE = re.compile(r"[\u0620-\u064a]")
+_LATIN_RE = re.compile(r"[A-Za-zÀ-ÿ]")
+
+_FORMULA_RE = re.compile(r"=|(?:AND|OR|NOT|IF|ISNUMBER)\(")
+_FORMULA_KEYS = {"values_range", "categories_range", "source_range"}
+# Settings, not text the user reads.
+_SKIPPED_KEYS = {"type", "operator", "number_format", "error_style", "start_cell", "cell", "range"}
+_SHEET_REF_RE = re.compile(
+    r"'(" + "|".join(SHEETS) + r")'!|(?<![\w'.])(" + "|".join(SHEETS) + r")!"
+)
+_STRING_RE = re.compile(r'"((?:[^"]|"")*)"')
+
+
+def request_language(text: str) -> str:
+    """The language of a request: "ar", "fr", or "en" when unsure."""
+    if len(_ARABIC_RE.findall(text)) > len(_LATIN_RE.findall(text)):
+        return "ar"
+    french = len(_FRENCH_RE.findall(text))
+    return "fr" if french >= 2 and french > len(_ENGLISH_RE.findall(text)) else "en"
+
+
+def is_arabic(text: Any) -> bool:
+    return isinstance(text, str) and bool(_ARABIC_RE.search(text))
+
+
+def _strings(value: Any) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value.strip()
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _strings(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _strings(item)
+
+
+class _Translator:
+    def __init__(self, language: str, own_words: Set[str]):
+        self.index = _LANGUAGES[language]
+        self.french = language == "fr"
+        self.own_words = own_words
+
+    def formula(self, text: str) -> str:
+        texts = {**CHOICES, **FORMULA_TEXTS}
+
+        def literal(match: re.Match) -> str:
+            pair = texts.get(match[1])
+            return f'"{pair[self.index]}"' if pair else match[0]
+
+        def sheet(match: re.Match) -> str:
+            return f"'{SHEETS[match[1] or match[2]][self.index]}'!"
+
+        return _SHEET_REF_RE.sub(sheet, _STRING_RE.sub(literal, text))
+
+    def text(self, text: str) -> str:
+        if text in CHOICES:
+            return CHOICES[text][self.index]
+        if text.strip() in self.own_words:
+            return text  # The user's words, even when they match a label.
+        pair = LABELS.get(text) or SHEETS.get(text)
+        if pair:
+            return pair[self.index]
+        for pattern, pair in VARIABLE_LABELS:
+            match = re.fullmatch(pattern, text)
+            if match:
+                return match.expand(pair[self.index])
+        for start, end, pair in NOTES:
+            first = text.find(start)
+            last = text.find(end, first) if first >= 0 else -1
+            if last >= 0:
+                text = text[:first] + pair[self.index] + text[last + len(end) :]
+        return text
+
+    def apply(self, value: Any, key: Optional[str] = None) -> Any:
+        if isinstance(value, dict):
+            return {k: self.apply(v, k) for k, v in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [self.apply(item, key) for item in value]
+        if not isinstance(value, str) or key in _SKIPPED_KEYS:
+            return value
+        if key == "filename":
+            if not self.french:
+                return value
+            return FILENAMES.get(value) or re.sub(r"^invoice_", "facture_", value)
+        if key in _FORMULA_KEYS or _FORMULA_RE.match(value):
+            return self.formula(value)
+        return self.text(value)
+
+
+def translate_template(spec: dict, pattern: str, language: str, params: dict) -> dict:
+    """A normalized template spec in the given language, when it has a translation."""
+    if language not in _LANGUAGES or pattern not in TRANSLATED_PATTERNS:
+        return spec
+    return _Translator(language, set(_strings(params))).apply(spec)

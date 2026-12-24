@@ -1,0 +1,300 @@
+"""Template workbooks follow the language of the request without changing a calculation."""
+
+import json
+import re
+
+import pytest
+from openpyxl import load_workbook
+
+from app.services.artifacts import excel_gen, excel_recalc
+from app.services.artifacts.excel_labels import (
+    CHOICES,
+    KEYWORDS,
+    LABELS,
+    SHEETS,
+    TRANSLATED_PATTERNS,
+)
+from app.services.artifacts.excel_translate import request_language, translate_template
+from app.services.documents import libreoffice
+from app.services.patterns import PATTERN_BUILDERS
+
+LOAN = {"loan_amount": 20000, "annual_rate": 0.045, "term_months": 6, "start_date": "2026-01-01"}
+UNIT = {"fixed_costs": 1000, "price_per_unit": 9, "variable_cost_per_unit": 4}
+TRIP = [
+    {"date": "2026-01-02", "category": "~a", "description": "~b", "amount": 50},
+    {"date": "2026-01-03", "category": "~c", "amount": 9, "paid_by": "Company", "billable": False},
+]
+# "~" marks the user's own words, which must stay as they are.
+CASES = [
+    ("amortization", LOAN),
+    ("break_even", UNIT),
+    ("break_even", {**UNIT, "product_name": "~p", "target_profit": 500}),
+    ("budget", {"period": "monthly", "income": [{"source": "~i", "amount": 10}]}),
+    ("budget", {"period": "annual", "expenses": [{"category": "~e", "amount": 5}]}),
+    ("cashflow_forecast", {"monthly_income": [{"source": "~s", "amount": 5}], "months": 3}),
+    (
+        "cashflow_forecast",
+        {
+            "business_name": "~b",
+            "months": 3,
+            "monthly_expenses": [{"category": "~c", "amount": 3}],
+            "extra_items": [
+                {"month": 2, "description": "~x", "amount": 5, "direction": "in"},
+                {"month": 3, "description": "~y", "amount": 7, "direction": "out"},
+            ],
+        },
+    ),
+    ("expense_report", {}),
+    ("expense_report", {"employee": "~e", "purpose": "~p", "expenses": TRIP}),
+    (
+        "invoice",
+        {
+            "seller": {"name": "~s", "phone": "~1", "email": "~2"},
+            "client": {"name": "~c", "id": "~3"},
+            "invoice_number": "~4",
+            "date": "2026-01-05",
+            "due_date": "2026-02-05",
+            "items": [{"description": "~x", "quantity": 2, "unit_price": 5}],
+            "tax_rate": 0.2,
+            "discount": 10,
+            "discount_type": "percent",
+            "notes": "~n",
+        },
+    ),
+    ("net_worth", {"assets": [{"item": "~i", "value": 5}]}),
+    ("net_worth", {"liabilities": [{"category": "~c", "item": "~i", "value": 5}]}),
+    (
+        "net_worth",
+        {
+            "assets": [
+                {"category": "~a", "item": "~i", "value": 5},
+                {"category": "~b", "item": "~j", "value": 6},
+            ],
+        },
+    ),
+    (
+        "price_list",
+        {
+            "products": [
+                {"name": "~n", "category": "~a", "cost": 5, "price": 9},
+                {"name": "~m", "category": "~b", "cost": 4, "price": 8},
+            ]
+        },
+    ),
+    ("price_list", {}),
+    ("price_list", {"vat_rate": 0.2, "products": [{"name": "~n", "cost": 5, "price": 9}]}),
+    ("savings_goal", {"target_amount": 900, "current_saved": 100, "monthly_contribution": 300}),
+]
+SETTINGS = {"type", "fill", "operator", "number_format", "error_style", "cell", "start_cell"}
+# Same spelling in French, formats and alignments.
+SAME = {"Budget", "Date", "Description", "Source", "Total", "center", "mmm yyyy", "yyyy-mm-dd"}
+
+
+def spec_of(pattern, params):
+    return excel_gen._normalize_spec(PATTERN_BUILDERS[pattern](params))
+
+
+def texts(value, key=""):
+    if isinstance(value, dict):
+        for name, item in value.items():
+            yield from texts(item, name)
+    elif isinstance(value, list):
+        for item in value:
+            yield from texts(item, key)
+    elif isinstance(value, str) and key not in SETTINGS:
+        yield key, value
+
+
+def is_formula(text):
+    return bool(re.match(r"=|AND\(", text))
+
+
+@pytest.mark.parametrize("language", ["fr", "ar"])
+@pytest.mark.parametrize("pattern,params", CASES)
+def test_no_english_is_left_and_own_words_are_kept(pattern, params, language):
+    english = spec_of(pattern, params)
+    translated = translate_template(english, pattern, language, params)
+    before = {text for _, text in texts(english)}
+    for key, text in texts(translated):
+        if key == "filename" or "~" in text or is_formula(text) or text in SAME:
+            continue
+        assert text not in before or not re.search("[A-Za-z]{2}", text), text
+        assert not re.search(r"\b(?:the|and|this|each|with)\b", text), text
+    joined = json.dumps(translated, ensure_ascii=False, default=str)
+    for word in set(re.findall("~.", json.dumps(english, ensure_ascii=False, default=str))):
+        assert word in joined
+
+
+@pytest.mark.parametrize("language", ["fr", "ar"])
+@pytest.mark.parametrize("pattern,params", CASES)
+def test_formulas_keep_their_cells_and_refer_to_renamed_sheets(pattern, params, language):
+    english = spec_of(pattern, params)
+    translated = translate_template(english, pattern, language, params)
+    names = {sheet["name"] for sheet in translated["sheets"]}
+    old = {sheet["name"] for sheet in english["sheets"]}
+    pairs = list(zip(texts(english), texts(translated), strict=True))
+    shape = lambda text: re.sub(r"'[^']+'!|\w+!", "S!", re.sub(r'"[^"]*"', '""', text))  # noqa: E731
+    for (_, before), (_, after) in pairs:
+        if not is_formula(before) and not re.search(r"![$A-Z]", before):
+            continue
+        assert shape(before) == shape(after)
+        assert set(re.findall(r"'([^']+)'!", after)) <= names
+        assert not re.search(rf"(?<![\w'])(?:{'|'.join(old)})!", after)
+
+
+def test_choices_change_in_cells_lists_and_formulas_together():
+    spec = translate_template(
+        spec_of("expense_report", {"expenses": TRIP}), "expense_report", "fr", {"expenses": TRIP}
+    )
+    text = json.dumps(spec, ensure_ascii=False, default=str)
+    assert '["Personnel", "Entreprise"]' in text
+    assert '\\"Personnel\\"' in text and '\\"Personal\\"' not in text
+    rows = spec["sheets"][0]["tables"][0]["rows"]
+    assert "Entreprise" in rows[1] and "Company" not in rows[1]
+
+
+def test_a_label_used_by_the_user_is_not_translated():
+    params = {"income": [{"source": "Deposit", "amount": 10}]}
+    spec = translate_template(spec_of("budget", params), "budget", "fr", params)
+    assert spec["sheets"][0]["tables"][0]["rows"][0][0] == "Deposit"
+
+
+def test_other_templates_and_english_requests_stay_as_they_are():
+    params = {"target_amount": 900, "monthly_contribution": 300}
+    spec = spec_of("savings_goal", params)
+    assert translate_template(spec, "savings_goal", "en", params) is spec
+    assert translate_template(spec, "gradebook", "fr", params) is spec
+
+
+@pytest.mark.parametrize(
+    "text,language",
+    [
+        ("Fais une facture pour le client Atlas avec 20 % de TVA", "fr"),
+        ("Crée un budget mensuel", "fr"),
+        ("tableau d'amortissement d'un prêt de 20000 €", "fr"),
+        ("أنشئ ملف Excel لميزانية شهرية", "ar"),
+        ("Make a monthly budget with rent and food", "en"),
+        ("Create an invoice for the client Café de la Paix", "en"),
+        ("Excel budget 2026", "en"),
+        ("", "en"),
+    ],
+)
+def test_request_language(text, language):
+    assert request_language(text) == language
+
+
+@pytest.mark.parametrize(
+    "request_text,pattern",
+    [
+        ("Fais une facture pour Atlas : 3 chaises à 40 €", "invoice"),
+        ("Tableau d'amortissement d'un prêt de 20000 €", "amortization"),
+        ("Une note de frais pour mon voyage", "expense_report"),
+        ("Calcule mon seuil de rentabilité", "break_even"),
+        ("Prévisions de trésorerie sur 12 mois", "cashflow_forecast"),
+        ("Quel est mon patrimoine ?", "net_worth"),
+        ("Une liste de prix pour ma boutique", "price_list"),
+        ("Je veux économiser 9000 € pour une voiture", "savings_goal"),
+        ("أنشئ فاتورة للعميل أطلس", "invoice"),
+        ("جدول سداد القرض", "amortization"),
+        ("ميزانية شهرية", "budget"),
+    ],
+)
+def test_french_and_arabic_requests_reach_the_templates(request_text, pattern):
+    assert pattern in excel_gen._shortlist_patterns(request_text)
+
+
+def test_tables_are_complete():
+    assert set(KEYWORDS) == TRANSLATED_PATTERNS <= set(PATTERN_BUILDERS)
+    for table in (CHOICES, LABELS, SHEETS):
+        for pair in table.values():
+            assert len(pair) == 2 and all(pair)
+            assert re.search("[\u0620-\u064a]", pair[1])
+    for index in (0, 1):
+        names = [pair[index] for pair in SHEETS.values()]
+        assert len(set(names)) == len(names)
+        assert all(len(name) <= 31 and not re.search(r"['\[\]:*?/\\]", name) for name in names)
+
+
+@pytest.mark.asyncio
+async def test_a_french_request_gets_a_french_workbook(monkeypatch):
+    async def reply(messages, **kwargs):
+        params = {"client": "Atlas", "items": [["Chaise", 3, 40]], "tax_rate": 0.2}
+        return json.dumps({"pattern": "invoice", "params": params})
+
+    monkeypatch.setattr(excel_gen, "_call_llm", reply)
+    # The agent often rewrites the request in English.
+    spec, pattern = await excel_gen._try_pattern_spec(
+        "Invoice for Atlas with 3 chairs", "", language="fr"
+    )
+    assert pattern == "invoice" and spec["sheets"][0]["name"] == "Facture"
+    assert "TVA (20 %)" in [text for _, text in texts(spec)]
+
+
+def test_only_arabic_sheets_open_from_the_right(tmp_path):
+    params = {"income": [{"source": "راتب", "amount": 10}]}
+    for language, expected in (("ar", True), ("fr", False), ("en", False)):
+        path = tmp_path / f"{language}.xlsx"
+        excel_gen._build_xlsx(
+            translate_template(spec_of("budget", params), "budget", language, params), path
+        )
+        assert bool(load_workbook(path).worksheets[0].sheet_view.rightToLeft) is expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(not libreoffice.is_available(), reason="needs LibreOffice")
+async def test_translated_workbooks_calculate_the_same_numbers(
+    tmp_path, monkeypatch, excel_calculation
+):
+    monkeypatch.setattr(excel_recalc, "convert_legacy_document", excel_calculation)
+    params = {"expenses": TRIP}
+    results = {}
+    for language in ("en", "fr", "ar"):
+        path = tmp_path / f"{language}.xlsx"
+        spec = spec_of("expense_report", params)
+        excel_gen._build_xlsx(translate_template(spec, "expense_report", language, params), path)
+        results[language] = list((await excel_recalc.calculate(path)).values())
+    assert 50 in results["en"]
+    assert results["en"] == results["fr"] == results["ar"]
+
+
+def test_labels_next_to_filled_cells_are_not_cut_off(tmp_path):
+    path = tmp_path / "book.xlsx"
+    params = {"target_amount": 900, "current_saved": 100, "monthly_contribution": 300}
+    excel_gen._build_xlsx(spec_of("savings_goal", params), path)
+    sheet = load_workbook(path).worksheets[0]
+    labels = [
+        str(row[0].value) for row in sheet.iter_rows(max_col=2) if row[0].value and row[1].value
+    ]
+    longest = max((label for label in labels if not label.startswith("=")), key=len)
+    assert sheet.column_dimensions["A"].width >= len(longest)
+
+
+def test_long_titles_do_not_widen_their_column(tmp_path):
+    path = tmp_path / "book.xlsx"
+    spec = {
+        "sheets": [
+            {
+                "name": "A",
+                "column_widths": {"A": 10},
+                "text_blocks": [
+                    {"cell": "A1", "text": "A long title with nothing beside it"},
+                    {"cell": "A2", "text": "x" * 200},
+                    {"cell": "A3", "text": "Short"},
+                    {"cell": "B3", "text": 1},
+                ],
+            }
+        ]
+    }
+    excel_gen._build_xlsx(excel_gen._normalize_spec(spec), path)
+    assert load_workbook(path).worksheets[0].column_dimensions["A"].width == 10
+
+
+def test_arabic_notes_have_an_arabic_heading(tmp_path):
+    params = {"income": [{"source": "راتب", "amount": 10}]}
+    path = tmp_path / "book.xlsx"
+    excel_gen._build_xlsx(
+        translate_template(spec_of("budget", params), "budget", "ar", params), path
+    )
+    values = [str(cell.value) for row in load_workbook(path).worksheets[0] for cell in row]
+    assert any(value.startswith("ملاحظات: ") for value in values)
+    assert not any("Notes" in value for value in values)
