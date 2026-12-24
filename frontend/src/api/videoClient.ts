@@ -72,7 +72,10 @@ export const colorFilter = (color?: VideoColor | null) =>
   color && Object.values(color).some((value) => value !== 1)
     ? `brightness(${color.brightness}) contrast(${color.contrast}) saturate(${color.saturation})`
     : undefined;
+export type VideoStrength = "off" | "light" | "strong";
 export interface VideoEdit {
+  denoise?: VideoStrength;
+  sharpen?: VideoStrength;
   color?: VideoColor | null;
   captions?: VideoCaptions | null;
   start: number;
