@@ -1523,3 +1523,32 @@ test("discarding a temporary chat drops its in-memory branches without importing
     mock.restore();
   }
 });
+
+test("a failed chat list is reported, keeps the chats and recovers", async () => {
+  const chat = { id: "kept", title: "Kept", messages: [], updatedAt: 1 };
+  useChatStore.setState({
+    conversations: [chat] as never,
+    conversationsLoaded: false,
+    conversationsError: null,
+  });
+  let down = true;
+  const mock = installFetch(() =>
+    down ? jsonResponse({}, 503) : jsonResponse({ conversations: [] }),
+  );
+  try {
+    await useChatStore.getState().loadConversations();
+    let state = useChatStore.getState();
+    assert.equal(state.conversationsError, "HTTP 503");
+    assert.equal(state.conversationsLoaded, false);
+    assert.equal(state.isLoadingConversations, false);
+    assert.equal(state.conversations.length, 1);
+
+    down = false;
+    await useChatStore.getState().loadConversations();
+    state = useChatStore.getState();
+    assert.equal(state.conversationsError, null);
+    assert.equal(state.conversationsLoaded, true);
+  } finally {
+    mock.restore();
+  }
+});
