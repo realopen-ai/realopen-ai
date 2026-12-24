@@ -4,6 +4,12 @@ import {
   converterClient,
   compatible,
   conversionPreviewKind,
+  requestOptions,
+  savedPercent,
+  supportsTargetSize,
+  targetSizeValid,
+  TARGET_MAX_MB,
+  TARGET_MIN_MB,
   type ConverterConfig,
   type ConvertOptions,
 } from "@/api/converterClient";
@@ -30,6 +36,7 @@ const initial: ConvertOptions = {
   gif_seconds: 10,
   trim_start: 0,
   trim_end: null,
+  target_mb: null,
 };
 const bytes = (size: number) =>
   size >= 1024 ** 2
@@ -188,9 +195,15 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
     }
   }
   function convert() {
-    if (!selected?.available || zipBusy || rangeError) return;
+    if (
+      !selected?.available ||
+      zipBusy ||
+      rangeError ||
+      !targetSizeValid(options)
+    )
+      return;
     const input = {
-      ...options,
+      ...requestOptions(options),
       gif_seconds: Math.max(1, Math.min(30, options.gif_seconds || 10)),
     };
     if (eligible.length) batch.enqueueReady(input, selected.kind);
@@ -508,7 +521,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                       </select>
                     </label>
                   )}
-                  {["jpeg", "webp", "mp4", "webm"].includes(options.format) && (
+                  {supportsTargetSize(options.format) && (
                     <label
                       className="block text-xs font-medium"
                       htmlFor="convert-quality"
@@ -517,13 +530,20 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                       <select
                         id="convert-quality"
                         className={field}
-                        value={options.quality}
+                        value={
+                          options.target_mb == null ? options.quality : "target"
+                        }
                         onChange={(event) =>
-                          setOptions({
-                            ...options,
-                            quality: event.target
-                              .value as ConvertOptions["quality"],
-                          })
+                          setOptions(
+                            event.target.value === "target"
+                              ? { ...options, target_mb: 10 }
+                              : {
+                                  ...options,
+                                  target_mb: null,
+                                  quality: event.target
+                                    .value as ConvertOptions["quality"],
+                                },
+                          )
                         }
                       >
                         {(["small", "balanced", "high"] as const).map((q) => (
@@ -531,9 +551,48 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                             {t(`studio.convert.quality.${q}`)}
                           </option>
                         ))}
+                        <option value="target">
+                          {t("studio.convert.quality.target")}
+                        </option>
                       </select>
                     </label>
                   )}
+                  {supportsTargetSize(options.format) &&
+                    options.target_mb != null && (
+                      <label
+                        className="block text-xs font-medium"
+                        htmlFor="convert-target"
+                      >
+                        {t("studio.convert.target")}
+                        <input
+                          id="convert-target"
+                          className={field}
+                          type="number"
+                          min={TARGET_MIN_MB}
+                          max={TARGET_MAX_MB}
+                          step="any"
+                          value={
+                            Number.isFinite(options.target_mb)
+                              ? options.target_mb
+                              : ""
+                          }
+                          aria-invalid={!targetSizeValid(options)}
+                          aria-describedby="convert-target-hint"
+                          onChange={(event) =>
+                            setOptions({
+                              ...options,
+                              target_mb: event.target.valueAsNumber,
+                            })
+                          }
+                        />
+                        <span
+                          id="convert-target-hint"
+                          className="mt-1 block font-normal text-muted-foreground"
+                        >
+                          {t("studio.convert.targetHint")}
+                        </span>
+                      </label>
+                    )}
                   {["mp3", "ogg", "mp4", "webm"].includes(options.format) &&
                     source.audio && (
                       <label
@@ -637,6 +696,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   disabled={
                     uploading ||
                     !!rangeError ||
+                    !targetSizeValid(options) ||
                     zipBusy ||
                     (!eligible.length && !canReconvert) ||
                     !selected?.available ||
@@ -712,6 +772,15 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {result.format.toUpperCase()} · {bytes(result.size)}
+                    {savedPercent(result) !== null && (
+                      <span className="text-success">
+                        {" "}
+                        ·{" "}
+                        {t("studio.convert.saved", {
+                          percent: savedPercent(result)!,
+                        })}
+                      </span>
+                    )}
                   </p>
                   <Button asChild>
                     <a href={result.download_url} download={result.filename}>

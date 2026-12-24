@@ -119,6 +119,16 @@ async def convert(ident: UUID, options: converter.Options):
                 )
                 + "\n"
             )
+        except converter.TargetSizeError:
+            yield (
+                json.dumps(
+                    {
+                        "event": "error",
+                        "message": "This file cannot be made that small. Choose a larger target size, smaller dimensions, or a shorter segment.",
+                    }
+                )
+                + "\n"
+            )
         except (OSError, RuntimeError, ValueError, TimeoutError, KeyError) as exc:
             logger.warning("Media conversion failed", exc_info=exc)
             yield (

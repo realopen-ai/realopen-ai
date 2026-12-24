@@ -36,6 +36,13 @@ FORMATS = {
     "webm": ("webm", "video/webm", "libvpx-vp9", "webm", "video"),
     "gif": ("gif", "image/gif", "gif", "gif", "animation"),
 }
+TARGET_FORMATS = {"jpeg", "webp", "mp4", "webm"}
+# Settings from the best quality to the smallest file. FFmpeg's JPEG scale is inverted.
+JPEG_QUALITY = {"small": 8, "balanced": 4, "high": 2}
+WEBP_QUALITY = {"small": 60, "balanced": 80, "high": 95}
+IMAGE_QUALITIES = {"jpeg": tuple(range(2, 32)), "webp": tuple(range(95, 4, -5))}
+MIN_VIDEO_BITRATE = 60_000
+VIDEO_ATTEMPTS = 3
 _active = set()
 _upload_lock = asyncio.Lock()
 
@@ -52,15 +59,23 @@ class Options(BaseModel):
     gif_seconds: int = Field(default=10, ge=1, le=30)
     trim_start: float = Field(default=0, ge=0, le=1800, allow_inf_nan=False)
     trim_end: float | None = Field(default=None, gt=0, le=1800, allow_inf_nan=False)
+    # Largest acceptable result in MiB. It replaces the quality setting.
+    target_mb: float | None = Field(default=None, ge=0.05, le=200, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def valid_trim_order(self):
         if self.trim_end is not None and self.trim_end <= self.trim_start:
             raise ValueError("Trim end must be after trim start")
+        if self.target_mb is not None and self.format not in TARGET_FORMATS:
+            raise ValueError("This format does not support a target size")
         return self
 
 
 class TrimRangeError(ValueError):
+    pass
+
+
+class TargetSizeError(ValueError):
     pass
 
 
@@ -298,7 +313,23 @@ def allowed(info, format):
     )
 
 
-def arguments(info, options):
+def target_bitrates(info, options, limit):
+    """Split a file size limit between video and audio, in bits per second."""
+    _, length = trim_range(info, options)
+    if not length:
+        raise TargetSizeError("The duration of this file is unknown")
+    # Leave room for the container. Never spend more than the source did.
+    total = min(limit * 0.96, info["size"]) * 8 / length
+    audio = 0
+    if info["audio"]:
+        audio = int(max(32_000, min(options.bitrate * 1000, total * 0.2)))
+    video = int(total - audio)
+    if video < MIN_VIDEO_BITRATE:
+        raise TargetSizeError("The target size is too small for this video")
+    return video, audio
+
+
+def arguments(info, options, *, image_quality=None, bitrates=None):
     _, _, encoder, muxer, kind = FORMATS[options.format]
     args = [
         "-protocol_whitelist",
@@ -345,12 +376,9 @@ def arguments(info, options):
         if kind == "image":
             args += ["-an", "-frames:v", "1", "-vf", scale]
             if options.format == "jpeg":
-                args += ["-q:v", {"small": "8", "balanced": "4", "high": "2"}[options.quality]]
+                args += ["-q:v", str(image_quality or JPEG_QUALITY[options.quality])]
             if options.format == "webp":
-                args += [
-                    "-quality",
-                    {"small": "60", "balanced": "80", "high": "95"}[options.quality],
-                ]
+                args += ["-quality", str(image_quality or WEBP_QUALITY[options.quality])]
         elif kind == "animation":
             # Palette generation and use improve GIF color quality in a single pass.
             args += [
@@ -371,9 +399,13 @@ def arguments(info, options):
                 scale + ",pad=ceil(iw/2)*2:ceil(ih/2)*2",
                 "-pix_fmt",
                 "yuv420p",
-                "-crf",
-                {"small": "32", "balanced": "24", "high": "18"}[options.quality],
             ]
+            if bitrates:
+                rate = bitrates[0]
+                args += ["-b:v", str(rate), "-maxrate", str(rate * 3 // 2)]
+                args += ["-bufsize", str(rate * 2)]
+            else:
+                args += ["-crf", {"small": "32", "balanced": "24", "high": "18"}[options.quality]]
             if info["audio"]:
                 args += [
                     "-map",
@@ -381,17 +413,95 @@ def arguments(info, options):
                     "-c:a",
                     "aac" if options.format == "mp4" else "libopus",
                     "-b:a",
-                    f"{options.bitrate}k",
+                    str(bitrates[1]) if bitrates else f"{options.bitrate}k",
                 ]
             else:
                 args += ["-an"]
             args += (
                 ["-preset", "fast", "-movflags", "+faststart"]
                 if options.format == "mp4"
-                else ["-b:v", "0", "-deadline", "good", "-cpu-used", "4"]
+                else [
+                    *([] if bitrates else ["-b:v", "0"]),
+                    "-deadline",
+                    "good",
+                    "-cpu-used",
+                    "4",
+                ]
             )
     args += ["-fs", str(MAX_OUTPUT), "-f", muxer, str(folder(info["id"]) / "output.tmp")]
     return args
+
+
+async def _encode_image(info, options, target, temporary):
+    """Write a JPEG or WebP, in the best quality that fits the target size if there is one."""
+    encoders, muxers = await asyncio.to_thread(media_ffmpeg.inventory)
+    use_pillow = options.format == "webp" and not ("libwebp" in encoders and "image2" in muxers)
+    # Decode one frame with FFmpeg; resize and encode using installed Pillow.
+    # A child process keeps cancellation and time limits effective during encoding.
+    intermediate = target / "webp-frame.png"
+
+    async def encode(quality=None):
+        if not use_pillow:
+            await media_ffmpeg.run(arguments(info, options, image_quality=quality), timeout=600)
+            return
+        await media_ffmpeg.run_process(
+            sys.executable,
+            [
+                str(Path(__file__).with_name("webp_export_worker.py")),
+                str(intermediate),
+                str(temporary),
+                str(quality or WEBP_QUALITY[options.quality]),
+                str(options.max_edge),
+            ],
+            timeout=120,
+        )
+
+    try:
+        if use_pillow:
+            extraction = arguments(
+                info,
+                options.model_copy(update={"format": "png", "max_edge": 0, "target_mb": None}),
+            )
+            extraction[-1] = str(intermediate)
+            await media_ffmpeg.run(extraction, timeout=600)
+        if options.target_mb is None:
+            await encode()
+            return
+        limit = options.target_mb * 1024**2
+        qualities = IMAGE_QUALITIES[options.format]
+        low, high, encoded = 0, len(qualities), None
+        while low < high:
+            middle = (low + high) // 2
+            await encode(qualities[middle])
+            encoded = middle
+            if temporary.stat().st_size <= limit:
+                high = middle
+            else:
+                low = middle + 1
+        if low == len(qualities):
+            raise TargetSizeError("The target size is too small for this image")
+        if encoded != low:
+            await encode(qualities[low])
+    finally:
+        intermediate.unlink(missing_ok=True)
+
+
+async def _encode_media(info, options, temporary, progress):
+    """Run FFmpeg, lowering the video bitrate when the result misses the target size."""
+    if options.target_mb is None:
+        await media_ffmpeg.run(arguments(info, options), progress, timeout=600)
+        return
+    limit = options.target_mb * 1024**2
+    budget = limit
+    for _ in range(VIDEO_ATTEMPTS):
+        bitrates = target_bitrates(info, options, budget)
+        await media_ffmpeg.run(arguments(info, options, bitrates=bitrates), progress, timeout=600)
+        size = temporary.stat().st_size
+        if size <= limit:
+            return
+        # The encoder overshot: ask for less by the same proportion, with a margin.
+        budget = min(budget, info["size"]) * limit / size * 0.95
+    raise TargetSizeError("The target size is too small for this video")
 
 
 async def convert(ident, options, progress):
@@ -413,37 +523,16 @@ async def convert(ident, options, progress):
         async with media_ffmpeg.slots:
             _, duration = trim_range(info, options)
             progress(None)
-            encoders, muxers = await asyncio.to_thread(media_ffmpeg.inventory)
-            if options.format == "webp" and not ("libwebp" in encoders and "image2" in muxers):
-                # Decode one frame with FFmpeg; resize and encode using installed Pillow.
-                # A child process keeps cancellation and time limits effective during encoding.
-                intermediate = target / "webp-frame.png"
-                try:
-                    extraction = arguments(
-                        info, options.model_copy(update={"format": "png", "max_edge": 0})
-                    )
-                    extraction[-1] = str(intermediate)
-                    await media_ffmpeg.run(extraction, timeout=600)
-                    await media_ffmpeg.run_process(
-                        sys.executable,
-                        [
-                            str(Path(__file__).with_name("webp_export_worker.py")),
-                            str(intermediate),
-                            str(temporary),
-                            str({"small": 60, "balanced": 80, "high": 95}[options.quality]),
-                            str(options.max_edge),
-                        ],
-                        timeout=120,
-                    )
-                finally:
-                    intermediate.unlink(missing_ok=True)
+            if options.format in IMAGE_QUALITIES:
+                await _encode_image(info, options, target, temporary)
             else:
-                await media_ffmpeg.run(
-                    arguments(info, options),
+                await _encode_media(
+                    info,
+                    options,
+                    temporary,
                     lambda seconds: progress(
                         min(99, round(100 * seconds / duration)) if duration else None
                     ),
-                    timeout=600,
                 )
             size = temporary.stat().st_size
             if not 0 < size < MAX_OUTPUT:
@@ -459,6 +548,7 @@ async def convert(ident, options, progress):
                 "format": options.format,
                 "filename": title + "." + FORMATS[options.format][0],
                 "size": size,
+                "source_size": info["size"],
                 "download_url": f"/api/studio/converter/{ident}/download",
             }
             info["result"] = result

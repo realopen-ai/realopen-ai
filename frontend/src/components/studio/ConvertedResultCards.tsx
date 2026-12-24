@@ -3,6 +3,7 @@ import { Download, Expand, File, Film, Headphones } from "lucide-react";
 import { type ConversionJob } from "@/lib/converterBatch";
 import {
   conversionPreviewKind,
+  savedPercent,
   type ConverterResult,
 } from "@/api/converterClient";
 import { mediaPreviewUrl } from "@/lib/mediaPreviewUrl";
@@ -119,6 +120,15 @@ export function ConvertedResultCards({
                 </p>
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   {result.format.toUpperCase()} · {sizeLabel(result.size)}
+                  {savedPercent(result) !== null && (
+                    <span className="text-success">
+                      {" "}
+                      ·{" "}
+                      {t("studio.convert.saved", {
+                        percent: savedPercent(result)!,
+                      })}
+                    </span>
+                  )}
                 </p>
               </div>
             </button>

@@ -38,12 +38,41 @@ export interface ConvertOptions {
   gif_seconds: number;
   trim_start?: number;
   trim_end?: number | null;
+  /** Largest acceptable result in MiB; replaces the quality setting. */
+  target_mb?: number | null;
 }
+export const TARGET_MIN_MB = 0.05;
+export const TARGET_MAX_MB = 200;
+export const supportsTargetSize = (format: OutputFormat) =>
+  ["jpeg", "webp", "mp4", "webm"].includes(format);
+/** Keep the target only for formats that accept one. */
+export const requestOptions = (options: ConvertOptions): ConvertOptions => ({
+  ...options,
+  target_mb: supportsTargetSize(options.format)
+    ? (options.target_mb ?? null)
+    : null,
+});
+export const targetSizeValid = (options: ConvertOptions) => {
+  const { target_mb } = requestOptions(options);
+  return (
+    target_mb == null ||
+    (Number.isFinite(target_mb) &&
+      target_mb >= TARGET_MIN_MB &&
+      target_mb <= TARGET_MAX_MB)
+  );
+};
 export interface ConverterResult {
   format: OutputFormat;
   filename: string;
   size: number;
+  source_size?: number;
   download_url: string;
+}
+/** Whole percent saved compared with the source, or null when nothing was saved. */
+export function savedPercent(result: ConverterResult): number | null {
+  if (!result.source_size) return null;
+  const saved = Math.floor(100 * (1 - result.size / result.source_size));
+  return saved > 0 ? saved : null;
 }
 export interface ConversionEvent {
   event: "status" | "progress";
@@ -77,6 +106,7 @@ export function parseResult(value: unknown, id: string): ConverterResult {
     !outputFormats.includes(v.format) ||
     typeof v.filename !== "string" ||
     !finite(v.size) ||
+    (v.source_size !== undefined && !finite(v.source_size)) ||
     v.download_url !== `/api/studio/converter/${id}/download`
   )
     throw new Error("Invalid conversion result.");

@@ -11,7 +11,7 @@ import wave
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from PIL import Image
+from PIL import Image, ImageFilter
 from app.api import converter as api
 from app.services.media import converter as media, ffmpeg as media_ffmpeg
 
@@ -421,3 +421,112 @@ def test_out_of_range_file_fails_individually_but_static_images_ignore_trim(clie
     _, data = convert(client, image, "png", trim_start=5, trim_end=10)
     with Image.open(io.BytesIO(data)) as result:
         assert result.size == (32, 24)
+
+
+def photo():
+    """A detailed picture, so its quality setting changes the file size a lot."""
+    data = io.BytesIO()
+    noise = Image.effect_noise((900, 700), 90).filter(ImageFilter.GaussianBlur(1))
+    noise.convert("RGB").save(data, "PNG")
+    return data.getvalue()
+
+
+def moving_video(path, seconds=4):
+    source = f"testsrc2=s=640x360:r=25:d={seconds}"
+    tone = f"sine=frequency=440:duration={seconds}"
+    command = [shutil.which("ffmpeg"), "-v", "error", "-f", "lavfi", "-i", source]
+    command += ["-f", "lavfi", "-i", tone, "-c:v", "libx264", "-crf", "8", "-c:a", "aac"]
+    subprocess.run([*command, "-shortest", str(path)], capture_output=True, check=True)
+    return path.read_bytes()
+
+
+@real
+@pytest.mark.parametrize("format", ["jpeg", "webp"])
+def test_image_target_size_keeps_the_best_quality_that_fits(client, format):
+    if not next(row for row in media.config()["formats"] if row["id"] == format)["available"]:
+        pytest.skip(f"{format} is unavailable")
+    info = upload(client, photo())
+    sizes = {}
+    for target in (0.1, 0.2):
+        result, data = convert(client, info, format, target_mb=target)
+        assert len(data) == result["size"] <= target * 1024**2
+        assert result["source_size"] == info["size"]
+        with Image.open(io.BytesIO(data)) as image:
+            assert image.size == (900, 700)
+        sizes[target] = len(data)
+    assert sizes[0.2] > sizes[0.1]
+
+
+@real
+def test_pillow_webp_fallback_respects_the_target_size(client, monkeypatch):
+    if not media.features.check("webp"):
+        pytest.skip("Pillow has no WebP support")
+    encoders, muxers = media_ffmpeg.inventory()
+    monkeypatch.setattr(media_ffmpeg, "inventory", lambda: (encoders - {"libwebp"}, muxers))
+    info = upload(client, photo())
+    _, data = convert(client, info, "webp", target_mb=0.15)
+    assert 0 < len(data) <= 0.15 * 1024**2
+    assert not (media.folder(info["id"]) / "webp-frame.png").exists()
+
+
+@real
+@pytest.mark.parametrize("format", ["mp4", "webm"])
+def test_video_target_size_is_respected_and_keeps_audio(client, tmp_path, format):
+    if not next(row for row in media.config()["formats"] if row["id"] == format)["available"]:
+        pytest.skip(f"{format} is unavailable")
+    info = upload(client, moving_video(tmp_path / "clip.mp4"))
+    target = 0.25
+    assert info["size"] > target * 1024**2
+    _, data = convert(client, info, format, target_mb=target)
+    assert target * 1024**2 * 0.4 < len(data) <= target * 1024**2
+    output = asyncio.run(media.probe(media.folder(info["id"]) / "output"))
+    assert output["audio"] and abs(output["duration"] - 4) < 0.3
+
+
+@real
+def test_impossible_target_size_is_explained_and_leaves_no_file(client, tmp_path):
+    video = upload(client, moving_video(tmp_path / "clip.mp4", 10))
+    noise = io.BytesIO()
+    Image.effect_noise((900, 700), 90).convert("RGB").save(noise, "PNG")
+    image = upload(client, noise.getvalue())
+    for info, format in ((video, "mp4"), (image, "jpeg")):
+        response = client.post(
+            f"/api/studio/converter/{info['id']}/convert",
+            json={"format": format, "target_mb": 0.05},
+        )
+        event = json.loads(response.text.splitlines()[-1])
+        assert event["event"] == "error" and "target size" in event["message"], event
+        assert not (media.folder(info["id"]) / "output.tmp").exists()
+        assert info["id"] not in media._active
+
+
+@pytest.mark.anyio
+async def test_video_target_retries_with_a_lower_bitrate(tmp_path, monkeypatch):
+    info = {"id": "x", "kind": "video", "duration": 10, "size": 50 * 1024**2, "audio": True}
+    output = tmp_path / "output.tmp"
+    rates = []
+    monkeypatch.setattr(
+        media, "arguments", lambda info, options, bitrates=None: rates.append(bitrates[0])
+    )
+
+    async def run(arguments, progress=None, timeout=300):
+        output.write_bytes(b"0" * int((1.3 if len(rates) == 1 else 0.9) * 1024**2))
+
+    monkeypatch.setattr(media_ffmpeg, "run", run)
+    options = media.Options(format="mp4", target_mb=1)
+    await media._encode_media(info, options, output, None)
+    assert len(rates) == 2 and rates[1] < rates[0] / 1.3
+
+
+def test_target_bitrates_never_exceed_the_source():
+    info = {"kind": "video", "duration": 10, "size": 1024**2, "audio": False}
+    video, audio = media.target_bitrates(info, media.Options(format="mp4", target_mb=100), 100e6)
+    assert audio == 0 and video <= 1024**2 * 8 / 10
+
+
+def test_target_size_is_only_accepted_where_it_works():
+    from pydantic import ValidationError
+
+    for format, target in (("png", 1), ("mp3", 1), ("gif", 1), ("mp4", 0), ("mp4", 500)):
+        with pytest.raises(ValidationError):
+            media.Options(format=format, target_mb=target)
