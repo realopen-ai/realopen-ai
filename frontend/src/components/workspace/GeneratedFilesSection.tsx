@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { EmptyState, FilterChip } from "@/components/ui/primitives";
-import { isLibreOfficeInstalled } from "@/api/depsClient";
+import { useLibreOffice } from "@/lib/useLibreOffice";
 import {
   FileViewerModal,
   type ViewerFormat,
@@ -127,18 +127,13 @@ export function GeneratedFilesSection({
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [libreOfficeAvailable, setLibreOfficeAvailable] = useState(false);
+  const libreOfficeAvailable = useLibreOffice();
   const [viewingPptx, setViewingPptx] = useState<{
     reportId: string;
     filename: string;
     downloadUrl: string;
     format: ViewerFormat;
   } | null>(null);
-
-  // Check if LibreOffice is installed (for PPTX view feature)
-  useEffect(() => {
-    isLibreOfficeInstalled().then(setLibreOfficeAvailable);
-  }, []);
 
   useEffect(() => {
     const controller = new AbortController();

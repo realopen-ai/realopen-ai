@@ -341,7 +341,7 @@ test("skillsClient create/update/remove/import send the right payloads", async (
 
 // ── depsClient ──────────────────────────────────────────────────────────
 
-test("depsClient.fetchDependencies() unwraps and swallows failures", async () => {
+test("depsClient.fetchDependencies() unwraps and reports failures", async () => {
   const mock = installFetch((url) => {
     assert.equal(url, "/api/deps");
     return jsonResponse({ dependencies: [{ name: "libreoffice" }] });
@@ -358,7 +358,7 @@ test("depsClient.fetchDependencies() unwraps and swallows failures", async () =>
     throw new TypeError("fetch failed");
   });
   try {
-    assert.deepEqual(await depsClient.fetchDependencies(), []);
+    await assert.rejects(depsClient.fetchDependencies());
   } finally {
     failing.restore();
   }
@@ -390,6 +390,29 @@ test("depsClient caches the LibreOffice probe until reset", async () => {
     assert.equal(negative.calls.length, 1);
   } finally {
     negative.restore();
+  }
+});
+
+test("a failed LibreOffice probe is asked again and changes are announced", async () => {
+  depsClient.resetLibreOfficeCache();
+  let down = true;
+  const mock = installFetch(() =>
+    down ? jsonResponse({}, 503) : jsonResponse({ installed: true }),
+  );
+  let changes = 0;
+  const stop = depsClient.onLibreOfficeChange(() => (changes += 1));
+  try {
+    assert.equal(await depsClient.isLibreOfficeInstalled(), false);
+    down = false;
+    assert.equal(await depsClient.isLibreOfficeInstalled(), true);
+    depsClient.resetLibreOfficeCache();
+    assert.equal(changes, 1);
+    stop();
+    depsClient.resetLibreOfficeCache();
+    assert.equal(changes, 1);
+  } finally {
+    stop();
+    mock.restore();
   }
 });
 
