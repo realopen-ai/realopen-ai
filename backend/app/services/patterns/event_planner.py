@@ -96,6 +96,7 @@ VENDOR_STATUS_OPTIONS = ("Confirmed", "Pending", "Cancelled")
 _VENDOR_STATUS_NAMES = {
     **{option.lower(): option for option in VENDOR_STATUS_OPTIONS},
     "canceled": "Cancelled",
+    "on hold": "Pending",
 }
 
 

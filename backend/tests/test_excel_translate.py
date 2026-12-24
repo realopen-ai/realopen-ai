@@ -242,6 +242,32 @@ CASES = [
             ]
         },
     ),
+    ("event_planner", {"event_name": "~e", "event_date": "2030-06-20"}),
+    (
+        "event_planner",
+        {
+            "event_name": "~e",
+            "event_date": "2030-06-20",
+            "venue": "~v",
+            "guest_count": 40,
+            "budget_total": 900,
+            "guests": [{"name": "~a", "rsvp": "Yes", "plus_ones": 1}, {"name": "~b"}],
+            "vendors": [
+                {"category": "~c", "name": "~n", "cost": 90, "status": "Confirmed"},
+                {"category": "~c", "name": "~m", "cost": 50, "status": "Cancelled"},
+            ],
+            "tasks": [{"task": "~t", "due_date": "2030-01-15", "owner": "~a", "done": True}],
+        },
+    ),
+    ("shift_schedule", {"week_start": "2030-01-07"}),
+    (
+        "shift_schedule",
+        {
+            "team_name": "~e",
+            "week_start": "2030-01-07",
+            "staff": [{"name": "~a", "role": "~r", "mon": "M", "tue": "N", "sun": "O"}],
+        },
+    ),
     ("leave_tracker", {"year": 2030}),
     (
         "leave_tracker",
@@ -309,6 +335,8 @@ SAME = {
     "Source",
     "Total",
     "Type",
+    "Code",
+    "Codes",
     "center",
     "right",
     "mmm yyyy",
@@ -459,6 +487,10 @@ def test_request_language(text, language):
         ("جدول لمتابعة الاشتراكات", "subscription_tracker"),
         ("Fais un plan de projet avec 5 tâches", "project_plan"),
         ("Suivi des ventes de ma boutique", "sales_tracker"),
+        ("Un tableau pour organiser mon mariage", "event_planner"),
+        ("جدول تنظيم حفل زفاف", "event_planner"),
+        ("Planning des équipes de la semaine", "shift_schedule"),
+        ("جدول المناوبات للأسبوع", "shift_schedule"),
         ("Suivi des congés de mon équipe", "leave_tracker"),
         ("جدول إجازات الموظفين", "leave_tracker"),
         ("Partager les dépenses de la colocation", "expense_split"),

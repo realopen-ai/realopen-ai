@@ -31,6 +31,8 @@ TRANSLATED_PATTERNS = frozenset(
         "kpi_report",
         "leave_tracker",
         "expense_split",
+        "event_planner",
+        "shift_schedule",
     }
 )
 
@@ -54,6 +56,28 @@ KEYWORDS: Dict[str, Tuple[str, ...]] = {
         "مشروع",
         "مشروعي",
         "مهام",
+    ),
+    "event_planner": (
+        "mariage",
+        "événement",
+        "liste d'invités",
+        "liste des invités",
+        "invités",
+        "حفل زفاف",
+        "زفاف",
+        "مناسبة",
+        "قائمة المدعوين",
+        "المدعوين",
+    ),
+    "shift_schedule": (
+        "planning des équipes",
+        "planning du personnel",
+        "horaires de travail",
+        "roulement",
+        "جدول المناوبات",
+        "المناوبات",
+        "جدول الورديات",
+        "الورديات",
     ),
     "leave_tracker": (
         "congés",
@@ -163,6 +187,12 @@ SHEETS: Dict[str, Pair] = {
     "Analysis": ("Analyse", "التحليل"),
     "Pipeline": ("Affaires", "الصفقات"),
     "Stages": ("Étapes", "المراحل"),
+    "Event": ("Événement", "المناسبة"),
+    "Guests": ("Invités", "المدعوون"),
+    "Vendors": ("Prestataires", "مقدمو الخدمات"),
+    "Tasks": ("Tâches", "المهام"),
+    "Rota": ("Planning", "الجدول"),
+    "Codes": ("Codes", "الرموز"),
     "Balances": ("Soldes", "الأرصدة"),
     "Leave Log": ("Congés", "الإجازات"),
     "Calc": ("Calculs", "الحسابات"),
@@ -242,12 +272,17 @@ CHOICE_WORDS: Dict[Tuple[str, ...], Dict[str, Tuple[str, ...]]] = {
             "ملغي",
             "ملغاة",
         ),
+        "confirmed": ("confirme", "confirmee", "مؤكد", "مؤكدة"),
         "taken": ("pris", "prise", "deja pris", "مستهلكة", "منتهية"),
         "planned": ("prevu", "prevue", "planifie", "planifiee", "مخططة", "مخطط"),
         "not started": ("a faire", "pas commence", "non commence", "لم يبدا"),
         "completed": ("termine", "terminee", "fini", "finie", "fait", "مكتمل", "مكتملة", "منجز"),
         "blocked": ("bloque", "bloquee", "متوقف"),
         "on hold": ("en pause", "en attente", "معلق"),
+    },
+    ("rsvp", "response"): {
+        "yes": (*_YES, "confirme", "confirmee", "present", "presente", "سيحضر", "مؤكد"),
+        "no": (*_NO, "decline", "refuse", "absent", "absente", "لن يحضر", "اعتذر"),
     },
     ("type", "leave_type"): {
         "Vacation": ("vacances", "conge paye", "conges payes", "conge annuel", "اجازة سنوية"),
@@ -274,7 +309,17 @@ CHOICE_WORDS: Dict[Tuple[str, ...], Dict[str, Tuple[str, ...]]] = {
         "percent": ("pourcentage", "pourcent", "pour cent", "نسبة", "نسبة مئوية"),
         "amount": ("montant", "مبلغ"),
     },
-    ("active", "is_active", "cancelled", "billable", "receipt", "milestone"): {
+    (
+        "active",
+        "is_active",
+        "cancelled",
+        "billable",
+        "receipt",
+        "milestone",
+        "done",
+        "completed",
+        "is_done",
+    ): {
         "yes": _YES,
         "no": _NO,
     },
@@ -308,6 +353,17 @@ CHOICES: Dict[str, Pair] = {
 
 # Choices whose words mean something else in the other templates.
 PATTERN_CHOICES: Dict[str, Dict[str, Pair]] = {
+    "event_planner": {
+        "Pending": ("En attente", "قيد الانتظار"),
+        "Confirmed": ("Confirmé", "مؤكد"),
+        "Cancelled": ("Annulé", "ملغى"),
+    },
+    "shift_schedule": {
+        "Morning": ("Matin", "صباح"),
+        "Evening": ("Soir", "مساء"),
+        "Night": ("Nuit", "ليل"),
+        "Off": ("Repos", "راحة"),
+    },
     "leave_tracker": {
         "Taken": ("Pris", "مستهلكة"),
         "Planned": ("Prévu", "مخططة"),
@@ -506,6 +562,84 @@ LABELS: Dict[str, Pair] = {
     "Pick Active or Cancelled (the SUMIF totals key on it).": (
         "Choisissez Actif ou Résilié : les totaux en dépendent.",
         "اختر نشط أو ملغى: تعتمد المجاميع على هذه الكلمة.",
+    ),
+    # Event planner
+    "Event Name": ("Nom de l’événement", "اسم المناسبة"),
+    "Event Date": ("Date de l’événement", "تاريخ المناسبة"),
+    "Venue": ("Lieu", "المكان"),
+    "Guest Count": ("Nombre d’invités", "عدد المدعوين"),
+    "Budget Total": ("Budget total", "الميزانية الإجمالية"),
+    "Budget Utilization": ("Budget utilisé", "نسبة استخدام الميزانية"),
+    "Remaining Budget": ("Budget restant", "الميزانية المتبقية"),
+    "Days Until Event": ("Jours avant l’événement", "الأيام المتبقية للمناسبة"),
+    "Days Until Due": ("Jours restants", "الأيام المتبقية"),
+    "Planning Status": ("État des préparatifs", "حالة التحضيرات"),
+    "Guests Confirmed": ("Invités confirmés", "المدعوون المؤكدون"),
+    "Expected Attendees": ("Personnes attendues", "الحضور المتوقع"),
+    "Tasks Complete": ("Avancement des tâches", "نسبة إنجاز المهام"),
+    "Tasks Done": ("Tâches terminées", "المهام المكتملة"),
+    "Guest": ("Invité(e)", "المدعو"),
+    "RSVP": ("Réponse", "الرد"),
+    "Plus Ones": ("Personnes en plus", "المرافقون"),
+    "Plus Ones (Confirmed)": ("Personnes en plus (confirmées)", "المرافقون (المؤكدون)"),
+    "RSVP Summary": ("Résumé des réponses", "ملخص الردود"),
+    "Declined": ("Refus", "اعتذروا"),
+    "Total On List": ("Total sur la liste", "المجموع في القائمة"),
+    "Vendor": ("Prestataire", "مقدم الخدمة"),
+    "Vendor Costs": ("Coût des prestataires", "تكاليف مقدمي الخدمات"),
+    "Total Vendor Costs": (
+        "Coût total des prestataires",
+        "مجموع تكاليف مقدمي الخدمات",
+    ),
+    "Deposit Paid": ("Acompte versé", "العربون المدفوع"),
+    "Balance Due": ("Reste à payer", "المبلغ المتبقي"),
+    "Total Deposits Paid": ("Total des acomptes", "مجموع العربون المدفوع"),
+    "Total Balance Due": ("Total restant à payer", "مجموع المبلغ المتبقي"),
+    "Done": ("Fait", "منجزة"),
+    "Mark tasks done with the Yes/No dropdown — % Complete recalculates. Days Until Due is live; negative (red) means the due date has passed.": (
+        "Indiquez Oui quand une tâche est faite. Un nombre de jours négatif (rouge) signale une échéance dépassée.",
+        "اختر «نعم» عند إنجاز المهمة. العدد السالب (بالأحمر) يعني أن الموعد قد فات.",
+    ),
+    "Pick Yes/No/Pending from the RSVP dropdown — colors and the tallies below the table update automatically. Plus Ones counts extra people for confirmed guests.": (
+        "Choisissez Oui, Non ou En attente : les couleurs et le résumé se mettent à jour. Les personnes en plus comptent pour les invités confirmés.",
+        "اختر نعم أو لا أو قيد الانتظار: تتحدث الألوان والملخص تلقائيًا. يُحسب المرافقون للمدعوين المؤكدين.",
+    ),
+    "The countdown, RSVP tallies, vendor costs and task progress below are live — they update as you edit the Guests, Vendors and Tasks sheets.": (
+        "Ces chiffres se mettent à jour quand vous modifiez les feuilles Invités, Prestataires et Tâches.",
+        "تتحدث هذه الأرقام عند تعديل أوراق المدعوين ومقدمي الخدمات والمهام.",
+    ),
+    # Shift schedule
+    "Staff": ("Personnel", "الموظفون"),
+    "Staff Member": ("Employé(e)", "الموظف"),
+    "Weekly Hours": ("Heures par semaine", "ساعات الأسبوع"),
+    "Shift Codes": ("Codes des horaires", "رموز المناوبات"),
+    "Shift code": ("Code horaire", "رمز المناوبة"),
+    "Code": ("Code", "الرمز"),
+    "Label": ("Libellé", "الوصف"),
+    "Not in the code list": ("Code inconnu", "رمز غير معروف"),
+    "Add the code on the Codes tab first — the dropdown picks it up automatically.": (
+        "Ajoutez d’abord le code dans la feuille Codes.",
+        "أضف الرمز أولًا في ورقة الرموز.",
+    ),
+    "Pick a code from the Codes tab (blank = not scheduled).": (
+        "Choisissez un code de la feuille Codes (vide = non prévu).",
+        "اختر رمزًا من ورقة الرموز (فارغ = غير مجدول).",
+    ),
+    "Pick shift codes on the grid (dropdown) — Weekly Hours and the day totals update from the Codes tab.": (
+        "Choisissez les codes dans la grille : les heures et les totaux se calculent seuls.",
+        "اختر الرموز في الجدول: تُحسب الساعات والمجاميع تلقائيًا.",
+    ),
+    "Hidden calculation sheet — per-day code→hours translations.": (
+        "Feuille de calcul masquée : heures par jour.",
+        "ورقة حساب مخفية: الساعات لكل يوم.",
+    ),
+    "The code → label → hours reference. The Rota dropdowns and the weekly-hours math read this tab live — edit hours here and the rota recalculates.": (
+        "Codes, libellés et heures du planning. Modifiez les heures ici et le planning est recalculé.",
+        "رموز الجدول وأوصافها وساعاتها. عدّل الساعات هنا ليُحسب الجدول من جديد.",
+    ),
+    "Rows run 1:1 with the Rota: each day cell looks its code up in Codes (column 3 = hours); column J sums the week and feeds the Rota's Weekly Hours column.": (
+        "Une ligne par personne du planning : heures de chaque jour, puis total de la semaine.",
+        "صف لكل موظف في الجدول: ساعات كل يوم ثم مجموع الأسبوع.",
     ),
     # Leave tracker
     "Department": ("Service", "القسم"),
@@ -899,6 +1033,18 @@ MONTHS: Dict[str, Pair] = {
 
 VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
     (r"(.+) — Project Plan", (r"\1 — Plan de projet", r"\1 — خطة المشروع")),
+    (
+        r"Shift Rota — Week of (.+)",
+        (r"Planning des équipes — semaine du \1", r"جدول المناوبات — أسبوع \1"),
+    ),
+    (
+        r"(.+) Shift Rota — Week of (.+)",
+        (r"Planning — \1 — semaine du \2", r"جدول المناوبات — \1 — أسبوع \2"),
+    ),
+    (
+        r"Weekly Hours by Staff — Week of (.+)",
+        (r"Heures par personne — semaine du \1", r"الساعات لكل موظف — أسبوع \1"),
+    ),
     (r"Leave Tracker — (.+)", (r"Suivi des congés — \1", r"متابعة الإجازات — \1")),
     (
         r"Leave Days by Employee — (.+)",
@@ -953,6 +1099,46 @@ VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
 
 # Explanations under the tables, found by their first and last words.
 NOTES: Tuple[Tuple[str, str, Pair], ...] = (
+    (
+        "One event per workbook.",
+        "figures recalculate live.",
+        (
+            "Un événement par fichier. Les feuilles Invités, Prestataires et Tâches sont à remplir (des lignes vides sont prêtes) ; le compte à rebours et les chiffres de cette page se mettent à jour.",
+            "مناسبة واحدة لكل ملف. املأ أوراق المدعوين ومقدمي الخدمات والمهام (توجد صفوف فارغة جاهزة)، وتتحدث أرقام هذه الصفحة والعد التنازلي تلقائيًا.",
+        ),
+    ),
+    (
+        "Balance Due = Cost - Deposit Paid",
+        "against the event budget.",
+        (
+            "Reste à payer = coût - acompte versé. Un prestataire annulé ne doit plus être payé et seul son acompte compte dans le coût total. Le budget et le graphique comparent les totaux au budget de l’événement.",
+            "المتبقي = التكلفة - العربون المدفوع. مقدم الخدمة الملغى لا يستحق شيئًا آخر، ويُحسب عربونه فقط في التكلفة الإجمالية. تقارن الميزانية والرسم البياني المجاميع بميزانية المناسبة.",
+        ),
+    ),
+    (
+        "Pick a shift code for each staff member and day",
+        "Off days tint amber.",
+        (
+            "Choisissez un code pour chaque personne et chaque jour ; la liste vient de la feuille Codes. Les heures de la semaine se calculent seules et la dernière ligne donne le total par jour. Un jour vide compte 0 heure. Au-delà de 40 heures, la semaine passe en orange, au-delà de 48 en rouge.",
+            "اختر رمزًا لكل موظف ولكل يوم؛ تأتي القائمة من ورقة الرموز. تُحسب ساعات الأسبوع تلقائيًا ويعرض الصف الأخير مجموع كل يوم. اليوم الفارغ يُحسب 0 ساعة. يظهر الأسبوع بالبرتقالي فوق 40 ساعة وبالأحمر فوق 48.",
+        ),
+    ),
+    (
+        "One row per shift code.",
+        "(via the hidden Calc sheet).",
+        (
+            "Une ligne par code. Le code apparaît dans les listes du planning ; les heures sont celles comptées pour ce code. Modifiez-les ici et tous les totaux sont recalculés.",
+            "صف لكل رمز. يظهر الرمز في قوائم الجدول، والساعات هي ما يُحسب لهذا الرمز. عدّلها هنا لتُحسب كل المجاميع من جديد.",
+        ),
+    ),
+    (
+        "Hidden calculation sheet. Day columns C..I",
+        "Unhide to inspect.",
+        (
+            "Feuille de calcul masquée : elle remplace chaque code par ses heures et additionne la semaine de chaque personne.",
+            "ورقة حساب مخفية: تحوّل كل رمز إلى ساعاته وتجمع أسبوع كل موظف.",
+        ),
+    ),
     (
         "Type people into the Employee column",
         "amber when five days or fewer are left.",
@@ -1338,6 +1524,7 @@ NOTES: Tuple[Tuple[str, str, Pair], ...] = (
 )
 
 FILENAMES: Dict[str, str] = {  # French only: Arabic keeps the English file names.
+    "shift_schedule.xlsx": "planning_des_equipes.xlsx",
     "kpi_report.xlsx": "indicateurs.xlsx",
     "crm_pipeline.xlsx": "pipeline_commercial.xlsx",
     "receivables.xlsx": "creances.xlsx",

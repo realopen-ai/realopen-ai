@@ -130,6 +130,7 @@ class _Translator:
                 return value
             name = FILENAMES.get(value) or re.sub(r"^invoice_", "facture_", value)
             name = re.sub(r"^leave_tracker_", "suivi_des_conges_", name)
+            name = re.sub(r"_event_plan\.xlsx$", "_evenement.xlsx", name)
             return re.sub(r"_?expense_split\.xlsx$", "_depenses_partagees.xlsx", name).lstrip("_")
         if key in _FORMULA_KEYS or _FORMULA_RE.match(value):
             return self.formula(value)
