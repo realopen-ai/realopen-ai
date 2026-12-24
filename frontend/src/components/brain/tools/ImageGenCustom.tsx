@@ -228,12 +228,12 @@ export function ImageGenCustom({ tool }: { tool: ToolInfo }) {
               onToggle={(v) => patchProvider(providerName, { enabled: v })}
             >
               <CardField
-                label="Free chat model memory"
-                help="Unload the chat model before generating an image. It reloads when the conversation continues."
+                label={t("brain.tools.imagegen.releaseChatModel")}
+                help={t("brain.tools.imagegen.releaseChatModelHelp")}
               >
                 <SettingToggle
                   checked={config?.release_chat_model !== false}
-                  label="Free chat model memory"
+                  label={t("brain.tools.imagegen.releaseChatModel")}
                   onChange={(value) =>
                     patchProvider(providerName, { release_chat_model: value })
                   }
@@ -258,8 +258,8 @@ export function ImageGenCustom({ tool }: { tool: ToolInfo }) {
             className="rounded-md border border-border px-3 py-2 text-xs hover:bg-accent disabled:opacity-50"
           >
             {installing
-              ? "Installing…"
-              : "Install / repair managed image models"}
+              ? t("setup.installing.installing")
+              : t("brain.tools.imagegen.installModels")}
           </button>
           {installStatus && (
             <p
@@ -273,10 +273,9 @@ export function ImageGenCustom({ tool }: { tool: ToolInfo }) {
 
         {useMLX && (
           <p className="text-xs leading-relaxed text-muted-foreground">
-            MLX generation defaults to SPAN enhancement. For an alternative
-            finish, open an image’s menu and choose “Enhance with RealESRGAN”.
-            Controls follow the model selected in Studio; Ollama models are
-            managed in Brain → Models.
+            {t("brain.tools.imagegen.mlxHelp", {
+              action: t("chat.image.enhance"),
+            })}
           </p>
         )}
         {/* ComfyUI — planned provider, not yet configurable */}

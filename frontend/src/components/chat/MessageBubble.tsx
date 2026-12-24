@@ -2312,8 +2312,11 @@ export function MessageBubble({
               {message.hasDocument && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary text-[11px] font-medium text-muted-foreground">
                   <FileText className="w-2.5 h-2.5" />
-                  {message.documentCount} doc
-                  {message.documentCount !== 1 ? "s" : ""}
+                  {message.documentCount === 1
+                    ? translate("message.oneDocument")
+                    : translate("message.documentCount", {
+                        count: message.documentCount ?? 0,
+                      })}
                 </span>
               )}
             </div>
@@ -2424,8 +2427,8 @@ export function MessageBubble({
               <button
                 onClick={handleCopy}
                 className="rounded-md p-1 hover:bg-surface-hover"
-                aria-label="Copy message"
-                title="Copy message"
+                aria-label={translate("message.copy")}
+                title={translate("message.copy")}
               >
                 {copied ? (
                   <Check className="h-3.5 w-3.5 text-success" />
@@ -2638,8 +2641,8 @@ export function MessageBubble({
           <button
             onClick={handleCopy}
             className="p-1.5 rounded-md text-muted-foreground/70 hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-            aria-label="Copy"
-            title="Copy"
+            aria-label={translate("common.copy")}
+            title={translate("common.copy")}
           >
             {copied ? (
               <Check className="w-3.5 h-3.5 text-success" />
@@ -2746,8 +2749,8 @@ export function MessageBubble({
             disabled={chatBusy || changingVersion}
             onClick={() => void handleRegenerate()}
             className="p-1.5 rounded-md text-muted-foreground/70 hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-            title="Regenerate"
-            aria-label="Regenerate"
+            title={translate("message.regenerate")}
+            aria-label={translate("message.regenerate")}
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </button>

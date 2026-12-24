@@ -131,7 +131,7 @@ test("chat and file views retain their controls and use the shared highlighter",
     ),
     "utf8",
   );
-  assert.match(chat, /Copy code/);
+  assert.match(chat, /t\("common\.copyCode"\)/);
   assert.match(chat, /<HighlightedCode code=\{code\} language=\{language\}/);
   assert.match(
     files,

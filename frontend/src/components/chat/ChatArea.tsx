@@ -1133,7 +1133,7 @@ export function ChatArea({
         <div className="max-w-210 mx-auto flex items-center gap-2">
           <MobileMenuButton />
           <h2 className="text-[13.5px] font-medium text-foreground truncate">
-            {conv?.title ?? "New Chat"}
+            {conv?.title ?? t("sidebar.newChat")}
           </h2>
           {conv &&
             !conv.temporary &&
@@ -1209,7 +1209,7 @@ export function ChatArea({
         <div className="flex-1 flex items-center justify-center">
           <div className="flex items-center gap-2 text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
-            <span className="text-[13px]">Loading conversation...</span>
+            <span className="text-[13px]">{t("chat.loadingConversation")}</span>
           </div>
         </div>
       ) : messages.length === 0 && !effectiveConvId ? (
@@ -1258,8 +1258,8 @@ export function ChatArea({
           {showScrollButton && (
             <button
               onClick={scrollToBottom}
-              aria-label="Scroll to bottom"
-              title="Scroll to bottom"
+              aria-label={t("chat.scrollToBottom")}
+              title={t("chat.scrollToBottom")}
               className="absolute bottom-4 left-1/2 -translate-x-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-card border border-border/60 text-muted-foreground shadow-[0_8px_30px_var(--color-shadow-soft)] transition-colors hover:bg-surface-hover hover:text-foreground animate-fade-in"
             >
               <ChevronDown className="h-4.5 w-4.5" />

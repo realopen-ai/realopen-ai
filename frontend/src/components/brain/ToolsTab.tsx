@@ -261,6 +261,7 @@ function TagsField({
 // ─── Tool list row ─────────────────────────────────────────────────
 
 function ToolRow({ tool, onOpen }: { tool: ToolInfo; onOpen: () => void }) {
+  const t = useT();
   return (
     <button
       onClick={onOpen}
@@ -286,7 +287,11 @@ function ToolRow({ tool, onOpen }: { tool: ToolInfo; onOpen: () => void }) {
           </span>
           <StatusDot
             tone={tool.config.enabled ? "success" : "neutral"}
-            label={tool.config.enabled ? "Enabled" : "Disabled"}
+            label={t(
+              tool.config.enabled
+                ? "brain.tools.enabled"
+                : "brain.tools.disabled",
+            )}
           />
         </span>
         <span className="mt-0.5 block truncate text-xs text-muted-foreground">
@@ -417,11 +422,13 @@ function ToolDetail({ tool, onBack }: { tool: ToolInfo; onBack: () => void }) {
                   </ul>
                   {tool.tool === "use_image_gen" ? (
                     <span className="text-xs text-muted-foreground">
-                      {tool.profile_models?.some(
-                        (model) => model.precision === "Q8",
-                      )
-                        ? "MLX · local image generation"
-                        : "Diffusers · local image generation"}
+                      {t("brain.tools.imagegen.localGeneration", {
+                        engine: tool.profile_models?.some(
+                          (model) => model.precision === "Q8",
+                        )
+                          ? "MLX"
+                          : "Diffusers",
+                      })}
                     </span>
                   ) : (
                     <Link

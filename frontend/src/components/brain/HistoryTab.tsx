@@ -109,7 +109,7 @@ function ResultRow({
           onClick={() => onOpen(result.conversation_id)}
         >
           <ArrowUpRight />
-          {t("brain.history.open") || "Open conversation"}
+          {t("brain.history.open")}
         </Button>
       </div>
     </article>
@@ -177,9 +177,7 @@ export function HistoryTab({
               type="text"
               value={query}
               onChange={(e) => handleSearch(e.target.value)}
-              placeholder={
-                t("brain.history.search") || "Search past conversations..."
-              }
+              placeholder={t("brain.history.search")}
               className="h-9 w-full rounded-lg border border-border/60 bg-transparent pl-9 pr-8 text-[13px] text-foreground placeholder:text-muted-foreground/80 transition-colors focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20"
               autoFocus
             />
@@ -199,10 +197,7 @@ export function HistoryTab({
         {!hasSearched && (
           <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl text-[12px] text-muted-foreground">
             <History className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-            <span>
-              {t("brain.history.info") ||
-                "Search through all your past conversation messages by keyword. The AI can also search these automatically when you ask about something discussed previously."}
-            </span>
+            <span>{t("brain.history.info")}</span>
           </div>
         )}
       </div>
@@ -214,19 +209,14 @@ export function HistoryTab({
           <div className="flex items-center justify-center py-8">
             <div className="flex items-center gap-2 text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span className="text-xs">Searching...</span>
+              <span className="text-xs">{t("globalSearch.loading")}</span>
             </div>
           </div>
         )}
 
         {/* Empty search results */}
         {!isSearching && hasSearched && results.length === 0 && (
-          <EmptyState
-            icon={<Search />}
-            title={
-              t("brain.history.empty") || "No matching conversations found."
-            }
-          />
+          <EmptyState icon={<Search />} title={t("brain.history.empty")} />
         )}
 
         {/* Result rows */}

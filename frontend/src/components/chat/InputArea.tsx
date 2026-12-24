@@ -362,6 +362,7 @@ export function InputArea({
   taskActivity?: ReactNode;
   saving?: boolean;
 }) {
+  useT();
   const canAttach = !sourceGrounded;
   const composerImage = useImageViewerStore((s) => s.composerImage);
   const mobileTab = useUIStore((s) => s.mobileTab);
@@ -905,9 +906,7 @@ export function InputArea({
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder={
-                hasImages
-                  ? "Describe what you see in the image..."
-                  : t("input.placeholder")
+                hasImages ? t("input.imagePlaceholder") : t("input.placeholder")
               }
               className="w-full resize-none bg-transparent text-foreground placeholder:text-muted-foreground/70 focus:outline-none px-4 pt-3.5 pb-1.5 min-h-13 max-h-45 leading-relaxed disabled:cursor-not-allowed disabled:opacity-60"
               style={{ fontSize: "var(--app-font-size)" }}
@@ -949,8 +948,8 @@ export function InputArea({
                   e.preventDefault();
                   docInputRef.current?.click();
                 }}
-                aria-label="Attach image (right-click for documents)"
-                title="Attach image (right-click for documents)"
+                aria-label={t("input.attachImage")}
+                title={t("input.attachImage")}
               >
                 <Paperclip className="h-4 w-4" />
               </Button>
@@ -962,7 +961,7 @@ export function InputArea({
                 onClick={() => setShowModelMenu(!showModelMenu)}
                 className="flex items-center gap-1.5 h-7 rounded-md px-2 text-[12px] text-muted-foreground hover:text-foreground hover:bg-surface-hover/60 transition-colors max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 disabled:pointer-events-none"
                 disabled={isStreaming}
-                aria-label="Select model"
+                aria-label={t("input.selectModel")}
                 aria-expanded={showModelMenu}
               >
                 <span className="flex h-3.5 w-3.5 items-center justify-center rounded-[5px] bg-primary/10 text-primary shrink-0">
@@ -971,7 +970,7 @@ export function InputArea({
                 <span className="truncate">{getSelectedModelLabel()}</span>
                 {hasImages && (
                   <span className="text-[11px] px-1.5 py-0.5 rounded bg-primary/10 text-primary shrink-0">
-                    + vision
+                    {t("input.withVision")}
                   </span>
                 )}
                 <ChevronDown className="w-3 h-3 shrink-0" />
@@ -1042,8 +1041,8 @@ export function InputArea({
                 size="icon-sm"
                 className="text-muted-foreground/80 hover:text-muted-foreground shrink-0"
                 disabled={isStreaming}
-                aria-label="Web search is available automatically when needed"
-                title="Web search is available automatically when needed"
+                aria-label={t("input.webSearchAuto")}
+                title={t("input.webSearchAuto")}
               >
                 <Globe className="h-4 w-4" />
               </Button>
