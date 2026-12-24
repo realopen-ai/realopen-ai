@@ -19,6 +19,8 @@ _BREAK_RE = re.compile(r"<br\s*/?>", re.IGNORECASE)
 _INLINE_TAG_RE = re.compile(r"<(/?)(b|strong|i|em|sub|sup)>", re.IGNORECASE)
 _SAME_TAG = {"b": "strong", "i": "em"}
 _TASK_RE = re.compile(r"^\[([ xX])\]\s+")
+# Bold marks without their other half, but not the power in "2 ** 3".
+_UNCLOSED_RE = re.compile(r"\*\*(?=\S)|(?<=\S)\*\*")
 _REFERENCE_RE = re.compile(r"^\[\d+\]")
 
 
@@ -154,3 +156,23 @@ def inline_segments(node: SyntaxTreeNode, style: Segment = Segment("")) -> Itera
 
 def block_text(node: SyntaxTreeNode) -> str:
     return "".join(segment.text for segment in inline_segments(node)).replace("\n", " ").strip()
+
+
+def inline_text(markdown: str, addresses: bool = True) -> str:
+    """One line of Markdown as plain text, with the address of its links."""
+    # Names such as __init__ are more likely than bold text written with underscores.
+    parts = re.split(r"(`[^`]+`)", markdown)
+    parts[::2] = [re.sub(r"(?<!\\)_", r"\\_", part) for part in parts[::2]]
+    tokens = _PARSER.parseInline("".join(parts))
+    for token in tokens:
+        token.children = _clean_inline(token.children or [])
+    text, previous = "", None
+    for segment in inline_segments(SyntaxTreeNode(tokens)):
+        if previous and previous != segment.link:
+            text += f" ({previous})"
+        web = addresses and re.match(r"https?:", segment.link or "", re.IGNORECASE)
+        previous = segment.link if web else None
+        text += segment.text if segment.code else _UNCLOSED_RE.sub("", segment.text)
+    if previous:
+        text += f" ({previous})"
+    return text.replace("\n", " ").strip()

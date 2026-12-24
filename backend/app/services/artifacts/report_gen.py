@@ -74,6 +74,7 @@ from app.services.artifacts.report_markdown import (
     Segment,
     block_text,
     inline_segments,
+    inline_text,
     markdown_blocks,
     markdown_to_html,
 )
@@ -405,12 +406,8 @@ async def _revise_chapters(
 
 
 def _strip_md_inline(text: str) -> str:
-    """Remove inline markdown markers (**, *, `, __, _) from a plain string."""
-    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
-    text = re.sub(r"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)", r"\1", text)
-    text = re.sub(r"__(.+?)__", r"\1", text)
-    text = re.sub(r"_(.+?)_", r"\1", text)
-    return text.replace("`", "").strip()
+    """The text of a title, without Markdown marks or link addresses."""
+    return inline_text(text, addresses=False)
 
 
 def _parse_title(markdown_content: str, topic: Optional[str] = None):
