@@ -728,6 +728,8 @@
   "brain.memories.pin": "Épingler",
   "brain.memories.unpin": "Désépingler",
   "brain.memories.save": "Enregistrer",
+  "brain.memories.duplicate": "C’est déjà mémorisé.",
+  "brain.memories.saveError": "Impossible d’enregistrer ce souvenir. Réessayez.",
   "brain.memories.cancel": "Annuler",
   "brain.memories.textPlaceholder": "Entrez un fait à retenir...",
   "brain.memories.category": "Catégorie",

@@ -686,6 +686,8 @@
   "brain.memories.pin": "تثبيت",
   "brain.memories.unpin": "إلغاء التثبيت",
   "brain.memories.save": "حفظ",
+  "brain.memories.duplicate": "هذا محفوظ في الذاكرة بالفعل.",
+  "brain.memories.saveError": "تعذر حفظ الذكرى. حاول مرة أخرى.",
   "brain.memories.cancel": "إلغاء",
   "brain.memories.textPlaceholder": "أدخل معلومة لتذكرها...",
   "brain.memories.category": "الفئة",
