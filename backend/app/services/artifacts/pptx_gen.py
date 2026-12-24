@@ -118,6 +118,8 @@ DEFAULT_TEMPLATE = "corporate"
 MAX_SLIDES = 25
 # Combining more slides than this would change the deck too much.
 MAX_COMBINED = 3
+# Other pairs tried in one deck after a combined slide was not usable.
+MAX_COMBINE_RETRIES = 2
 # Requests for the missing slides when the writer stops too early.
 MAX_CONTINUATIONS = 3
 
@@ -699,8 +701,11 @@ def _drop_repeated_dividers(parts: list[str]) -> list[str]:
     ]
 
 
-def _closest_pair(parts: list[str]) -> Optional[int]:
-    """Position of the two neighbouring content slides with the least text."""
+def _closest_pair(parts: list[str], rejected: list[list[str]]) -> Optional[int]:
+    """Position of the two neighbouring content slides with the least text.
+
+    Pairs in *rejected* were already tried without a usable result.
+    """
     slides = [_parse_slides(part)[0] for part in parts]
     end = _deck_end(slides)
     sizes = [
@@ -717,7 +722,7 @@ def _closest_pair(parts: list[str]) -> Optional[int]:
     pairs = [
         (first + second, index)
         for index, (first, second) in enumerate(zip(sizes, sizes[1:]))
-        if first is not None and second is not None
+        if first is not None and second is not None and parts[index : index + 2] not in rejected
     ]
     return min(pairs)[1] if pairs else None
 
@@ -727,13 +732,14 @@ async def _combine_extra_slides(
 ) -> list[str]:
     """Combine content slides until the deck has the requested length.
 
-    Small models often write one content slide too many. The deck is returned
-    as it stands when a combined slide is not usable.
+    Small models often write one content slide too many. When a combined slide is
+    not usable another pair is tried, and in the end the deck is kept as it stands.
     """
+    rejected: list[list[str]] = []
     if len(parts) - slide_count > MAX_COMBINED:
         return parts
     while len(parts) > slide_count:
-        index = _closest_pair(parts)
+        index = _closest_pair(parts, rejected)
         if index is None:
             break
         pair = "\n\n---\n\n".join(part.strip() for part in parts[index : index + 2])
@@ -755,7 +761,8 @@ async def _combine_extra_slides(
         combined = data.get("message", {}).get("content", "").strip()
         if combined.startswith("```"):
             combined = combined.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
-        slides = _parse_slides(combined)
+        # Not the first slide, so that the sentences of a paragraph count.
+        slides = _parse_slides(f"# Cover\n---\n{combined}")[1:]
         if (
             "length" in (data.get("done_reason"), data.get("finish_reason"))
             or len(slides) != 1
@@ -766,7 +773,10 @@ async def _combine_extra_slides(
             or any(link.rstrip(").,;>]") not in pair for link in LINK_RE.findall(combined))
         ):
             _log("the combined slide is not usable, keeping both")
-            break
+            rejected.append(parts[index : index + 2])
+            if len(rejected) > MAX_COMBINE_RETRIES:
+                break
+            continue
         parts = [*parts[:index], f"\n{combined}\n", *parts[index + 2 :]]
     return parts
 
