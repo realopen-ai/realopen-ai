@@ -241,7 +241,12 @@ export function VideoStudio({ active }: { active: boolean }) {
   const [image, setImage] = useState(""),
     [imageId, setImageId] = useState("");
   const [imageBlob, setImageBlob] = useState("");
-  const submitted = useRef<string | null>(null);
+  const submitted = useRef<{
+    id: string;
+    selected: VideoAsset | null;
+    options: VideoEdit;
+    trim: boolean;
+  } | null>(null);
   const [draft, setDraft] = useState(stored);
   const [options, setOptions] = useState<VideoEdit>(initial),
     [trim, setTrim] = useState(false),
@@ -379,10 +384,18 @@ export function VideoStudio({ active }: { active: boolean }) {
   }
   useEffect(() => {
     if (!active || !submitted.current) return;
-    const job = jobs.find((j) => j.id === submitted.current);
+    const before = submitted.current;
+    const job = jobs.find((j) => j.id === before.id);
     if (job?.result && job.state === "completed") {
       submitted.current = null;
-      choose(job.result);
+      // Opening the result would discard edits started since; it is in the
+      // library when the person wants it.
+      if (
+        before.selected?.id === selected?.id &&
+        before.options === options &&
+        before.trim === trim
+      )
+        choose(job.result);
     }
   }, [jobs, active]);
   const source = selected ? { ...selected, kind: "video" as const } : null;
@@ -883,7 +896,12 @@ export function VideoStudio({ active }: { active: boolean }) {
                               seconds: draft.seconds,
                               seed: draft.random ? null : Number(draft.seed),
                             });
-                      submitted.current = job.id;
+                      submitted.current = {
+                        id: job.id,
+                        selected,
+                        options,
+                        trim,
+                      };
                       await videoQueue.refresh();
                       setMobile("preview");
                     })
@@ -1179,7 +1197,12 @@ export function VideoStudio({ active }: { active: boolean }) {
                               start: trim ? options.start : 0,
                               end: trim ? options.end : null,
                             });
-                            submitted.current = job.id;
+                            submitted.current = {
+                              id: job.id,
+                              selected,
+                              options,
+                              trim,
+                            };
                             await videoQueue.refresh();
                             setMobile("preview");
                           })
