@@ -109,6 +109,11 @@ test("checkSetupStatus() reports completion and survives failures", async () => 
     fail = true;
     assert.equal(await useSetupStore.getState().checkSetupStatus(), false);
     assert.equal(useSetupStore.getState().isChecking, false);
+    assert.equal(useSetupStore.getState().loadError, "fetch failed");
+
+    fail = false;
+    await useSetupStore.getState().checkSetupStatus();
+    assert.equal(useSetupStore.getState().loadError, null);
   } finally {
     mock.restore();
   }
@@ -136,6 +141,7 @@ test("loadHardwareInfo() keeps the profile when the probe fails", async () => {
   try {
     await useSetupStore.getState().loadHardwareInfo();
     assert.equal(useSetupStore.getState().hardwareInfo, null);
+    assert.equal(useSetupStore.getState().loadError, "HTTP 500");
     assert.equal(useSetupStore.getState().selectedProfile, "cpu_small");
     assert.equal(useSetupStore.getState().isLoadingHardware, false);
   } finally {
