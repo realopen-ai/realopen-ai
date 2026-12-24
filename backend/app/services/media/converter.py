@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import Literal
 from app.config import settings
 from app.services.media import ffmpeg as media_ffmpeg
+from app.services.media import image_metadata
 from PIL import features
 
 MAX_UPLOAD = 100 * 1024**2
@@ -596,6 +597,7 @@ async def convert(ident, options, progress):
                         min(99, round(100 * seconds / duration)) if duration else None
                     ),
                 )
+            await asyncio.to_thread(image_metadata.strip, temporary)
             size = temporary.stat().st_size
             if not 0 < size < MAX_OUTPUT:
                 raise RuntimeError(
