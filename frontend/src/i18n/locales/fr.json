@@ -2063,6 +2063,7 @@
   "message.documentCount": "{count} documents",
   "input.imagePlaceholder": "Posez une question sur l’image…",
   "input.attachImage": "Joindre une image (clic droit pour les documents)",
+  "input.defaultModel": "Modèle par défaut",
   "input.selectModel": "Choisir un modèle",
   "input.withVision": "+ vision",
   "input.webSearchAuto": "La recherche web s’active automatiquement si nécessaire",

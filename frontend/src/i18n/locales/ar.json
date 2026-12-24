@@ -2063,6 +2063,7 @@
   "message.documentCount": "الوثائق: {count}",
   "input.imagePlaceholder": "اسأل عن الصورة…",
   "input.attachImage": "إرفاق صورة (انقر بالزر الأيمن للوثائق)",
+  "input.defaultModel": "النموذج الافتراضي",
   "input.selectModel": "اختيار النموذج",
   "input.withVision": "+ رؤية",
   "input.webSearchAuto": "البحث في الويب متاح تلقائيًا عند الحاجة",

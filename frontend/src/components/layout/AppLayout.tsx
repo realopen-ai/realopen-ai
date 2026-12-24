@@ -180,13 +180,7 @@ export function AppLayout() {
   useEffect(() => {
     fetchFileTree();
     // Load models from backend
-    import("@/api/client").then(({ fetchModels: fm }) => {
-      fm().then(({ models, profile, label }) => {
-        useChatStore.getState().setModels(models);
-        useChatStore.getState().setProfileName(profile);
-        useChatStore.getState().setProfileLabel(label);
-      });
-    });
+    useChatStore.getState().loadModels();
     // Load module info from backend
     useChatStore.getState().loadModules();
     // Load conversations from backend

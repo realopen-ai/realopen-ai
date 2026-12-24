@@ -21,6 +21,7 @@ import { useT } from "@/store/settingsStore";
 import { ModelSelect } from "@/components/settings/ModelSelect";
 import { AdvancedAiSettings } from "@/components/settings/AdvancedAiSettings";
 import { Button } from "@/components/ui/button";
+import { LoadError } from "@/components/ui/LoadError";
 import { SectionHeader, StatusDot } from "@/components/ui/primitives";
 
 // ─── Task icons ────────────────────────────────────────────────────
@@ -50,6 +51,8 @@ function ProvidersSection() {
   const t = useT();
   const providers = useAiStore((s) => s.providers);
   const isLoading = useAiStore((s) => s.isLoadingProviders);
+  const loadError = useAiStore((s) => s.providersError);
+  const reload = useAiStore((s) => s.loadProviders);
   const isConnecting = useAiStore((s) => s.isConnectingGroq);
   const groqError = useAiStore((s) => s.groqError);
   const connectGroq = useAiStore((s) => s.connectGroq);
@@ -76,6 +79,10 @@ function ProvidersSection() {
     const ok = await connectGroq(apiKey.trim());
     if (ok) setApiKey("");
   };
+
+  // Without a reply, "disconnected" would be a guess.
+  if (loadError && providers.length === 0)
+    return <LoadError error={loadError} onRetry={reload} />;
 
   const groupLabel =
     "px-0.5 pb-1 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground/80";
@@ -228,6 +235,7 @@ export function AiTab({ onManageModels }: { onManageModels?: () => void }) {
   const tasks = useAiStore((s) => s.tasks);
   const groqConnected = useAiStore((s) => s.groqConnected);
   const isLoading = useAiStore((s) => s.isLoadingModels);
+  const loadError = useAiStore((s) => s.modelsError);
   const taskErrors = useAiStore((s) => s.taskErrors);
   const selectModel = useAiStore((s) => s.selectModel);
   const load = useAiStore((s) => s.load);
@@ -263,6 +271,8 @@ export function AiTab({ onManageModels }: { onManageModels?: () => void }) {
             {t("settings.ai.models.loading")}
           </div>
         )}
+
+        {loadError && <LoadError error={loadError} onRetry={load} />}
 
         <div className="divide-y divide-border/50">
           {tasks

@@ -47,6 +47,7 @@ import {
 import { useChatStore } from "@/store/chatStore";
 import { t, useT } from "@/store/settingsStore";
 import { useVoiceStore } from "@/voice/voiceStore";
+import { LoadError } from "@/components/ui/LoadError";
 import { cn } from "@/lib/utils";
 import { DictationRecorder, appendDictation } from "@/voice/dictation";
 import { DictationWaveform, WAVEFORM_BARS } from "./DictationWaveform";
@@ -486,6 +487,8 @@ export function InputArea({
       : t("voice.button.setupRequired")
     : null;
   const models = useChatStore((s) => s.models);
+  const modelsError = useChatStore((s) => s.modelsError);
+  const loadModels = useChatStore((s) => s.loadModels);
   const selectedModel = useChatStore((s) => s.selectedModel);
   const setSelectedModel = useChatStore((s) => s.setSelectedModel);
   const [showModelMenu, setShowModelMenu] = useState(false);
@@ -822,7 +825,9 @@ export function InputArea({
     // Concise collapsed label — the name only (e.g. "Qwen3.5 4B MLX").
     // Full description / id / size live inside the dropdown.
     if (desc) return desc.split("—")[0].split("(")[0].trim();
-    return selectedModel === "default" ? "Default" : selectedModel;
+    return selectedModel === "default"
+      ? t("input.defaultModel")
+      : selectedModel;
   };
 
   const modelGroups = models.reduce<Record<string, typeof models>>((acc, m) => {
@@ -1002,7 +1007,10 @@ export function InputArea({
             {/* Model selector — concise name + chevron, details in dropdown */}
             <div className="relative min-w-0 shrink" ref={menuRef}>
               <button
-                onClick={() => setShowModelMenu(!showModelMenu)}
+                onClick={() => {
+                  if (!showModelMenu && modelsError) void loadModels();
+                  setShowModelMenu(!showModelMenu);
+                }}
                 className="flex items-center gap-1.5 h-7 rounded-md px-2 text-[12px] text-muted-foreground hover:text-foreground hover:bg-surface-hover/60 transition-colors max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 disabled:pointer-events-none"
                 disabled={isStreaming}
                 aria-label={t("input.selectModel")}
@@ -1021,6 +1029,11 @@ export function InputArea({
               </button>
               {showModelMenu && (
                 <div className="absolute bottom-full mb-2 start-0 w-64 rounded-xl border border-border/60 bg-popover shadow-2xl z-50 max-h-70 overflow-y-auto py-1">
+                  {modelsError && models.length === 0 && (
+                    <div className="px-2">
+                      <LoadError error={modelsError} onRetry={loadModels} />
+                    </div>
+                  )}
                   {Object.entries(modelGroups).map(([type, groupModels]) => (
                     <div key={type}>
                       <div className="px-3 pt-1.5 pb-1 text-[11px] font-semibold text-muted-foreground/80 uppercase tracking-wider">

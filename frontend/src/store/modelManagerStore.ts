@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import { modelManager, type ModelJob } from "@/api/modelManagerClient";
-import { fetchModels } from "@/api/client";
 import { useAiStore } from "@/store/aiStore";
 import { useChatStore } from "@/store/chatStore";
 import { activeModelJob } from "@/lib/modelManager";
@@ -47,8 +46,7 @@ export function connectModelManagerEvents() {
           .inventory()
           .then(async () => {
             await useAiStore.getState().load();
-            const models = await fetchModels();
-            if (mounted) useChatStore.getState().setModels(models.models);
+            if (mounted) await useChatStore.getState().loadModels();
           })
           .catch(() => {});
       }
