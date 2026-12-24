@@ -198,7 +198,7 @@ class TestPptxGenExecute:
         assert "6 slides were requested, 4 were made." in result.output
         # The model describes the real slides in a short reply.
         assert "Slides: Why now; What it costs." in result.output
-        assert "one to three short sentences" in result.output
+        assert "at most three short sentences" in result.output
 
     @pytest.mark.asyncio
     async def test_unknown_template_falls_back_to_configured_default(self):
