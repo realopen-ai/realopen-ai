@@ -409,12 +409,58 @@ body,
 }
 .prose ul,
 .prose ol {
-  padding-left: 1.5em;
+  margin: 0.6em 0;
+  padding-inline: 1.5em 0;
+}
+.prose ul {
+  list-style: disc;
+}
+.prose ul ul {
+  list-style: circle;
+}
+.prose ol {
+  list-style: decimal;
+  /* Room for numbers of two digits and more. */
+  padding-inline-start: 2.1em;
+}
+.prose li > ul,
+.prose li > ol {
+  margin: 0.3em 0;
+}
+.prose li::marker {
+  color: var(--color-muted-foreground);
+}
+/* A checkbox stands in for the bullet. */
+.prose .task-list-item {
+  list-style: none;
+}
+.prose .task-list-item > input {
+  margin-inline: -1.35em 0.4em;
+}
+.prose h1 {
+  font-size: 1.4em;
+}
+.prose h2 {
+  font-size: 1.2em;
+}
+.prose h3 {
+  font-size: 1.08em;
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose > :last-child {
+  margin-bottom: 0;
+}
+.prose hr {
+  margin: 1.2em 0;
+  border-color: var(--color-border);
 }
 .prose li {
   margin: 0.3em 0;
 }
 .prose table {
+  margin: 0.9em 0;
   border-collapse: collapse;
   width: 100%;
 }
@@ -426,11 +472,13 @@ body,
 .prose th {
   background: var(--color-muted);
   font-weight: 600;
+  text-align: start;
 }
 .prose blockquote {
-  border-left: 2px solid
+  margin: 0.9em 0;
+  border-inline-start: 2px solid
     color-mix(in srgb, var(--color-primary) 55%, transparent);
-  padding-left: 1em;
+  padding-inline-start: 1em;
   color: var(--color-muted-foreground);
 }
 
@@ -1124,4 +1172,8 @@ code,
 .xterm {
   direction: ltr;
   text-align: left;
+}
+/* Keep code and the words around it in their own order. */
+code {
+  unicode-bidi: isolate;
 }

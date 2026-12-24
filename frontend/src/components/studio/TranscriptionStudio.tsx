@@ -1,3 +1,4 @@
+import { textDirection } from "@/lib/textDirection";
 import { SubtitleEditor } from "./SubtitleEditor";
 import { useSearchParams } from "react-router-dom";
 import { transcriptionQueue } from "@/lib/transcriptionQueue";
@@ -544,6 +545,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
               />
             )}
             <textarea
+              dir={textDirection(text)}
               readOnly={!!selected?.subtitles}
               aria-label={t("transcribe.transcript")}
               className="min-h-80 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm leading-relaxed"

@@ -1,3 +1,4 @@
+import { textDirection } from "@/lib/textDirection";
 import type { ArtifactChatDraft, PinnedArtifact } from "@/api/artifactsClient";
 import {
   useState,
@@ -898,6 +899,7 @@ export function InputArea({
             />
           ) : (
             <textarea
+              dir={textDirection(input)}
               ref={textareaRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}

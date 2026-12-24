@@ -1,3 +1,4 @@
+import { textDirection } from "@/lib/textDirection";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
@@ -68,6 +69,7 @@ function ProjectSettingsForm({
       <label className="block space-y-1.5 text-sm">
         <span>{t("projects.instructions")}</span>
         <textarea
+          dir={textDirection(instructions)}
           className={`${input} resize-y`}
           value={instructions}
           maxLength={8000}

@@ -1,3 +1,4 @@
+import { textDirection } from "@/lib/textDirection";
 import { useEffect, useState } from "react";
 import { Play, Plus, Trash2, Download, Save } from "lucide-react";
 import {
@@ -209,6 +210,7 @@ export function SubtitleEditor({
               </Button>
             </div>
             <textarea
+              dir={textDirection(cue.text)}
               aria-label={`${t("subtitles.text")} ${index + 1}`}
               rows={2}
               maxLength={1000000}

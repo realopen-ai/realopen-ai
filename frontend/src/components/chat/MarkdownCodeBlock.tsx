@@ -29,7 +29,10 @@ export function MarkdownPre({ children }: { children?: ReactNode }) {
     }
   };
   return (
-    <div className="chat-code-block my-3 overflow-hidden rounded-lg border border-border/60 bg-sandbox-bg">
+    <div
+      dir="ltr"
+      className="chat-code-block my-3 overflow-hidden rounded-lg border border-border/60 bg-sandbox-bg"
+    >
       <div className="flex h-8 items-center justify-between border-b border-border/40 bg-card/60 px-3">
         <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
           {language || "code"}

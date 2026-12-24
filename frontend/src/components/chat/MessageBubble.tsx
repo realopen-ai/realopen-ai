@@ -1,3 +1,4 @@
+import { textDirection } from "@/lib/textDirection";
 import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { chatVideoResult } from "@/lib/chatVideoResult";
 import { useImageViewerStore } from "@/store/imageViewerStore";
@@ -361,7 +362,10 @@ function ThinkingBlockView({ block }: { block: MessageBlock }) {
       </button>
       {expanded && (
         <div className="ml-1 mt-1 border-l-2 border-border/60 pl-3 animate-fade-in">
-          <p className="text-[13px] text-muted-foreground leading-relaxed whitespace-pre-wrap">
+          <p
+            dir={textDirection(block.content)}
+            className="text-[13px] text-muted-foreground leading-relaxed whitespace-pre-wrap"
+          >
             {block.content ||
               (isThinking ? translate("message.thinkingDescription") : "")}
           </p>
@@ -382,6 +386,7 @@ function TextBlockView({
 }) {
   return (
     <div
+      dir={textDirection(block.content)}
       className={cn(
         "prose prose-sm dark:prose-invert max-w-none leading-relaxed",
         isStreaming && "streaming-cursor",
@@ -2324,6 +2329,7 @@ export function MessageBubble({
           {editing && (
             <div className="w-[min(36rem,75vw)] rounded-xl border border-border bg-secondary p-3 space-y-3">
               <textarea
+                dir={textDirection(editContent)}
                 autoFocus
                 aria-label={translate("message.editPrompt")}
                 value={editContent}
@@ -2387,6 +2393,7 @@ export function MessageBubble({
               )}
               {(!command || remainingContent) && (
                 <p
+                  dir={textDirection(remainingContent)}
                   className={cn(
                     "whitespace-pre-wrap leading-relaxed",
                     command && "mt-1.5",
@@ -2542,6 +2549,7 @@ export function MessageBubble({
       {/* Fallback: if no blocks but has content (e.g. loading from old data) */}
       {blocks.length === 0 && message.content && (
         <div
+          dir={textDirection(message.content)}
           className={cn(
             "prose prose-sm dark:prose-invert max-w-none leading-relaxed",
             message.isStreaming && "streaming-cursor",

@@ -1,3 +1,4 @@
+import { textDirection } from "@/lib/textDirection";
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Search,
@@ -179,6 +180,7 @@ function MemoryCard({
       <div className="rounded-xl bg-secondary/60 p-4">
         <div className="space-y-3">
           <textarea
+            dir={textDirection(editText)}
             value={editText}
             onChange={(e) => onEditTextChange(e.target.value)}
             className="w-full min-h-16 px-3 py-2 rounded-lg border border-border/60 bg-background text-[13.5px] text-foreground leading-relaxed placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20 transition-colors resize-none"
@@ -316,6 +318,7 @@ function AddMemoryForm({
     <div className="rounded-xl bg-secondary/60 p-4">
       <div className="space-y-3">
         <textarea
+          dir={textDirection(text)}
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={t("brain.memories.textPlaceholder")}

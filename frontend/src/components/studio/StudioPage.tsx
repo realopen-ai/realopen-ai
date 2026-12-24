@@ -1,3 +1,4 @@
+import { textDirection } from "@/lib/textDirection";
 import {
   transcriptionQueue,
   transcriptPending,
@@ -991,6 +992,7 @@ function CreateImages({
                   </span>
                 </div>
                 <textarea
+                  dir={textDirection(draft.prompt)}
                   id="studio-prompt"
                   className={cn(
                     field,

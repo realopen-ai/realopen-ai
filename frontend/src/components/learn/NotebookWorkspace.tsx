@@ -1,3 +1,4 @@
+import { textDirection } from "@/lib/textDirection";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -712,6 +713,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
             <label className="space-y-1 text-sm">
               {t("learn.description")}
               <textarea
+                dir={textDirection(description)}
                 className={fieldClass}
                 maxLength={2000}
                 value={description}
@@ -756,6 +758,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
               onChange={(e) => setNoteTitle(e.target.value)}
             />
             <textarea
+              dir={textDirection(noteContent)}
               aria-label={t("learn.noteContent")}
               className={`${fieldClass} font-mono`}
               rows={10}
