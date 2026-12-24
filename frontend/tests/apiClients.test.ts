@@ -146,7 +146,7 @@ test("memoryClient CRUD helpers use the right verbs and bodies", async () => {
           category: "preference",
           source: "user",
         });
-        return jsonResponse({ id: "m1" });
+        return jsonResponse({ ok: true, memory: { id: "m1" } });
       case "update":
         assert.equal(url, "/api/memory/m1");
         assert.equal(init?.method, "PUT");

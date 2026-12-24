@@ -101,14 +101,17 @@ test("addMemory() prepends the created memory and refreshes categories", async (
         category: "preference",
         source: "user",
       });
-      return jsonResponse(memory("new"));
+      return jsonResponse({ ok: true, memory: memory("new") });
     }
     return jsonResponse({
       categories: [{ category: "preference", count: 1 }],
     });
   });
   try {
-    await useMemoryStore.getState().addMemory("likes tea", "preference");
+    const result = await useMemoryStore
+      .getState()
+      .addMemory("likes tea", "preference");
+    assert.equal(result, "saved");
 
     assert.deepEqual(
       useMemoryStore.getState().memories.map((m) => m.id),
@@ -134,7 +137,10 @@ test("addMemory() keeps state unchanged when the backend rejects", async () => {
       : jsonResponse({ categories: [] }),
   );
   try {
-    await useMemoryStore.getState().addMemory("bad", "x");
+    assert.equal(
+      await useMemoryStore.getState().addMemory("bad", "x"),
+      "failed",
+    );
     assert.deepEqual(
       useMemoryStore.getState().memories.map((m) => m.id),
       ["old"],
@@ -142,6 +148,26 @@ test("addMemory() keeps state unchanged when the backend rejects", async () => {
     assert.deepEqual(useMemoryStore.getState().categories, [
       { category: "x", count: 9 },
     ]);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("addMemory() does not list a memory that is already known", async () => {
+  reset({ memories: [memory("old")] });
+  const mock = installFetch(() =>
+    jsonResponse({
+      ok: true,
+      message: "Memory already exists",
+      duplicate_of: "old",
+    }),
+  );
+  try {
+    assert.equal(
+      await useMemoryStore.getState().addMemory("again", "fact"),
+      "duplicate",
+    );
+    assert.equal(useMemoryStore.getState().memories.length, 1);
   } finally {
     mock.restore();
   }

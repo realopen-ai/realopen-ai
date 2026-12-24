@@ -29,8 +29,16 @@ interface MemoryState {
   // Actions
   loadMemories: () => Promise<void>;
   loadCategories: () => Promise<void>;
-  addMemory: (text: string, category: string) => Promise<void>;
-  updateMemory: (id: string, text: string, category?: string) => Promise<void>;
+  addMemory: (
+    text: string,
+    category: string,
+  ) => Promise<"saved" | "duplicate" | "failed">;
+  /** False when the change could not be saved. */
+  updateMemory: (
+    id: string,
+    text: string,
+    category?: string,
+  ) => Promise<boolean>;
   deleteMemory: (id: string) => Promise<void>;
   pinMemory: (id: string, pinned: boolean) => Promise<void>;
   searchMemories: (query: string, category?: string) => Promise<void>;
@@ -76,41 +84,30 @@ export const useMemoryStore = create<MemoryState>((set, get) => ({
   },
 
   addMemory: async (text, category) => {
-    try {
-      const memory = await apiAddMemory(text, category, "user");
-      if (memory) {
-        set((s) => ({
-          memories: [memory, ...s.memories],
-        }));
-        // Refresh categories
-        const categories = await apiFetchCategories();
-        set({ categories });
-      }
-    } catch {
-      /* ignore */
-    }
+    const memory = await apiAddMemory(text, category, "user");
+    if (memory === "duplicate") return "duplicate";
+    if (!memory) return "failed";
+    set((s) => ({ memories: [memory, ...s.memories] }));
+    await get().loadCategories();
+    return "saved";
   },
 
   updateMemory: async (id, text, category) => {
-    try {
-      const success = await apiUpdateMemory(id, text, category);
-      if (success) {
-        set((s) => ({
-          memories: s.memories.map((m) =>
-            m.id === id
-              ? {
-                  ...m,
-                  text,
-                  ...(category ? { category } : {}),
-                  updated_at: Date.now(),
-                }
-              : m,
-          ),
-        }));
-      }
-    } catch {
-      /* ignore */
-    }
+    if (!(await apiUpdateMemory(id, text, category))) return false;
+    const change = (m: MemoryItem) =>
+      m.id === id
+        ? {
+            ...m,
+            text,
+            ...(category ? { category } : {}),
+            updated_at: Date.now(),
+          }
+        : m;
+    set((s) => ({
+      memories: s.memories.map(change),
+      searchResults: s.searchResults.map(change),
+    }));
+    return true;
   },
 
   deleteMemory: async (id) => {
