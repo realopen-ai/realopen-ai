@@ -643,30 +643,20 @@ export async function updateConversationFlags(
 
 /**
  * Fetch a conversation's full detail (metadata + messages) by ID.
- * Returns null if the conversation doesn't exist (404) or on error.
+ * Returns null if the conversation doesn't exist and rejects on failure.
  */
 export async function fetchConversationDetail(
   conversationId: string,
+  signal?: AbortSignal,
 ): Promise<{ conversation: ConversationDTO; messages: MessageDTO[] } | null> {
   log(`➡️  fetchConversationDetail  convId=${conversationId}`);
-  try {
-    const res = await fetch(`/api/conversations/${conversationId}`);
-    log(`   response  status=${res.status}  ok=${res.ok}`);
-    if (res.ok) {
-      const data = await res.json();
-      return {
-        conversation: data.conversation,
-        messages: data.messages ?? [],
-      };
-    }
-    if (res.status === 404) {
-      log("   conversation not found (404)");
-      return null;
-    }
-  } catch (err) {
-    dbgError(`   ❌ fetchConversationDetail error: ${err}`);
-  }
-  return null;
+  const res = await fetch(`/api/conversations/${conversationId}`, { signal });
+  log(`   response  status=${res.status}  ok=${res.ok}`);
+  // 400: the address holds something that is not an ID.
+  if (res.status === 404 || res.status === 400) return null;
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  return { conversation: data.conversation, messages: data.messages ?? [] };
 }
 
 // ─── Past-conversation search ────────────────────────────────────

@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { ProjectChatControls } from "@/components/projects/ProjectChatControls";
 import { regenerationHistory } from "@/lib/chatRegeneration";
 import type { ArtifactChatDraft, PinnedArtifact } from "@/api/artifactsClient";
@@ -34,6 +35,7 @@ import {
 } from "@/api/stream";
 import type { RetrievedSourceDTO } from "@/api/documentsClient";
 import { Button } from "@/components/ui/button";
+import { LoadError } from "@/components/ui/LoadError";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { createDebugLogger } from "@/lib/debug";
 import {
@@ -88,6 +90,8 @@ export function ChatArea({
 
   // Loading state for when fetching a conversation from the backend by URL
   const [isLoadingConv, setIsLoadingConv] = useState(false);
+  const [convError, setConvError] = useState<string | null>(null);
+  const [convAttempt, setConvAttempt] = useState(0);
   const [hydratedConvId, setHydratedConvId] = useState<string | null>(null);
 
   // Stream generation counter — prevents stale onDone/onError callbacks
@@ -185,11 +189,13 @@ export function ChatArea({
     if (pendingConvId && urlConvId.startsWith("local-")) return;
 
     // Not in store — try to load from backend
+    const controller = new AbortController();
     setIsLoadingConv(true);
     useChatStore
       .getState()
-      .loadConversationById(urlConvId)
+      .loadConversationById(urlConvId, controller.signal)
       .then((found) => {
+        if (controller.signal.aborted) return;
         setIsLoadingConv(false);
         if (!found) {
           log("Conversation %s not found, redirecting to home", urlConvId);
@@ -197,8 +203,18 @@ export function ChatArea({
         } else {
           setHydratedConvId(urlConvId);
         }
+      })
+      .catch((error: Error) => {
+        if (controller.signal.aborted) return;
+        setIsLoadingConv(false);
+        setConvError(errorText(error));
       });
-  }, [urlConvId, pendingConvId, navigate]);
+    return () => {
+      controller.abort();
+      setIsLoadingConv(false);
+      setConvError(null);
+    };
+  }, [urlConvId, pendingConvId, navigate, convAttempt]);
 
   // ── Clear pending state when URL catches up ──
   useEffect(() => {
@@ -1249,6 +1265,13 @@ export function ChatArea({
             <span className="text-[13px]">{t("chat.loadingConversation")}</span>
           </div>
         </div>
+      ) : convError && messages.length === 0 ? (
+        <div className="mx-auto w-full max-w-210 flex-1 px-4 pt-8 sm:px-6">
+          <LoadError
+            error={convError}
+            onRetry={() => setConvAttempt((count) => count + 1)}
+          />
+        </div>
       ) : messages.length === 0 && !effectiveConvId ? (
         <WelcomeScreen onSend={handleSend} />
       ) : (
@@ -1347,28 +1370,31 @@ export function ChatArea({
         </div>
       )}
 
-      <InputArea
-        taskActivity={
-          <CoderTaskPanel
-            conversationId={temporary ? null : effectiveConvId}
-            streaming={isStreaming}
-            onResume={(id) =>
-              handleSend(t("coderTask.resumeMessage"), {
-                resumeCoderTaskId: id,
-              })
-            }
-          />
-        }
-        sourceGrounded={notebookMode}
-        conversationId={effectiveConvId}
-        canDelegateToCoder={!temporary && !notebookMode && (home || !!conv)}
-        temporary={temporary}
-        saving={conv?.saving}
-        onSend={handleSend}
-        isStreaming={isStreaming}
-        onStartVoice={voiceSession.toggleVoice}
-        onStopResponse={handleStopResponse}
-      />
+      {/* Not before its messages are known. */}
+      {!(convError && messages.length === 0) && (
+        <InputArea
+          taskActivity={
+            <CoderTaskPanel
+              conversationId={temporary ? null : effectiveConvId}
+              streaming={isStreaming}
+              onResume={(id) =>
+                handleSend(t("coderTask.resumeMessage"), {
+                  resumeCoderTaskId: id,
+                })
+              }
+            />
+          }
+          sourceGrounded={notebookMode}
+          conversationId={effectiveConvId}
+          canDelegateToCoder={!temporary && !notebookMode && (home || !!conv)}
+          temporary={temporary}
+          saving={conv?.saving}
+          onSend={handleSend}
+          isStreaming={isStreaming}
+          onStartVoice={voiceSession.toggleVoice}
+          onStopResponse={handleStopResponse}
+        />
+      )}
     </div>
   );
 }
