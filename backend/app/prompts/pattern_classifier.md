@@ -13,7 +13,7 @@ Templates (use ONLY the ones listed below — a request that fits none of them i
 <!-- stanza: invoice -->
 - "invoice" — ONE bill for goods/services to a client.
   params: {"seller": {"name": string, "address": string, "phone": string, "email": string}, "client": {"name": string, "id": string, "address": string, "phone": string, "email": string}, "invoice_number": string, "date": "YYYY-MM-DD", "due_date": "YYYY-MM-DD", "items": [{"description": string, "quantity": number, "unit_price": number}], "tax_rate": number, "discount": number, "discount_type": "amount" | "percent", "currency": string, "notes": string}
-  items: one entry per item in the request; quantity 1 when not stated.
+  items: one entry per item in the request. quantity = how many units, hours or days are billed at that unit_price ("3 days of consulting at 450" → quantity 3, unit_price 450); quantity 1 only when no number is stated.
   seller/client: object with the details the request gives, or a plain string when only the name is known; null when absent. Name is required — never invent one. address as one line ("City, State ZIP" or the street address); phone/fax/email as strings; client id = customer/VAT/tax number.
   discount_type: "percent" when the request phrases the discount as a percentage ("10% discount"), "amount" for a fixed sum; default "amount".
   notes: payment terms / conditions / thank-you note when stated in the request.
