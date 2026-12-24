@@ -1,3 +1,4 @@
+import { textDirection } from "@/lib/textDirection";
 import { AudioEnhanceStudio } from "./AudioEnhanceStudio";
 import { TranscriptionStudio } from "./TranscriptionStudio";
 import { AudioExportMenu } from "./AudioExportMenu";
@@ -225,6 +226,7 @@ function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
                 {t("studio.script")}
               </label>
               <textarea
+                dir={textDirection(text)}
                 id="studio-script"
                 value={text}
                 onChange={(event) => setText(event.target.value)}

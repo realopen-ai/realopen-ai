@@ -1,3 +1,4 @@
+import { textDirection } from "@/lib/textDirection";
 import { VideoCaptionControls } from "./VideoCaptionControls";
 import { VideoCaptionPreview } from "./VideoCaptionPreview";
 import { attachedCaptions, captionRangeError } from "@/lib/videoCaptions";
@@ -659,6 +660,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                     {t("studio.video.motion")}
                   </label>
                   <textarea
+                    dir={textDirection(draft.prompt)}
                     id="video-prompt"
                     className={`${field} min-h-28 resize-y`}
                     maxLength={2000}

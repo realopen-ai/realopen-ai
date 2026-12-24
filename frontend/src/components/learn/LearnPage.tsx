@@ -1,3 +1,4 @@
+import { textDirection } from "@/lib/textDirection";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams, Link } from "react-router-dom";
 import {
@@ -75,6 +76,7 @@ function DeckEditor({
         <label className="space-y-1 text-sm">
           {t("learn.description")}
           <textarea
+            dir={textDirection(description)}
             maxLength={2000}
             rows={3}
             className={fieldClass}

@@ -1,3 +1,4 @@
+import { textDirection } from "@/lib/textDirection";
 import { useState } from "react";
 import type { Automation, AutomationSettings } from "@/api/automationsClient";
 import type { Project } from "@/api/projectsClient";
@@ -96,6 +97,7 @@ export function AutomationEditor({
           <label className="block space-y-1.5 text-sm">
             <span>{t("automations.prompt")}</span>
             <textarea
+              dir={textDirection(draft.prompt)}
               className={`${input} min-h-24 resize-y`}
               required
               maxLength={8000}

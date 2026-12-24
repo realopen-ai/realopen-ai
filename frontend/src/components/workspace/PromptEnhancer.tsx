@@ -1,3 +1,4 @@
+import { textDirection } from "@/lib/textDirection";
 import { useEffect, useRef, useState } from "react";
 import { Sparkles, Loader2, Undo2 } from "lucide-react";
 import { imagesClient } from "@/api/imagesClient";
@@ -147,6 +148,7 @@ export function PromptEnhancer({
             {t("images.reviewPrompt")}
           </p>
           <textarea
+            dir={textDirection(suggestion)}
             id="enhanced-prompt"
             className="min-h-40 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             maxLength={4000}

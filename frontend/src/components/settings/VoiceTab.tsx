@@ -1,3 +1,4 @@
+import { textDirection } from "@/lib/textDirection";
 import { VoicePreview, CustomVoices } from "./VoiceTools";
 import { voicesChanged } from "@/api/voiceClient";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -412,6 +413,7 @@ export function VoiceTab() {
             className={cn(controlClass, "w-full")}
           />
           <textarea
+            dir={textDirection(prompt)}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             placeholder={t("settings.voice.personaPrompt")}
