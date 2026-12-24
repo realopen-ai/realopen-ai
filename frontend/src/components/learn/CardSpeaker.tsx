@@ -1,3 +1,4 @@
+import { plainMarkdown } from "@/lib/plainMarkdown";
 import { useEffect, useRef, useState } from "react";
 import { Volume2, Square, Loader2 } from "lucide-react";
 import { ReadAloudPlayer } from "@/voice/readAloud";
@@ -22,11 +23,9 @@ export function CardSpeaker({ text }: { text: string }) {
           player.current ??= new ReadAloudPlayer();
           setPlaying(true);
           setUnavailable(false);
-          const spoken = text
-            .replace(/```[^\n]*\n([\s\S]*?)```/g, "$1")
-            .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-            .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-            .replace(/[*_`#]/g, "");
+          const spoken = plainMarkdown(
+            text.replace(/```[^\n]*\n([\s\S]*?)```/g, "$1"),
+          );
           void player.current.play(
             spoken,
             () => {

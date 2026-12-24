@@ -33,7 +33,7 @@ from app.config import settings
 # The trailing whitespace is REQUIRED so decimals ("3.14") and ellipses
 # mid-word never split a chunk; a boundary at the very end of the buffer
 # without following whitespace is picked up by the next token or flush().
-_SENTENCE_BOUNDARY = re.compile(r"[.!?…;][ \t\r\n]+|\n[ \t]*\n")
+_SENTENCE_BOUNDARY = re.compile(r"[.!?…;؟؛][ \t\r\n]+|\n[ \t]*\n")
 
 
 class SentenceChunker:
@@ -164,10 +164,20 @@ _RE_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 # Inline code: `code` (and double-backtick variant)
 _RE_INLINE_CODE = re.compile(r"``([^`]+)``|`([^`]+)`")
 # ATX headers: ## Title → Title
+# The line between the header and the rows of a table.
+_RE_TABLE_RULE = re.compile(r"^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(?:\|[ \t:-]*)+$", re.MULTILINE)
+_RE_TABLE_ROW = re.compile(r"^[ \t]*\|(.+)\|[ \t]*$", re.MULTILINE)
+# A title, list item or table row is spoken as a sentence of its own.
+_RE_OPEN_LINE = re.compile(
+    r"^([ \t]{0,3}#{1,6}[ \t].*?|[ \t]*(?:[-*+•]|\d+[.)])[ \t].*?|[ \t]*\|.*?)"
+    r"(?<![.!?…;:,؟؛،])[ \t]*$(?=\n)",
+    re.MULTILINE,
+)
 _RE_HEADER = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+", re.MULTILINE)
 # Emphasis / strong / strikethrough markers
-_RE_STRONG = re.compile(r"(\*\*|__)(.*?)\1")
-_RE_EMPH = re.compile(r"(\*|_)([^*_\n]+)\1")
+# A mark touches the text it styles: "5 * 3 * 2" and "snake_case_name" have none.
+_RE_STRONG = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*|(?<!\w)__(?=\S)(.+?)(?<=\S)__(?!\w)")
+_RE_EMPH = re.compile(r"\*(?=\S)([^*\n]+)(?<=\S)\*|(?<!\w)_(?=\S)([^_\n]+)(?<=\S)_(?!\w)")
 _RE_STRIKE = re.compile(r"~~(.*?)~~")
 # Bullet markers (- * + •) and ordered list markers (1. / 1))
 _RE_BULLET = re.compile(r"^[ \t]*(?:[-*+•]|\d+[.)])[ \t]+", re.MULTILINE)
@@ -177,6 +187,11 @@ _RE_QUOTE = re.compile(r"^[ \t]*>[ \t]?", re.MULTILINE)
 _RE_HRULE = re.compile(r"^[ \t]*(?:[-*_][ \t]*){3,}$", re.MULTILINE)
 # Footnote-style markers [^1]
 _RE_FOOTNOTE = re.compile(r"\[\^[^\]]*\]")
+
+
+def _spoken_row(match: re.Match) -> str:
+    cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", match[1])]
+    return "- " + ", ".join(cell.replace("\\|", "|") for cell in cells if cell)
 
 
 def clean_for_tts(text: str) -> str:
@@ -194,13 +209,16 @@ def clean_for_tts(text: str) -> str:
     out = _RE_LINK.sub(r"\1", out)
     out = _RE_INLINE_CODE.sub(r"\1\2", out)
     out = _RE_FOOTNOTE.sub(" ", out)
+    out = _RE_HRULE.sub(" ", out)
+    out = _RE_TABLE_RULE.sub("", out)
+    out = _RE_TABLE_ROW.sub(_spoken_row, out)
+    out = _RE_OPEN_LINE.sub(r"\1.", out)
     out = _RE_HEADER.sub("", out)
-    out = _RE_STRONG.sub(r"\2", out)
-    out = _RE_EMPH.sub(r"\2", out)
+    out = _RE_STRONG.sub(r"\1\2", out)
+    out = _RE_EMPH.sub(r"\1\2", out)
     out = _RE_STRIKE.sub(r"\1", out)
     out = _RE_BULLET.sub("", out)
     out = _RE_QUOTE.sub("", out)
-    out = _RE_HRULE.sub(" ", out)
     # Collapse runs of whitespace (keep single newlines → single spaces).
     out = re.sub(r"[ \t]+", " ", out)
     out = re.sub(r"\s*\n\s*", " ", out)
