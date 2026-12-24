@@ -443,7 +443,8 @@ test("conversation CRUD helpers use the right verbs and unwrapping", async () =>
       await client.updateConversationFlags("c9", { pinned: true }),
       false,
     );
-    assert.equal(await client.fetchConversationDetail("c9"), null);
+    // Not "missing": the user would be sent away from an existing chat.
+    await assert.rejects(client.fetchConversationDetail("c9"));
   } finally {
     mock.restore();
   }

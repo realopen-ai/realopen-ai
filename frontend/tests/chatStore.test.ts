@@ -506,6 +506,25 @@ test("setActiveConversation() lazily loads messages once", async () => {
   }
 });
 
+test("loadConversationById() rejects when the server fails or the user left", async () => {
+  reset({ conversations: [] });
+  let status = 503;
+  const mock = installFetch(() => jsonResponse({}, status));
+  const load = useChatStore.getState().loadConversationById;
+  try {
+    await assert.rejects(load("a"), /HTTP 503/);
+    status = 400;
+    assert.equal(await load("not-an-id"), false);
+    status = 404;
+    const left = new AbortController();
+    left.abort();
+    await assert.rejects(load("a", left.signal));
+    assert.equal(useChatStore.getState().conversations.length, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
 test("loadConversationById() reports 404 and adopts found conversations", async () => {
   reset({
     conversations: [

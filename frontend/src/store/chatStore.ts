@@ -309,7 +309,7 @@ interface ChatState {
   loadMessages: (conversationId: string) => Promise<boolean>;
   /** Save a chat started while the server was unreachable. Returns its new id. */
   saveLocalConversation: (id: string) => Promise<string>;
-  loadConversationById: (id: string) => Promise<boolean>;
+  loadConversationById: (id: string, signal?: AbortSignal) => Promise<boolean>;
   addMessage: (
     conversationId: string,
     message: Omit<Message, "id" | "createdAt" | "isStreaming"> & {
@@ -968,43 +968,42 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   /**
    * Load a conversation by ID from the backend (for direct URL access).
-   * Returns true if the conversation was found, false if not (404).
+   * Returns true if the conversation was found, false if it does not exist.
+   * Rejects when that could not be checked.
    */
-  loadConversationById: async (id: string) => {
-    try {
-      const detail = await fetchConversationDetail(id);
-      if (!detail) return false;
+  loadConversationById: async (id, signal) => {
+    const detail = await fetchConversationDetail(id, signal);
+    // The user has moved on: do not make this one active.
+    signal?.throwIfAborted();
+    if (!detail) return false;
 
-      const conv: Conversation = {
-        ...dtoToConversation(detail.conversation),
-        messages: detail.messages.map(dtoToMessage),
-      };
+    const conv: Conversation = {
+      ...dtoToConversation(detail.conversation),
+      messages: detail.messages.map(dtoToMessage),
+    };
 
-      set((s) => {
-        const exists = s.conversations.find((c) => c.id === conv.id);
-        if (exists) {
-          // Update messages on existing conversation (preserve if already loaded)
-          return {
-            conversations: s.conversations.map((c) =>
-              c.id === conv.id
-                ? c.messages.length > 0
-                  ? c // Keep existing messages if already loaded
-                  : { ...c, messages: conv.messages }
-                : c,
-            ),
-            activeConversationId: conv.id,
-          };
-        }
-        // Add new conversation to the list
+    set((s) => {
+      const exists = s.conversations.find((c) => c.id === conv.id);
+      if (exists) {
+        // Update messages on existing conversation (preserve if already loaded)
         return {
-          conversations: [conv, ...s.conversations],
+          conversations: s.conversations.map((c) =>
+            c.id === conv.id
+              ? c.messages.length > 0
+                ? c // Keep existing messages if already loaded
+                : { ...c, messages: conv.messages }
+              : c,
+          ),
           activeConversationId: conv.id,
         };
-      });
-      return true;
-    } catch {
-      return false;
-    }
+      }
+      // Add new conversation to the list
+      return {
+        conversations: [conv, ...s.conversations],
+        activeConversationId: conv.id,
+      };
+    });
+    return true;
   },
 
   addMessage: (conversationId, message) => {
