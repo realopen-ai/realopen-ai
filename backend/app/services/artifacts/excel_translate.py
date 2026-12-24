@@ -8,10 +8,12 @@ calculations stay the same.
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any, Iterator, Optional, Set
 
 from app.services.artifacts.excel_labels import (
     CATEGORIES,
+    CHOICE_WORDS,
     CHOICES,
     DAYS,
     FILENAMES,
@@ -128,6 +130,35 @@ class _Translator:
         if key in _FORMULA_KEYS or _FORMULA_RE.match(value):
             return self.formula(value)
         return self.text(value)
+
+
+def _simplified(text: str) -> str:
+    """Lower case, without accents, vowel marks or typographic apostrophes."""
+    text = unicodedata.normalize("NFKD", text.strip().casefold().replace("’", "'"))
+    return "".join(char for char in text if not unicodedata.combining(char))
+
+
+_CHOICE_WORDS = {
+    (key, word): choice
+    for keys, choices in CHOICE_WORDS.items()
+    for key in keys
+    for choice, words in choices.items()
+    for word in words
+}
+
+
+def english_choices(value: Any) -> Any:
+    """Params with French and Arabic choices as the English words templates expect."""
+    if isinstance(value, list):
+        return [english_choices(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    return {
+        key: _CHOICE_WORDS.get((key, _simplified(item)), item)
+        if isinstance(item, str)
+        else english_choices(item)
+        for key, item in value.items()
+    }
 
 
 def translate_categories(value: Any, language: str, request: str) -> Any:

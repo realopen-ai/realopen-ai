@@ -771,6 +771,37 @@ async def _combine_extra_slides(
     return parts
 
 
+def _split_deck(markdown: str) -> list[str]:
+    return [
+        part
+        for part in re.split(r"^\s*---\s*$", markdown, flags=re.MULTILINE)
+        if _parse_slides(part)
+    ]
+
+
+def _draft_faults(parts: list[str], slide_count: Optional[int]) -> int:
+    """Number of missing or nearly empty slides, or 0 when the draft is usable.
+
+    Small models sometimes write a whole deck of one-line slides, or stop after
+    a few. A single thin slide can be deliberate, so it does not count.
+    """
+    # Parsed together: the sentences of a paragraph count, except on the first slide.
+    slides = _parse_slides("\n---\n".join(parts))
+    end = _deck_end(slides)
+    content = [
+        slide
+        for index, slide in enumerate(slides)
+        if 0 < index < end
+        and not slide.is_section
+        and not _is_closing_slide(slide, index, end)
+    ]
+    thin = sum(len(slide.texts()) < 2 and not slide.has_visuals for slide in content)
+    missing = max(0, (slide_count or 0) - len(parts))
+    if (thin > 1 and 3 * thin >= len(content)) or 2 * missing >= (slide_count or 1):
+        return thin + missing
+    return 0
+
+
 async def _add_missing_slides(
     parts: list[str], slide_count: int, topic: str, outline: Optional[str], **options
 ) -> list[str]:
@@ -863,21 +894,29 @@ async def generate_presentation(
 
     if slide_count:
         slide_count = max(1, min(cap, int(slide_count)))
+    writer_options = {
+        "model": model,
+        "user_request": user_request,
+        "evidence": evidence,
+        "max_slides": cap,
+    }
     markdown_content, cut_off = await _generate_slide_markdown(
-        topic,
-        outline,
-        model=model,
-        user_request=user_request,
-        evidence=evidence,
-        slide_count=slide_count,
-        max_slides=cap,
+        topic, outline, slide_count=slide_count, **writer_options
     )
     warnings = []
-    parts = [
-        part
-        for part in re.split(r"^\s*---\s*$", markdown_content, flags=re.MULTILINE)
-        if _parse_slides(part)
-    ]
+    parts = _split_deck(markdown_content)
+    if faults := _draft_faults(parts, slide_count):
+        _log("%d missing or nearly empty slides, writing a second draft", faults)
+        try:
+            second, second_cut_off = await _generate_slide_markdown(
+                topic, outline, slide_count=slide_count, **writer_options
+            )
+        except Exception as exc:  # The first draft can still be completed.
+            _log("could not write a second draft: %s", exc)
+        else:
+            second_parts = _split_deck(second)
+            if second_parts and _draft_faults(second_parts, slide_count) < faults:
+                parts, cut_off = second_parts, second_cut_off
     if cut_off and len(parts) > 1:
         # The last slide stops mid-sentence, so it is not worth showing.
         parts.pop()
@@ -888,10 +927,7 @@ async def generate_presentation(
             slide_count,
             topic,
             outline,
-            model=model,
-            user_request=user_request,
-            evidence=evidence,
-            max_slides=cap,
+            **writer_options,
         )
         parts = await _combine_extra_slides(parts, slide_count, model)
     if cut_off and (not slide_count or len(parts) < slide_count):

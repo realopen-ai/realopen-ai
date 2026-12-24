@@ -175,6 +175,64 @@ CATEGORIES: Dict[str, Pair] = {
     "other": ("autre", "أخرى"),
 }
 
+# French and Arabic words (without accents) for the values that templates expect,
+# by the parameter they are used in. Unknown words would silently become a default.
+_YES = ("oui", "vrai", "نعم")
+_NO = ("non", "faux", "لا")
+CHOICE_WORDS: Dict[Tuple[str, ...], Dict[str, Tuple[str, ...]]] = {
+    ("cycle", "billing_cycle", "frequency", "interval", "period"): {
+        "monthly": ("mensuel", "mensuelle", "par mois", "mois", "شهري", "شهريا", "شهر"),
+        "yearly": ("annuel", "annuelle", "par an", "an", "سنوي", "سنويا", "سنة"),
+        "quarterly": ("trimestriel", "trimestrielle", "par trimestre", "ربع سنوي", "فصلي"),
+        "weekly": (
+            "hebdo",
+            "hebdomadaire",
+            "par semaine",
+            "semaine",
+            "اسبوعي",
+            "اسبوعيا",
+            "اسبوع",
+        ),
+    },
+    ("pay_basis", "basis", "pay_type"): {
+        "hourly": ("horaire", "a l'heure", "par heure", "heure", "بالساعة", "ساعة"),
+        "monthly": ("mensuel", "mensuelle", "par mois", "mois", "salaire", "شهري", "شهر"),
+    },
+    ("active", "is_active", "status", "state"): {
+        "active": ("actif", "active", "en cours", "نشط", "نشطة"),
+        "cancelled": (
+            "resilie",
+            "resiliee",
+            "annule",
+            "annulee",
+            "inactif",
+            "ملغى",
+            "ملغي",
+            "ملغاة",
+        ),
+        "not started": ("a faire", "pas commence", "non commence", "لم يبدا"),
+        "completed": ("termine", "terminee", "fini", "finie", "fait", "مكتمل", "مكتملة", "منجز"),
+        "blocked": ("bloque", "bloquee", "متوقف"),
+        "on hold": ("en pause", "en attente", "معلق"),
+    },
+    ("direction",): {
+        "in": ("entree", "encaissement", "recette", "دخول", "دخل", "وارد"),
+        "out": ("sortie", "decaissement", "depense", "خروج", "مصروف", "صادر"),
+    },
+    ("paid_by",): {
+        "Company": ("entreprise", "societe", "l'entreprise", "الشركة", "شركة"),
+        "Personal": ("personnel", "personnelle", "employe", "شخصي"),
+    },
+    ("discount_type",): {
+        "percent": ("pourcentage", "pourcent", "pour cent", "نسبة", "نسبة مئوية"),
+        "amount": ("montant", "مبلغ"),
+    },
+    ("active", "is_active", "cancelled", "billable", "receipt", "milestone"): {
+        "yes": _YES,
+        "no": _NO,
+    },
+}
+
 CHOICES: Dict[str, Pair] = {
     "Current": ("Non échu", "غير مستحق"),
     "Overdue": ("En retard", "متأخر"),

@@ -243,6 +243,7 @@ from app.services.artifacts.excel_labels import TRANSLATED_PATTERNS
 from app.services.artifacts.excel_recalc import calculate, is_error
 from app.services.artifacts.excel_translate import (
     is_arabic,
+    english_choices,
     request_language,
     translate_categories,
     translate_template,
@@ -3845,6 +3846,9 @@ async def _try_pattern_spec(
     if not isinstance(params, dict):
         params = {}
 
+    if pattern in TRANSLATED_PATTERNS:
+        params = english_choices(params)
+
     # ── fill mode: guidance → drafted starter params ─────────────
     # "fill" arrives as a JSON boolean, but small models sometimes
     # stringify it — accept "true"/"yes"/"1" and reject everything
@@ -3868,6 +3872,7 @@ async def _try_pattern_spec(
             build_params = params
 
     if pattern in TRANSLATED_PATTERNS:
+        build_params = english_choices(build_params)
         words = f"{brief}\n{requirements}"
         build_params = translate_categories(build_params, language, words)
         params = translate_categories(params, language, words)
