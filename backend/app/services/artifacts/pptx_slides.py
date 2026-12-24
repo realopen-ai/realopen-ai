@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Optional
 
+from app.services.artifacts.report_markdown import inline_text
+
 # ── Text sanitization — the LLM-output repair killer ─────────────────
 #
 # XML 1.0 (which OOXML uses) only allows: #x9 | #xA | #xD | #x20-#xD7FF |
@@ -83,14 +85,14 @@ _FIGURE_START_RE = re.compile(r"^[~<>+−±≈$€£¥-]?\s?\d")
 _SENTENCE_END_RE = re.compile(
     r"(?:(?<=[^\W_]{3}[.!?؟])|(?<=[»”\")][.!?؟])|(?<=[^\W_]{3}[.!?؟][»”\")]))\s+(?=[^\W\d_a-z])"
 )
+# "- ", "* ", "+ ", "1. " or "1) ", with the box of a task.
+_MARKER_RE = re.compile(r"^(?:[-*+]|\d{1,3}[.)])\s+(?:\[[ xX]\]\s+)?")
 _TABLE_RULE_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$")
 
 
 def _plain(text: str) -> str:
     """Remove inline Markdown that slides show as raw symbols."""
-    text = re.sub(r"!?\[([^\]]+)\]\((https?://[^)\s]+)\)", r"\1 (\2)", text)
-    text = re.sub(r"`([^`]+)`", r"\1", text)
-    return text.replace("**", "").replace("*", "").strip()
+    return inline_text(text)
 
 
 def _table_row(line: str) -> list[str]:
@@ -136,11 +138,11 @@ def _parse_slide(raw: str) -> Slide:
         elif stripped.startswith("# "):
             slide.title = _plain(stripped[2:])
         elif stripped.startswith(">"):
-            slide.notes += (slide.notes and "\n") + stripped[1:].strip()
-        elif not slide.title and not re.match(r"^([-*]|\d+\.)\s", stripped):
+            slide.notes += (slide.notes and "\n") + _plain(stripped[1:])
+        elif not slide.title and not _MARKER_RE.match(stripped):
             slide.title = _plain(stripped)
         else:
-            text = re.sub(r"^([-*]|\d+\.)\s+", "", stripped)
+            text = _MARKER_RE.sub("", stripped)
             if not _plain(text):
                 continue
             if slide.columns:
