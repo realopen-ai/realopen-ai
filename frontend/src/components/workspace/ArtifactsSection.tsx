@@ -25,6 +25,7 @@ import {
 } from "@/components/chat/FileViewerModal";
 import { useT } from "@/store/settingsStore";
 import { ArtifactChatMenu } from "./ArtifactChatMenu";
+import { formatDate } from "@/lib/format";
 
 export function ArtifactsSection() {
   const { artifactId } = useParams();
@@ -256,7 +257,7 @@ function ArtifactEditor({ id }: { id: string }) {
             {detail.versions.map((v) => (
               <option key={v.number} value={v.number}>
                 {t("artifacts.version", { number: v.number })} ·{" "}
-                {new Date(v.created_at).toLocaleDateString()}
+                {formatDate(v.created_at)}
               </option>
             ))}
           </select>

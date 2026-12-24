@@ -40,24 +40,9 @@ import {
 import { fetchConversations, type ConversationDTO } from "@/api/client";
 import { DocumentDetailModal } from "@/components/workspace/DocumentDetailModal";
 import { t, useT } from "@/store/settingsStore";
+import { formatBytes, formatDate } from "@/lib/format";
 
 // ─── Helpers ─────────────────────────────────────────────────────────
-
-function formatSize(bytes: number): string {
-  if (!Number.isFinite(bytes)) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function formatDate(ms: number): string {
-  if (!ms) return "—";
-  return new Date(ms).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
 
 const ACCEPTED_EXTS =
   ".txt,.md,.markdown,.csv,.tsv,.pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt";
@@ -351,7 +336,7 @@ function DocumentCard({
           <RagStatus doc={doc} />
         </div>
         <p className="mt-1 text-xs text-muted-foreground">
-          {formatSize(doc.file_size_bytes)} · {formatDate(doc.created_at)}
+          {formatBytes(doc.file_size_bytes)} · {formatDate(doc.created_at)}
         </p>
       </div>
     </div>
@@ -544,7 +529,7 @@ function UploadDialog({
                 {conversations.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.title || t("workspace.documents.untitled")} ·{" "}
-                    {new Date(c.createdAt).toLocaleDateString()}
+                    {formatDate(c.createdAt)}
                   </option>
                 ))}
               </select>
@@ -714,7 +699,7 @@ function ScopeDialog({
             {conversations.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.title || t("workspace.documents.untitled")} ·{" "}
-                {new Date(c.createdAt).toLocaleDateString()}
+                {formatDate(c.createdAt)}
               </option>
             ))}
           </select>

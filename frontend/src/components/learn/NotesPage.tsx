@@ -36,6 +36,7 @@ import {
   selectedNoteSection,
   type NoteSelection,
 } from "@/lib/studyNotes";
+import { formatDateTime } from "@/lib/format";
 
 export function LearnNav({
   active,
@@ -183,7 +184,7 @@ export function NotesList({ recent = false }: { recent?: boolean }) {
                         {note.excerpt}
                       </p>
                       <p className="text-xs text-muted-foreground mt-4">
-                        {new Date(note.updated_at).toLocaleString()}
+                        {formatDateTime(note.updated_at)}
                       </p>
                     </Link>
                   ))}

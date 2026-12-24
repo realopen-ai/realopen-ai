@@ -39,6 +39,7 @@ import {
 import { LocalModelImport } from "@/components/brain/LocalModelImport";
 import { SectionHeader } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
+import { formatDateTime } from "@/lib/format";
 
 const input =
   "h-10 rounded-xl border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50 min-w-0";
@@ -380,7 +381,7 @@ export function ModelsTab() {
                         {t("models.revision")}: {job.request.revision}
                       </p>
                     )}
-                    <p>{new Date(job.created_at).toLocaleString()}</p>
+                    <p>{formatDateTime(job.created_at)}</p>
                     {job.source_url && (
                       <a
                         href={job.source_url}

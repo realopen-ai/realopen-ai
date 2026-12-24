@@ -19,23 +19,10 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useT } from "@/store/settingsStore";
+import { formatDateTime } from "@/lib/format";
 
 const card = "min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4";
 const PAGE_SIZE = 30;
-
-function displayTime(value: string, timeZone?: string) {
-  const date = new Date(value);
-  try {
-    return date.toLocaleString(undefined, {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone,
-    });
-  } catch (error) {
-    if (!(error instanceof RangeError)) throw error;
-    return date.toLocaleString();
-  }
-}
 
 function RunRow({ run }: { run: AutomationRun }) {
   const t = useT();
@@ -68,12 +55,12 @@ function RunRow({ run }: { run: AutomationRun }) {
                 : "automations.manual",
             )}
           </dt>
-          <dd>{displayTime(run.scheduled_for ?? run.queued_at)}</dd>
+          <dd>{formatDateTime(run.scheduled_for ?? run.queued_at)}</dd>
         </div>
         {run.started_at && (
           <div className="flex gap-1">
             <dt>{t("automations.started")}</dt>
-            <dd>{displayTime(run.started_at)}</dd>
+            <dd>{formatDateTime(run.started_at)}</dd>
           </div>
         )}
       </dl>
@@ -255,7 +242,10 @@ export function AutomationsPage() {
                             ? "automations.next"
                             : "automations.pausedNext",
                           {
-                            time: displayTime(item.next_run_at, item.timezone),
+                            time: formatDateTime(
+                              item.next_run_at,
+                              item.timezone,
+                            ),
                             timezone: item.timezone,
                           },
                         )

@@ -36,6 +36,7 @@ import { DeckCardStack } from "./DeckCardStack";
 import { LearnNav, NotesList, NotesPage } from "./NotesPage";
 import { QuizzesPage, QuizzesList } from "./QuizzesPage";
 import { NotebooksPage, NotebooksList } from "./NotebooksPage";
+import { formatDateTime } from "@/lib/format";
 
 function DeckEditor({
   deck,
@@ -505,7 +506,7 @@ function FlashcardsPage() {
                           <p className="mt-2 text-xs text-muted-foreground">
                             {t("learn.lastStudied")}:{" "}
                             {deck.last_studied_at
-                              ? new Date(deck.last_studied_at).toLocaleString()
+                              ? formatDateTime(deck.last_studied_at)
                               : t("learn.notStudied")}
                           </p>
                         </article>
