@@ -88,6 +88,97 @@ CASES = [
     ("price_list", {}),
     ("price_list", {"vat_rate": 0.2, "products": [{"name": "~n", "cost": 5, "price": 9}]}),
     ("savings_goal", {"target_amount": 900, "current_saved": 100, "monthly_contribution": 300}),
+    ("receivables", {}),
+    (
+        "receivables",
+        {
+            "as_of_date": "2026-02-01",
+            "notes": "~n",
+            "invoices": [
+                {
+                    "customer": "~a",
+                    "invoice_number": "~1",
+                    "amount": 100,
+                    "paid_amount": 20,
+                    "date": "2025-12-01",
+                    "due_date": "2026-01-01",
+                },
+                {"customer": "~b", "amount": 50, "due_date": "2026-03-01"},
+                {"customer": "~c", "amount": 70, "paid": 70},
+            ],
+        },
+    ),
+    ("project_plan", {}),
+    (
+        "project_plan",
+        {
+            "project_name": "~p",
+            "deadline": "2026-06-01",
+            "notes": "~n",
+            "tasks": [
+                {
+                    "name": "~a",
+                    "owner": "~o",
+                    "start": "2026-01-05",
+                    "end": "2026-01-20",
+                    "status": "done",
+                    "progress": 1,
+                },
+                {
+                    "name": "~b",
+                    "start": "2026-01-21",
+                    "end": "2026-02-20",
+                    "status": "in progress",
+                    "progress": 0.5,
+                },
+                {"name": "~c", "status": "blocked"},
+                {"name": "~d", "milestone": True, "end": "2026-03-01"},
+            ],
+        },
+    ),
+    ("project_plan", {"tasks": [{"name": "~a"}]}),
+    ("sales_tracker", {}),
+    (
+        "sales_tracker",
+        {
+            "period_label": "~q",
+            "notes": "~n",
+            "sales": [
+                {
+                    "product": "~a",
+                    "quantity": 2,
+                    "unit_price": 9,
+                    "unit_cost": 4,
+                    "date": "2026-01-05",
+                    "channel": "~k",
+                    "customer": "~u",
+                },
+                {"product": "~b", "quantity": 3, "unit_price": 5},
+            ],
+        },
+    ),
+    ("sales_tracker", {"sales": [{"product": "~a", "quantity": 2, "unit_price": 9}]}),
+    ("payroll", {}),
+    (
+        "payroll",
+        {
+            "pay_period": "~q",
+            "pay_date": "2026-01-31",
+            "notes": "~n",
+            "employees": [
+                {
+                    "name": "~a",
+                    "role": "~r",
+                    "hourly_rate": 20,
+                    "hours": 160,
+                    "overtime_hours": 5,
+                    "tax_rate": 0.2,
+                    "deductions": 50,
+                },
+                {"name": "~b", "salary": 3000, "pay_basis": "salary"},
+            ],
+        },
+    ),
     ("timesheet", {}),
     (
         "timesheet",
@@ -112,7 +203,18 @@ CASES = [
 ]
 SETTINGS = {"type", "fill", "operator", "number_format", "error_style", "cell", "start_cell"}
 # Same spelling in French, formats and alignments.
-SAME = {"Budget", "Date", "Description", "Source", "Total", "center", "mmm yyyy", "yyyy-mm-dd"}
+SAME = {
+    "Client",
+    "Plan",
+    "Budget",
+    "Date",
+    "Description",
+    "Source",
+    "Total",
+    "center",
+    "mmm yyyy",
+    "yyyy-mm-dd",
+}
 
 
 def spec_of(pattern, params):
@@ -160,7 +262,8 @@ def test_formulas_keep_their_cells_and_refer_to_renamed_sheets(pattern, params, 
     pairs = list(zip(texts(english), texts(translated), strict=True))
     shape = lambda text: re.sub(r"'[^']+'!|\w+!", "S!", re.sub(r'"[^"]*"', '""', text))  # noqa: E731
     for (_, before), (_, after) in pairs:
-        if not is_formula(before) and not re.search(r"![$A-Z]", before):
+        # A range has no spaces, unlike a note that mentions a cell.
+        if not is_formula(before) and not re.fullmatch(r"\S+![$A-Z]\S*", before):
             continue
         assert shape(before) == shape(after)
         assert set(re.findall(r"'([^']+)'!", after)) <= names
@@ -226,6 +329,14 @@ def test_request_language(text, language):
         ("Un tableau pour suivre mes abonnements", "subscription_tracker"),
         ("جدول لتسجيل ساعات العمل", "timesheet"),
         ("جدول لمتابعة الاشتراكات", "subscription_tracker"),
+        ("Fais un plan de projet avec 5 tâches", "project_plan"),
+        ("Suivi des ventes de ma boutique", "sales_tracker"),
+        ("Un tableau de mes factures impayées", "receivables"),
+        ("Prépare la fiche de paie de deux employés", "payroll"),
+        ("جدول مهام المشروع", "project_plan"),
+        ("سجل المبيعات الشهرية", "sales_tracker"),
+        ("جدول رواتب الموظفين", "payroll"),
+        ("جدول مستحقات العملاء", "receivables"),
     ],
 )
 def test_french_and_arabic_requests_reach_the_templates(request_text, pattern):
@@ -324,8 +435,17 @@ def test_only_arabic_sheets_open_from_the_right(tmp_path):
     "pattern,params,known",
     [
         ("expense_report", {"expenses": TRIP}, 50),
-        (*CASES[-3], 24),
-        (*CASES[-1], 90),
+        *(
+            (*next(case for case in reversed(CASES) if case[0] == name), known)
+            for name, known in (
+                ("timesheet", 24),
+                ("subscription_tracker", 90),
+                ("receivables", 80),
+                ("project_plan", 1),
+                ("sales_tracker", 18),
+                ("payroll", 3000),
+            )
+        ),
     ],
 )
 @pytest.mark.skipif(not libreoffice.is_available(), reason="needs LibreOffice")
