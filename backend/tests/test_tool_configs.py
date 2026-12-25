@@ -1663,6 +1663,17 @@ class TestSecrets:
         assert ok is False
         assert "bad key" in msg
 
+        # Used up for today, or a problem at Google: the key may be right.
+        for status in (429, 503):
+
+            class BusyClient(OfflineClient):
+                async def get(self, url, params=None):
+                    return httpx.Response(status, text="{}")
+
+            monkeypatch.setattr(ws_module.httpx, "AsyncClient", BusyClient)
+            ok, msg = await ws_module.validate_google_secret("AIzaSomething")
+            assert ok is True
+
     def test_secret_clear_via_null(self, client, tmp_state):
         secret_store.set_secret("use_websearch", "google_api_key", "AIzaXYZ123456")
         r = client.put(

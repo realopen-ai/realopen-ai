@@ -309,14 +309,17 @@ async def test_groq_key(api_key: str) -> Tuple[bool, str]:
                 f"{GROQ_BASE_URL}/models",
                 headers={"Authorization": f"Bearer {api_key}"},
             )
-            if resp.status_code == 200:
+            # 429: Groq knows the key, which reached its limit for now.
+            if resp.status_code in (200, 429):
                 return True, "ok"
             if resp.status_code in (401, 403):
                 return False, "Invalid API key — Groq rejected it (401)"
+            if resp.status_code >= 500:
+                return False, "Cannot reach Groq — check your connection"
             return False, f"Groq returned HTTP {resp.status_code}"
     except httpx.TimeoutException:
         return False, "Timed out contacting Groq — check your connection"
-    except httpx.ConnectError:
+    except (httpx.NetworkError, httpx.ProxyError, httpx.RemoteProtocolError):
         return False, "Cannot reach Groq — check your connection"
     except Exception as e:  # pragma: no cover - defensive
         return False, f"Unexpected error validating key: {e}"
