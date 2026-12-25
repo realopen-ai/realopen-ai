@@ -539,18 +539,22 @@ def _labelled(text: str) -> Optional[tuple[str, str]]:
     return (match[1], match[2]) if match else None
 
 
+_LIST_SIZES = (26, 24, 22, 20, 18, 16, 14, 12, 11, 10)
+_LIST_GAP = 0.75
+
+
 def _draw_list(
     slide,
     area: Area,
     items,
     theme: ThemeSpec,
     *,
-    sizes=(26, 24, 22, 20, 18, 16, 14, 12, 11, 10),
+    sizes=_LIST_SIZES,
     anchor="top",
     numbered=False,
     links=False,
 ) -> None:
-    gap = 0.75
+    gap = _LIST_GAP
     size = _fit(items, area.w - 0.5, area.h, sizes, gap=gap)
     box = slide.shapes.add_textbox(*area.emu())
     frame = box.text_frame
@@ -574,6 +578,31 @@ def _draw_list(
         url = _URL_RE.search(item) if links else None
         if url:
             run.hyperlink.address = url[0].rstrip(".,;")
+
+
+def _draw_wide_list(slide, area: Area, items, theme: ThemeSpec) -> None:
+    """A list across the slide, in two columns when one would be tiny or too tall."""
+    single = _fit(items, area.w - 0.5, area.h, _LIST_SIZES, gap=_LIST_GAP)
+    if single < 16:
+        left, right = area.columns(2, gap=0.5)
+
+        def height(texts):
+            return _text_height(texts, 12, left.w - 0.5, gap=_LIST_GAP)
+
+        # Sub-points stay with their point.
+        starts = [n for n in range(1, len(items)) if not point_level(items[n])]
+        cut = min(
+            starts, key=lambda n: (max(height(items[:n]), height(items[n:])), -n), default=0
+        )
+        halves = [items[:cut], items[cut:]] if cut else [items]
+        size = min(_fit(half, left.w - 0.5, area.h, _LIST_SIZES, gap=_LIST_GAP) for half in halves)
+        tallest = max(_text_height(half, size, left.w - 0.5, gap=_LIST_GAP) for half in halves)
+        whole = _text_height(items, single, area.w - 0.5, gap=_LIST_GAP)
+        if cut and (size > single + 1 or tallest < whole > area.h):
+            for place, half in zip((left, right), halves):
+                _draw_list(slide, place, half, theme, sizes=(size,))
+            return
+    _draw_list(slide, area, items, theme)
 
 
 # ── Slide parts ───────────────────────────────────────────────────────
@@ -692,10 +721,9 @@ def _draw_figures(slide, area: Area, figures, theme: ThemeSpec) -> None:
 _NUMBER_RE = re.compile(r"^[~<>+−±≈$€£¥-]?\s?\d[\d.,\s]*\s?[%\w€$£¥]{0,4}$")
 
 
-def _draw_table(slide, area: Area, rows, theme: ThemeSpec) -> None:
-    """A native, editable table with one header row."""
-    count = max(len(row) for row in rows)
-    rows = [[*row, *[""] * (count - len(row))] for row in rows]
+def _table_layout(rows, area: Area):
+    """The font size, column widths and row heights of a table in *area*."""
+    count = len(rows[0])
     # Share the width by content, without starving short columns.
     weights = [
         min(40, max(8, max(len(row[index]) for row in rows))) for index in range(count)
@@ -711,7 +739,23 @@ def _draw_table(slide, area: Area, rows, theme: ThemeSpec) -> None:
 
     sizes = (20, 18, 16, 14, 12, 11, 10, 9, 8)
     size = next((size for size in sizes if sum(row_heights(size)) <= area.h), sizes[-1])
-    heights = row_heights(size)
+    return size, widths, row_heights(size)
+
+
+def _draw_table(slide, area: Area, rows, theme: ThemeSpec) -> None:
+    """A native, editable table with one header row."""
+    count = max(len(row) for row in rows)
+    rows = [[*row, *[""] * (count - len(row))] for row in rows]
+    size, widths, heights = _table_layout(rows, area)
+    if size < 12 and count <= 4 and len(rows) > 9 and area.w > 8:
+        # A long, narrow table goes on beside itself, under the same header.
+        middle = len(rows) // 2 + 1
+        halves = [rows[:middle], [rows[0], *rows[middle:]]]
+        places = area.columns(2, gap=0.5)
+        if min(_table_layout(half, places[0])[0] for half in halves) > size:
+            for half, place in zip(halves, places):
+                _draw_table(slide, place, half, theme)
+            return
     # Let the rows breathe when there is room, up to 1.5 times their height.
     stretch = max(1.0, min(1.5, area.h / sum(heights)))
     heights = [height * stretch for height in heights]
@@ -1028,7 +1072,7 @@ def _draw_content_slide(
             _draw_split(slide, title, bullets, theme, section, lead=lead)
         else:
             area = _draw_heading(slide, title, theme, section, lead)
-            _draw_list(slide, area, bullets, theme)
+            _draw_wide_list(slide, area, bullets, theme)
         return
 
     area = _draw_heading(slide, title, theme, section, lead)

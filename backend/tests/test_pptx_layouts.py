@@ -344,3 +344,26 @@ def test_many_sub_points_fit_the_slide():
     assert pptx_render._text_height(points, size, 11.2, gap=0.75) <= 4.6
     # The indent leaves less room for the text.
     assert pptx_render._point_width(points[1], size, 11.2) < 11.2
+
+
+def test_long_lists_and_tables_continue_beside_themselves(tmp_path):
+    items = "".join(f"- Item number {n}\n  - Detail\n" for n in range(12))
+    rows = "".join(f"| Row {n} | {n} |\n" for n in range(30))
+    deck = draw(
+        tmp_path, f"{COVER}# List\n{items}---\n# Table\n| Name | Value |\n|---|---|\n{rows}"
+    )
+    boxes = [
+        shape for shape in deck.slides[1].shapes if "Item number" in shape.text_frame.text
+    ]
+    assert len(boxes) == 2 and boxes[0].left + boxes[0].width <= boxes[1].left
+    lines = [p.text for box in boxes for p in box.text_frame.paragraphs]
+    assert lines[::2] == [f"Item number {n}" for n in range(12)]
+    # A sub-point is never the first line of a column.
+    assert boxes[1].text_frame.paragraphs[0].level == 0
+
+    tables = [shape for shape in deck.slides[2].shapes if shape.has_table]
+    cells = [[row.cells[0].text for row in shape.table.rows] for shape in tables]
+    assert [column[0] for column in cells] == ["Name", "Name"]
+    assert [*cells[0][1:], *cells[1][1:]] == [f"Row {n}" for n in range(30)]
+    for shape in tables:
+        assert shape.top + sum(row.height for row in shape.table.rows) <= Inches(6.95)
