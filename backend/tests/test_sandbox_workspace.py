@@ -999,8 +999,10 @@ async def test_write_tool_rejects_invalid_python_before_replacing_file(monkeypat
 def test_general_code_exec_rejects_workspace_application_builds():
     from app.agent.tools.code_exec import CodeExecTool
 
-    _stdout, stderr, exit_code = CodeExecTool()._run_code(
-        "from fastapi import FastAPI\nopen('/workspace/main.py', 'w')", "python"
+    _stdout, stderr, exit_code = asyncio.run(
+        CodeExecTool()._run_code(
+            "from fastapi import FastAPI\nopen('/workspace/main.py', 'w')", "python"
+        )
     )
     assert exit_code == 1
     assert "delegate_to_coder" in stderr

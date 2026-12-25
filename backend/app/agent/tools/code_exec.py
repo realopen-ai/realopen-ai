@@ -6,10 +6,14 @@ Execution); the safety blocklist is deliberately NOT configurable.
 """
 
 import ast
+import asyncio
+import contextlib
 import logging
-import time
-import subprocess
+import os
+import re
+import signal
 import tempfile
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
@@ -26,6 +30,56 @@ logger = logging.getLogger(__name__)
 # Fallback execution timeout (seconds) when the persisted configuration
 # predates the setting — the actual value lives in the tool config.
 DEFAULT_TIMEOUT_S = 30
+
+# Kept from each stream; a loop that prints without end must not fill memory.
+MAX_OUTPUT_BYTES = 1_000_000
+
+# What a script needs to start. The rest of the server's environment holds
+# passwords and API keys, which generated code has no reason to read.
+_ENVIRONMENT = {"PATH", "HOME", "USER", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "VIRTUAL_ENV"}
+
+
+async def _collect(stream: asyncio.StreamReader, kept: bytearray) -> None:
+    while chunk := await stream.read(65536):
+        kept.extend(chunk[: MAX_OUTPUT_BYTES - len(kept)])
+
+
+def _text(kept: bytearray) -> str:
+    text = kept.decode("utf-8", errors="replace")
+    return text + "\n[output cut]" if len(kept) >= MAX_OUTPUT_BYTES else text
+
+
+async def _run_script(path: str, timeout_s: int) -> tuple[str, str, int]:
+    process = await asyncio.create_subprocess_exec(
+        "python3",
+        path,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        cwd="/tmp",
+        env={
+            **{name: value for name, value in os.environ.items() if name in _ENVIRONMENT},
+            "PYTHONIOENCODING": "utf-8",
+            # Lines printed before a timeout are still shown.
+            "PYTHONUNBUFFERED": "1",
+        },
+        start_new_session=True,
+    )
+    stdout, stderr = bytearray(), bytearray()
+    try:
+        async with asyncio.timeout(timeout_s):
+            await asyncio.gather(
+                _collect(process.stdout, stdout), _collect(process.stderr, stderr), process.wait()
+            )
+    except TimeoutError:
+        message = f"Error: Code execution timed out ({timeout_s}s)"
+        return _text(stdout), "\n".join(filter(None, [_text(stderr).strip(), message])), 1
+    finally:
+        # Also after Stop: neither the script nor anything it started stays.
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
+        await process.wait()
+    return _text(stdout), _text(stderr), process.returncode
 
 
 class CodeExecTool(BaseTool):
@@ -88,7 +142,7 @@ class CodeExecTool(BaseTool):
         )
 
         try:
-            stdout, stderr, exit_code = self._run_code(code, language)
+            stdout, stderr, exit_code = await self._run_code(code, language)
             output = stdout
             if stderr:
                 output += f"\n[stderr]:\n{stderr}"
@@ -127,7 +181,7 @@ class CodeExecTool(BaseTool):
                 tool_call=tool_call,
             )
 
-    def _run_code(self, code: str, language: str) -> tuple[str, str, int]:
+    async def _run_code(self, code: str, language: str) -> tuple[str, str, int]:
         """Run code in a subprocess with the configured timeout."""
         if language not in ("python", "python3"):
             return "", f"Unsupported language: {language}", 1
@@ -137,11 +191,12 @@ class CodeExecTool(BaseTool):
             "from fastapi",
             "import fastapi",
             "uvicorn",
-            "flask",
             "django",
         )
         code_lower = code.lower()
-        if any(marker in code_lower for marker in workspace_markers):
+        if any(marker in code_lower for marker in workspace_markers) or re.search(
+            r"\b(?:import|from)\s+flask\b", code_lower
+        ):
             return (
                 "",
                 "Code execution is isolated and cannot build or modify workspace "
@@ -157,22 +212,14 @@ class CodeExecTool(BaseTool):
 
         timeout_s = _configured_timeout_s()
 
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".py", delete=False, encoding="utf-8"
+        ) as f:
             f.write(code)
-            f.flush()
             tmp_path = f.name
 
         try:
-            result = subprocess.run(
-                ["python3", tmp_path],
-                capture_output=True,
-                text=True,
-                timeout=timeout_s,
-                cwd="/tmp",
-            )
-            return result.stdout, result.stderr, result.returncode
-        except subprocess.TimeoutExpired:
-            return "", f"Error: Code execution timed out ({timeout_s}s)", 1
+            return await _run_script(tmp_path, timeout_s)
         finally:
             Path(tmp_path).unlink(missing_ok=True)
 
