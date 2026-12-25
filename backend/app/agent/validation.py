@@ -57,6 +57,12 @@ def restore_list_brackets(text, schema):
         for key, field in fields.items()
         if field.get("type") == "array" and field.get("items", {}).get("type") == "string"
     )
+    if fields:
+        # A list closed and opened again between two items: "}], [{".
+        names = "|".join(map(re.escape, fields))
+        text = re.sub(
+            rf'\}}\s*\]\s*,\s*\[\s*(?=\{{\s*"(?:{names})"\s*:)', "}, ", text
+        )
     if not keys:
         return text
     string = r'"(?:[^"\\]|\\.)*"'
