@@ -27,7 +27,8 @@ def without_note_marks(text: str, source: str) -> str:
 
 
 def _note_rule(state: StateBlock, start: int, end: int, silent: bool) -> bool:
-    if state.is_code_block(start):
+    after_note = bool(state.tokens) and state.tokens[-1].type == "note_close"
+    if state.env.get("in_note") or state.is_code_block(start) and not after_note:
         return False
     first = state.src[state.bMarks[start] + state.tShift[start] : state.eMarks[start]]
     note = _NOTE_RE.match(first)
@@ -37,24 +38,34 @@ def _note_rule(state: StateBlock, start: int, end: int, silent: bool) -> bool:
     def is_indented(line: int) -> bool:
         return state.sCount[line] - state.blkIndent >= 2
 
+    def starts_note(line: int) -> bool:
+        return bool(_NOTE_RE.match(state.src, state.bMarks[line] + state.tShift[line]))
+
     following = start + 1 < end and not state.isEmpty(start + 1) and is_indented(start + 1)
     if not note[2].strip() and not following:
         return False
     if silent:
         return True
-    lines, line = [note[2]], start + 1
+    # A second mark in the note is text, not an address definition that is hidden.
+    lines = ["\\" + note[2] if _NOTE_RE.match(note[2]) else note[2]]
+    line = start + 1
     while line < end:
         if state.isEmpty(line):
             # A paragraph further in still belongs to the note.
             text = state.skipEmptyLines(line)
-            if text >= end or not is_indented(text):
+            if text >= end or not is_indented(text) or starts_note(text):
                 break
             lines += [""] * (text - line)
             line = text
-        elif state.sCount[line] < state.blkIndent or (
-            not is_indented(line)
-            and any(
-                rule(state, line, end, True) for rule in state.md.block.ruler.getRules("paragraph")
+        elif (
+            state.sCount[line] < state.blkIndent
+            or starts_note(line)
+            or (
+                not is_indented(line)
+                and any(
+                    rule(state, line, end, True)
+                    for rule in state.md.block.ruler.getRules("paragraph")
+                )
             )
         ):
             break
@@ -64,7 +75,9 @@ def _note_rule(state: StateBlock, start: int, end: int, silent: bool) -> bool:
     state.env.setdefault("notes", set()).add(note[1])
     state.push("note_open", "", 1).meta = {"label": note[1]}
     inside = len(state.tokens)
+    state.env["in_note"] = True
     state.md.block.parse("\n".join(lines), state.md, state.env, state.tokens)
+    state.env["in_note"] = False
     for token in state.tokens[inside:]:
         token.map = None  # Its lines are not those of the report.
     state.push("note_close", "", -1)
@@ -85,7 +98,7 @@ def _mark_rule(state: StateInline, silent: bool) -> bool:
 
 
 def add_notes(parser: MarkdownIt) -> None:
-    parser.block.ruler.before("reference", "note", _note_rule, {"alt": ["paragraph"]})
+    parser.block.ruler.before("code", "note", _note_rule, {"alt": ["paragraph"]})
     parser.inline.ruler.before("link", "note_mark", _mark_rule)
 
 

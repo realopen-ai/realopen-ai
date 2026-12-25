@@ -58,6 +58,7 @@ _SETS = dict(zip("NZQRC", "ℕℤℚℝℂ"))
 _ACCENTS = {"bar": "\u0304", "overline": "\u0304", "hat": "\u0302", "tilde": "\u0303"}
 _ROOTS = {"2": "√", "3": "∛", "4": "∜"}
 _PLAIN_RE = re.compile(r"[A-Za-z0-9+\-=<>/*()\[\]|.,:;!'%°\u0370-\u03ff\u2190-\u22ff×·÷±−√²³]")
+_LONGEST = 1000
 _WORD_RE = re.compile(r"[A-Za-z]{2,}")
 _SCRIPTS = {
     "sup": dict(zip("0123456789+−-=()ni", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁼⁽⁾ⁿⁱ")),
@@ -309,6 +310,8 @@ def formula(source: str) -> Optional[List[Piece]]:
 
 def _is_formula(source: str, delimiter: str) -> bool:
     """Whether the text between two marks is mathematics, and not between two prices."""
+    if len(source) > _LONGEST:
+        return False
     if re.search(r"\\[A-Za-z]", source):
         return True
     # Two words in a row are a sentence.

@@ -326,3 +326,9 @@ def test_formulas_in_word_titles_and_slides(tmp_path):
     assert inline_text("$x_1 + e^{-kt}$ costs $5, the 1<sup>st</sup> m<sup>2</sup>") == (
         "x₁ + e^(−kt) costs $5, the 1st m²"
     )
+
+
+def test_a_note_does_not_hold_the_next_one():
+    body, notes = notes_of("Text[^1][^2]\n\n[^1]: One\n\n    [^2]: Two\n\n[^3]: [^4]: Odd")
+    assert "Text{1}{2}" in body
+    assert notes == ["One", "Two", "[^4]: Odd"]
