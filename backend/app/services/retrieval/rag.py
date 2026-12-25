@@ -75,6 +75,7 @@ from app.services.documents.file_text import (
     workbook_pages,
 )
 from app.services.documents.pdf_text import pdf_pages
+from app.services.retrieval.chunking import split_page
 from app.services.retrieval.embeddings import get_embedding, get_embeddings
 from app.services.inference import model_prefs
 from app.services.inference import providers
@@ -745,36 +746,16 @@ def _pick_chunk_size(total_chars: int) -> int:
     return settings.RAG_CHUNK_SIZE_LARGE
 
 
-_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n{2,}")
-
-
-def _split_into_sentences(text: str) -> List[str]:
-    """Sentence-boundary-aware splitter.
-
-    Splits on:
-      - sentence-ending punctuation followed by whitespace
-      - two or more consecutive newlines (paragraph breaks)
-
-    Single newlines are preserved inside sentences so list items and
-    short lines stay together.
-    """
-    if not text:
-        return []
-    parts = _SENTENCE_SPLIT_RE.split(text)
-    return [p.strip() for p in parts if p.strip()]
-
-
 def chunk_pages(
     pages: List[ExtractedPage],
     chunk_size: Optional[int] = None,
     overlap_ratio: Optional[float] = None,
 ) -> List[Chunk]:
-    """Adaptive sentence-boundary chunker.
+    """Split pages into chunks of about chunk_size characters.
 
-    Walks sentences and accumulates them into chunks of ~chunk_size chars.
-    When a chunk fills, the last few sentences (covering ~overlap_ratio *
-    chunk_size chars) carry over to seed the next chunk so context isn't
-    lost at the boundary.
+    The end of a chunk (up to overlap_ratio of it) is repeated in the next one,
+    so context isn't lost at the boundary. A chunk that starts inside a table
+    also gets its column names, on top of chunk_size.
 
     Each chunk records its source page_number and the line_start/line_end
     of the original page text, for citation.
@@ -793,115 +774,17 @@ def chunk_pages(
     overlap_chars = int(chunk_size * overlap_ratio)
 
     chunks: List[Chunk] = []
-    chunk_idx = 0
-
     for page in pages:
-        sentences = _split_into_sentences(page.text)
-        if not sentences:
-            continue
-
-        current_sentences: List[str] = []
-        current_len = 0
-        # Track the line offset of each sentence within the page so we can
-        # compute line_start/line_end for the citation.
-        sentence_line_ranges: List[Tuple[int, int]] = []
-        line_cursor = 1  # 1-indexed lines within the page
-
-        for sent in sentences:
-            sent_line_count = sent.count("\n") + 1
-            sent_len = len(sent)
-
-            # If a single sentence is larger than chunk_size, hard-split it
-            if sent_len > chunk_size:
-                # Flush current chunk first
-                if current_sentences:
-                    text = " ".join(current_sentences)
-                    ls, le = sentence_line_ranges[0][0], sentence_line_ranges[-1][1]
-                    chunks.append(
-                        Chunk(
-                            text=text,
-                            chunk_index=chunk_idx,
-                            page_number=page.page_number,
-                            line_start=ls,
-                            line_end=le,
-                        )
-                    )
-                    chunk_idx += 1
-                    current_sentences = []
-                    current_len = 0
-                    sentence_line_ranges = []
-
-                # Hard-split the long sentence
-                for start in range(0, sent_len, chunk_size - overlap_chars):
-                    piece = sent[start : start + chunk_size]
-                    if not piece.strip():
-                        continue
-                    piece_lines = piece.count("\n") + 1
-                    chunks.append(
-                        Chunk(
-                            text=piece,
-                            chunk_index=chunk_idx,
-                            page_number=page.page_number,
-                            line_start=line_cursor,
-                            line_end=line_cursor + piece_lines - 1,
-                        )
-                    )
-                    chunk_idx += 1
-                    line_cursor += piece_lines
-                continue
-
-            # Normal accumulation
-            if current_len + sent_len + 1 > chunk_size and current_sentences:
-                # Flush
-                text = " ".join(current_sentences)
-                ls, le = sentence_line_ranges[0][0], sentence_line_ranges[-1][1]
-                chunks.append(
-                    Chunk(
-                        text=text,
-                        chunk_index=chunk_idx,
-                        page_number=page.page_number,
-                        line_start=ls,
-                        line_end=le,
-                    )
-                )
-                chunk_idx += 1
-
-                # Carry overlap sentences forward
-                overlap_sentences: List[str] = []
-                overlap_ranges: List[Tuple[int, int]] = []
-                overlap_len = 0
-                for s, r in zip(reversed(current_sentences), reversed(sentence_line_ranges)):
-                    if overlap_len + len(s) > overlap_chars:
-                        break
-                    overlap_sentences.insert(0, s)
-                    overlap_ranges.insert(0, r)
-                    overlap_len += len(s) + 1
-                current_sentences = overlap_sentences
-                sentence_line_ranges = overlap_ranges
-                current_len = sum(len(s) for s in current_sentences) + max(
-                    0, len(current_sentences) - 1
-                )
-
-            current_sentences.append(sent)
-            sentence_line_ranges.append((line_cursor, line_cursor + sent_line_count - 1))
-            current_len += sent_len + (1 if current_len > 0 else 0)
-            line_cursor += sent_line_count
-
-        # Flush remaining
-        if current_sentences:
-            text = " ".join(current_sentences)
-            ls, le = sentence_line_ranges[0][0], sentence_line_ranges[-1][1]
+        for passage in split_page(page.text, chunk_size, overlap_chars):
             chunks.append(
                 Chunk(
-                    text=text,
-                    chunk_index=chunk_idx,
+                    text=passage.text,
+                    chunk_index=len(chunks),
                     page_number=page.page_number,
-                    line_start=ls,
-                    line_end=le,
+                    line_start=passage.line_start,
+                    line_end=passage.line_end,
                 )
             )
-            chunk_idx += 1
-
     return chunks
 
 
