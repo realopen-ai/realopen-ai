@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import io
 import json
 import logging
 import os
@@ -10,10 +11,12 @@ import time
 from pathlib import Path
 from app.services.documents import ocr
 from app.services.documents.file_check import DAMAGED, READ_AS, UnreadableFile, check_file
-from app.services.documents.pdf_images import each_page, is_empty, shown_pictures
-from app.services.retrieval.rag import extract_content_async
+from app.services.documents.pdf_images import MAX_PICTURES, each_page, is_empty, shown_pictures
+from app.services.documents.page_pictures import cut_pictures
+from app.services.retrieval.rag import ExtractedImage, extract_content_async
 from app.services.artifacts.sources import sections_for
 import fitz
+from PIL import Image
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +56,14 @@ def _is_scan(page) -> bool:
         else:
             shown += len(span["chars"])
     return hidden > 9 * shown
+
+
+def _pixels(data: bytes) -> int:
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            return image.width * image.height
+    except Exception:
+        return 0
 
 
 def _scanned_picture(pdf, page) -> bytes | None:
@@ -156,7 +167,7 @@ async def extract(
     if draft:
         scans.clear()
     result = await extract_content_async(buf, filename)
-    methods, warnings, words = {}, [], {}
+    methods, warnings, words, cut = {}, [], {}, {}
     if filename.lower().endswith(".pdf"):
 
         def render(page_number):
@@ -221,6 +232,11 @@ async def extract(
                         page.text = text
                         methods[number] = "ocr"
                         words[number] = recognized.words
+                    if number in pictures and len(page.text.strip()) >= _CAPTION_CHARACTERS:
+                        # The page itself is not described when it has its text.
+                        cut[number] = await asyncio.to_thread(
+                            cut_pictures, picture, recognized.words
+                        )
                 except Exception as exc:
                     # An unavailable OCR engine must not destroy native extraction.
                     if len(stored.strip()) < _CAPTION_CHARACTERS:
@@ -243,9 +259,19 @@ async def extract(
     kept = [
         image for image in result.images if not (image.fills_page and image.page_number in read)
     ]
-    result.images = await asyncio.to_thread(
+    kept += [
+        ExtractedImage(page_number=number, image_bytes=data, format_hint="JPEG")
+        for number in sorted(cut)
+        for data in cut[number]
+    ]
+    shown = await asyncio.to_thread(
         lambda: [image for image in kept if not is_empty(image.image_bytes)]
     )
+    if cut:
+        # With too many, the largest say the most, and come from the whole document.
+        shown = sorted(shown, key=lambda image: _pixels(image.image_bytes), reverse=True)
+        shown = sorted(shown[:MAX_PICTURES], key=lambda image: image.page_number)
+    result.images = shown
     ext = Path(filename).suffix.lower()
     ext = f".{READ_AS[ext[1:]]}" if ext[1:] in READ_AS else ext
     sections = []
