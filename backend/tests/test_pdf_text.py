@@ -148,3 +148,28 @@ def test_the_older_readers_take_over(monkeypatch):
 def test_a_broken_file_is_an_error():
     with pytest.raises(Exception):
         extract_content(b"not a pdf", "a.pdf")
+
+
+def test_tables_are_only_searched_on_pages_with_lines(monkeypatch):
+    document = pymupdf.open()
+    document.new_page().insert_text((50, 50), "Only words here")
+    page = document.new_page()
+    # One single drawing can hold the whole grid.
+    grid = page.new_shape()
+    for x in (50, 150, 250):
+        grid.draw_line((x, 50), (x, 110))
+    for y in (50, 80, 110):
+        grid.draw_line((50, y), (250, y))
+    grid.finish()
+    grid.commit()
+    for x, y, text in [(60, 70, "Item"), (160, 70, "Price"), (60, 100, "Tea"), (160, 100, "4")]:
+        page.insert_text((x, y), text)
+    searched = []
+    find = pdf_text._find_tables
+    monkeypatch.setattr(
+        pdf_text, "_find_tables", lambda page: searched.append(page.page_number) or find(page)
+    )
+    first, second = pdf_text.pdf_pages(document.tobytes())
+    assert searched == [2]
+    assert first == "Only words here"
+    assert second.splitlines() == ["| Item | Price |", "| --- | --- |", "| Tea | 4 |"]
