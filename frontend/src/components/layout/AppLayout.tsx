@@ -58,7 +58,7 @@ function TerminalLoader() {
   const t = useT();
   return (
     <div className="flex items-center justify-center h-full bg-terminal-bg">
-      <div className="flex items-center gap-2 text-muted-foreground/70">
+      <div className="flex items-center gap-2 text-muted-foreground">
         <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
         <span className="text-[12px]">{t("panel.loadingTerminal")}</span>
       </div>
@@ -244,14 +244,14 @@ export function AppLayout() {
           </div>
         )}
         {showProjectsPage && (
-          <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
+          <div className="absolute inset-0 z-30 overflow-y-auto bg-background [scrollbar-gutter:stable]">
             <ErrorBoundary resetKey={pathname}>
               <ProjectsPage />
             </ErrorBoundary>
           </div>
         )}
         {showAutomationsPage && (
-          <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
+          <div className="absolute inset-0 z-30 overflow-y-auto bg-background [scrollbar-gutter:stable]">
             <ErrorBoundary resetKey={pathname}>
               <AutomationsPage />
             </ErrorBoundary>
@@ -367,8 +367,15 @@ export function AppLayout() {
             </Panel>
           </Group>
 
-          {!panelOpen && !fullWidthPage && (
-            <div className="flex shrink-0 items-start justify-center pt-2 pe-1 ps-0.5">
+          {!panelOpen && !fullWidthPage && !showBrainPage && (
+            <div
+              className={
+                hideChatPage
+                  ? // Floats, so these pages keep the same width as the others.
+                    "absolute end-3 top-2 z-30"
+                  : "flex shrink-0 items-start justify-center pt-2 pe-1 ps-0.5"
+              }
+            >
               <RightPanelToggle />
             </div>
           )}

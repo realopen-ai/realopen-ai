@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { VideoCaptionControls } from "./VideoCaptionControls";
@@ -20,6 +22,7 @@ import {
   Trash2,
   Upload,
   WandSparkles,
+  Settings,
 } from "lucide-react";
 import {
   videoClient,
@@ -42,12 +45,25 @@ import { confirmDialog } from "@/lib/appDialogs";
 import { jobText } from "@/lib/jobText";
 import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/primitives";
 import { TrimControls } from "./TrimControls";
 import { VideoCropEditor } from "./VideoCropEditor";
+import {
+  studioColumns,
+  StudioEmpty,
+  StudioError,
+  StudioPreviewHeader,
+  StudioScroll,
+  StudioToolbar,
+  StudioViewSwitch,
+} from "./StudioFrame";
+import { Select } from "@/components/ui/select";
+import { imageItems, videoItems } from "@/lib/studioMedia";
+import { MediaPicker } from "./MediaPicker";
+import { ModelDot } from "./ModelDot";
 import { useT } from "@/store/settingsStore";
-const field =
-  "w-full min-w-0 rounded-lg border border-border/70 bg-background/70 px-3 py-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const panel = "space-y-3 rounded-2xl border border-border/70 bg-card p-3.5";
+const field = cn(fieldClass, "w-full min-w-0 py-2");
+const panel = "space-y-3 rounded-2xl border border-border/70 bg-card p-4";
 const initial: VideoEdit = {
   start: 0,
   end: null,
@@ -138,25 +154,23 @@ function CleanUpControls({
   ] as const;
   return (
     <section className={panel}>
-      <h3 className="text-xs font-medium">{t("studio.video.cleanUp")}</h3>
+      <h3 className="text-[13.5px] font-medium">{t("studio.video.cleanUp")}</h3>
       <div className="grid grid-cols-2 gap-2">
         {controls.map(([name, value]) => (
           <label key={name} className="block text-xs">
             {t(`studio.video.${name}`)}
-            <select
-              className={`${field} mt-1`}
+            <Select
+              className="mt-1"
               value={value}
-              onChange={(event) => {
+              onValueChange={(strength) => {
                 setTime(position);
-                onChange({ [name]: event.target.value as VideoStrength });
+                onChange({ [name]: strength });
               }}
-            >
-              {strengths.map((strength) => (
-                <option key={strength} value={strength}>
-                  {t(`studio.video.strength.${strength}`)}
-                </option>
-              ))}
-            </select>
+              options={strengths.map((strength) => ({
+                value: strength,
+                label: t(`studio.video.strength.${strength}`),
+              }))}
+            />
           </label>
         ))}
       </div>
@@ -475,37 +489,9 @@ export function VideoStudio({ active }: { active: boolean }) {
     setImageId("");
   }
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-360 space-y-3 px-4 py-4 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Film className="size-4 text-muted-foreground" />
-            <h2 className="text-sm font-medium">{t("studio.video.title")}</h2>
-            <div className="ms-2 flex rounded-lg bg-secondary/60 p-0.5">
-              {(["generate", "extend", "edit"] as const).map((mode) => (
-                <Button
-                  key={mode}
-                  size="xs"
-                  variant={workspace === mode ? "secondary" : "ghost"}
-                  aria-pressed={workspace === mode}
-                  onClick={() => {
-                    if (
-                      mode === "extend" &&
-                      selected &&
-                      canExtendVideo(selected)
-                    )
-                      beginExtension(selected);
-                    else {
-                      setWorkspace(mode);
-                      if (mode === "extend") setMobile("controls");
-                    }
-                  }}
-                >
-                  {t(`studio.video.${mode}`)}
-                </Button>
-              ))}
-            </div>
-          </div>
+    <div className="flex h-full min-h-0 flex-col">
+      <StudioToolbar
+        aside={
           <Button
             size="xs"
             variant="ghost"
@@ -515,28 +501,38 @@ export function VideoStudio({ active }: { active: boolean }) {
             <RefreshCw />
             {t("studio.refresh")}
           </Button>
-        </div>
-        {error && (
-          <p
-            role="alert"
-            className="rounded-xl border border-danger/30 p-3 text-xs text-danger"
-          >
-            {error}
-          </p>
-        )}
-        <div className="flex gap-1 lg:hidden">
-          {(["controls", "preview"] as const).map((tab) => (
-            <Button
-              key={tab}
-              variant={mobile === tab ? "secondary" : "ghost"}
-              size="sm"
-              onClick={() => setMobile(tab)}
-            >
-              {t(`studio.video.${tab}`)}
-            </Button>
-          ))}
-        </div>
-        <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_220px]">
+        }
+      >
+        <h2 className="sr-only">{t("studio.video.title")}</h2>
+        <SegmentedControl
+          ariaLabel={t("studio.video.title")}
+          value={workspace}
+          onChange={(mode) => {
+            if (mode === "extend" && selected && canExtendVideo(selected))
+              beginExtension(selected);
+            else {
+              setWorkspace(mode);
+              if (mode === "extend") setMobile("controls");
+            }
+          }}
+          options={(["generate", "extend", "edit"] as const).map((value) => ({
+            value,
+            label: t(`studio.video.${value}`),
+          }))}
+        />
+      </StudioToolbar>
+      <StudioScroll>
+        <StudioViewSwitch
+          label={t("studio.view")}
+          value={mobile}
+          onChange={setMobile}
+          options={(["controls", "preview"] as const).map((value) => ({
+            value,
+            label: t(`studio.video.${value}`),
+          }))}
+        />
+        {error && <StudioError>{error}</StudioError>}
+        <div className={studioColumns}>
           <div
             className={`${mobile === "preview" ? "hidden" : ""} space-y-3 lg:block`}
           >
@@ -576,28 +572,21 @@ export function VideoStudio({ active }: { active: boolean }) {
                       </p>
                     )}
                     <label className="block space-y-2 text-xs font-medium">
-                      <span>{t("studio.video.extendSource")}</span>
-                      <select
-                        className={field}
-                        value={selected?.id || ""}
+                      <span className="block">
+                        {t("studio.video.extendSource")}
+                      </span>
+                      <MediaPicker
                         aria-label={t("studio.video.extendSource")}
-                        onChange={(event) => {
+                        placeholder={t("studio.video.chooseVideo")}
+                        value={selected?.id}
+                        items={videoItems(extensionSources)}
+                        onSelect={(id) => {
                           const asset = extensionSources.find(
-                            (item) => item.id === event.target.value,
+                            (item) => item.id === id,
                           );
                           if (asset) beginExtension(asset);
                         }}
-                      >
-                        <option value="">
-                          {t("studio.video.chooseVideo")}
-                        </option>
-                        {extensionSources.map((asset) => (
-                          <option key={asset.id} value={asset.id}>
-                            {asset.name.slice(0, 60)} ·{" "}
-                            {asset.duration.toFixed(2)}s
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </label>
                     <p className="text-[11px] text-muted-foreground">
                       {t("studio.video.extendHelp")}
@@ -617,10 +606,10 @@ export function VideoStudio({ active }: { active: boolean }) {
                 ) : (
                   <section className={panel}>
                     <div className="flex items-center justify-between">
-                      <h3 className="text-xs font-medium">
+                      <h3 className="text-[13.5px] font-medium">
                         {t("studio.video.startingImage")}
                       </h3>
-                      <span className="text-[10px] text-muted-foreground">
+                      <span className="text-[11px] text-muted-foreground">
                         1152 × 720 · 24 fps
                       </span>
                     </div>
@@ -646,22 +635,19 @@ export function VideoStudio({ active }: { active: boolean }) {
                         }}
                       />
                     </label>
-                    <select
-                      aria-label={t("studio.video.libraryImage")}
-                      className={field}
+                    <MediaPicker
+                      placeholder={t("studio.video.libraryImage")}
                       value={imageId}
-                      onChange={(e) => {
-                        setImageId(e.target.value);
+                      items={imageItems(images)}
+                      onSelect={(id) => {
+                        setImageId(id);
                         setImage("");
                       }}
-                    >
-                      <option value="">{t("studio.video.libraryImage")}</option>
-                      {images.map((i) => (
-                        <option key={i.id} value={i.id}>
-                          {i.prompt.slice(0, 65)}
-                        </option>
-                      ))}
-                    </select>
+                      onClear={() => {
+                        setImageId("");
+                        setImage("");
+                      }}
+                    />
                     <p className="text-[11px] text-muted-foreground">
                       {t("studio.video.centerCrop")}
                     </p>
@@ -701,7 +687,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                     <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-2 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                       <SlidersHorizontal className="size-3.5" />
                       <span className="flex-1">{t("images.advanced")}</span>
-                      <span className="text-[10px] tabular-nums">
+                      <span className="text-[11px] tabular-nums">
                         {chosenModel?.steps ?? 8} ·{" "}
                         {draft.random ? t("images.randomSeed") : draft.seed}
                       </span>
@@ -713,7 +699,6 @@ export function VideoStudio({ active }: { active: boolean }) {
                     >
                       <label className="flex items-center gap-2 text-[11px] text-foreground">
                         <input
-                          className="accent-primary"
                           type="checkbox"
                           checked={draft.random}
                           onChange={(event) =>
@@ -764,26 +749,44 @@ export function VideoStudio({ active }: { active: boolean }) {
                   {modelChoices && modelChoices.length > 0 && (
                     <>
                       <label className="block space-y-1 text-xs">
-                        <span>{t("studio.video.model")}</span>
-                        <select
-                          className={field}
+                        <span className="block">{t("studio.video.model")}</span>
+                        <Select
                           aria-label={t("studio.video.model")}
                           value={chosenModel?.id || ""}
                           disabled={busy}
-                          onChange={(event) =>
-                            setDraft({ ...draft, model: event.target.value })
+                          onValueChange={(model) =>
+                            setDraft({ ...draft, model })
                           }
-                        >
-                          {modelChoices.map((model) => (
-                            <option
-                              key={model.id}
-                              value={model.id}
-                              disabled={!model.eligible}
-                            >
-                              {model.label}
-                            </option>
-                          ))}
-                        </select>
+                          options={modelChoices.map((model) => ({
+                            value: model.id,
+                            label: model.label,
+                            disabled: !model.eligible,
+                            icon: (
+                              <ModelDot
+                                state={
+                                  !model.eligible
+                                    ? "unavailable"
+                                    : model.installed
+                                      ? "ready"
+                                      : "missing"
+                                }
+                              />
+                            ),
+                            description: model.eligible
+                              ? [
+                                  t(
+                                    model.installed
+                                      ? "studio.modelInstalled"
+                                      : "images.notInstalled",
+                                  ),
+                                  t("studio.modelSteps", {
+                                    count: model.steps,
+                                  }),
+                                  model.precision,
+                                ].join(" · ")
+                              : model.reason || t("studio.video.hardware"),
+                          }))}
+                        />
                       </label>
                       <p className="text-[11px] text-muted-foreground">
                         {t(
@@ -853,8 +856,8 @@ export function VideoStudio({ active }: { active: boolean }) {
                     </p>
                   )}
                   <Button
-                    size="xs"
-                    variant="ghost"
+                    size="sm"
+                    variant="outline"
                     onClick={() =>
                       window.dispatchEvent(
                         new CustomEvent("realopen-open-settings", {
@@ -863,68 +866,72 @@ export function VideoStudio({ active }: { active: boolean }) {
                       )
                     }
                   >
+                    <Settings />
                     {t("studio.video.models")}
                   </Button>
                 </section>
-                <Button
-                  className="w-full"
-                  disabled={
-                    busy ||
-                    !ready ||
-                    (workspace === "extend"
-                      ? !selected || !canExtendVideo(selected, draft.seconds)
-                      : !image && !imageId) ||
-                    !draft.prompt.trim() ||
-                    !seedValid ||
-                    !durationValid ||
-                    pending.length >= 8
-                  }
-                  onClick={() =>
-                    void action(async () => {
-                      const job =
-                        workspace === "extend" && selected
-                          ? await videoClient.extend({
-                              source_id: selected.id,
-                              model: chosenModel?.id,
-                              prompt: draft.prompt,
-                              seconds: draft.seconds,
-                              seed: draft.random ? null : Number(draft.seed),
-                            })
-                          : await videoClient.generate({
-                              model: chosenModel?.id,
-                              prompt: draft.prompt,
-                              ...(image
-                                ? { image: image.split(",")[1] }
-                                : { image_id: imageId }),
-                              seconds: draft.seconds,
-                              seed: draft.random ? null : Number(draft.seed),
-                            });
-                      submitted.current = {
-                        id: job.id,
-                        selected,
-                        options,
-                        trim,
-                      };
-                      await videoQueue.refresh();
-                      setMobile("preview");
-                    })
-                  }
-                >
-                  {busy ? (
-                    <Loader2 className="animate-spin" />
-                  ) : pending.length > 0 ? (
-                    <ListPlus />
-                  ) : (
-                    <WandSparkles />
-                  )}
-                  {t(
-                    pending.length > 0
-                      ? "studio.video.addToQueue"
-                      : workspace === "extend"
-                        ? "studio.video.extend"
-                        : "studio.video.generate",
-                  )}
-                </Button>
+                <div className="sticky bottom-0 z-10 bg-background pb-3 pt-2">
+                  {" "}
+                  <Button
+                    className="h-10 w-full disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100"
+                    disabled={
+                      busy ||
+                      !ready ||
+                      (workspace === "extend"
+                        ? !selected || !canExtendVideo(selected, draft.seconds)
+                        : !image && !imageId) ||
+                      !draft.prompt.trim() ||
+                      !seedValid ||
+                      !durationValid ||
+                      pending.length >= 8
+                    }
+                    onClick={() =>
+                      void action(async () => {
+                        const job =
+                          workspace === "extend" && selected
+                            ? await videoClient.extend({
+                                source_id: selected.id,
+                                model: chosenModel?.id,
+                                prompt: draft.prompt,
+                                seconds: draft.seconds,
+                                seed: draft.random ? null : Number(draft.seed),
+                              })
+                            : await videoClient.generate({
+                                model: chosenModel?.id,
+                                prompt: draft.prompt,
+                                ...(image
+                                  ? { image: image.split(",")[1] }
+                                  : { image_id: imageId }),
+                                seconds: draft.seconds,
+                                seed: draft.random ? null : Number(draft.seed),
+                              });
+                        submitted.current = {
+                          id: job.id,
+                          selected,
+                          options,
+                          trim,
+                        };
+                        await videoQueue.refresh();
+                        setMobile("preview");
+                      })
+                    }
+                  >
+                    {busy ? (
+                      <Loader2 className="animate-spin" />
+                    ) : pending.length > 0 ? (
+                      <ListPlus />
+                    ) : (
+                      <WandSparkles />
+                    )}
+                    {t(
+                      pending.length > 0
+                        ? "studio.video.addToQueue"
+                        : workspace === "extend"
+                          ? "studio.video.extend"
+                          : "studio.video.generate",
+                    )}
+                  </Button>
+                </div>
               </>
             ) : (
               <>
@@ -1008,22 +1015,17 @@ export function VideoStudio({ active }: { active: boolean }) {
                       </p>
                       <label className="block text-xs">
                         {t("studio.video.exportSpeed")}
-                        <select
-                          className={`${field} mt-1`}
+                        <Select
+                          className="mt-1"
                           value={options.speed}
-                          onChange={(e) =>
-                            setOptions({
-                              ...options,
-                              speed: Number(e.target.value),
-                            })
+                          onValueChange={(speed) =>
+                            setOptions({ ...options, speed })
                           }
-                        >
-                          {[0.5, 1, 1.5, 2].map((n) => (
-                            <option key={n} value={n}>
-                              {n}×
-                            </option>
-                          ))}
-                        </select>
+                          options={[0.5, 1, 1.5, 2].map((value) => ({
+                            value,
+                            label: `${value}×`,
+                          }))}
+                        />
                       </label>
                       <p className="text-[11px] text-muted-foreground">
                         {t("studio.video.speedHint")}
@@ -1037,7 +1039,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                     />
                     {selected && (
                       <CleanUpControls
-                        key={selected.id}
+                        key={`cleanupcontrols-${selected.id}`}
                         asset={selected.id}
                         position={position}
                         denoise={options.denoise ?? "off"}
@@ -1050,47 +1052,47 @@ export function VideoStudio({ active }: { active: boolean }) {
                     <section className={panel}>
                       <label className="block text-xs">
                         {t("studio.video.audio")}
-                        <select
-                          className={`${field} mt-1`}
+                        <Select
+                          className="mt-1"
                           value={options.audio}
-                          onChange={(e) =>
+                          onValueChange={(audio) =>
                             setOptions({
                               ...options,
-                              audio: e.target.value as VideoEdit["audio"],
+                              audio,
                               audio_clip_id: null,
                               audio_upload_id: null,
                             })
                           }
-                        >
-                          {["keep", "mute", "replace"].map((v) => (
-                            <option key={v} value={v}>
-                              {t(`studio.video.audio.${v}`)}
-                            </option>
-                          ))}
-                        </select>
+                          options={(["keep", "mute", "replace"] as const).map(
+                            (value) => ({
+                              value,
+                              label: t(`studio.video.audio.${value}`),
+                            }),
+                          )}
+                        />
                       </label>
                       {options.audio === "replace" && (
                         <>
-                          <select
+                          <Select
                             aria-label={t("studio.video.speech")}
-                            className={field}
                             value={options.audio_clip_id || ""}
-                            onChange={(e) => {
+                            onValueChange={(id) => {
                               setOptions({
                                 ...options,
-                                audio_clip_id: e.target.value || null,
+                                audio_clip_id: id || null,
                                 audio_upload_id: null,
                               });
                               setReplacementName("");
                             }}
-                          >
-                            <option value="">{t("studio.video.speech")}</option>
-                            {audio.map((a) => (
-                              <option key={a.id} value={a.id}>
-                                {a.text.slice(0, 65)}
-                              </option>
-                            ))}
-                          </select>
+                            options={[
+                              { value: "", label: t("studio.video.speech") },
+                              ...audio.map((a) => ({
+                                value: a.id,
+                                label: a.text,
+                                description: `${a.duration.toFixed(1)}s`,
+                              })),
+                            ]}
+                          />
                           <label className="block cursor-pointer rounded-lg border border-border p-2 text-xs">
                             {replacementName || t("studio.video.uploadAudio")}
                             <input
@@ -1128,7 +1130,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                       )}
                     </section>
                     <VideoCaptionControls
-                      key={selected.id}
+                      key={`captions-${selected.id}`}
                       value={options.captions ?? null}
                       duration={selected.duration}
                       capabilities={config?.captions}
@@ -1152,22 +1154,19 @@ export function VideoStudio({ active }: { active: boolean }) {
                       <div className="flex gap-2">
                         <label className="min-w-0 flex-1 text-xs">
                           {t("studio.video.quality")}
-                          <select
-                            className={`${field} mt-1`}
+                          <Select
+                            className="mt-1"
                             value={options.quality}
-                            onChange={(e) =>
-                              setOptions({
-                                ...options,
-                                quality: e.target.value as VideoEdit["quality"],
-                              })
+                            onValueChange={(quality) =>
+                              setOptions({ ...options, quality })
                             }
-                          >
-                            {["high", "balanced"].map((v) => (
-                              <option key={v} value={v}>
-                                {t(`studio.video.${v}`)}
-                              </option>
-                            ))}
-                          </select>
+                            options={(["high", "balanced"] as const).map(
+                              (value) => ({
+                                value,
+                                label: t(`studio.video.${value}`),
+                              }),
+                            )}
+                          />
                         </label>
                       </div>
                       <p className="text-[11px] text-muted-foreground">
@@ -1223,20 +1222,17 @@ export function VideoStudio({ active }: { active: boolean }) {
           <div
             className={`${mobile === "controls" ? "hidden" : ""} min-w-0 space-y-3 lg:block`}
           >
-            <section className={`${panel} min-h-72`}>
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-medium">
-                  {t("studio.video.preview")}
-                </h3>
+            <section className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+              <StudioPreviewHeader title={t("studio.video.preview")}>
                 {selected && (
-                  <span className="text-[11px] tabular-nums text-muted-foreground">
+                  <span className="ms-auto text-[11px] tabular-nums text-muted-foreground">
                     {selected.width} × {selected.height} ·{" "}
                     {selected.duration.toFixed(2)}s
                   </span>
                 )}
-              </div>
+              </StudioPreviewHeader>
               {selected ? (
-                <>
+                <div className="space-y-3 p-4">
                   {crop ? (
                     <VideoCropEditor
                       asset={selected}
@@ -1248,7 +1244,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                     />
                   ) : (
                     <VideoPlayer
-                      key={selected.id}
+                      key={`videoplayer-${selected.id}`}
                       src={selected.media_url}
                       label={selected.name}
                       shortcutsEnabled={active}
@@ -1263,7 +1259,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                       }
                       overlay={(container) => (
                         <VideoCaptionPreview
-                          key={selected.id}
+                          key={`preview-${selected.id}`}
                           container={container}
                           value={
                             workspace === "edit"
@@ -1342,19 +1338,17 @@ export function VideoStudio({ active }: { active: boolean }) {
                     <span className="text-xs font-medium text-muted-foreground">
                       {t("studio.video.frameSnapshot")}
                     </span>
-                    <select
+                    <Select
+                      size="sm"
+                      className="w-auto min-w-20"
                       aria-label={t("studio.video.frameFormat")}
-                      className="rounded border border-border bg-background px-2 py-1 text-xs"
                       value={frameFormat}
-                      onChange={(e) =>
-                        setFrameFormat(
-                          e.target.value === "jpeg" ? "jpeg" : "png",
-                        )
-                      }
-                    >
-                      <option value="png">PNG</option>
-                      <option value="jpeg">JPEG</option>
-                    </select>
+                      onValueChange={setFrameFormat}
+                      options={[
+                        { value: "png", label: "PNG" },
+                        { value: "jpeg", label: "JPEG" },
+                      ]}
+                    />
                     <Button asChild size="xs" variant="ghost">
                       <a
                         href={`/api/studio/video/assets/${selected.id}/frame?time=${Math.max(0, Math.min(position, selected.duration - 0.001))}&format=${frameFormat}`}
@@ -1382,16 +1376,13 @@ export function VideoStudio({ active }: { active: boolean }) {
                       {String(selected.recipe.seed ?? "")}
                     </p>
                   )}
-                </>
+                </div>
               ) : (
-                <div className="flex min-h-60 flex-col items-center justify-center gap-3 text-center">
-                  <Film className="size-9 text-muted-foreground/50" />
-                  <h3 className="text-sm font-medium">
-                    {t("studio.video.emptyTitle")}
-                  </h3>
-                  <p className="max-w-sm text-xs text-muted-foreground">
-                    {t("studio.video.emptyHint")}
-                  </p>
+                <StudioEmpty
+                  icon={Film}
+                  title={t("studio.video.emptyTitle")}
+                  hint={t("studio.video.emptyHint")}
+                >
                   {workspace === "generate" && imagePreview && (
                     <img
                       src={imagePreview}
@@ -1399,12 +1390,12 @@ export function VideoStudio({ active }: { active: boolean }) {
                       className="max-h-44 rounded-lg"
                     />
                   )}
-                </div>
+                </StudioEmpty>
               )}
             </section>
             {pending.length > 0 && (
               <section className={panel}>
-                <h3 className="text-xs font-medium">
+                <h3 className="text-[13.5px] font-medium">
                   {t("studio.video.processing")}
                 </h3>
                 {pending.map((job) => (
@@ -1449,7 +1440,9 @@ export function VideoStudio({ active }: { active: boolean }) {
               ))}
           </div>
           <aside className={`${panel} self-start lg:col-span-2 xl:col-span-1`}>
-            <h3 className="text-xs font-medium">{t("studio.video.history")}</h3>
+            <h3 className="text-[13.5px] font-medium">
+              {t("studio.video.history")}
+            </h3>
             {!assets.length && (
               <p className="text-xs text-muted-foreground">
                 {t("studio.video.historyEmpty")}
@@ -1472,7 +1465,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                   />
                   <div className="space-y-1 p-2">
                     <p className="line-clamp-2 text-xs">{v.name}</p>
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-[11px] text-muted-foreground">
                       {v.duration.toFixed(1)}s · {v.width} × {v.height}
                     </p>
                   </div>
@@ -1496,7 +1489,7 @@ export function VideoStudio({ active }: { active: boolean }) {
             )}
           </aside>
         </div>
-      </div>
+      </StudioScroll>
     </div>
   );
 }

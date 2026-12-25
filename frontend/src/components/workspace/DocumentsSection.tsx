@@ -1,3 +1,5 @@
+import { SearchField, Toolbar } from "@/components/ui/Toolbar";
+import { Select } from "@/components/ui/select";
 import { FileButton } from "@/components/ui/FileButton";
 import { digestText } from "@/lib/digestProgress";
 import { errorText } from "@/lib/errorText";
@@ -7,7 +9,6 @@ import { useSearchParams } from "react-router-dom";
 import { getDocument } from "@/api/documentsClient";
 import {
   Upload,
-  Search,
   Download,
   Trash2,
   Globe,
@@ -22,9 +23,7 @@ import {
   AlertCircle,
   FolderOpen,
   Files,
-  ChevronDown,
 } from "lucide-react";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { EmptyState, FilterChip } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
@@ -729,9 +728,6 @@ function ScopeDialog({
 
 // ─── DocumentsSection ─────────────────────────────────────────────────
 
-const selectClass =
-  "h-9 cursor-pointer appearance-none rounded-lg border border-border/60 bg-transparent ps-2.5 pe-7 text-[13px] text-foreground outline-none transition-colors focus:border-primary/50";
-
 export function DocumentsSection() {
   const [searchParams, setSearchParams] = useSearchParams();
   useT();
@@ -936,79 +932,56 @@ export function DocumentsSection() {
     <div ref={rootRef} className="flex h-full flex-col">
       {isDropping && <DropHint className="fixed inset-4 z-100" />}
       {/* Toolbar */}
-      <div className="shrink-0 px-6 pt-5 lg:px-10">
-        <div className="mx-auto w-full max-w-300 space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Search */}
-            <div className="relative min-w-45 flex-1">
-              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/80" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t("workspace.documents.search")}
-                className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-3 text-[13.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/80 focus:border-primary/50"
-              />
-            </div>
-
+      <div className="shrink-0 overflow-hidden pb-1 pt-5 [scrollbar-gutter:stable]">
+        <div className="mx-auto w-full max-w-300 space-y-3 px-6 lg:px-10">
+          <Toolbar
+            count={t(
+              filtered.length === 1
+                ? "workspace.documents.count"
+                : "workspace.documents.countPlural",
+              { count: filtered.length },
+            )}
+            actions={
+              <Button onClick={openUpload}>
+                <Upload />
+                {t("workspace.documents.upload")}
+              </Button>
+            }
+          >
+            <SearchField
+              className="max-sm:basis-full"
+              value={search}
+              onChange={setSearch}
+              label={t("workspace.documents.search")}
+            />
             {/* Scope filter */}
-            <div className="relative">
-              <ChevronDown className="pointer-events-none absolute end-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/80" />
-              <select
-                value={filterScope}
-                onChange={(e) =>
-                  setFilterScope(e.target.value as "all" | DocumentScope)
-                }
-                className={selectClass}
-                title={t("workspace.documents.filterScope")}
-              >
-                <option value="all">
-                  {t("workspace.documents.allScopes")}
-                </option>
-                <option value="public">
-                  {t("workspace.documents.public")}
-                </option>
-                <option value="private">
-                  {t("workspace.documents.private")}
-                </option>
-              </select>
-            </div>
+            <Select<"all" | DocumentScope>
+              className="w-auto"
+              value={filterScope}
+              onValueChange={setFilterScope}
+              aria-label={t("workspace.documents.filterScope")}
+              options={[
+                { value: "all", label: t("workspace.documents.allScopes") },
+                { value: "public", label: t("workspace.documents.public") },
+                { value: "private", label: t("workspace.documents.private") },
+              ]}
+            />
 
             {/* Sort */}
-            <div className="relative">
-              <ChevronDown className="pointer-events-none absolute end-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/80" />
-              <select
-                value={sortKey}
-                onChange={(e) => setSortKey(e.target.value as SortKey)}
-                className={selectClass}
-                title={t("workspace.documents.sortOrder")}
-              >
-                {SORT_OPTIONS.map((o) => (
-                  <option key={o.key} value={o.key}>
-                    {t(`workspace.documents.sort.${o.key}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex-1" />
-
-            <div className="text-xs text-muted-foreground">
-              {t(
-                filtered.length === 1
-                  ? "workspace.documents.count"
-                  : "workspace.documents.countPlural",
-                { count: filtered.length },
-              )}
-            </div>
-
-            <Button size="sm" onClick={openUpload}>
-              <Upload />
-              {t("workspace.documents.upload")}
-            </Button>
-          </div>
+            <Select<SortKey>
+              className="w-auto"
+              value={sortKey}
+              onValueChange={setSortKey}
+              aria-label={t("workspace.documents.sortOrder")}
+              options={SORT_OPTIONS.map((o) => ({
+                value: o.key,
+                label: t(`workspace.documents.sort.${o.key}`),
+              }))}
+            />
+          </Toolbar>
 
           {/* Type filter chips */}
-          <div className="flex flex-wrap gap-1">
+          <div className="scrollbar-none flex gap-1 overflow-x-auto">
             {TYPE_GROUPS.map((g) => (
               <FilterChip
                 key={g.key}
@@ -1023,7 +996,7 @@ export function DocumentsSection() {
       </div>
 
       {/* Document card grid */}
-      <ScrollArea className="min-h-0 flex-1">
+      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <div className="mx-auto w-full max-w-300 px-6 pb-16 pt-4 lg:px-10">
           {(error || loadError) && (
             <div
@@ -1088,7 +1061,7 @@ export function DocumentsSection() {
             </div>
           )}
         </div>
-      </ScrollArea>
+      </div>
 
       {/* Detail modal */}
       {detailDoc && (

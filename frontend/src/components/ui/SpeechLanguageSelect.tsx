@@ -1,4 +1,5 @@
-import { useMemo, type SelectHTMLAttributes } from "react";
+import { Select } from "@/components/ui/select";
+import { useMemo } from "react";
 import {
   speechLanguageName,
   speechLanguageOptions,
@@ -14,30 +15,33 @@ export function SpeechLanguageSelect({
 }: {
   value: SpeechLanguage;
   onValueChange: (value: SpeechLanguage) => void;
-} & Omit<SelectHTMLAttributes<HTMLSelectElement>, "value" | "onChange">) {
+  disabled?: boolean;
+  size?: "default" | "sm";
+  className?: string;
+}) {
   const t = useT();
   const language = useSettingsStore((s) => s.language);
   const options = useMemo(() => speechLanguageOptions(language), [language]);
   return (
-    <select
+    <Select
       aria-label={t("speechLanguage.label")}
       {...props}
       value={value}
-      onChange={(event) => onValueChange(event.target.value as SpeechLanguage)}
-    >
-      <option value="app">
-        {t("speechLanguage.app", {
-          language: speechLanguageName(language, language),
-        })}
-      </option>
-      <option value="auto">{t("speechLanguage.auto")}</option>
-      <optgroup label={t("speechLanguage.all")}>
-        {options.map(({ code, name }) => (
-          <option key={code} value={code}>
-            {name}
-          </option>
-        ))}
-      </optgroup>
-    </select>
+      onValueChange={onValueChange}
+      options={[
+        {
+          value: "app",
+          label: t("speechLanguage.app", {
+            language: speechLanguageName(language, language),
+          }),
+        },
+        { value: "auto", label: t("speechLanguage.auto") },
+        ...options.map(({ code, name }) => ({
+          value: code,
+          label: name,
+          group: t("speechLanguage.all"),
+        })),
+      ]}
+    />
   );
 }

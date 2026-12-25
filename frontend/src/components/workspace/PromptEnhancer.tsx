@@ -1,6 +1,8 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Sparkles, Loader2, Undo2 } from "lucide-react";
 import { imagesClient } from "@/api/imagesClient";
 import { Button } from "@/components/ui/button";
@@ -11,6 +13,8 @@ interface Props {
   disabled: boolean;
   onApply: (prompt: string) => void;
   onBusyChange: (busy: boolean) => void;
+  /** More prompt actions, beside the enhance button. */
+  children?: ReactNode;
 }
 
 export function PromptEnhancer({
@@ -18,6 +22,7 @@ export function PromptEnhancer({
   disabled,
   onApply,
   onBusyChange,
+  children,
 }: Props) {
   const t = useT();
   const [busy, setBusy] = useState(false);
@@ -129,6 +134,7 @@ export function PromptEnhancer({
             {t("images.undoPrompt")}
           </Button>
         )}
+        {children}
       </div>
       {error && (
         <p role="alert" className="text-xs text-danger">
@@ -149,7 +155,7 @@ export function PromptEnhancer({
           <textarea
             dir={textDirection(suggestion)}
             id="enhanced-prompt"
-            className="min-h-40 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(fieldClass, "min-h-40 w-full resize-y p-3")}
             maxLength={4000}
             value={suggestion}
             disabled={disabled}

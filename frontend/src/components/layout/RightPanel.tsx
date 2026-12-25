@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { StudySession } from "@/components/learn/StudySession";
 import { QuizSession } from "@/components/learn/QuizSession";
@@ -13,7 +14,6 @@ import {
   Square,
   MonitorPlay,
   ExternalLink,
-  ChevronDown,
   MoreHorizontal,
   X,
 } from "lucide-react";
@@ -366,29 +366,27 @@ export function RightPanel({
         hidden={activeTab !== "code" && activeTab !== "preview"}
         className="flex items-center gap-1.5 border-b border-border/60 px-2 pb-1.5 pt-0.5"
       >
-        <span className="shrink-0 text-[12px] text-muted-foreground/80">
+        <span className="shrink-0 text-[12px] text-muted-foreground">
           {t("workspace.title")}
         </span>
         <div className="relative min-w-0 flex-1">
-          <select
+          <Select
+            size="sm"
             aria-label={t("panel.linkedWorkspace")}
-            className="h-7 w-full cursor-pointer appearance-none truncate rounded-md bg-transparent ps-1.5 pe-5 text-[12.5px] font-medium text-foreground outline-none transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover disabled:pointer-events-none disabled:opacity-50"
+            className="h-7 rounded-md border-transparent bg-transparent px-1.5 text-[12.5px] font-medium hover:border-transparent"
             value={sandboxId ?? ""}
-            onChange={(e) =>
-              conversationId &&
-              e.target.value &&
-              void linkSandbox(e.target.value, conversationId)
-            }
+            onValueChange={(id) => {
+              if (conversationId && id) void linkSandbox(id, conversationId);
+            }}
             disabled={!conversationId || Boolean(activeLifecycle)}
-          >
-            <option value="">{t("panel.noWorkspace")}</option>
-            {sandboxes.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="pointer-events-none absolute end-1 top-1/2 size-3 -translate-y-1/2 text-muted-foreground/70" />
+            options={[
+              { value: "", label: t("panel.noWorkspace") },
+              ...sandboxes.map((item) => ({
+                value: item.id,
+                label: item.name,
+              })),
+            ]}
+          />
         </div>
         {active && activeTone && (
           <StatusDot

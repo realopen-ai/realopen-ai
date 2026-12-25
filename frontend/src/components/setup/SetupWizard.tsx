@@ -1,6 +1,13 @@
+import { fieldClass } from "@/components/ui/field";
 import { LoadError } from "@/components/ui/LoadError";
 import { errorText } from "@/lib/errorText";
-import { useEffect, useCallback, useState } from "react";
+import {
+  useEffect,
+  useCallback,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Monitor,
   Cpu,
@@ -16,7 +23,6 @@ import {
   Bot,
   Image,
   Puzzle,
-  Zap,
   ArrowRight,
   Volume2,
   AudioLines,
@@ -36,6 +42,8 @@ import {
   useT,
   type Language,
 } from "@/store/settingsStore";
+import { Button } from "@/components/ui/button";
+import { cardClass, Switch } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { modelBytes } from "@/lib/format";
 import {
@@ -60,40 +68,79 @@ const STEPS: { key: SetupStep; num: number }[] = [
 
 function StepIndicator({ current }: { current: SetupStep }) {
   const currentIdx = STEPS.findIndex((s) => s.key === current);
+  const label = t("setup.step", {
+    current: currentIdx + 1,
+    count: STEPS.length,
+  });
   return (
-    <div
-      role="img"
-      aria-label={t("setup.step", {
-        current: currentIdx + 1,
-        count: STEPS.length,
-      })}
-      className="flex items-center gap-1 px-2"
-    >
-      {STEPS.map((step, idx) => (
-        <div key={step.key} className="flex items-center gap-1">
+    <div className="w-full">
+      <p className="mb-2 text-xs tabular-nums text-muted-foreground">{label}</p>
+      <div aria-hidden="true" className="flex gap-1.5">
+        {STEPS.map((step, idx) => (
           <div
+            key={step.key}
             className={cn(
-              "w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-medium transition-all",
-              idx < currentIdx
-                ? "bg-emerald-500 text-white"
-                : idx === currentIdx
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-secondary text-muted-foreground",
+              "h-1 flex-1 rounded-full transition-colors",
+              idx <= currentIdx ? "bg-primary" : "bg-secondary",
             )}
-          >
-            {idx < currentIdx ? <Check className="w-3.5 h-3.5" /> : step.num}
-          </div>
-          {idx < STEPS.length - 1 && (
-            <div
-              className={cn(
-                "w-4 h-0.5 rounded-full transition-colors",
-                idx < currentIdx ? "bg-emerald-500" : "bg-secondary",
-              )}
-            />
-          )}
-        </div>
-      ))}
+          />
+        ))}
+      </div>
     </div>
+  );
+}
+
+/** Title of a step, at the same place in each of them. */
+function StepHeader({ title, text }: { title: string; text: string }) {
+  return (
+    <header className="mb-6">
+      <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.01em] text-foreground">
+        {title}
+      </h1>
+      <p className="mt-1.5 text-[14px] leading-relaxed text-muted-foreground">
+        {text}
+      </p>
+    </header>
+  );
+}
+
+/** Back and next, at the bottom of the card in every step. */
+function StepActions({
+  back,
+  children,
+}: {
+  back?: SetupStep;
+  children: ReactNode;
+}) {
+  const setStep = useSetupStore((s) => s.setStep);
+  return (
+    <div className="mt-auto flex items-center justify-between gap-3 pt-6">
+      {back ? (
+        <Button variant="ghost" onClick={() => setStep(back)}>
+          <ChevronLeft className="rtl:rotate-180" />
+          {t("setup.back")}
+        </Button>
+      ) : (
+        <span />
+      )}
+      {children}
+    </div>
+  );
+}
+
+function ContinueButton({
+  to,
+  disabled,
+}: {
+  to: SetupStep;
+  disabled?: boolean;
+}) {
+  const setStep = useSetupStore((s) => s.setStep);
+  return (
+    <Button disabled={disabled} onClick={() => setStep(to)}>
+      {t("setup.continue")}
+      <ChevronRight className="rtl:rotate-180" />
+    </Button>
   );
 }
 
@@ -112,7 +159,7 @@ function LanguagePicker() {
     <div
       role="radiogroup"
       aria-label={t("setup.language")}
-      className="mb-6 flex gap-1 rounded-lg bg-secondary p-1"
+      className="flex w-fit gap-0.5 rounded-lg bg-secondary p-0.5"
     >
       {(Object.keys(LANGUAGE_NAMES) as Language[]).map((code) => (
         <button
@@ -123,9 +170,9 @@ function LanguagePicker() {
           lang={code}
           onClick={() => setLanguage(code)}
           className={cn(
-            "rounded-md px-3 py-1.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+            "h-7 rounded-md px-3 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
             language === code
-              ? "bg-card font-medium text-foreground shadow-sm"
+              ? "bg-background text-foreground shadow-sm"
               : "text-muted-foreground hover:text-foreground",
           )}
         >
@@ -154,35 +201,31 @@ function ModuleIcon({ icon, className }: { icon: string; className?: string }) {
 function WelcomeStep() {
   const setStep = useSetupStore((s) => s.setStep);
   return (
-    <div className="flex flex-col items-center justify-center py-8 text-center">
-      <LanguagePicker />
-      <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mb-6">
-        <Zap className="w-8 h-8 text-primary" />
-      </div>
-      <h2 className="text-2xl font-bold text-foreground mb-3">
-        {t("setup.welcome.title")}
-      </h2>
-      <p className="text-muted-foreground text-[14px] max-w-md leading-relaxed mb-2">
-        {t("setup.welcome.subtitle")}
-      </p>
-      <p className="text-muted-foreground/80 text-[12px] max-w-sm leading-relaxed mb-8">
+    <>
+      <StepHeader
+        title={t("setup.welcome.title")}
+        text={t("setup.welcome.subtitle")}
+      />
+      <p className="mb-6 text-[13px] leading-relaxed text-muted-foreground">
         {t("setup.welcome.offline")}
       </p>
-      <button
-        onClick={() => setStep("prerequisites")}
-        className="flex items-center gap-2 px-6 py-3 rounded-xl bg-primary text-primary-foreground font-medium text-[14px] hover:bg-primary/90 transition-colors"
-      >
-        {t("setup.welcome.getStarted")}
-        <ArrowRight className="w-4 h-4 rtl:rotate-180" />
-      </button>
-    </div>
+      <h2 className="mb-2 text-[13.5px] font-medium text-foreground">
+        {t("setup.language")}
+      </h2>
+      <LanguagePicker />
+      <StepActions>
+        <Button onClick={() => setStep("prerequisites")}>
+          {t("setup.welcome.getStarted")}
+          <ArrowRight className="rtl:rotate-180" />
+        </Button>
+      </StepActions>
+    </>
   );
 }
 
 // ─── Prerequisites Step ───────────────────────────────────────────
 
 function PrerequisitesStep() {
-  const setStep = useSetupStore((s) => s.setStep);
   const checking = useSetupStore((s) => s.isLoadingHardware);
   const checkError = useSetupStore((s) => s.loadError);
   const checkAgain = useSetupStore((s) => s.loadHardwareInfo);
@@ -213,36 +256,30 @@ function PrerequisitesStep() {
   ];
 
   return (
-    <div className="py-4">
-      <h3 className="text-[16px] font-semibold text-foreground mb-1">
-        {t("setup.prerequisites.title")}
-      </h3>
-      <p className="text-[13px] text-muted-foreground mb-5">
-        {t("setup.prerequisites.subtitle")}
-      </p>
+    <>
+      <StepHeader
+        title={t("setup.prerequisites.title")}
+        text={t("setup.prerequisites.subtitle")}
+      />
       <div className="space-y-3">
         {checks.map((check) => (
           <div
             key={check.label}
             className={cn(
-              "flex items-start gap-3 p-3 rounded-xl border",
-              check.ok
-                ? "border-emerald-500/20 bg-emerald-500/5"
-                : "border-amber-500/20 bg-amber-500/5",
+              "flex items-start gap-3 rounded-xl border border-border/70 p-3",
+              !check.ok && "border-warning/40",
             )}
           >
             <div
               className={cn(
-                "w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5",
-                check.ok
-                  ? "bg-emerald-500 text-white"
-                  : "bg-amber-500 text-white",
+                "mt-0.5 shrink-0",
+                check.ok ? "text-success" : "text-warning",
               )}
             >
               {check.ok ? (
-                <Check className="w-3.5 h-3.5" />
+                <Check className="size-4" />
               ) : (
-                <AlertTriangle className="w-3.5 h-3.5" />
+                <AlertTriangle className="size-4" />
               )}
             </div>
             <div>
@@ -262,41 +299,26 @@ function PrerequisitesStep() {
         </p>
       )}
       {checks.some((check) => !check.ok) && (
-        <button
+        <Button
+          variant="outline"
+          className="mt-3 self-start"
           onClick={() => void checkAgain()}
           disabled={checking}
-          className="mt-3 flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[12.5px] text-foreground transition-colors hover:bg-accent disabled:opacity-60"
         >
-          <RefreshCw
-            className={cn("h-3.5 w-3.5", checking && "animate-spin")}
-          />
+          <RefreshCw className={cn(checking && "animate-spin")} />
           {t("setup.prerequisites.checkAgain")}
-        </button>
+        </Button>
       )}
-      <div className="flex items-center justify-between mt-6">
-        <button
-          onClick={() => setStep("welcome")}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-        >
-          <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
-          {t("setup.back")}
-        </button>
-        <button
-          onClick={() => setStep("hardware")}
-          className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground font-medium text-[13px] hover:bg-primary/90 transition-colors"
-        >
-          {t("setup.continue")}
-          <ChevronRight className="w-4 h-4 rtl:rotate-180" />
-        </button>
-      </div>
-    </div>
+      <StepActions back="welcome">
+        <ContinueButton to="hardware" />
+      </StepActions>
+    </>
   );
 }
 
 // ─── Hardware Step ────────────────────────────────────────────────
 
 function HardwareStep() {
-  const setStep = useSetupStore((s) => s.setStep);
   const hardwareInfo = useSetupStore((s) => s.hardwareInfo);
   const profiles = useSetupStore((s) => s.profiles);
   const selectedProfile = useSetupStore((s) => s.selectedProfile);
@@ -332,16 +354,14 @@ function HardwareStep() {
   );
 
   return (
-    <div className="py-4">
-      <h3 className="text-[16px] font-semibold text-foreground mb-1">
-        {t("setup.hardware.title")}
-      </h3>
-      <p className="text-[13px] text-muted-foreground mb-5">
-        {t("setup.hardware.subtitle")}
-      </p>
+    <>
+      <StepHeader
+        title={t("setup.hardware.title")}
+        text={t("setup.hardware.subtitle")}
+      />
 
       {/* Hardware info card */}
-      <div className="rounded-xl border border-border bg-card p-4 mb-5">
+      <div className="rounded-xl border border-border/70 p-4 mb-5">
         <div className="grid grid-cols-2 gap-3">
           <InfoRow
             icon={<Monitor className="w-4 h-4" />}
@@ -377,9 +397,9 @@ function HardwareStep() {
       </div>
 
       {/* Profile selection */}
-      <h4 className="text-[14px] font-medium text-foreground mb-3">
+      <h2 className="mb-3 text-[15px] font-medium text-foreground">
         {t("setup.hardware.recommendedProfile")}
-      </h4>
+      </h2>
       <div className="space-y-2">
         {/* Recommended profile — always shown with green border */}
         {recommendedEntry[1] && (
@@ -396,8 +416,10 @@ function HardwareStep() {
         {otherEntries.length > 0 && (
           <>
             <button
+              type="button"
+              aria-expanded={showAllProfiles}
               onClick={() => setShowAllProfiles(!showAllProfiles)}
-              className="flex items-center gap-1.5 w-full py-2 px-1 text-[12px] text-muted-foreground hover:text-foreground transition-colors"
+              className="flex h-9 w-full items-center gap-1.5 rounded-lg border border-border/70 px-3 text-[13px] text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
               <ChevronDown
                 className={cn(
@@ -433,23 +455,10 @@ function HardwareStep() {
         )}
       </div>
 
-      <div className="flex items-center justify-between mt-6">
-        <button
-          onClick={() => setStep("prerequisites")}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-        >
-          <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
-          {t("setup.back")}
-        </button>
-        <button
-          onClick={() => setStep("modules")}
-          className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground font-medium text-[13px] hover:bg-primary/90 transition-colors"
-        >
-          {t("setup.continue")}
-          <ChevronRight className="w-4 h-4 rtl:rotate-180" />
-        </button>
-      </div>
-    </div>
+      <StepActions back="prerequisites">
+        <ContinueButton to="modules" />
+      </StepActions>
+    </>
   );
 }
 
@@ -472,14 +481,14 @@ function ProfileCard({
 }) {
   return (
     <button
+      type="button"
+      aria-pressed={isSelected}
       onClick={onSelect}
       className={cn(
-        "w-full text-start p-3 rounded-xl border transition-all",
-        isRecommended && isSelected
-          ? "border-emerald-500/40 bg-emerald-500/5 ring-1 ring-emerald-500/20"
-          : isSelected
-            ? "border-primary/30 bg-primary/5 ring-1 ring-primary/20"
-            : "border-border bg-card hover:bg-accent",
+        "w-full rounded-xl border p-3 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+        isSelected
+          ? "border-primary/40 bg-primary/5"
+          : "border-border/70 hover:bg-surface-hover",
       )}
     >
       <div className="flex items-center justify-between">
@@ -487,28 +496,17 @@ function ProfileCard({
           <div
             className={cn(
               "w-4 h-4 rounded-full border-2 flex items-center justify-center",
-              isSelected
-                ? isRecommended
-                  ? "border-emerald-500"
-                  : "border-primary"
-                : "border-muted-foreground/30",
+              isSelected ? "border-primary" : "border-muted-foreground/50",
             )}
           >
-            {isSelected && (
-              <div
-                className={cn(
-                  "w-1.5 h-1.5 rounded-full",
-                  isRecommended ? "bg-emerald-500" : "bg-primary",
-                )}
-              />
-            )}
+            {isSelected && <div className="size-1.5 rounded-full bg-primary" />}
           </div>
           <span className="text-[13px] font-medium text-foreground">
             {serverText(`profiles.${name}.label`, profile.label)}
           </span>
         </div>
         {isRecommended && (
-          <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 font-medium">
+          <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
             {t("setup.hardware.recommended")}
           </span>
         )}
@@ -526,7 +524,7 @@ function ProfileCard({
           </span>
         ))}
         {profile.models.length > 3 && (
-          <span className="text-[11px] text-muted-foreground/70">
+          <span className="text-[11px] text-muted-foreground">
             {t("setup.hardware.moreModels", {
               count: profile.models.length - 3,
             })}
@@ -550,9 +548,7 @@ function InfoRow({
     <div className="flex items-start gap-2">
       <span className="text-muted-foreground mt-0.5 shrink-0">{icon}</span>
       <div>
-        <p className="text-[11px] text-muted-foreground/80 uppercase tracking-wider">
-          {label}
-        </p>
+        <p className="text-[11px] text-muted-foreground">{label}</p>
         <p className="text-[13px] text-foreground font-medium truncate">
           {value}
         </p>
@@ -564,7 +560,6 @@ function InfoRow({
 // ─── Modules Step ─────────────────────────────────────────────────
 
 function ModulesStep() {
-  const setStep = useSetupStore((s) => s.setStep);
   const modules = useSetupStore((s) => s.modules);
   const enabledModules = useSetupStore((s) => s.enabledModules);
   const selectedProfile = useSetupStore((s) => s.selectedProfile);
@@ -580,13 +575,11 @@ function ModulesStep() {
   }, [loadSearchProviders]);
 
   return (
-    <div className="py-4">
-      <h3 className="text-[16px] font-semibold text-foreground mb-1">
-        {t("setup.modules.title")}
-      </h3>
-      <p className="text-[13px] text-muted-foreground mb-5">
-        {t("setup.modules.subtitle")}
-      </p>
+    <>
+      <StepHeader
+        title={t("setup.modules.title")}
+        text={t("setup.modules.subtitle")}
+      />
       <div className="space-y-3">
         {modules.map((mod) => {
           const isEnabled = enabledModules.includes(mod.name);
@@ -608,7 +601,7 @@ function ModulesStep() {
       </div>
 
       <div className="mt-6 space-y-3">
-        <h3 className="text-[16px] font-semibold">{t("setup.search.title")}</h3>
+        <h2 className="text-[15px] font-medium">{t("setup.search.title")}</h2>
         <p className="text-[13px] text-muted-foreground">
           {t("setup.search.description")}
         </p>
@@ -616,12 +609,10 @@ function ModulesStep() {
           <label
             key={provider.id}
             className={cn(
-              "flex items-start gap-2 rounded-xl border p-3 cursor-pointer transition-all",
+              "flex items-start gap-2 rounded-xl border p-3 cursor-pointer transition-colors",
               provider.enabled
-                ? provider.recommended
-                  ? "border-emerald-500/40 bg-emerald-500/5 ring-1 ring-emerald-500/20"
-                  : "border-primary/30 bg-primary/5 ring-1 ring-primary/20"
-                : "border-border bg-card hover:bg-accent",
+                ? "border-primary/40 bg-primary/5"
+                : "border-border/70 hover:bg-surface-hover",
             )}
           >
             <input
@@ -635,10 +626,8 @@ function ModulesStep() {
               className={cn(
                 "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border-2 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background",
                 provider.enabled
-                  ? provider.recommended
-                    ? "border-emerald-500 bg-emerald-500 text-white"
-                    : "border-primary bg-primary text-primary-foreground"
-                  : "border-muted-foreground/30",
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-muted-foreground/50",
               )}
             >
               {provider.enabled && (
@@ -651,7 +640,7 @@ function ModulesStep() {
                   {provider.name}
                 </span>
                 {provider.recommended && (
-                  <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-500">
+                  <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                     {t("setup.search.recommended")}
                   </span>
                 )}
@@ -667,33 +656,16 @@ function ModulesStep() {
           </label>
         ))}
         {!searchProvidersLoaded && (
-          <button
-            onClick={() => void loadSearchProviders()}
-            className="text-sm text-primary"
-          >
+          <Button variant="outline" onClick={() => void loadSearchProviders()}>
             {t(searchError || "setup.search.loading")}
-          </button>
+          </Button>
         )}
       </div>
 
-      <div className="flex items-center justify-between mt-6">
-        <button
-          onClick={() => setStep("hardware")}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-        >
-          <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
-          {t("setup.back")}
-        </button>
-        <button
-          onClick={() => setStep("review")}
-          disabled={!searchProvidersLoaded}
-          className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground font-medium text-[13px] hover:bg-primary/90 transition-colors"
-        >
-          {t("setup.continue")}
-          <ChevronRight className="w-4 h-4 rtl:rotate-180" />
-        </button>
-      </div>
-    </div>
+      <StepActions back="hardware">
+        <ContinueButton to="review" disabled={!searchProvidersLoaded} />
+      </StepActions>
+    </>
   );
 }
 
@@ -724,21 +696,15 @@ function ModuleSetupCard({
   return (
     <div
       className={cn(
-        "rounded-xl border p-4 transition-all",
-        !available
-          ? "border-border/30 bg-card/50 opacity-50"
-          : enabled
-            ? "border-primary/20 bg-primary/5"
-            : "border-border bg-card",
+        "rounded-xl border border-border/70 p-4",
+        !available && "opacity-60",
       )}
     >
       <div className="flex items-start gap-3">
         <div
           className={cn(
-            "shrink-0 w-10 h-10 rounded-lg flex items-center justify-center",
-            enabled
-              ? "bg-primary/10 text-primary"
-              : "bg-secondary text-muted-foreground",
+            "flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary",
+            enabled ? "text-foreground" : "text-muted-foreground",
           )}
         >
           <ModuleIcon icon={module.icon} className="w-5 h-5" />
@@ -750,37 +716,20 @@ function ModuleSetupCard({
                 {serverText(`modules.${module.name}.label`, module.label)}
               </span>
               {module.required && (
-                <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary font-medium">
+                <span className="rounded-full bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
                   {t("modules.required")}
                 </span>
               )}
             </div>
             {canToggle && (
-              <button
-                onClick={onToggle}
-                role="switch"
-                aria-checked={enabled}
-                aria-label={serverText(
-                  `modules.${module.name}.label`,
-                  module.label,
-                )}
-                className={cn(
-                  "relative w-10 h-5.5 rounded-full transition-colors shrink-0",
-                  enabled ? "bg-primary" : "bg-secondary",
-                )}
-              >
-                <div
-                  className={cn(
-                    "absolute start-0 top-0.5 w-4.5 h-4.5 rounded-full bg-white transition-transform shadow-sm",
-                    enabled
-                      ? "translate-x-5 rtl:-translate-x-5"
-                      : "translate-x-0.5 rtl:-translate-x-0.5",
-                  )}
-                />
-              </button>
+              <Switch
+                checked={enabled}
+                onChange={onToggle}
+                label={serverText(`modules.${module.name}.label`, module.label)}
+              />
             )}
             {module.required && (
-              <div className="flex items-center gap-1 text-emerald-500">
+              <div className="flex items-center gap-1 text-success">
                 <Check className="w-4 h-4" />
               </div>
             )}
@@ -793,19 +742,19 @@ function ModuleSetupCard({
           </p>
           <div className="flex items-center gap-3 mt-2">
             {!available && (
-              <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground/80">
+              <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <AlertTriangle className="w-3 h-3" />
                 {t("setup.modules.unavailable")}
               </span>
             )}
             {available && exactSize && (
-              <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground/80">
+              <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <Download className="w-3 h-3" />
                 {t("setup.modules.size", { size: exactSize })}
               </span>
             )}
             {available && !exactSize && module.estimated_size && (
-              <span className="text-[11px] text-muted-foreground/80">
+              <span className="text-[11px] text-muted-foreground">
                 {t("modules.estimatedSize")}:{" "}
                 {serverText(
                   `modules.${module.name}.estimated_size`,
@@ -823,7 +772,7 @@ function ModuleSetupCard({
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary text-[11px] text-muted-foreground"
                 >
                   {m.description || m.id}
-                  <span dir="ltr" className="text-muted-foreground/70">
+                  <span dir="ltr" className="text-muted-foreground">
                     {m.size}
                   </span>
                 </span>
@@ -862,17 +811,15 @@ function ReviewStep() {
   }, [applySetup, setStep]);
 
   return (
-    <div className="py-4">
-      <h3 className="text-[16px] font-semibold text-foreground mb-1">
-        {t("setup.review.title")}
-      </h3>
-      <p className="text-[13px] text-muted-foreground mb-5">
-        {t("setup.review.subtitle")}
-      </p>
+    <>
+      <StepHeader
+        title={t("setup.review.title")}
+        text={t("setup.review.subtitle")}
+      />
 
       {/* Profile review */}
-      <div className="rounded-xl border border-border bg-card p-4 mb-3">
-        <p className="text-[11px] text-muted-foreground/70 uppercase tracking-wider mb-1">
+      <div className="rounded-xl border border-border/70 p-4 mb-3">
+        <p className="text-[11px] text-muted-foreground mb-1">
           {t("setup.review.profile")}
         </p>
         <p className="text-[14px] font-medium text-foreground">
@@ -890,8 +837,8 @@ function ReviewStep() {
       </div>
 
       {/* Modules review */}
-      <div className="rounded-xl border border-border bg-card p-4 mb-3">
-        <p className="text-[11px] text-muted-foreground/70 uppercase tracking-wider mb-2">
+      <div className="rounded-xl border border-border/70 p-4 mb-3">
+        <p className="text-[11px] text-muted-foreground mb-2">
           {t("setup.review.modules")}
         </p>
         <div className="space-y-2">
@@ -899,13 +846,13 @@ function ReviewStep() {
             <div key={mod.name} className="flex items-center gap-2">
               <ModuleIcon
                 icon={mod.icon}
-                className="w-4 h-4 text-primary shrink-0"
+                className="size-4 shrink-0 text-muted-foreground"
               />
               <span className="text-[13px] text-foreground">
                 {serverText(`modules.${mod.name}.label`, mod.label)}
               </span>
               {mod.required && (
-                <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary font-medium">
+                <span className="rounded-full bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
                   {t("modules.required")}
                 </span>
               )}
@@ -915,8 +862,8 @@ function ReviewStep() {
       </div>
 
       {/* Models to download */}
-      <div className="rounded-xl border border-border bg-card p-4 mb-3">
-        <p className="text-[11px] text-muted-foreground/70 uppercase tracking-wider mb-2">
+      <div className="rounded-xl border border-border/70 p-4 mb-3">
+        <p className="text-[11px] text-muted-foreground mb-2">
           {t("setup.review.models")}
         </p>
         <div className="space-y-1.5">
@@ -926,7 +873,7 @@ function ReviewStep() {
               <span className="text-[12px] text-foreground">
                 {m.description || m.id}
               </span>
-              <span className="text-[11px] text-muted-foreground/70 ms-auto">
+              <span className="text-[11px] text-muted-foreground ms-auto">
                 <bdi dir="ltr">{m.size}</bdi>
               </span>
             </div>
@@ -940,7 +887,7 @@ function ReviewStep() {
                 <span className="text-[12px] text-foreground">
                   {m.description || m.id}
                 </span>
-                <span className="text-[11px] text-muted-foreground/70 ms-auto">
+                <span className="text-[11px] text-muted-foreground ms-auto">
                   <bdi dir="ltr">{m.size}</bdi>
                 </span>
               </div>
@@ -949,7 +896,7 @@ function ReviewStep() {
             <div key={model.id} className="flex items-center gap-2">
               <Image className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
               <span className="text-[12px] text-foreground">{model.id}</span>
-              <span className="text-[11px] text-muted-foreground/70 ms-auto">
+              <span className="text-[11px] text-muted-foreground ms-auto">
                 <bdi>{modelBytes(model.size)}</bdi>
               </span>
             </div>
@@ -968,38 +915,18 @@ function ReviewStep() {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3 mb-3">
-          <p className="text-[12px] text-red-500">{t(error)}</p>
+        <div className="rounded-xl border border-danger/20 bg-danger/5 p-3 mb-3">
+          <p className="text-[12px] text-danger">{t(error)}</p>
         </div>
       )}
 
-      <div className="flex items-center justify-between mt-6">
-        <button
-          onClick={() => setStep("modules")}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[13px] text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-        >
-          <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
-          {t("setup.back")}
-        </button>
-        <button
-          onClick={handleApply}
-          disabled={isApplying}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground font-medium text-[13px] hover:bg-primary/90 transition-colors disabled:opacity-50"
-        >
-          {isApplying ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              {t("setup.review.applying")}
-            </>
-          ) : (
-            <>
-              <Download className="w-4 h-4" />
-              {t("setup.review.apply")}
-            </>
-          )}
-        </button>
-      </div>
-    </div>
+      <StepActions back="modules">
+        <Button onClick={handleApply} disabled={isApplying}>
+          {isApplying ? <Loader2 className="animate-spin" /> : <Download />}
+          {t(isApplying ? "setup.review.applying" : "setup.review.apply")}
+        </Button>
+      </StepActions>
+    </>
   );
 }
 
@@ -1014,18 +941,18 @@ function PullRowIcon({ row }: { row: PullRow }) {
     row.kind === "image_model" ||
     row.kind === "video_model"
   ) {
-    return <Image className="w-3.5 h-3.5 text-primary shrink-0" />;
+    return <Image className="size-3.5 shrink-0 text-muted-foreground" />;
   }
   if (row.kind === "voice_model" || row.provider === "qwen3-asr") {
-    return <Volume2 className="w-3.5 h-3.5 text-primary shrink-0" />;
+    return <Volume2 className="size-3.5 shrink-0 text-muted-foreground" />;
   }
   if (row.provider === "pocket-tts") {
-    return <AudioLines className="w-3.5 h-3.5 text-primary shrink-0" />;
+    return <AudioLines className="size-3.5 shrink-0 text-muted-foreground" />;
   }
   if (row.kind === "voice_runtime") {
-    return <Package className="w-3.5 h-3.5 text-primary shrink-0" />;
+    return <Package className="size-3.5 shrink-0 text-muted-foreground" />;
   }
-  return <Bot className="w-3.5 h-3.5 text-muted-foreground/80 shrink-0" />;
+  return <Bot className="w-3.5 h-3.5 text-muted-foreground shrink-0" />;
 }
 
 /** Provider label for voice rows (ASR model / TTS model / Voice runtime). */
@@ -1055,8 +982,10 @@ function HuggingFaceConnect({ pocket }: { pocket: boolean }) {
   const [connected, setConnected] = useState(false);
   return (
     <Dialog>
-      <DialogTrigger className="mt-2 rounded-md border border-border px-3 py-1.5 text-xs hover:bg-accent">
-        {t("setup.huggingface.title")}
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm">
+          {t("setup.huggingface.title")}
+        </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[85dvh] overflow-y-auto text-start">
         <DialogTitle className="font-semibold">
@@ -1130,32 +1059,28 @@ function HuggingFaceConnect({ pocket }: { pocket: boolean }) {
                 setConnected(false);
               }}
               placeholder="hf_…"
-              className="mt-1 w-full rounded-md border border-border bg-background p-2"
+              className={cn(fieldClass, "mt-1.5 h-9 w-full")}
             />
           </label>
           {error && (
-            <p role="alert" className="text-sm text-red-500">
+            <p role="alert" className="text-sm text-danger">
               {error}
             </p>
           )}
           {connected && (
-            <p role="status" className="text-sm text-emerald-500">
+            <p role="status" className="text-sm text-success">
               {t("setup.huggingface.connected", {
                 action: t("setup.installing.retry"),
               })}
             </p>
           )}
-          <button
-            type="submit"
-            disabled={busy || !token.trim()}
-            className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-50"
-          >
+          <Button type="submit" disabled={busy || !token.trim()}>
             {t(
               busy
                 ? "setup.huggingface.connecting"
                 : "setup.huggingface.connect",
             )}
-          </button>
+          </Button>
         </form>
       </DialogContent>
     </Dialog>
@@ -1176,12 +1101,10 @@ function InstallError({ row }: { row: PullRow }) {
         : t("setup.installing.modelError");
   return (
     <div className="mt-2 text-xs space-y-2">
-      <p className="text-red-500 break-words">{message}</p>
+      <p className="text-danger break-words">{message}</p>
       {auth && <HuggingFaceConnect pocket={row.provider === "pocket-tts"} />}
       <details className="text-muted-foreground">
-        <summary className="cursor-pointer">
-          {t("setup.installing.details")}
-        </summary>
+        <summary>{t("setup.installing.details")}</summary>
         <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all text-[11px]">
           {row.errorDetails || raw}
         </pre>
@@ -1199,22 +1122,22 @@ function InstallRow({ row }: { row: PullRow }) {
       className={cn(
         "rounded-lg border px-2.5 py-2",
         row.status === "error"
-          ? "border-red-500/30 bg-red-500/5"
+          ? "border-danger/30 bg-danger/5"
           : row.status === "done"
-            ? "border-emerald-500/20 bg-emerald-500/5"
-            : "border-border/60 bg-secondary/30",
+            ? "border-border/70"
+            : "border-border/70 bg-secondary/40",
       )}
     >
       <div className="flex items-center gap-2">
         <PullRowIcon row={row} />
-        <span className="text-[11.5px] font-medium text-foreground truncate flex-1">
+        <span className="text-[12.5px] font-medium text-foreground truncate flex-1">
           {row.model}
         </span>
         {/* Provider chip for voice artifacts */}
         {providerLabel && (
           <span
             className={cn(
-              "text-[10.5px] px-1.5 py-0.5 rounded-full shrink-0 uppercase tracking-wide",
+              "text-[11px] px-1.5 py-0.5 rounded-full shrink-0",
               isVoice
                 ? "bg-primary/10 text-primary"
                 : "bg-secondary text-muted-foreground",
@@ -1226,16 +1149,16 @@ function InstallRow({ row }: { row: PullRow }) {
         {/* Terminal state indicator */}
         {row.status === "done" && (
           <span className="flex items-center gap-1 shrink-0">
-            <Check className="w-3.5 h-3.5 text-emerald-500" />
+            <Check className="w-3.5 h-3.5 text-success" />
             {row.alreadyInstalled && (
-              <span className="text-[9.5px] text-muted-foreground/70">
+              <span className="text-[11px] text-muted-foreground">
                 {t("setup.installing.alreadyInstalled")}
               </span>
             )}
           </span>
         )}
         {row.status === "error" && (
-          <AlertTriangle className="w-3.5 h-3.5 text-red-500 shrink-0" />
+          <AlertTriangle className="w-3.5 h-3.5 text-danger shrink-0" />
         )}
         {/* Live percentage when real numbers arrive */}
         {row.status === "running" && row.hasPercent && (
@@ -1262,7 +1185,7 @@ function InstallRow({ row }: { row: PullRow }) {
 
       {/* Streamed status / output text (pull_status events) */}
       {row.status === "running" && (row.statusText || row.outputText) && (
-        <p className="mt-1.5 text-[11px] text-muted-foreground/70 truncate">
+        <p className="mt-1.5 text-[11px] text-muted-foreground truncate">
           {row.outputText || row.statusText}
         </p>
       )}
@@ -1323,20 +1246,14 @@ function InstallingStep() {
   const showRows = pullProgress.rows.length > 0;
 
   return (
-    <div className="py-8">
-      <div className="flex flex-col items-center text-center">
-        <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mb-6">
-          <Download className="w-8 h-8 text-primary animate-bounce" />
-        </div>
-        <h3 className="text-[18px] font-semibold text-foreground mb-2">
-          {t("setup.installing.title")}
-        </h3>
-        <p className="text-[13px] text-muted-foreground mb-6 max-w-sm">
-          {t("setup.installing.subtitle")}
-        </p>
-
+    <>
+      <StepHeader
+        title={t("setup.installing.title")}
+        text={t("setup.installing.subtitle")}
+      />
+      <div>
         {/* Overall progress — SAME progress for models AND voice deps */}
-        <div className="w-full max-w-sm mb-4">
+        <div className="w-full mb-4">
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-[12px] text-muted-foreground">
               {t("setup.installing.overallProgress")}
@@ -1356,7 +1273,7 @@ function InstallingStep() {
 
         {/* Unified install rows — ollama models + voice models/runtimes */}
         {showRows && (
-          <div className="w-full max-w-sm mb-4 space-y-1.5 max-h-64 overflow-y-auto text-start">
+          <div className="w-full mb-4 space-y-1.5">
             {pullProgress.rows.map((row) => (
               <InstallRow key={row.model} row={row} />
             ))}
@@ -1366,7 +1283,7 @@ function InstallingStep() {
         {/* Current model progress (legacy view before any rows arrive,
             and for backends that only emit aggregate progress) */}
         {!showRows && pullProgress.currentModel && isPulling && (
-          <div className="w-full max-w-sm mb-4">
+          <div className="w-full mb-4">
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-[12px] text-muted-foreground truncate max-w-50">
                 {pullProgress.currentModel}
@@ -1386,14 +1303,14 @@ function InstallingStep() {
 
         {/* Completed models (compact list, kept for quick scanning) */}
         {!showRows && pullProgress.completed.length > 0 && (
-          <div className="w-full max-w-sm mt-2">
-            <p className="text-[11px] text-muted-foreground/70 uppercase tracking-wider mb-1">
+          <div className="w-full mt-2">
+            <p className="text-[11px] text-muted-foreground mb-1">
               {t("setup.installing.completed")}
             </p>
             <div className="space-y-1 max-h-30 overflow-y-auto">
               {pullProgress.completed.map((m) => (
                 <div key={m} className="flex items-center gap-1.5">
-                  <Check className="w-3 h-3 text-emerald-500 shrink-0" />
+                  <Check className="w-3 h-3 text-success shrink-0" />
                   <span className="text-[11px] text-muted-foreground truncate">
                     {m}
                   </span>
@@ -1404,8 +1321,8 @@ function InstallingStep() {
         )}
 
         {pullProgress.errors.length > 0 && (
-          <div className="w-full max-w-sm mt-3 space-y-3 text-start">
-            <p role="alert" className="text-sm text-red-500">
+          <div className="w-full mt-3 space-y-3 text-start">
+            <p role="alert" className="text-sm text-danger">
               {t("setup.installing.attention")}
             </p>
             {!showRows && (
@@ -1418,26 +1335,23 @@ function InstallingStep() {
             )}
             {!isPulling && (
               <div className="flex flex-wrap gap-2">
-                <button
-                  onClick={() => pullModels()}
-                  className="rounded-md bg-primary px-3 py-2 text-xs text-primary-foreground"
-                >
+                <Button onClick={() => pullModels()}>
                   {t("setup.installing.retry")}
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="outline"
                   onClick={async () => {
                     await completeSetup();
                   }}
-                  className="rounded-md border border-border px-3 py-2 text-xs"
                 >
                   {t("setup.installing.continueInstalled")}
-                </button>
+                </Button>
               </div>
             )}
           </div>
         )}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -1445,21 +1359,19 @@ function InstallingStep() {
 
 function DoneStep() {
   return (
-    <div className="flex flex-col items-center justify-center py-8 text-center">
-      <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 flex items-center justify-center mb-6">
-        <Check className="w-8 h-8 text-emerald-500" />
-      </div>
-      <h3 className="text-[20px] font-bold text-foreground mb-2">
-        {t("setup.done.title")}
-      </h3>
-      <p className="text-[13px] text-muted-foreground mb-6 max-w-sm">
-        {t("setup.done.subtitle")}
-      </p>
-      <p className="text-[12px] text-muted-foreground/70 mb-4">
+    <>
+      <StepHeader
+        title={t("setup.done.title")}
+        text={t("setup.done.subtitle")}
+      />
+      <p
+        role="status"
+        className="flex items-center gap-2 text-[13px] text-muted-foreground"
+      >
+        <Loader2 className="size-4 animate-spin" />
         {t("setup.done.reloading")}
       </p>
-      <Loader2 className="w-5 h-5 text-primary animate-spin" />
-    </div>
+    </>
   );
 }
 
@@ -1491,6 +1403,12 @@ export function SetupWizard() {
       await Promise.all([loadHardwareInfo(), loadProfiles(), loadModules()]);
   }, [checkSetupStatus, loadHardwareInfo, loadProfiles, loadModules]);
 
+  // A new step starts at its title.
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    scroller.current?.scrollTo(0, 0);
+  }, [step]);
+
   // Load data on mount
   useEffect(() => {
     void load();
@@ -1520,15 +1438,17 @@ export function SetupWizard() {
   }
 
   return (
-    <div className="h-dvh overflow-y-auto bg-background p-4">
-      <div className="w-full max-w-lg mx-auto py-6">
-        {/* Header */}
-        <div className="flex items-center justify-center mb-6">
+    <div
+      ref={scroller}
+      className="h-dvh overflow-y-auto bg-background p-4 [scrollbar-gutter:stable]"
+    >
+      <div className="mx-auto w-full max-w-2xl py-4 sm:py-10">
+        <div className="mb-5">
           <StepIndicator current={step} />
         </div>
 
-        {/* Content card */}
-        <div className="bg-card border border-border rounded-2xl shadow-2xl p-6">
+        {/* The card keeps its height, so the buttons stay near one place. */}
+        <div className={cn(cardClass, "flex min-h-120 flex-col p-5 sm:p-8")}>
           {loadError && !loaded && (
             <LoadError error={loadError} onRetry={load} />
           )}

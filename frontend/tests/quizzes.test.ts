@@ -114,9 +114,9 @@ test("quiz choices distinguish selection and reveal outcomes only after submissi
   assert.match(session, /border-primary bg-primary\/10/);
   assert.match(session, /focus-within:ring-2/);
   assert.match(session, /attempt.submitted_at && q.correct_option === i/);
-  assert.match(session, /bg-emerald-500\/10/);
-  assert.match(session, /bg-red-500\/10/);
-  assert.match(session, /bg-amber-500\/10/);
+  assert.match(session, /bg-success\/10/);
+  assert.match(session, /bg-danger\/10/);
+  assert.match(session, /bg-warning\/10/);
 });
 
 test("quiz artifacts match flashcard framing and play action", () => {

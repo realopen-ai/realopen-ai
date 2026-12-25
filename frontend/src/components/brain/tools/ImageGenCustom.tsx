@@ -1,3 +1,4 @@
+import { fieldClass } from "@/components/ui/field";
 /** Settings for model-routed Ollama, MLX and Diffusers image generation. */
 
 import { jobText } from "@/lib/jobText";
@@ -10,13 +11,11 @@ import { useToolsStore } from "@/store/toolsStore";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import type { ToolInfo } from "@/api/toolsClient";
-import { SectionHeader } from "@/components/ui/primitives";
-import { SettingToggle } from "@/components/brain/ToolsTab";
+import { SectionHeader, Switch } from "@/components/ui/primitives";
 
 // ─── Shared input styling ──────────────────────────────────────────
 
-const inputClass =
-  "h-9 rounded-lg border border-border/60 bg-transparent px-3 text-[13px] text-foreground placeholder:text-muted-foreground/70 outline-none transition-colors focus:border-primary/50 focus:ring-2 focus:ring-primary/20 disabled:opacity-50";
+const inputClass = cn(fieldClass, "h-9 disabled:opacity-50");
 
 // ─── Provider card shell ───────────────────────────────────────────
 
@@ -53,7 +52,7 @@ function ProviderCard({
             "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
             enabled
               ? "bg-primary/10 text-primary"
-              : "bg-secondary text-muted-foreground/80",
+              : "bg-secondary text-muted-foreground",
           )}
         >
           {icon}
@@ -62,17 +61,13 @@ function ProviderCard({
           <div className="text-[13.5px] font-medium text-foreground">
             {title}
           </div>
-          <div className="truncate text-xs text-muted-foreground/80">
+          <div className="truncate text-xs text-muted-foreground">
             {subtitle}
           </div>
         </div>
         {badge ??
           (canToggle && (
-            <SettingToggle
-              checked={enabled}
-              label={title}
-              onChange={onToggle}
-            />
+            <Switch checked={enabled} label={title} onChange={onToggle} />
           ))}
       </div>
       {enabled && children && (
@@ -100,7 +95,7 @@ function CardField({
       <div className="min-w-0 flex-1">
         <div className="text-[13px] text-foreground">{label}</div>
         {help && (
-          <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground/70">
+          <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
             {help}
           </div>
         )}
@@ -234,7 +229,7 @@ export function ImageGenCustom({ tool }: { tool: ToolInfo }) {
                 label={t("brain.tools.imagegen.releaseChatModel")}
                 help={t("brain.tools.imagegen.releaseChatModelHelp")}
               >
-                <SettingToggle
+                <Switch
                   checked={config?.release_chat_model !== false}
                   label={t("brain.tools.imagegen.releaseChatModel")}
                   onChange={(value) =>
@@ -290,7 +285,7 @@ export function ImageGenCustom({ tool }: { tool: ToolInfo }) {
           canToggle={false}
           onToggle={() => {}}
           badge={
-            <span className="shrink-0 rounded-md bg-warning/10 px-1.5 py-0.5 text-[10.5px] font-medium text-warning">
+            <span className="shrink-0 rounded-md bg-warning/10 px-1.5 py-0.5 text-[11px] font-medium text-warning">
               {t("brain.tools.imagegen.comingSoon")}
             </span>
           }

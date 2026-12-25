@@ -62,7 +62,7 @@ function getFileColor(name: string): string {
     yml: "text-purple-400",
     yaml: "text-purple-400",
   };
-  return map[ext] ?? "text-muted-foreground/80";
+  return map[ext] ?? "text-muted-foreground";
 }
 
 function formatSize(size?: number): string {
@@ -112,9 +112,9 @@ function FileTreeItem({
       >
         {isDir ? (
           expanded ? (
-            <ChevronDown className="size-3 shrink-0 text-muted-foreground/70" />
+            <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
           ) : (
-            <ChevronRight className="rtl:rotate-180 size-3 shrink-0 text-muted-foreground/70" />
+            <ChevronRight className="rtl:rotate-180 size-3 shrink-0 text-muted-foreground" />
           )
         ) : (
           <span className="w-3 shrink-0" />
@@ -131,8 +131,8 @@ function FileTreeItem({
         {!isDir && node.size && (
           <span
             className={cn(
-              "pointer-events-none hidden shrink-0 whitespace-nowrap text-[10.5px] group-hover:inline-block group-focus-visible:inline-block",
-              isActive ? "text-primary/70" : "text-muted-foreground/80",
+              "pointer-events-none hidden shrink-0 whitespace-nowrap text-[11px] group-hover:inline-block group-focus-visible:inline-block",
+              isActive ? "text-primary/70" : "text-muted-foreground",
             )}
           >
             {formatSize(node.size)}
@@ -189,7 +189,7 @@ export function FileExplorer() {
     <div className="flex flex-col h-full">
       {sandboxId && (
         <div className="flex h-8 shrink-0 items-center justify-between gap-1 px-2">
-          <span className="truncate text-[12px] font-medium text-muted-foreground/80">
+          <span className="truncate text-[12px] font-medium text-muted-foreground">
             {t("panel.files")}
           </span>
           <div className="flex items-center gap-0.5">
@@ -232,7 +232,7 @@ export function FileExplorer() {
         </div>
       )}
       {uploadError && (
-        <p role="alert" className="px-2 pb-1 text-xs text-destructive">
+        <p role="alert" className="px-2 pb-1 text-xs text-danger">
           {uploadError}
         </p>
       )}
@@ -342,7 +342,7 @@ export function FileEditorPane() {
         <div className="flex min-w-0 items-center gap-1.5">
           <Icon className={cn("size-3.5 shrink-0", getFileColor(filename))} />
           {dirPath && (
-            <span className="truncate text-[12px] text-muted-foreground/70">
+            <span className="truncate text-[12px] text-muted-foreground">
               {dirPath}
             </span>
           )}
@@ -358,7 +358,7 @@ export function FileEditorPane() {
           <button
             type="button"
             onClick={() => setActiveFile(null)}
-            className="ms-0.5 -me-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-surface-hover hover:text-foreground"
+            className="ms-0.5 -me-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
             aria-label={t("panel.closeFile")}
             title={t("panel.closeFile")}
           >
@@ -388,7 +388,7 @@ export function FileEditorPane() {
         </div>
       </div>
       {error && (
-        <p role="alert" className="px-3 py-2 text-xs text-destructive">
+        <p role="alert" className="px-3 py-2 text-xs text-danger">
           {error}
         </p>
       )}

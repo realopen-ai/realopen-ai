@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { transcriptDraft, unsavedTranscripts } from "@/lib/unsavedWork";
 import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
@@ -197,7 +199,7 @@ export function SubtitleEditor({
                     value={Number.isFinite(cue[field]) ? cue[field] : ""}
                     disabled={busy}
                     aria-label={`${t(`subtitles.${field}`)} ${index + 1}`}
-                    className="w-23 rounded border border-border bg-background px-2 py-1 tabular-nums"
+                    className={cn(fieldClass, "h-8 w-23 px-2 tabular-nums")}
                     onChange={(event) => {
                       const value = event.target.valueAsNumber;
                       update(index, { [field]: value });

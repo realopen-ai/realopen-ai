@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
+import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 
 /**
@@ -6,6 +8,7 @@ import { cn } from "@/lib/utils";
  *
  * These establish the app-wide rhythm:
  *  - PageHeader: title (22px semibold) + optional description + actions
+ *  - PageTabs: underlined tabs between the views of one page
  *  - SectionHeader: section titles (15px medium) with optional action
  *  - EmptyState: quiet, intentional empty states
  *  - StatusDot: colored dot + label (replaces pill badges for statuses)
@@ -13,6 +16,9 @@ import { cn } from "@/lib/utils";
  *
  * Use these instead of re-deriving layout in each screen.
  */
+
+/** A resting surface: tone and a faint border, never a shadow. */
+export const cardClass = "min-w-0 rounded-2xl border border-border/70 bg-card";
 
 /* ── Page container ──────────────────────────────────────────── */
 
@@ -57,18 +63,25 @@ export function PageHeader({
   title,
   description,
   actions,
+  leading,
   className,
 }: {
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
+  /** Sits before the title, such as the mobile menu button. */
+  leading?: ReactNode;
   className?: string;
 }) {
   return (
     <div
-      className={cn("flex items-start justify-between gap-4 mb-8", className)}
+      className={cn(
+        "mb-8 flex flex-wrap items-start gap-x-3 gap-y-4 sm:flex-nowrap",
+        className,
+      )}
     >
-      <div className="min-w-0">
+      {leading}
+      <div className="min-w-0 flex-1">
         <h1 className="text-[22px] font-semibold tracking-[-0.01em] text-foreground leading-tight">
           {title}
         </h1>
@@ -79,9 +92,76 @@ export function PageHeader({
         )}
       </div>
       {actions && (
-        <div className="flex items-center gap-2 shrink-0">{actions}</div>
+        <div className="flex shrink-0 items-center gap-2 max-sm:w-full">
+          {actions}
+        </div>
       )}
     </div>
+  );
+}
+
+/* ── Page tabs ───────────────────────────────────────────────── */
+
+export interface PageTab<T extends string> {
+  key: T;
+  label: ReactNode;
+  icon?: LucideIcon;
+  /** Address of the view. Without it, `onSelect` is called. */
+  to?: string;
+}
+
+export function PageTabs<T extends string>({
+  tabs,
+  active,
+  onSelect,
+  label,
+  className,
+}: {
+  tabs: PageTab<T>[];
+  active: T;
+  onSelect?: (key: T) => void;
+  label: string;
+  className?: string;
+}) {
+  return (
+    <nav
+      aria-label={label}
+      className={cn(
+        "scrollbar-none flex items-center gap-1 overflow-x-auto border-b border-border",
+        className,
+      )}
+    >
+      {tabs.map(({ key, label: text, icon: Icon, to }) => {
+        const current = key === active;
+        const props = {
+          "aria-current": current ? ("page" as const) : undefined,
+          className: cn(
+            "relative inline-flex h-10 shrink-0 items-center gap-2 px-3 text-[13.5px] font-medium transition-colors first:ps-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60",
+            current
+              ? "text-foreground after:absolute after:inset-x-3 first:after:start-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary"
+              : "text-muted-foreground hover:text-foreground",
+          ),
+          children: (
+            <>
+              {Icon && (
+                <Icon className={cn("size-4", current && "text-primary")} />
+              )}
+              {text}
+            </>
+          ),
+        };
+        return to ? (
+          <Link key={key} to={to} {...props} />
+        ) : (
+          <button
+            key={key}
+            type="button"
+            onClick={() => onSelect?.(key)}
+            {...props}
+          />
+        );
+      })}
+    </nav>
   );
 }
 
@@ -232,7 +312,7 @@ export function FilterChip({
       className={cn(
         "inline-flex h-7 items-center rounded-md px-2.5 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
         active
-          ? "bg-primary/15 text-primary"
+          ? "bg-primary/15 text-foreground"
           : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
         className,
       )}
@@ -243,9 +323,103 @@ export function FilterChip({
   );
 }
 
+/* ── Segmented control ───────────────────────────────────────── */
+
+export interface SegmentedOption<T extends string> {
+  value: T;
+  label: ReactNode;
+  icon?: ReactNode;
+  disabled?: boolean;
+}
+
+/** One choice out of a few that change what the same area shows. */
+export function SegmentedControl<T extends string>({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+  className,
+}: {
+  value: T;
+  options: SegmentedOption<T>[];
+  onChange: (value: T) => void;
+  ariaLabel?: string;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "inline-flex h-8 max-w-full items-center rounded-lg bg-secondary p-0.5",
+        className,
+      )}
+      role="group"
+      aria-label={ariaLabel}
+    >
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={value === option.value}
+          disabled={option.disabled}
+          onClick={() => onChange(option.value)}
+          className={cn(
+            "inline-flex h-7 grow items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
+            value === option.value
+              ? "bg-background text-foreground shadow-sm"
+              : "text-muted-foreground enabled:hover:text-foreground",
+          )}
+        >
+          {option.icon}
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /* ── List row separator style helper ────────────────────────── */
 
 export const listRowClass =
   "group/row flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-surface-hover";
 
 export const listSeparatorClass = "divide-y divide-border/50";
+
+/* ── Switch ──────────────────────────────────────────────────── */
+
+export function Switch({
+  checked,
+  onChange,
+  disabled,
+  label,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={cn(
+        "relative h-5.5 w-10 shrink-0 rounded-full transition-colors",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+        checked
+          ? "bg-primary"
+          : "bg-muted-foreground/45 hover:bg-muted-foreground/60",
+        disabled && "cursor-not-allowed opacity-50",
+      )}
+    >
+      <span
+        className={cn(
+          "absolute start-0.5 top-0.5 h-4.5 w-4.5 rounded-full bg-background shadow-sm transition-transform",
+          checked && "translate-x-4.5 rtl:-translate-x-4.5",
+        )}
+      />
+    </button>
+  );
+}

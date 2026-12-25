@@ -1,3 +1,5 @@
+import { fieldClass } from "@/components/ui/field";
+import { Select } from "@/components/ui/select";
 import { modelBytes } from "@/lib/format";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
@@ -16,8 +18,7 @@ import { useT } from "@/store/settingsStore";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const input =
-  "h-10 min-w-0 rounded-xl border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50";
+const input = cn(fieldClass, "h-9 min-w-0");
 
 export function LocalModelImport({
   options,
@@ -140,7 +141,7 @@ export function LocalModelImport({
       {error && (
         <p
           role="alert"
-          className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+          className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-danger"
         >
           {error}
         </p>
@@ -249,16 +250,17 @@ export function LocalModelImport({
           )}
           <label className="block space-y-2 text-xs text-muted-foreground">
             {t("models.local.format")}
-            <select
-              className={cn(input, "block w-full sm:max-w-xs text-foreground")}
+            <Select
+              className="h-10 rounded-xl px-3 text-sm sm:max-w-xs"
               value={format}
               disabled={busy}
-              onChange={(e) => setFormat(e.target.value)}
-            >
-              <option value="auto">{t("models.local.auto")}</option>
-              <option value="safetensors">Safetensors</option>
-              <option value="mlx">MLX</option>
-            </select>
+              onValueChange={setFormat}
+              options={[
+                { value: "auto", label: t("models.local.auto") },
+                { value: "safetensors", label: "Safetensors" },
+                { value: "mlx", label: "MLX" },
+              ]}
+            />
           </label>
           {busy && mode === "files" && (
             <div role="status" className="space-y-2">

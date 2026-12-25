@@ -34,6 +34,13 @@ function writeHistoryEntry(xterm: XTerm, entry: string, accent: string) {
   }
 }
 
+/** A closed panel keeps its terminal, which must not take the keyboard. */
+function isOnScreen(element: HTMLElement | null): boolean {
+  if (!element?.checkVisibility({ visibilityProperty: true })) return false;
+  const box = element.getBoundingClientRect();
+  return box.width > 0 && box.left >= -1 && box.right <= window.innerWidth + 1;
+}
+
 export type TerminalMode = "coder" | "shell";
 
 export function TerminalPane({
@@ -54,7 +61,7 @@ export function TerminalPane({
     if (!terminalRef.current || xtermRef.current) return;
 
     const accentColor = useSettingsStore.getState().accentColor;
-    const css = accentColorMap[accentColor];
+    const css = accentColorMap[accentColor].dark;
     const accent = hexToAnsi(css.primary);
     // Canvas color follows the --color-terminal-bg token (set by ThemeManager,
     // which keeps the terminal dark in light mode too) so the xterm surface is
@@ -154,7 +161,14 @@ export function TerminalPane({
           nextSocket.send(
             JSON.stringify({ cols: xterm.cols, rows: xterm.rows }),
           );
-          xterm.focus();
+          // Connecting can take a while: leave a field in use alone.
+          if (
+            isOnScreen(terminalRef.current) &&
+            !document.activeElement?.closest(
+              "input, textarea, [contenteditable], [role=dialog]",
+            )
+          )
+            xterm.focus();
         };
         nextSocket.onmessage = (event) => {
           if (!disposed)
@@ -215,7 +229,7 @@ export function TerminalPane({
     if (!active) return;
     try {
       fitAddonRef.current?.fit();
-      xtermRef.current?.focus();
+      if (isOnScreen(terminalRef.current)) xtermRef.current?.focus();
     } catch {
       /* the panel can still be transitioning from display:none */
     }
@@ -231,7 +245,7 @@ export function TerminalPane({
     if (newEntries.length === 0) return;
 
     const accent = hexToAnsi(
-      accentColorMap[useSettingsStore.getState().accentColor].primary,
+      accentColorMap[useSettingsStore.getState().accentColor].dark.primary,
     );
 
     for (const entry of newEntries) {
@@ -244,7 +258,7 @@ export function TerminalPane({
   useEffect(() => {
     const xterm = xtermRef.current;
     if (!xterm) return;
-    const css = accentColorMap[useSettingsStore.getState().accentColor];
+    const css = accentColorMap[useSettingsStore.getState().accentColor].dark;
     xterm.options.theme = {
       ...xterm.options.theme,
       cursor: css.primary,

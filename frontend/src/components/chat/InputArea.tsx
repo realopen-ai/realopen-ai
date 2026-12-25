@@ -203,8 +203,8 @@ function SlashCommandMenu({
           <div className="flex items-center gap-1.5 text-muted-foreground">
             <Slash className="w-3.5 h-3.5" />
             <span className="text-[12px] font-medium">{t("input.slash")}</span>
-            <span className="ms-auto flex items-center gap-1 text-[11px] text-muted-foreground/70">
-              <kbd className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-secondary border border-border/50 text-[10.5px] font-mono leading-none">
+            <span className="ms-auto flex items-center gap-1 text-[11px] text-muted-foreground">
+              <kbd className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-secondary border border-border/50 text-[11px] font-mono leading-none">
                 ↹
               </kbd>
               <span>autocomplete</span>
@@ -293,7 +293,7 @@ function AttachmentPreview({
         <p className="text-[11px] text-foreground truncate">
           {attachment.file.name}
         </p>
-        <p className="text-[11px] text-muted-foreground/80">
+        <p className="text-[11px] text-muted-foreground">
           {formatBytes(attachment.file.size)}
         </p>
       </div>
@@ -994,7 +994,7 @@ export function InputArea({
               placeholder={
                 hasImages ? t("input.imagePlaceholder") : t("input.placeholder")
               }
-              className="w-full resize-none bg-transparent text-foreground placeholder:text-muted-foreground/70 focus:outline-none px-4 pt-3.5 pb-1.5 min-h-13 max-h-45 leading-relaxed disabled:cursor-not-allowed disabled:opacity-60"
+              className="w-full resize-none bg-transparent text-foreground placeholder:text-muted-foreground focus:outline-none px-4 pt-3.5 pb-1.5 min-h-13 max-h-45 leading-relaxed disabled:cursor-not-allowed disabled:opacity-60"
               style={{ fontSize: "var(--app-font-size)" }}
               rows={1}
               disabled={isStreaming}
@@ -1021,7 +1021,7 @@ export function InputArea({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="text-muted-foreground/80 hover:text-muted-foreground shrink-0"
+                className="text-muted-foreground hover:text-foreground shrink-0"
                 disabled={isStreaming}
                 onClick={() => fileInputRef.current?.click()}
                 aria-label={t("input.attachFiles")}
@@ -1063,7 +1063,7 @@ export function InputArea({
                   )}
                   {modelGroups.map(([group, groupModels]) => (
                     <div key={group}>
-                      <div className="px-3 pt-1.5 pb-1 text-[11px] font-semibold text-muted-foreground/80 uppercase tracking-wider">
+                      <div className="px-3 pt-1.5 pb-1 text-[11px] font-semibold text-muted-foreground">
                         {t(`input.models.${group}`)}
                       </div>
                       {groupModels.map((m) => {
@@ -1104,7 +1104,7 @@ export function InputArea({
                               />
                               <span className="truncate">{name}</span>
                             </div>
-                            <div className="text-[10.5px] text-muted-foreground/70 truncate ps-4.5">
+                            <div className="text-[11px] text-muted-foreground truncate ps-4.5">
                               {m.id} · {m.size}
                             </div>
                           </button>
@@ -1123,7 +1123,7 @@ export function InputArea({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="text-muted-foreground/80 hover:text-muted-foreground shrink-0"
+                className="text-muted-foreground hover:text-foreground shrink-0"
                 disabled={isStreaming}
                 aria-label={t("input.webSearchAuto")}
                 title={t("input.webSearchAuto")}
@@ -1154,8 +1154,8 @@ export function InputArea({
                     className={cn(
                       "shrink-0",
                       dictation === "recording"
-                        ? "text-destructive animate-pulse"
-                        : "text-muted-foreground/80",
+                        ? "text-danger animate-pulse"
+                        : "text-muted-foreground",
                     )}
                   >
                     {dictation === "starting" ||
@@ -1200,7 +1200,7 @@ export function InputArea({
                   ? "bg-secondary border border-border/70 text-foreground hover:bg-surface-hover"
                   : input.trim() || (canAttach && attachments.length > 0)
                     ? "bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm"
-                    : "bg-secondary text-muted-foreground/70 hover:bg-secondary disabled:opacity-100",
+                    : "bg-secondary text-muted-foreground hover:bg-secondary disabled:opacity-100",
               )}
             >
               {isStreaming ? (
@@ -1213,7 +1213,7 @@ export function InputArea({
         </div>
 
         {/* Quiet disclaimer below the surface */}
-        <p className="text-center text-[11px] text-muted-foreground/70 mt-2 select-none">
+        <p className="text-center text-[11px] text-muted-foreground mt-2 select-none">
           {t("input.runningLocally")}
         </p>
       </div>

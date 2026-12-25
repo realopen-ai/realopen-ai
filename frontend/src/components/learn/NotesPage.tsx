@@ -1,18 +1,32 @@
+import { fieldClass } from "@/components/ui/field";
 import { errorText } from "@/lib/errorText";
 import { unsavedNotes } from "@/lib/unsavedWork";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import {
-  ArrowLeft,
-  FileText,
-  Loader2,
-  Pin,
-  Plus,
-  Search,
-  Trash2,
-} from "lucide-react";
+import { FileText, Pin, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { PageContainer, PageHeader } from "@/components/ui/primitives";
+import {
+  cardClass,
+  EmptyState,
+  SegmentedControl,
+} from "@/components/ui/primitives";
+import {
+  forgetLearnLists,
+  isFreshLearnList,
+  keepLearnList,
+  learnList,
+} from "@/lib/learnLists";
+import { plainExcerpt } from "@/lib/plainExcerpt";
+import { cn } from "@/lib/utils";
+import {
+  CreateButton,
+  LearnCard,
+  LearnCardsLoading,
+  LearnCollection,
+  LearnDetailHeader,
+  LearnDetailPending,
+  LearnGrid,
+} from "./LearnFrame";
 import {
   Dialog,
   DialogContent,
@@ -29,7 +43,7 @@ import {
 import { useT } from "@/store/settingsStore";
 import { CardMarkdown } from "./CardMarkdown";
 import { SourceAction } from "./SourceAction";
-import { ConfirmDelete, fieldClass } from "./LearnDialogs";
+import { ConfirmDelete } from "./LearnDialogs";
 import { DeckArtifact } from "./DeckArtifact";
 import { QuizGenerateDialog } from "./QuizGenerateDialog";
 import {
@@ -39,55 +53,28 @@ import {
 } from "@/lib/studyNotes";
 import { formatDateTime } from "@/lib/format";
 
-export function LearnNav({
-  active,
-}: {
-  active: "overview" | "flashcards" | "notes" | "notebooks" | "quizzes";
-}) {
-  const t = useT();
-  return (
-    <nav className="flex gap-4 mb-7 text-sm">
-      {(
-        ["overview", "notebooks", "flashcards", "notes", "quizzes"] as const
-      ).map((item) => (
-        <Link
-          key={item}
-          className={
-            active === item
-              ? "text-primary"
-              : "text-muted-foreground hover:text-foreground"
-          }
-          to={item === "overview" ? "/learn" : `/learn/${item}`}
-        >
-          {t(`learn.${item}`)}
-        </Link>
-      ))}
-    </nav>
-  );
-}
-
 export function NotesList({ recent = false }: { recent?: boolean }) {
   const t = useT();
   const navigate = useNavigate();
-  const [notes, setNotes] = useState<StudyNote[]>([]);
+  const [notes, setNotes] = useState(() => learnList<StudyNote>("notes"));
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
+    if (!search && isFreshLearnList("notes")) return;
     const controller = new AbortController();
+    // The notes shown stay until the new ones arrive.
     const timer = setTimeout(
       () => {
-        setLoading(true);
-        setError("");
         notesApi
           .list(search, controller.signal)
-          .then(setNotes)
+          .then((found) => {
+            if (!search) keepLearnList("notes", found);
+            setNotes(found);
+            setError("");
+          })
           .catch((e) => {
             if (!controller.signal.aborted) setError(errorText(e));
-          })
-          .finally(() => {
-            if (!controller.signal.aborted) setLoading(false);
           });
       },
       search ? 200 : 0,
@@ -108,112 +95,84 @@ export function NotesList({ recent = false }: { recent?: boolean }) {
       setBusy(false);
     }
   };
-  const displayed = recent
-    ? [...notes]
-        .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
-        .slice(0, 4)
-    : notes;
+  const groups = !notes
+    ? []
+    : recent
+      ? [
+          {
+            key: "recent",
+            notes: [...notes]
+              .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+              .slice(0, 4),
+          },
+        ]
+      : [
+          { key: "learn.pinned", notes: notes.filter((n) => n.pinned) },
+          { key: "learn.notesRecent", notes: notes.filter((n) => !n.pinned) },
+        ].filter((group) => group.notes.length);
   return (
-    <section className={recent ? "mt-8" : ""}>
-      <div className="flex items-center justify-between gap-3 mb-4">
-        <h2 className="font-medium">
-          {t(recent ? "learn.recentNotes" : "learn.notes")}
-        </h2>
-        <Button size="sm" disabled={busy} onClick={create}>
-          {busy ? <Loader2 className="animate-spin" /> : <Plus />}
-          {t("learn.newNote")}
-        </Button>
-      </div>
-      {!recent && (
-        <div className="relative mb-6">
-          <Search className="absolute start-3 top-3 size-4 text-muted-foreground" />
-          <input
-            aria-label={t("learn.searchNotes")}
-            maxLength={200}
-            className={`${fieldClass} ps-10`}
-            placeholder={t("learn.searchNotes")}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="text-destructive mb-3">
-          {error}
-        </p>
-      )}
-      {loading ? (
-        <Loader2
-          aria-label={t("learn.loading")}
-          className="size-5 animate-spin"
+    <LearnCollection
+      recent={recent}
+      title={t(recent ? "learn.recentNotes" : "learn.notes")}
+      search={search}
+      onSearch={setSearch}
+      searchLabel={t("learn.searchNotes")}
+      error={error}
+      action={
+        <CreateButton
+          recent={recent}
+          label={t("learn.newNote")}
+          busy={busy}
+          onClick={() => void create()}
         />
-      ) : !displayed.length ? (
-        <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-          {t(search ? "learn.noMatchingNotes" : "learn.noNotes")}
-        </div>
+      }
+    >
+      {!notes ? (
+        !error && <LearnCardsLoading />
+      ) : !notes.length ? (
+        <EmptyState
+          icon={<FileText />}
+          title={t(search ? "learn.noMatchingNotes" : "learn.noNotes")}
+        />
       ) : (
-        (recent ? [false] : [true, false]).map((pinned) => {
-          const group = recent
-            ? displayed
-            : displayed.filter((n) => n.pinned === pinned);
-          return (
-            group.length > 0 && (
-              <div key={String(pinned)} className="mb-6">
-                {!recent && (
-                  <h3 className="text-xs uppercase tracking-wide text-muted-foreground mb-3">
-                    {t(pinned ? "learn.pinned" : "learn.notesRecent")}
-                  </h3>
-                )}
-                <div className="grid sm:grid-cols-2 gap-4">
-                  {group.map((note) => (
-                    <Link
-                      key={note.id}
-                      to={`/learn/notes/${note.id}`}
-                      className="block rounded-xl border border-border/60 bg-card p-5 hover:border-primary/40 transition-colors"
-                    >
-                      <div className="flex items-center gap-2">
-                        <FileText className="size-4 shrink-0" />
-                        <h3 className="font-medium truncate">{note.title}</h3>
-                        {note.pinned && (
-                          <Pin className="size-3 ms-auto shrink-0 text-muted-foreground" />
-                        )}
-                      </div>
-                      <p
-                        dir="auto"
-                        className="text-sm text-muted-foreground line-clamp-2 mt-3 whitespace-pre-line"
-                      >
-                        {note.excerpt}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-4">
-                        {formatDateTime(note.updated_at)}
-                      </p>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            )
-          );
-        })
+        <div className="space-y-6">
+          {groups.map((group) => (
+            <div key={group.key}>
+              {/* Without pinned notes there is nothing to tell apart. */}
+              {groups.length > 1 && (
+                <p className="mb-3 text-xs text-muted-foreground">
+                  {t(group.key)}
+                </p>
+              )}
+              <LearnGrid>
+                {group.notes.map((note) => (
+                  <LearnCard
+                    key={note.id}
+                    to={`/learn/notes/${note.id}`}
+                    icon={FileText}
+                    title={note.title}
+                    description={plainExcerpt(note.excerpt ?? "")}
+                    meta={formatDateTime(note.updated_at)}
+                    badge={
+                      note.pinned && (
+                        <Pin
+                          aria-label={t("learn.pinned")}
+                          className="size-3.5 shrink-0 text-muted-foreground"
+                        />
+                      )
+                    }
+                  />
+                ))}
+              </LearnGrid>
+            </div>
+          ))}
+        </div>
       )}
-    </section>
+    </LearnCollection>
   );
 }
 
-export function NotesPage({ id }: { id?: string }) {
-  const t = useT();
-  return (
-    <PageContainer>
-      <PageHeader
-        title={t("learn.notes")}
-        description={t("learn.notesSubtitle")}
-      />
-      <LearnNav active="notes" />
-      {id ? <NoteDetail key={id} id={id} /> : <NotesList />}
-    </PageContainer>
-  );
-}
-
-function NoteDetail({ id }: { id: string }) {
+export function NoteDetail({ id }: { id: string }) {
   const t = useT();
   const navigate = useNavigate();
   const [note, setNote] = useState<StudyNote | null>(null);
@@ -305,117 +264,104 @@ function NoteDetail({ id }: { id: string }) {
       setProposal(result);
     });
   }
+  const back = () => {
+    if (dirty) setLeaving(true);
+    else navigate("/learn/notes");
+  };
   if (!note)
-    return error ? (
-      <p role="alert" className="text-destructive">
-        {error}
-      </p>
-    ) : (
-      <Loader2
-        aria-label={t("learn.loading")}
-        className="size-5 animate-spin"
-      />
+    return (
+      <LearnDetailPending back={t("learn.notes")} onBack={back} error={error} />
     );
   return (
     <>
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={() => {
-          if (dirty) setLeaving(true);
-          else navigate("/learn/notes");
-        }}
-      >
-        <ArrowLeft className="rtl:rotate-180" />
-        {t("learn.notes")}
-      </Button>
-      <div className="my-4">
-        <label className="sr-only" htmlFor="note-title">
-          {t("learn.noteTitle")}
-        </label>
-        <input
-          id="note-title"
-          dir="auto"
-          disabled={busy}
-          className="w-full text-2xl font-semibold bg-transparent border-b border-transparent focus:border-border outline-none py-2"
-          maxLength={200}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-      </div>
-      <div className="flex flex-wrap items-center gap-2 mb-4">
-        <Button
-          size="sm"
-          variant={preview ? "ghost" : "secondary"}
-          onClick={() => setPreview(false)}
-        >
-          {t("learn.edit")}
-        </Button>
-        <Button
-          size="sm"
-          variant={preview ? "secondary" : "ghost"}
-          onClick={() => {
-            setPreview(true);
-            setSelection(null);
+      <LearnDetailHeader
+        back={t("learn.notes")}
+        onBack={back}
+        title={
+          <input
+            aria-label={t("learn.noteTitle")}
+            dir="auto"
+            disabled={busy}
+            className="h-8 w-full border-b border-transparent bg-transparent outline-none transition-colors hover:border-border focus:border-primary/50"
+            maxLength={200}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        }
+        actions={
+          <>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8"
+              aria-label={t("learn.deleteNote")}
+              title={t("learn.deleteNote")}
+              disabled={busy}
+              onClick={() => setDeleting(true)}
+            >
+              <Trash2 className="size-4" />
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy || !title.trim()}
+              onClick={() =>
+                void run(async () => {
+                  await save(!note.pinned);
+                })
+              }
+            >
+              <Pin />
+              {t(note.pinned ? "learn.unpin" : "learn.pin")}
+            </Button>
+            <Button
+              size="sm"
+              disabled={busy || !title.trim() || !dirty}
+              onClick={() =>
+                void run(async () => {
+                  await save();
+                })
+              }
+            >
+              {t("learn.save")}
+            </Button>
+          </>
+        }
+      />
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <SegmentedControl
+          ariaLabel={t("learn.noteContent")}
+          value={preview ? "preview" : "edit"}
+          options={[
+            { value: "edit", label: t("learn.edit") },
+            { value: "preview", label: t("learn.preview") },
+          ]}
+          onChange={(view) => {
+            setPreview(view === "preview");
+            if (view === "preview") setSelection(null);
           }}
-        >
-          {t("learn.preview")}
-        </Button>
-        <Button
-          size="sm"
-          disabled={busy || !title.trim() || !dirty}
-          onClick={() =>
-            void run(async () => {
-              await save();
-            })
-          }
-        >
-          {busy && <Loader2 className="animate-spin" />}
-          {t("learn.save")}
-        </Button>
-        <span className="text-xs text-muted-foreground">
-          {t(dirty ? "learn.unsaved" : "learn.saved")}
-        </span>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={busy || !title.trim()}
-          onClick={() =>
-            void run(async () => {
-              await save(!note.pinned);
-            })
-          }
-        >
-          <Pin />
-          {t(note.pinned ? "learn.unpin" : "learn.pin")}
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t("learn.deleteNote")}
-          disabled={busy}
-          onClick={() => setDeleting(true)}
-        >
-          <Trash2 />
-        </Button>
-      </div>
-      <div className="flex flex-wrap gap-3 mb-5">
-        <SourceAction
-          artifact={note.source_artifact}
-          documentId={note.source_document_id}
-          page={note.source_page}
-          chunk={note.source_chunk_id}
         />
-        {note.source_conversation_id && (
-          <Link
-            className="text-xs text-muted-foreground hover:text-primary"
-            to={`/${note.source_conversation_id}`}
-          >
-            {t("learn.viewConversation")}
-          </Link>
-        )}
+        <span role="status" className="text-xs text-muted-foreground">
+          {t(busy ? "learn.working" : dirty ? "learn.unsaved" : "learn.saved")}
+        </span>
+        <div className="ms-auto flex flex-wrap items-center gap-3 empty:hidden">
+          <SourceAction
+            artifact={note.source_artifact}
+            documentId={note.source_document_id}
+            page={note.source_page}
+            chunk={note.source_chunk_id}
+          />
+          {note.source_conversation_id && (
+            <Link
+              className="text-xs text-muted-foreground hover:text-primary"
+              to={`/${note.source_conversation_id}`}
+            >
+              {t("learn.viewConversation")}
+            </Link>
+          )}
+        </div>
       </div>
-      <div className="rounded-xl border border-border/60 bg-card p-4 sm:p-6">
+      <div className={cn(cardClass, "min-h-92.5 p-4 sm:p-6")}>
         {preview ? (
           <CardMarkdown text={content || t("learn.emptyNote")} />
         ) : (
@@ -429,7 +375,7 @@ function NoteDetail({ id }: { id: string }) {
               dir="auto"
               disabled={busy}
               maxLength={40000}
-              className="w-full min-h-80 resize-y bg-transparent font-mono text-sm leading-7 outline-none"
+              className="block w-full min-h-80 resize-y bg-transparent font-mono text-sm leading-7 outline-none"
               placeholder={t("learn.notePlaceholder")}
               value={content}
               onChange={(e) => {
@@ -474,7 +420,7 @@ function NoteDetail({ id }: { id: string }) {
             type="number"
             min={1}
             max={30}
-            className={`${fieldClass} !w-16`}
+            className={cn(fieldClass, "h-8 w-16")}
             value={count}
             onChange={(e) =>
               setCount(Math.min(30, Math.max(1, Number(e.target.value) || 1)))
@@ -482,6 +428,7 @@ function NoteDetail({ id }: { id: string }) {
           />
         </label>
         <Button
+          variant="outline"
           size="sm"
           disabled={busy || !content.trim() || !title.trim()}
           onClick={() => propose("flashcards")}
@@ -489,6 +436,7 @@ function NoteDetail({ id }: { id: string }) {
           {t("learn.noteFlashcards")}
         </Button>
         <Button
+          variant="outline"
           size="sm"
           disabled={busy || !content.trim() || !title.trim()}
           onClick={() =>
@@ -516,17 +464,8 @@ function NoteDetail({ id }: { id: string }) {
           onClose={() => setQuizSelection(null)}
         />
       )}
-      {busy && (
-        <p
-          role="status"
-          className="flex items-center gap-2 text-sm text-muted-foreground mt-4"
-        >
-          <Loader2 className="size-4 animate-spin" />
-          {t("learn.working")}
-        </p>
-      )}
       {error && (
-        <p role="alert" className="text-destructive mt-4">
+        <p role="alert" className="text-danger mt-4">
           {error}
         </p>
       )}
@@ -562,7 +501,7 @@ function NoteDetail({ id }: { id: string }) {
               </article>
             ))}
             {error && (
-              <p role="alert" className="text-destructive">
+              <p role="alert" className="text-danger">
                 {error}
               </p>
             )}
@@ -615,6 +554,7 @@ function NoteDetail({ id }: { id: string }) {
           onConfirm={async () => {
             await notesApi.delete(id);
             unsavedNotes.delete(id);
+            forgetLearnLists();
             navigate("/learn/notes");
           }}
         />

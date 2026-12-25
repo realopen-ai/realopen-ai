@@ -1,3 +1,4 @@
+import { fieldClass } from "@/components/ui/field";
 /**
  * Web Search custom configuration (Brain ▸ Tools ▸ Web Search).
  *
@@ -21,6 +22,7 @@
  * effect at runtime immediately.
  */
 
+import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import {
   BookOpen,
@@ -38,14 +40,12 @@ import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import type { ToolInfo } from "@/api/toolsClient";
 import { Button } from "@/components/ui/button";
-import { SectionHeader } from "@/components/ui/primitives";
+import { SectionHeader, Switch } from "@/components/ui/primitives";
 import { SearchServiceStatus } from "./SearchServiceStatus";
-import { SettingToggle } from "@/components/brain/ToolsTab";
 
 // ─── Shared input styling ──────────────────────────────────────────
 
-const inputClass =
-  "h-9 rounded-lg border border-border/60 bg-transparent px-3 text-[13px] text-foreground placeholder:text-muted-foreground/70 outline-none transition-colors focus:border-primary/50 focus:ring-2 focus:ring-primary/20 disabled:opacity-50";
+const inputClass = cn(fieldClass, "h-9 disabled:opacity-50");
 
 // ─── Provider card shell ───────────────────────────────────────────
 
@@ -82,7 +82,7 @@ function ProviderCard({
             "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
             enabled
               ? "bg-primary/10 text-primary"
-              : "bg-secondary text-muted-foreground/80",
+              : "bg-secondary text-muted-foreground",
           )}
         >
           {icon}
@@ -91,17 +91,13 @@ function ProviderCard({
           <div className="text-[13.5px] font-medium text-foreground">
             {title}
           </div>
-          <div className="truncate text-xs text-muted-foreground/80">
+          <div className="truncate text-xs text-muted-foreground">
             {subtitle}
           </div>
         </div>
         {badge ??
           (canToggle && (
-            <SettingToggle
-              checked={enabled}
-              label={title}
-              onChange={onToggle}
-            />
+            <Switch checked={enabled} label={title} onChange={onToggle} />
           ))}
       </div>
       {enabled && children && (
@@ -129,7 +125,7 @@ function CardField({
       <div className="min-w-0 flex-1">
         <div className="text-[13px] text-foreground">{label}</div>
         {help && (
-          <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground/70">
+          <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
             {help}
           </div>
         )}
@@ -198,7 +194,7 @@ function SecretField({
   return (
     <div className="space-y-2 py-2.5">
       <div className="flex items-center gap-2">
-        <KeyRound className="h-3.5 w-3.5 shrink-0 text-muted-foreground/80" />
+        <KeyRound className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span className="text-[13px] text-foreground">{label}</span>
         {status.set && !editing && (
           <span className="truncate rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
@@ -251,7 +247,7 @@ function SecretField({
           </Button>
         </div>
       )}
-      <p className="text-xs leading-relaxed text-muted-foreground/70">{help}</p>
+      <p className="text-xs leading-relaxed text-muted-foreground">{help}</p>
     </div>
   );
 }
@@ -402,41 +398,36 @@ export function WebSearchCustom({ tool }: { tool: ToolInfo }) {
           onToggle={(v) => patchProvider("arxiv", { enabled: v })}
         >
           <CardField label={t("brain.tools.websearch.subject")}>
-            <select
+            <Select
+              className="w-44"
+              aria-label={t("brain.tools.websearch.subject")}
               value={(arxiv?.subject as string) || ""}
-              onChange={(e) =>
-                patchProvider("arxiv", { subject: e.target.value })
-              }
-              className={`${inputClass} w-44`}
-            >
-              {(subjectOptions.length
+              onValueChange={(subject) => patchProvider("arxiv", { subject })}
+              options={(subjectOptions.length
                 ? subjectOptions
                 : [{ value: "", label: "All subjects" }]
-              ).map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.value ? o.label : t("workspace.common.all")}
-                </option>
-              ))}
-            </select>
+              ).map((o) => ({
+                value: o.value,
+                label: o.value ? o.label : t("workspace.common.all"),
+              }))}
+            />
           </CardField>
           <CardField label={t("brain.tools.websearch.sortBy")}>
-            <select
+            <Select
+              className="w-44"
+              aria-label={t("brain.tools.websearch.sortBy")}
               value={(arxiv?.sort_by as string) || "relevance"}
-              onChange={(e) =>
-                patchProvider("arxiv", { sort_by: e.target.value })
-              }
-              className={`${inputClass} w-44`}
-            >
-              {sortOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.value === "relevance"
+              onValueChange={(sort_by) => patchProvider("arxiv", { sort_by })}
+              options={sortOptions.map((o) => ({
+                value: o.value,
+                label:
+                  o.value === "relevance"
                     ? t("brain.tools.websearch.sortRelevance")
                     : o.value === "submittedDate"
                       ? t("brain.tools.websearch.sortNewest")
-                      : o.label}
-                </option>
-              ))}
-            </select>
+                      : o.label,
+              }))}
+            />
           </CardField>
           <NumberField
             label={t("brain.tools.websearch.maxResults")}
@@ -457,20 +448,22 @@ export function WebSearchCustom({ tool }: { tool: ToolInfo }) {
           onToggle={(v) => patchProvider("wikipedia", { enabled: v })}
         >
           <CardField label={t("brain.tools.websearch.language")}>
-            <select
+            <Select
+              className="w-36"
+              aria-label={t("brain.tools.websearch.language")}
               value={(wikipedia?.language as string) || "en"}
-              onChange={(e) =>
-                patchProvider("wikipedia", { language: e.target.value })
+              onValueChange={(language) =>
+                patchProvider("wikipedia", { language })
               }
-              className={`${inputClass} w-36`}
-            >
-              <option value="en">English</option>
-              <option value="fr">Français</option>
-              <option value="de">Deutsch</option>
-              <option value="es">Español</option>
-              <option value="pt-br">Português (BR)</option>
-              <option value="ar">العربية</option>
-            </select>
+              options={[
+                { value: "en", label: "English" },
+                { value: "fr", label: "Français" },
+                { value: "de", label: "Deutsch" },
+                { value: "es", label: "Español" },
+                { value: "pt-br", label: "Português (BR)" },
+                { value: "ar", label: "العربية" },
+              ]}
+            />
           </CardField>
           <NumberField
             label={t("brain.tools.websearch.maxResults")}

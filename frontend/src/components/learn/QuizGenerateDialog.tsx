@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { errorText } from "@/lib/errorText";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -53,37 +54,26 @@ export function QuizGenerateDialog({
         </label>
         <label>
           {t("quiz.type")}
-          <select
-            className={fieldClass}
+          <Select
             value={type}
-            onChange={(e) => setType(e.target.value)}
-          >
-            {["mixed", "multiple_choice", "short_answer"].map((v) => (
-              <option key={v} value={v}>
-                {t(
-                  v === "mixed"
-                    ? "quiz.mixed"
-                    : v === "multiple_choice"
-                      ? "quiz.multipleChoice"
-                      : "quiz.shortAnswer",
-                )}
-              </option>
-            ))}
-          </select>
+            onValueChange={setType}
+            options={[
+              { value: "mixed", label: t("quiz.mixed") },
+              { value: "multiple_choice", label: t("quiz.multipleChoice") },
+              { value: "short_answer", label: t("quiz.shortAnswer") },
+            ]}
+          />
         </label>
         <label>
           {t("quiz.difficulty")}
-          <select
-            className={fieldClass}
+          <Select
             value={difficulty}
-            onChange={(e) => setDifficulty(e.target.value)}
-          >
-            {["mixed", "easy", "medium", "hard"].map((v) => (
-              <option key={v} value={v}>
-                {t(`quiz.${v}`)}
-              </option>
-            ))}
-          </select>
+            onValueChange={setDifficulty}
+            options={["mixed", "easy", "medium", "hard"].map((v) => ({
+              value: v,
+              label: t(`quiz.${v}`),
+            }))}
+          />
         </label>
         <label>
           {t("quiz.language")}
@@ -97,7 +87,7 @@ export function QuizGenerateDialog({
           />
         </label>
         {error && (
-          <p role="alert" className="text-destructive">
+          <p role="alert" className="text-danger">
             {error}
           </p>
         )}

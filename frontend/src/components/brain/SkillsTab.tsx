@@ -1,3 +1,5 @@
+import { fieldClass } from "@/components/ui/field";
+import { SearchField, Toolbar } from "@/components/ui/Toolbar";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { InputHTMLAttributes, ReactNode } from "react";
@@ -17,7 +19,6 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
-  Search,
   Trash2,
   X,
 } from "lucide-react";
@@ -38,8 +39,9 @@ import {
   EmptyState,
   SectionHeader,
   StatusDot,
+  Switch,
 } from "@/components/ui/primitives";
-import { SettingToggle } from "@/components/brain/ToolsTab";
+
 import { confirmDialog } from "@/lib/appDialogs";
 import { unsavedSkill } from "@/lib/unsavedWork";
 import { cn } from "@/lib/utils";
@@ -229,46 +231,48 @@ export function SkillsTab() {
     const resources = selectedSkill.files.filter((path) => path !== "SKILL.md");
     return (
       <div className="flex flex-col gap-7">
-        {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/60 pb-6">
-          <div className="flex min-w-0 items-start gap-3.5">
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={t("brain.skills.back")}
-              className="-ms-2 mt-0.5"
-              onClick={() => setSelectedSkill(null)}
-            >
-              <ChevronLeft className="rtl:rotate-180" />
-              {t("brain.skills")}
-            </Button>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-foreground">
-                  {selectedSkill.name}
-                </h2>
-                <StatusDot
-                  tone={selectedSkill.enabled ? "success" : "neutral"}
-                  label={
-                    selectedSkill.enabled
-                      ? t("brain.skills.enabled")
-                      : t("brain.skills.disabled")
-                  }
-                />
-              </div>
-              <p className="mt-1 max-w-2xl text-[13.5px] leading-relaxed text-muted-foreground">
-                {selectedSkill.description}
-              </p>
-            </div>
-          </div>
+        <div>
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
-            onClick={() => void edit(selectedSkill.id)}
+            aria-label={t("brain.skills.back")}
+            className="-ms-2 mb-3"
+            onClick={() => setSelectedSkill(null)}
           >
-            <Pencil />
-            {t("brain.skills.edit")}
+            <ChevronLeft className="rtl:rotate-180" />
+            {t("brain.skills")}
           </Button>
+          {/* Header */}
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/60 pb-6">
+            <div className="min-w-0">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-foreground">
+                    {selectedSkill.name}
+                  </h2>
+                  <StatusDot
+                    tone={selectedSkill.enabled ? "success" : "neutral"}
+                    label={
+                      selectedSkill.enabled
+                        ? t("brain.skills.enabled")
+                        : t("brain.skills.disabled")
+                    }
+                  />
+                </div>
+                <p className="mt-1 max-w-2xl text-[13.5px] leading-relaxed text-muted-foreground">
+                  {selectedSkill.description}
+                </p>
+              </div>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void edit(selectedSkill.id)}
+            >
+              <Pencil />
+              {t("brain.skills.edit")}
+            </Button>
+          </div>
         </div>
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
@@ -276,13 +280,13 @@ export function SkillsTab() {
             <SectionHeader
               title={t("brain.skills.instructions")}
               actions={
-                <span className="font-mono text-[11px] text-muted-foreground/80">
+                <span className="font-mono text-[11px] text-muted-foreground">
                   SKILL.md
                 </span>
               }
             />
             <div
-              className="rounded-xl border border-border/60 bg-card p-6"
+              className="rounded-2xl border border-border/70 bg-card p-6"
               dir="ltr"
             >
               <div className="prose prose-sm dark:prose-invert max-w-none text-start leading-relaxed">
@@ -325,7 +329,7 @@ export function SkillsTab() {
                   </span>
                 }
               />
-              <div className="divide-y divide-border/50 overflow-hidden rounded-xl border border-border/60 bg-card">
+              <div className="divide-y divide-border/50 overflow-hidden rounded-2xl border border-border/70 bg-card">
                 {resources.length ? (
                   resources.map((path) => (
                     <button
@@ -416,7 +420,7 @@ export function SkillsTab() {
         <section className="grid gap-5 sm:grid-cols-2">
           <Field label={t("brain.skills.name")}>
             <input
-              className="h-9 w-full rounded-lg border border-border/60 bg-transparent px-3 text-[13.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+              className={cn(fieldClass, "h-9 w-full")}
               value={draft.name}
               onChange={(event) =>
                 setDraft({ ...draft, name: event.target.value })
@@ -426,7 +430,7 @@ export function SkillsTab() {
           </Field>
           <Field label={t("brain.skills.descriptionLabel")}>
             <input
-              className="h-9 w-full rounded-lg border border-border/60 bg-transparent px-3 text-[13.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+              className={cn(fieldClass, "h-9 w-full")}
               value={draft.description}
               onChange={(event) =>
                 setDraft({ ...draft, description: event.target.value })
@@ -462,7 +466,7 @@ export function SkillsTab() {
                   {t(`brain.skills.role.${role}`)}
                 </button>
               ))}
-              <span className="ms-1.5 self-center text-xs text-muted-foreground/70">
+              <span className="ms-1.5 self-center text-xs text-muted-foreground">
                 {draft.roles.length
                   ? t("brain.skills.selectedRoles")
                   : t("brain.skills.globalRoles")}
@@ -473,7 +477,10 @@ export function SkillsTab() {
 
         <Field label={t("brain.skills.instructionsMarkdown")}>
           <textarea
-            className="min-h-80 w-full resize-y rounded-xl border border-border/60 bg-card p-4 font-mono text-[13px] leading-6 text-foreground outline-none transition-colors focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+            className={cn(
+              fieldClass,
+              "min-h-80 w-full resize-y bg-card p-4 font-mono leading-6",
+            )}
             value={draft.content}
             onChange={(event) =>
               setDraft({ ...draft, content: event.target.value })
@@ -490,7 +497,7 @@ export function SkillsTab() {
               {t("brain.skills.routingHelp")}
             </div>
           </div>
-          <SettingToggle
+          <Switch
             checked={draft.enabled}
             label={t("brain.skills.routingEnabled")}
             onChange={(v) => setDraft({ ...draft, enabled: v })}
@@ -515,73 +522,67 @@ export function SkillsTab() {
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Toolbar: search + actions */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/80" />
-          <input
-            className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/80 focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("brain.skills.search")}
-          />
-        </div>
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-          {t(
-            filtered.length === 1
-              ? "brain.skills.count"
-              : "brain.skills.countPlural",
-            { count: filtered.length },
-          )}
-        </span>
-        <div className="flex-1" />
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={busy}
-            onClick={() => archiveRef.current?.click()}
-          >
-            <ArchiveRestore />
-            <span className="hidden md:inline">
-              {t("brain.skills.importZip")}
-            </span>
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={busy}
-            onClick={() => folderRef.current?.click()}
-          >
-            <FolderUp />
-            <span className="hidden md:inline">
-              {t("brain.skills.importFolder")}
-            </span>
-          </Button>
-          <Button onClick={() => open(null, { ...EMPTY })}>
-            <Plus />
-            <span className="hidden sm:inline">{t("brain.skills.new")}</span>
-          </Button>
-          <input
-            ref={archiveRef}
-            hidden
-            type="file"
-            accept=".zip,application/zip"
-            onChange={(e) => void importFiles(e.target.files, true)}
-          />
-          <input
-            ref={folderRef}
-            hidden
-            type="file"
-            multiple
-            {...({
-              webkitdirectory: "",
-              directory: "",
-            } as InputHTMLAttributes<HTMLInputElement>)}
-            onChange={(e) => void importFiles(e.target.files, false)}
-          />
-        </div>
-      </div>
+      <Toolbar
+        count={t(
+          filtered.length === 1
+            ? "brain.skills.count"
+            : "brain.skills.countPlural",
+          { count: filtered.length },
+        )}
+        actions={
+          <>
+            {" "}
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => archiveRef.current?.click()}
+            >
+              <ArchiveRestore />
+              <span className="hidden md:inline">
+                {t("brain.skills.importZip")}
+              </span>
+            </Button>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => folderRef.current?.click()}
+            >
+              <FolderUp />
+              <span className="hidden md:inline">
+                {t("brain.skills.importFolder")}
+              </span>
+            </Button>
+            <Button onClick={() => open(null, { ...EMPTY })}>
+              <Plus />
+              <span className="hidden sm:inline">{t("brain.skills.new")}</span>
+            </Button>
+          </>
+        }
+      >
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          label={t("brain.skills.search")}
+        />
+      </Toolbar>
+      <input
+        ref={archiveRef}
+        hidden
+        type="file"
+        accept=".zip,application/zip"
+        onChange={(e) => void importFiles(e.target.files, true)}
+      />
+      <input
+        ref={folderRef}
+        hidden
+        type="file"
+        multiple
+        {...({
+          webkitdirectory: "",
+          directory: "",
+        } as InputHTMLAttributes<HTMLInputElement>)}
+        onChange={(e) => void importFiles(e.target.files, false)}
+      />
 
       {error && <p className="text-[13px] text-danger">{error}</p>}
 
@@ -592,7 +593,7 @@ export function SkillsTab() {
             key={skill.id}
             role="button"
             tabIndex={0}
-            className="group relative flex min-h-35 cursor-pointer flex-col rounded-xl border border-border/60 bg-card p-4 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 hover:bg-surface-hover"
+            className="group relative flex min-h-35 cursor-pointer flex-col rounded-2xl border border-border/70 bg-card p-4 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 hover:bg-surface-hover"
             onClick={() => void view(skill.id)}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ")
@@ -643,7 +644,7 @@ export function SkillsTab() {
                   {skill.name}
                 </h3>
                 {!skill.enabled && (
-                  <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+                  <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
                     {t("brain.skills.disabled")}
                   </span>
                 )}

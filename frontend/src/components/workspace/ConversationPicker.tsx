@@ -1,5 +1,6 @@
+import { SearchField } from "@/components/ui/Toolbar";
 import { useEffect, useState } from "react";
-import { AlertCircle, Loader2, Search } from "lucide-react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { fetchConversations, type ConversationDTO } from "@/api/client";
 import { errorText } from "@/lib/errorText";
 import { formatDate } from "@/lib/format";
@@ -45,23 +46,16 @@ export function ConversationPicker({
 
   return (
     <div className="space-y-2">
-      <div className="relative">
-        <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/80" />
-        <input
-          type="search"
-          value={search}
-          disabled={disabled}
-          maxLength={200}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            // A chat that may leave the list must not stay chosen unseen.
-            onChange("");
-          }}
-          aria-label={t("workspace.documents.searchConversations")}
-          placeholder={t("workspace.documents.searchConversations")}
-          className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-8 pe-2.5 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/80 focus:border-primary/50"
-        />
-      </div>
+      <SearchField
+        value={search}
+        disabled={disabled}
+        onChange={(value) => {
+          setSearch(value);
+          // A chat that may leave the list must not stay chosen unseen.
+          onChange("");
+        }}
+        label={t("workspace.documents.searchConversations")}
+      />
       {error ? (
         <div
           role="alert"
@@ -104,7 +98,6 @@ export function ConversationPicker({
               <input
                 type="radio"
                 name="document-conversation"
-                className="accent-primary"
                 checked={chat.id === value}
                 disabled={disabled}
                 onChange={() => onChange(chat.id)}

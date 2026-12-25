@@ -1,3 +1,7 @@
+import { DateTimeField } from "@/components/ui/DateTimeField";
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
+import { Select } from "@/components/ui/select";
 import { textDirection } from "@/lib/textDirection";
 import { useState } from "react";
 import type { Automation, AutomationSettings } from "@/api/automationsClient";
@@ -13,8 +17,7 @@ import { formDraft, unsavedForms } from "@/lib/unsavedWork";
 import { useKeepDraft } from "@/lib/useKeepDraft";
 import { useT } from "@/store/settingsStore";
 
-const input =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm";
+const input = cn(fieldClass, "w-full py-2");
 const frequencies = ["once", "daily", "weekly"] as const;
 
 function initialSettings(): AutomationSettings {
@@ -144,60 +147,51 @@ export function AutomationEditor({
             </span>
           </label>
           <label className="block space-y-1.5 text-sm">
-            <span>{t("projects.openProject")}</span>
-            <select
-              className={input}
+            <span className="block">{t("projects.openProject")}</span>
+            <Select
               value={draft.project_id ?? ""}
-              onChange={(event) =>
-                setDraft({ ...draft, project_id: event.target.value || null })
+              onValueChange={(id) =>
+                setDraft({ ...draft, project_id: id || null })
               }
-            >
-              <option value="">{t("projects.noProject")}</option>
-              {missingProject && (
-                <option value={draft.project_id!} disabled>
-                  {t("automations.errors.project_unavailable")}
-                </option>
-              )}
-              {projects.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: t("projects.noProject") },
+                ...(missingProject
+                  ? [
+                      {
+                        value: draft.project_id!,
+                        label: t("automations.errors.project_unavailable"),
+                        disabled: true,
+                      },
+                    ]
+                  : []),
+                ...projects.map((project) => ({
+                  value: project.id,
+                  label: project.name,
+                })),
+              ]}
+            />
           </label>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-3">
             <label className="block space-y-1.5 text-sm">
-              <span>{t("automations.repeat")}</span>
-              <select
-                className={input}
+              <span className="block">{t("automations.repeat")}</span>
+              <Select
                 value={draft.frequency}
-                onChange={(event) => {
-                  const frequency = frequencies.find(
-                    (value) => value === event.target.value,
-                  );
-                  if (frequency) setDraft({ ...draft, frequency });
-                }}
-              >
-                {frequencies.map((frequency) => (
-                  <option key={frequency} value={frequency}>
-                    {t(`automations.${frequency}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block space-y-1.5 text-sm">
-              <span>{t("automations.firstRun")}</span>
-              <input
-                className={input}
-                type="datetime-local"
-                step="1"
-                required
-                value={draft.starts_at}
-                onChange={(event) =>
-                  setDraft({ ...draft, starts_at: event.target.value })
-                }
+                onValueChange={(frequency) => setDraft({ ...draft, frequency })}
+                options={frequencies.map((frequency) => ({
+                  value: frequency,
+                  label: t(`automations.${frequency}`),
+                }))}
               />
             </label>
+            <div className="space-y-1.5 text-sm">
+              <span className="block">{t("automations.firstRun")}</span>
+              <DateTimeField
+                label={t("automations.firstRun")}
+                disabled={busy}
+                value={draft.starts_at}
+                onChange={(starts_at) => setDraft({ ...draft, starts_at })}
+              />
+            </div>
           </div>
           <label className="block space-y-1.5 text-sm">
             <span>{t("automations.timezone")}</span>
@@ -213,7 +207,7 @@ export function AutomationEditor({
           </label>
         </fieldset>
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         )}

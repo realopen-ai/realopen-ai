@@ -51,6 +51,7 @@ import {
   EmptyState,
   SectionHeader,
   StatusDot,
+  Switch,
 } from "@/components/ui/primitives";
 import { WebSearchCustom } from "@/components/brain/tools/WebSearchCustom";
 import { ImageGenCustom } from "@/components/brain/tools/ImageGenCustom";
@@ -98,41 +99,6 @@ function ToolIcon({
 
 // ─── Toggle switch (matches the existing design language) ──────────
 
-export function SettingToggle({
-  checked,
-  onChange,
-  disabled,
-  label,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  disabled?: boolean;
-  label: string;
-}) {
-  return (
-    <button
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        "relative h-5.5 w-10 shrink-0 rounded-full transition-colors",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-        checked ? "bg-primary" : "bg-secondary hover:bg-surface-hover",
-        disabled && "cursor-not-allowed opacity-50",
-      )}
-    >
-      <span
-        className={cn(
-          "absolute start-0.5 top-0.5 h-4.5 w-4.5 rounded-full bg-background shadow-sm transition-transform",
-          checked && "translate-x-4.5 rtl:-translate-x-4.5",
-        )}
-      />
-    </button>
-  );
-}
-
 // ─── Row layout for a universal setting ─────────────────────────────
 
 export function SettingRow({
@@ -151,7 +117,7 @@ export function SettingRow({
       <div className="min-w-0 flex-1">
         <div className="text-[13.5px] text-foreground">{label}</div>
         {help && (
-          <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground/80">
+          <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
             {help}
           </div>
         )}
@@ -245,7 +211,7 @@ function TagsField({
             ? t("brain.tools.tagsPlaceholder")
             : t("brain.tools.tagsAddMore")
         }
-        className="min-w-27.5 flex-1 bg-transparent text-[12.5px] text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-50"
+        className="min-w-27.5 flex-1 bg-transparent text-[12.5px] text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-50"
       />
       {input.trim() && (
         <button
@@ -277,7 +243,7 @@ function ToolRow({ tool, onOpen }: { tool: ToolInfo; onOpen: () => void }) {
           "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
           tool.config.enabled
             ? "bg-primary/10 text-primary"
-            : "bg-secondary text-muted-foreground/80",
+            : "bg-secondary text-muted-foreground",
         )}
       >
         <ToolIcon toolName={tool.tool} className="h-4.5 w-4.5" />
@@ -300,7 +266,7 @@ function ToolRow({ tool, onOpen }: { tool: ToolInfo; onOpen: () => void }) {
           {serverText(`brain.tools.about.${tool.tool}`, tool.description)}
         </span>
       </span>
-      <ChevronRight className="rtl:rotate-180 h-4 w-4 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-foreground" />
+      <ChevronRight className="rtl:rotate-180 h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
     </button>
   );
 }
@@ -323,7 +289,7 @@ function ToolDetail({ tool, onBack }: { tool: ToolInfo; onBack: () => void }) {
   const cfg = tool.config;
 
   return (
-    <div className="mx-auto w-full max-w-190">
+    <div className="w-full max-w-190">
       {/* Header */}
       <div className="mb-7">
         <Button variant="ghost" size="sm" className="-ms-2" onClick={onBack}>
@@ -364,7 +330,7 @@ function ToolDetail({ tool, onBack }: { tool: ToolInfo; onBack: () => void }) {
               label={t("brain.tools.enabled")}
               help={t("brain.tools.enabledHelp")}
             >
-              <SettingToggle
+              <Switch
                 checked={cfg.enabled}
                 label={t("brain.tools.enabled")}
                 onChange={(v) => updateConfig(tool.tool, { enabled: v })}
@@ -374,7 +340,7 @@ function ToolDetail({ tool, onBack }: { tool: ToolInfo; onBack: () => void }) {
               label={t("brain.tools.alwaysLoad")}
               help={t("brain.tools.alwaysLoadHelp")}
             >
-              <SettingToggle
+              <Switch
                 checked={cfg.always_load}
                 disabled={!cfg.enabled}
                 label={t("brain.tools.alwaysLoad")}
@@ -396,7 +362,7 @@ function ToolDetail({ tool, onBack }: { tool: ToolInfo; onBack: () => void }) {
                 <div className="text-[13.5px] text-foreground">
                   {t("brain.tools.tags")}
                 </div>
-                <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground/80">
+                <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                   {t("brain.tools.tagsHelp")}
                 </div>
               </div>
@@ -483,7 +449,7 @@ function ToolDetail({ tool, onBack }: { tool: ToolInfo; onBack: () => void }) {
 
         {/* ── Coming soon hint for tools without custom config ── */}
         {!tool.has_custom && (
-          <p className="text-[12.5px] leading-relaxed text-muted-foreground/70">
+          <p className="text-[12.5px] leading-relaxed text-muted-foreground">
             {t("brain.tools.noCustomYet")}
           </p>
         )}

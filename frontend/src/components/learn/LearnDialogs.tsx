@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass as baseFieldClass } from "@/components/ui/field";
 import { errorText } from "@/lib/errorText";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
@@ -13,8 +15,7 @@ import { useT } from "@/store/settingsStore";
 import { flashcardsApi, type CardInput } from "@/api/flashcardsClient";
 import { CardMarkdown } from "./CardMarkdown";
 
-export const fieldClass =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50";
+export const fieldClass = cn(baseFieldClass, "w-full py-2");
 
 export function CardEditor({
   initial,
@@ -177,7 +178,7 @@ export function CardEditor({
           />
         </label>
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         )}
