@@ -367,7 +367,7 @@ export function AppLayout() {
             </Panel>
           </Group>
 
-          {!panelOpen && !fullWidthPage && (
+          {!panelOpen && !fullWidthPage && !showBrainPage && (
             <div
               className={
                 hideChatPage
