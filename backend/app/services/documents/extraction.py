@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from app.services.documents import ocr
 from app.services.documents.file_check import DAMAGED, UnreadableFile, check_file
-from app.services.retrieval.rag import extract_content_async
+from app.services.retrieval.rag import MAX_PICTURE_PAGES, extract_content_async
 from app.services.artifacts.sources import sections_for
 import fitz
 
@@ -79,14 +79,17 @@ async def extract(
         raise ValueError("Artifact extraction supports files up to 50 MB")
     await asyncio.to_thread(check_file, buf, filename)
     pictures: set[int] = set()
+    has_images = False
     if filename.lower().endswith(".pdf"):
 
         def check_pages():
+            nonlocal has_images
             with fitz.open(stream=buf, filetype="pdf") as pdf:
                 if pdf.page_count > 500:
                     raise ValueError("PDF exceeds 500-page extraction limit")
                 for number, page in enumerate(pdf, 1):
                     try:
+                        has_images = has_images or bool(page.get_images())
                         if _is_picture(page):
                             pictures.add(number)
                     except Exception as error:
@@ -98,6 +101,8 @@ async def extract(
             raise UnreadableFile(DAMAGED) from error
     result = await extract_content_async(buf, filename)
     methods, warnings, words = {}, [], {}
+    if has_images and len(result.pages) > MAX_PICTURE_PAGES:
+        warnings.append(f"Pictures are not read in PDFs over {MAX_PICTURE_PAGES} pages")
     if filename.lower().endswith(".pdf"):
 
         def render(page_number):
