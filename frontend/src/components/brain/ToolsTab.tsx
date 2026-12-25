@@ -17,6 +17,7 @@
  * makes it appear here without any frontend change.
  */
 
+import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -351,7 +352,7 @@ function ToolDetail({ tool, onBack }: { tool: ToolInfo; onBack: () => void }) {
       <div className="space-y-9">
         {saveError && (
           <div className="rounded-lg bg-danger/10 px-3 py-2.5 text-[12.5px] text-danger">
-            {saveError}
+            {errorText(saveError)}
           </div>
         )}
 

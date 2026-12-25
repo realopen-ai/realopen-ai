@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Loader2, RefreshCw, Search, X } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -41,10 +42,7 @@ export function ImagesSection() {
       );
     } catch (reason) {
       if (!controller.signal.aborted) {
-        setError(
-          (reason instanceof Error && reason.message) ||
-            tRef.current("lens.loadError"),
-        );
+        setError(errorText(reason, tRef.current("lens.loadError")));
       }
     } finally {
       if (request.current === controller) setBusy(false);

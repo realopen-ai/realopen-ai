@@ -483,7 +483,7 @@ export function SettingsModal({
             ...prev,
             [moduleName]: {
               percent: prev[moduleName]?.percent ?? 0,
-              status: `${t("modules.error")}: ${event.error}`,
+              status: `${t("modules.error")}: ${errorText(failure)}`,
             },
           }));
         } else if (evt === "install_complete") {

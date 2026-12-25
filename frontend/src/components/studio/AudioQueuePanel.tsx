@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Headphones, Loader2, RotateCcw } from "lucide-react";
 import {
@@ -79,7 +80,7 @@ export function AudioQueuePanel({
             </div>
             {job.state === "failed" && (
               <p role="alert" className="my-2 break-words text-xs text-danger">
-                {job.error}
+                {errorText(job.error)}
               </p>
             )}
             {job.result && (

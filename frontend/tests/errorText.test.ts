@@ -64,6 +64,49 @@ test("known server messages are translated and others are kept", () => {
   speak("en");
 });
 
+test("server messages with details are translated too", () => {
+  speak("fr");
+  const fr = locale("fr");
+  for (const [message, key] of [
+    ["The download server returned HTTP 503. Please retry.", "modelDownload"],
+    [
+      "Installation could not finish (OSError). Retry the download.",
+      "modelDownload",
+    ],
+    ["Unsupported file type: .xyz. Allowed: pdf, txt", "fileType"],
+    ["Digestion failed: boom", "documentFailed"],
+    ["No preview available for .zip files", "previewFailed"],
+    [
+      "Document preview unavailable — LibreOffice is not installed.",
+      "libreOfficeMissing",
+    ],
+    ["PDF preview unavailable — no PDF renderer", "previewFailed"],
+    ["Audio export could not finish. Refresh", "ffmpegMissing"],
+    ["Skill 'notes' already exists", "skillExists"],
+    ["Choose a non-empty file under 100 MiB.", "fileTooLarge"],
+    [
+      "Host runtime unavailable or outdated. Start/restart it.",
+      "searchService",
+    ],
+    ["brew is not installed or not on PATH. Install it.", "installerMissing"],
+    [
+      "brew install failed (exit code 1). If administrator access is required, run it.",
+      "installAdmin",
+    ],
+    ["brew removal failed (exit code 1). Run it.", "removeAdmin"],
+    [
+      "brew finished, but Tesseract is not detectable. Check.",
+      "installNotFound",
+    ],
+    [
+      "Tesseract was not installed by this native runtime. Manage it.",
+      "removeElsewhere",
+    ],
+  ])
+    assert.equal(errorText(new Error(message)), fr[`errors.${key}`], message);
+  speak("en");
+});
+
 test("every translated server message still exists on the server", () => {
   const table = read("../src/lib/errorText.ts").split("const OFFLINE")[0];
   const messages = [...table.matchAll(/"([^"]+)":\s*"errors\.\w+"/g)].map(
@@ -88,7 +131,7 @@ test("screens do not show raw error messages", () => {
     .map(String)
     .filter((name) => name.endsWith(".tsx"))
     .filter((name) =>
-      /set\w*Error\((?:\(\w+ as Error\)|\w+)\.message\)|set\w*Error\(String\(/.test(
+      /set\w*Error\((?:\(\w+ as Error\)|\w+)\.message\)|set\w*Error\(String\(|\{(?:job|group|state)\.error\}|\{(?:error \|\| )?\w+Queue\.error\(\)\}|instanceof Error && \w+\.message\)/.test(
         readFileSync(new URL(name, folder), "utf8"),
       ),
     );
