@@ -137,6 +137,7 @@ class _Translator:
             name = re.sub(r"^leave_tracker_", "suivi_des_conges_", name)
             name = re.sub(r"^habit_tracker_[a-z]+_", "suivi_des_habitudes_", name)
             name = re.sub(r"^meal_planner_", "menu_de_la_semaine_", name)
+            name = re.sub(r"^(.+)_trip\.xlsx$", r"voyage_\1.xlsx", name)
             name = re.sub(r"_event_plan\.xlsx$", "_evenement.xlsx", name)
             return re.sub(r"_?expense_split\.xlsx$", "_depenses_partagees.xlsx", name).lstrip("_")
         if key in _FORMULA_KEYS or _FORMULA_RE.match(value):
@@ -175,7 +176,7 @@ def english_choices(value: Any) -> Any:
     }
 
 
-_CATEGORY_KEYS = {"category", "categories", "location", "locations"}
+_CATEGORY_KEYS = {"category", "categories", "location", "locations", "type"}
 
 
 def _known_category(text: str, language: str, request: str) -> str:
