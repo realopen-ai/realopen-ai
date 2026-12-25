@@ -25,6 +25,15 @@ def mock_db():
     return db
 
 
+@pytest.fixture(autouse=True)
+def index_settings(monkeypatch):
+    """The canned results are for the queries, not for the settings before them."""
+    real, stub = rag._search_thoroughly, AsyncMock()
+    monkeypatch.setattr(rag, "_search_thoroughly", stub)
+    stub.real = real
+    return stub
+
+
 @pytest.fixture
 def conv_id():
     return uuid.uuid4()
@@ -363,3 +372,21 @@ async def test_search_custom_top_k(mock_db, conv_id):
     # Each doc has only 1 chunk, so per-doc cap is the binding constraint.
     # With 20 docs × 1 chunk/doc = up to 20 candidates, total cap = 3.
     assert len(result) <= 3
+
+
+@pytest.mark.asyncio
+async def test_the_index_is_told_to_look_on_before_the_search(mock_db, index_settings):
+    """In a large library it stops after 40 passages, before the filters."""
+    index_settings.side_effect = lambda db: db.execute.assert_not_called()
+    mock_db.execute.return_value = MagicMock(**{"all.return_value": []})
+    with patch.object(rag, "get_embedding", AsyncMock(return_value=[0.1] * 768)):
+        await rag.search_documents(mock_db, "rent", rerank=False)
+    index_settings.assert_awaited_once_with(mock_db)
+
+    index_settings.side_effect = None
+    mock_db.execute.reset_mock()
+    await index_settings.real(mock_db)
+    wide, further = (str(call.args[0]) for call in mock_db.execute.await_args_list)
+    assert "'hnsw.ef_search', '200', true" in wide
+    assert "'hnsw.iterative_scan', 'strict_order', true" in further
+    assert "extversion" in further  # older versions refuse the setting
