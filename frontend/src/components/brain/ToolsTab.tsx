@@ -289,7 +289,7 @@ function ToolDetail({ tool, onBack }: { tool: ToolInfo; onBack: () => void }) {
   const cfg = tool.config;
 
   return (
-    <div className="mx-auto w-full max-w-190">
+    <div className="w-full max-w-190">
       {/* Header */}
       <div className="mb-7">
         <Button variant="ghost" size="sm" className="-ms-2" onClick={onBack}>

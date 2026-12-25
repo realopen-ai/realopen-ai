@@ -231,46 +231,48 @@ export function SkillsTab() {
     const resources = selectedSkill.files.filter((path) => path !== "SKILL.md");
     return (
       <div className="flex flex-col gap-7">
-        {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/60 pb-6">
-          <div className="flex min-w-0 items-start gap-3.5">
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={t("brain.skills.back")}
-              className="-ms-2 mt-0.5"
-              onClick={() => setSelectedSkill(null)}
-            >
-              <ChevronLeft className="rtl:rotate-180" />
-              {t("brain.skills")}
-            </Button>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-foreground">
-                  {selectedSkill.name}
-                </h2>
-                <StatusDot
-                  tone={selectedSkill.enabled ? "success" : "neutral"}
-                  label={
-                    selectedSkill.enabled
-                      ? t("brain.skills.enabled")
-                      : t("brain.skills.disabled")
-                  }
-                />
-              </div>
-              <p className="mt-1 max-w-2xl text-[13.5px] leading-relaxed text-muted-foreground">
-                {selectedSkill.description}
-              </p>
-            </div>
-          </div>
+        <div>
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
-            onClick={() => void edit(selectedSkill.id)}
+            aria-label={t("brain.skills.back")}
+            className="-ms-2 mb-3"
+            onClick={() => setSelectedSkill(null)}
           >
-            <Pencil />
-            {t("brain.skills.edit")}
+            <ChevronLeft className="rtl:rotate-180" />
+            {t("brain.skills")}
           </Button>
+          {/* Header */}
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/60 pb-6">
+            <div className="min-w-0">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-foreground">
+                    {selectedSkill.name}
+                  </h2>
+                  <StatusDot
+                    tone={selectedSkill.enabled ? "success" : "neutral"}
+                    label={
+                      selectedSkill.enabled
+                        ? t("brain.skills.enabled")
+                        : t("brain.skills.disabled")
+                    }
+                  />
+                </div>
+                <p className="mt-1 max-w-2xl text-[13.5px] leading-relaxed text-muted-foreground">
+                  {selectedSkill.description}
+                </p>
+              </div>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void edit(selectedSkill.id)}
+            >
+              <Pencil />
+              {t("brain.skills.edit")}
+            </Button>
+          </div>
         </div>
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
@@ -284,7 +286,7 @@ export function SkillsTab() {
               }
             />
             <div
-              className="rounded-xl border border-border/60 bg-card p-6"
+              className="rounded-2xl border border-border/70 bg-card p-6"
               dir="ltr"
             >
               <div className="prose prose-sm dark:prose-invert max-w-none text-start leading-relaxed">
@@ -327,7 +329,7 @@ export function SkillsTab() {
                   </span>
                 }
               />
-              <div className="divide-y divide-border/50 overflow-hidden rounded-xl border border-border/60 bg-card">
+              <div className="divide-y divide-border/50 overflow-hidden rounded-2xl border border-border/70 bg-card">
                 {resources.length ? (
                   resources.map((path) => (
                     <button
@@ -591,7 +593,7 @@ export function SkillsTab() {
             key={skill.id}
             role="button"
             tabIndex={0}
-            className="group relative flex min-h-35 cursor-pointer flex-col rounded-xl border border-border/60 bg-card p-4 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 hover:bg-surface-hover"
+            className="group relative flex min-h-35 cursor-pointer flex-col rounded-2xl border border-border/70 bg-card p-4 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 hover:bg-surface-hover"
             onClick={() => void view(skill.id)}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ")
