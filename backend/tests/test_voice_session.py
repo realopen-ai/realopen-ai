@@ -899,3 +899,95 @@ async def test_manager_rejects_invalid_conversation_id():
     errs = ws.json_frames()
     assert errs[0]["code"] == "invalid_conversation_id"
     assert ws.closed
+
+
+# ══════════════════════════════════════════════════════════════════════
+# An answer is kept when the call ends before it was read out
+# ══════════════════════════════════════════════════════════════════════
+
+
+async def _call_during_answer(env, monkeypatch, *, events=None, delay=0.0):
+    """A call whose answer is being read out, with a database that takes a moment."""
+    saved: List[dict] = []
+
+    async def slow_persist(conv_id_, role, content, model=None, **kwargs):
+        await asyncio.sleep(0.03)
+        saved.append({"role": role, "content": content, **kwargs})
+        return uuid_mod.uuid4()
+
+    monkeypatch.setattr(vs, "persist_message_standalone", slow_persist)
+    monkeypatch.setattr(
+        vs,
+        "run_agent_stream",
+        make_agent_stream(events or assistant_events(), delay=delay, record=env.agent_calls),
+    )
+    monkeypatch.setattr(env.tts, "chunks", 400)
+    ws = FakeWebSocket()
+    task = await start_session(env, ws)
+    feed_speech(ws, 4)
+    feed_silence(ws, 2)
+    assert await wait_until(lambda: "SPEAKING" in [f["state"] for f in ws.frames_of("state")])
+    return ws, task, lambda: [c for c in saved if c["role"] == "assistant"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ending", ["stop", "disconnect"])
+async def test_ending_the_call_keeps_the_answer_being_read_out(env, monkeypatch, ending):
+    ws, task, answers = await _call_during_answer(env, monkeypatch)
+    if ending == "stop":
+        ws.client_json({"type": "stop"})
+    else:
+        ws.client_disconnect()
+    await asyncio.wait_for(task, timeout=5)
+    await asyncio.sleep(0.1)
+    assert [(a["content"].strip(), a["completion_status"]) for a in answers()] == [
+        (ASSISTANT_TEXT, "completed")
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ending", ["stop", "disconnect"])
+async def test_ending_the_call_keeps_an_answer_still_being_written(env, monkeypatch, ending):
+    more = [{"event": "message", "message": {"content": "more "}} for _ in range(400)]
+    ws, task, answers = await _call_during_answer(
+        env, monkeypatch, events=assistant_events()[:-2] + more, delay=0.01
+    )
+    if ending == "stop":
+        ws.client_json({"type": "stop"})
+    else:
+        ws.client_disconnect()
+    await asyncio.wait_for(task, timeout=5)
+    await asyncio.sleep(0.1)
+    (answer,) = answers()
+    assert answer["content"].startswith("Hello! This is the first")
+    assert answer["completion_status"] == "interrupted"
+
+
+@pytest.mark.asyncio
+async def test_interrupting_a_finished_answer_saves_it_once(env, monkeypatch):
+    ws, task, answers = await _call_during_answer(env, monkeypatch)
+    ws.client_json({"type": "interrupt"})
+    assert await wait_until(lambda: ws.frames_of("interrupted"))
+    await asyncio.sleep(0.15)
+    assert len(answers()) == 1
+    await finish(task, ws)
+    assert len(answers()) == 1
+
+
+@pytest.mark.asyncio
+async def test_an_answer_that_fails_halfway_is_kept(env, monkeypatch):
+    async def failing(**kwargs):
+        for event in assistant_events()[:-2]:
+            yield "data: " + json.dumps(event) + "\n\n"
+        raise RuntimeError("model runtime stopped")
+
+    monkeypatch.setattr(vs, "run_agent_stream", failing)
+    ws = FakeWebSocket()
+    task = await start_session(env, ws)
+    feed_speech(ws, 4)
+    feed_silence(ws, 2)
+    assert await wait_until(lambda: "agent_error" in [f["code"] for f in ws.frames_of("error")])
+    await wait_until(lambda: ws.frames_of("assistant_message"), timeout=1)
+    await finish(task, ws)
+    answers = [c for c in env.persist_calls if c["role"] == "assistant"]
+    assert [a["completion_status"] for a in answers] == ["interrupted"]
