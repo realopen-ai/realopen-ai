@@ -182,3 +182,68 @@ def test_images_show_their_description_and_are_never_loaded():
     page = markdown_to_html("Before ![Sales <2026>](http://localhost:8000/api/x?q=1) after")
     assert "<em>Sales &lt;2026&gt;</em>" in page
     assert "<img" not in page and "localhost" not in page
+
+
+def notes_of(markdown):
+    """The report as text, with <n> for the marks, and its notes."""
+    page = markdown_to_html(markdown)
+    body, _, notes = page.partition('<ol class="notes">')
+    body = re.sub(r'<sup><a href="#footnote-(\d+)">[^<]*</a></sup>', r"{\1}", body)
+    items = re.findall(r'<li id="footnote-\d+">(.*?)</li>', notes, re.DOTALL)
+    return html.unescape(re.sub(r"<[^>]+>", "", body)).split("\n"), [
+        html.unescape(re.sub(r"<[^>]+>", "", item)).strip() for item in items
+    ]
+
+
+def test_footnotes_are_numbered_and_listed(tmp_path):
+    markdown = (
+        "Costs fell[^cost] in 2024[^1], see [1].\n[^1]: Smith, *Tea*, https://example.com/a\n"
+        "[^cost]: Price list,\n  second line\n\n    More.\n\n## End\n\nAgain[^cost][^1].\n\n"
+        "[^extra]: Never used."
+    )
+    body, notes = notes_of(markdown)
+    assert "Costs fell{1} in 2024{2}, see [1]." in body and "Again{1}{2}." in body
+    assert notes == ["Price list,\nsecond line\nMore.", "Smith, Tea, https://example.com/a", "Never used."]
+    doc = word(tmp_path, markdown)
+    paragraph = next(p for p in doc.paragraphs if p.text.startswith("Costs fell"))
+    assert paragraph.text == "Costs fell1 in 20242, see [1]."
+    assert [run.text for run in paragraph.runs if run.font.superscript] == ["1", "2"]
+    assert any(p.text == "Again1, 2." for p in doc.paragraphs)
+    listed = [p.text for p in doc.paragraphs if p.style.name in ("List Number", "List Continue")]
+    assert listed == [
+        "Price list, second line", "More.", "Smith, Tea, https://example.com/a", "Never used."
+    ]
+
+
+def test_notes_stay_under_their_own_heading():
+    page = markdown_to_html("Text[^1]\n\n## Notes\n\n- [^1]: One\n- [^2]: Two\n\n## Annex\n\nEnd")
+    assert page.index("Notes</h2>") < page.index('<ol class="notes">') < page.index("Annex</h2>")
+    assert "<ul>" not in page and "<hr" not in page
+    page = markdown_to_html("## Costs\n\n[^1]: One\n\nText[^1]\n\n## Annex\n\nEnd")
+    assert page.index("End") < page.index("<hr") < page.index('<ol class="notes">')
+
+
+def test_each_chapter_can_number_its_own_notes():
+    body, notes = notes_of("## A\n\nOne[^1]\n\n[^1]: First\n\n## B\n\nTwo[^1]\n\n[^1]: Second")
+    assert "One{1}" in body and "Two{2}" in body
+    assert notes == ["First", "Second"]
+
+
+@pytest.mark.parametrize(
+    "markdown",
+    ["Text[^1] without a note", "`[^1]`\n\n[^2]: Note", "```\na[^1]\n[^1]: b\n```", "Text [1]\n\n[1] Source"],
+)
+def test_other_marks_are_not_footnotes(markdown):
+    assert "footnote-1" not in markdown_to_html(markdown).partition('<ol class="notes">')[0]
+    assert re.search(r"\[\^?1\]", markdown_to_html(markdown))
+
+
+def test_footnotes_in_titles(tmp_path):
+    source = "# Report[^1]\n\n*Study[^1]*\n\n## Costs[^1]\n\nText\n\n[^1]: Note"
+    title, subtitle, body = report_gen._parse_title(source)
+    assert (title, subtitle) == ("Report", "Study")
+    page = markdown_to_html(body)
+    assert 'id="costs"' in page
+    assert [entry[2] for entry in report_gen._extract_toc_entries(page)] == ["Costs"]
+    texts = [p.text for p in word(tmp_path, body).paragraphs]
+    assert "Costs" in texts and "Costs1" in texts

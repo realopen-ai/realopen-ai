@@ -12,6 +12,8 @@ from markdown_it.rules_block.table import escapedSplit
 from markdown_it.token import Token
 from markdown_it.tree import SyntaxTreeNode
 
+from app.services.artifacts.report_notes import NOTE_LINK, add_notes, arrange_notes
+
 _PARSER = MarkdownIt("commonmark").enable(["table", "strikethrough"])
 # Only the description, as in Word: loading an image would send its address, which a
 # web page may have made up, to another site or to a service on this computer.
@@ -19,6 +21,7 @@ _PARSER.add_render_rule(
     "image",
     lambda self, tokens, index, options, env: f"<em>{html.escape(tokens[index].content)}</em>",
 )
+add_notes(_PARSER)
 
 _TAG_RE = re.compile(r"<!--.*?-->|</?[a-zA-Z][^>]*>", re.DOTALL)
 _BREAK_RE = re.compile(r"<br\s*/?>", re.IGNORECASE)
@@ -176,7 +179,7 @@ def _keep_all_cells(markdown: str) -> str:
 def _tokens(markdown: str) -> List[Token]:
     tokens: List[Token] = []
     used: set = set()
-    for token in _PARSER.parse(_keep_all_cells(markdown)):
+    for token in arrange_notes(_PARSER.parse(_keep_all_cells(markdown))):
         if token.type == "html_block":
             text = html.unescape(_TAG_RE.sub("", _BREAK_RE.sub("\n", token.content))).strip()
             if not text:
@@ -210,7 +213,9 @@ def _tokens(markdown: str) -> List[Token]:
 
 def plain_text(children: List[Token]) -> str:
     return "".join(
-        " " if token.type in ("softbreak", "hardbreak") else token.content for token in children
+        " " if token.type in ("softbreak", "hardbreak") else token.content
+        for token in children
+        if not token.meta.get("note")
     ).strip()
 
 
@@ -252,8 +257,17 @@ def inline_segments(node: SyntaxTreeNode, style: Segment = Segment("")) -> Itera
             yield from inline_segments(child, style)
 
 
+def is_note_mark(segment: Segment) -> bool:
+    return (segment.link or "").startswith(NOTE_LINK)
+
+
 def block_text(node: SyntaxTreeNode) -> str:
-    return "".join(segment.text for segment in inline_segments(node)).replace("\n", " ").strip()
+    """The text of a block on one line, without the numbers of its footnotes."""
+    return (
+        "".join(segment.text for segment in inline_segments(node) if not is_note_mark(segment))
+        .replace("\n", " ")
+        .strip()
+    )
 
 
 def inline_text(markdown: str, addresses: bool = True) -> str:

@@ -76,9 +76,11 @@ from app.services.artifacts.report_markdown import (
     block_text,
     inline_segments,
     inline_text,
+    is_note_mark,
     markdown_blocks,
     markdown_to_html,
 )
+from app.services.artifacts.report_notes import NOTE_LINK, without_note_marks
 from app.prompts import get_prompt, format_prompt
 from app.services.agent_runtime import settings as agent_settings
 
@@ -445,7 +447,7 @@ def _parse_title(markdown_content: str, topic: Optional[str] = None):
     for i, line in enumerate(lines):
         stripped = line.strip()
         if i in headings and stripped.startswith("# "):
-            title = _strip_md_inline(stripped[2:])
+            title = _strip_md_inline(without_note_marks(stripped[2:], source))
             before = "\n".join(lines[:i]).strip()
             if "\n\n" not in before and not before.startswith(("#", "```", "~~~", "|")):
                 before = ""
@@ -461,7 +463,7 @@ def _parse_title(markdown_content: str, topic: Optional[str] = None):
             candidate = lines[j].strip()
             m = re.fullmatch(r"\*(.+?)\*|_(.+?)_", candidate)
             if m:
-                subtitle = (m.group(1) or m.group(2) or "").strip()
+                subtitle = without_note_marks(m.group(1) or m.group(2) or "", source).strip()
                 start = j + 1
 
     if not title:
@@ -719,6 +721,11 @@ ul, ol { margin: 6pt 0 8pt 0; padding-left: 18pt; }
 li { margin: 2.5pt 0; }
 li::marker { color: #C9A227; }
 
+/* Footnotes, and other small raised or lowered text */
+sup, sub { font-size: 70%; line-height: 0; }
+sup a[href^="__NOTE_LINK__"] { color: #1B3A5C; text-decoration: none; }
+.notes { font-size: 9.5pt; line-height: 1.45; color: #4A5462; }
+
 /* Tables */
 table {
     width: 100%;
@@ -792,6 +799,7 @@ def _markdown_to_html(md: str) -> str:
 
 
 _H2_H3_RE = re.compile(r"<(h2|h3)\b([^>]*)>(.*?)</\1>", re.IGNORECASE | re.DOTALL)
+_NOTE_MARK_RE = re.compile(rf'<sup><a href="{NOTE_LINK}\d+">[\d, ]+</a></sup>')
 
 
 def _extract_toc_entries(body_html: str) -> list[tuple[str, str, str]]:
@@ -806,7 +814,8 @@ def _extract_toc_entries(body_html: str) -> list[tuple[str, str, str]]:
         id_match = re.search(r'id="([^"]+)"', attrs, re.IGNORECASE)
         if not id_match:
             continue
-        text = _html.unescape(re.sub(r"<[^>]+>", "", m.group(3))).strip()
+        inner = _NOTE_MARK_RE.sub("", m.group(3))
+        text = _html.unescape(re.sub(r"<[^>]+>", "", inner)).strip()
         if text:
             entries.append((level, id_match.group(1), text))
     return entries
@@ -951,6 +960,7 @@ def _generate_pdf(
     header_title = _css_escape(title if len(title) <= 60 else title[:57] + "...")
     css = _PDF_CSS + (RIGHT_TO_LEFT_CSS if language.right_to_left else "")
     for name, value in (
+        ("__NOTE_LINK__", NOTE_LINK),
         ("__PAGE__", language.page),
         ("__OF__", language.of),
         ("__DOC_DATE__", _css_escape(_format_date(language))),
@@ -1453,7 +1463,9 @@ def _add_list(doc, node, level: int = 0) -> None:
 
 def _add_block(doc, node, level: int = 0) -> None:
     if node.type == "heading":
-        doc.add_heading(block_text(node), level=min(int(node.tag[1]), 4))
+        heading = doc.add_heading(block_text(node), level=min(int(node.tag[1]), 4))
+        for segment in filter(is_note_mark, inline_segments(node)):
+            heading.add_run(segment.text).font.superscript = True
     elif node.type in ("bullet_list", "ordered_list"):
         _add_list(doc, node, level)
     elif node.type == "table":
