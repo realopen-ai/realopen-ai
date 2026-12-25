@@ -18,8 +18,9 @@
  *     a `0x02` far-end reference frame, in lockstep.
  *   • Client-side barge-in: while the session is in the SPEAKING state, a
  *     light energy VAD (RMS + adaptive threshold, N consecutive frames)
- *     runs on the captured PCM; speech onset triggers `interrupt()` —
- *     belt-and-braces with the server-side VAD.
+ *     runs on the captured PCM; a sudden sound pauses the answer until the
+ *     server has checked whether it was speech (`interrupted`) or noise
+ *     (`resume`).
  *   • TTS generation gating: `tts_chunk` announces (generation_id + seq +
  *     sample_rate) must immediately precede their `0x03` binary frame;
  *     binary audio of stale/interrupted generations or without a matching
@@ -33,7 +34,11 @@
  */
 
 import { createDebugLogger, dbgError } from "@/lib/debug";
-import { shouldCaptureMicrophone } from "@/voice/responseControl";
+import {
+  VAD_NOISE_MULTIPLIER,
+  noiseFloorAfter,
+  shouldCaptureMicrophone,
+} from "@/voice/responseControl";
 
 const log = createDebugLogger("voice");
 
@@ -63,8 +68,8 @@ const READY_TIMEOUT_MS = 15_000;
 const VAD_CONSECUTIVE_FRAMES = 3;
 /** Absolute RMS floor — echo residue after browser AEC stays well below. */
 const VAD_MIN_RMS = 0.02;
-/** Adaptive threshold = noise floor × multiplier. */
-const VAD_NOISE_MULTIPLIER = 5;
+/** How long an answer stays paused without a reply from the server. */
+const SPEECH_CHECK_TIMEOUT_MS = 8_000;
 /** Exponential moving average factor for the noise floor. */
 const VAD_NOISE_EMA = 0.05;
 
@@ -192,6 +197,12 @@ export class VoiceSessionClient {
   // Client-side barge-in VAD state
   private noiseFloor = 0.01;
   private vadAboveCount = 0;
+  // Set while the answer is paused until the server knows whether a sound was
+  // speech; holds the level of that sound.
+  private suspectedSpeech: {
+    level: number;
+    timer: ReturnType<typeof setTimeout>;
+  } | null = null;
 
   // Event emitter
   private listeners = new Map<VoiceEventName, Set<(payload: never) => void>>();
@@ -437,13 +448,42 @@ export class VoiceSessionClient {
   /** Client-side barge-in: tell the server, and stop playback NOW. */
   interrupt(): void {
     if (!this.isConnected || this.stopping) return;
-    log("interrupt (client barge-in)");
+    log("interrupt");
     this.clearPlayback();
     this.sendJson({ type: "interrupt" });
   }
 
+  /** A sound over the answer: pause, and let the server decide whether it was
+   *  the user speaking. It answers `interrupted` or `resume`. */
+  private checkSpeech(level: number): void {
+    if (this.suspectedSpeech || !this.isConnected || this.stopping) return;
+    this.playbackNode?.port.postMessage({ type: "pause" });
+    this.sendJson({ type: "interrupt", check: true });
+    this.suspectedSpeech = {
+      level,
+      timer: setTimeout(() => this.resumePlayback(), SPEECH_CHECK_TIMEOUT_MS),
+    };
+  }
+
+  /** It was only noise: carry on, and let noise that loud pass from now on. */
+  private resumePlayback(): void {
+    if (!this.suspectedSpeech) return;
+    this.noiseFloor = noiseFloorAfter(
+      this.noiseFloor,
+      this.suspectedSpeech.level,
+    );
+    this.endSpeechCheck();
+    this.playbackNode?.port.postMessage({ type: "resume" });
+  }
+
+  private endSpeechCheck(): void {
+    if (this.suspectedSpeech) clearTimeout(this.suspectedSpeech.timer);
+    this.suspectedSpeech = null;
+  }
+
   /** Immediately clear queued playback audio (barge-in / interrupted). */
   clearPlayback(): void {
+    this.endSpeechCheck();
     this.playbackNode?.port.postMessage({ type: "clear" });
     this.expectTtsFrame = false;
   }
@@ -652,6 +692,9 @@ export class VoiceSessionClient {
         this.emit("interrupted", { generation_id: gid });
         break;
       }
+      case "resume":
+        this.resumePlayback();
+        break;
       case "error": {
         const code = String(msg.code ?? "voice_error");
         const message = String(msg.message ?? "Voice error");
@@ -795,8 +838,8 @@ export class VoiceSessionClient {
   /**
    * Light energy VAD on the captured PCM. While the session is SPEAKING,
    * speech onset (N consecutive ~100 ms frames above an adaptive
-   * threshold) triggers `interrupt()` — belt-and-braces with the
-   * server-side VAD. The noise floor is tracked with an EMA so the
+   * threshold) pauses the answer until the server has checked that it was
+   * speech. The noise floor is tracked with an EMA so the
    * threshold adapts to the room.
    */
   private runBargeInVad(buffer: ArrayBuffer): void {
@@ -821,7 +864,7 @@ export class VoiceSessionClient {
             `🎤 client barge-in VAD fired  rms=${rms.toFixed(3)}  threshold=${threshold.toFixed(3)}`,
           );
           this.vadAboveCount = 0;
-          this.interrupt();
+          this.checkSpeech(rms);
         }
       } else {
         this.vadAboveCount = 0;
@@ -845,6 +888,7 @@ export class VoiceSessionClient {
     this.destroyed = true;
 
     this.stopPing();
+    this.endSpeechCheck();
     if (this.stopTimer) {
       clearTimeout(this.stopTimer);
       this.stopTimer = null;

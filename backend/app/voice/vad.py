@@ -298,6 +298,13 @@ class UtteranceTracker:
             events.extend(self._vad_frame(frame))
         return events
 
+    def force_start(self) -> None:
+        """Continue as an utterance whose onset was found by other means."""
+        self._utterance_active = True
+        self._speech_run = 0
+        self._silence_run = 0
+        self._utterance_frames = 0
+
     def force_end(self) -> bool:
         """Force the current utterance to end (e.g. stop request).
 
