@@ -412,120 +412,122 @@ export function QuizzesPage() {
       />
     );
   return (
-    <PageContainer>
-      <PageHeader
-        title={quiz?.title ?? t("learn.quizzes")}
-        description={!quizId ? t("quiz.subtitle") : undefined}
-        actions={
-          !quizId ? (
-            <Button onClick={() => setCreating(true)}>
-              <Plus className="size-4" />
-              {t("quiz.create")}
-            </Button>
-          ) : undefined
-        }
-      />
-      <LearnNav active="quizzes" />
-      {error && (
-        <p role="alert" className="text-danger">
-          {error}
-        </p>
-      )}
-      {!quizId ? (
-        <QuizzesList />
-      ) : (
-        quiz && (
-          <div className="space-y-6">
-            <p dir="auto" className="text-muted-foreground">
-              {quiz.description}
-            </p>
-            <p>
-              {quiz.question_count} {t("quiz.questions")}
-            </p>
-            <SourceAction conversationId={quiz.source_conversation_id} />
-            {quiz.source_note_id && (
-              <Link
-                className="text-sm text-primary"
-                to={`/learn/notes/${quiz.source_note_id}`}
-              >
-                {t("learn.viewSource")}
-              </Link>
-            )}
-            <p className="text-sm text-muted-foreground">
-              {t(quiz.grounded ? "quiz.grounded" : "quiz.general")}
-            </p>
-            <div className="flex gap-3">
-              <Button
-                onClick={() => navigate(`/learn/quizzes/${quiz.id}/take`)}
-              >
-                {t("quiz.take")}
+    <div className="h-full overflow-y-auto bg-background [scrollbar-gutter:stable]">
+      <PageContainer>
+        <PageHeader
+          title={quiz?.title ?? t("learn.quizzes")}
+          description={!quizId ? t("quiz.subtitle") : undefined}
+          actions={
+            !quizId ? (
+              <Button onClick={() => setCreating(true)}>
+                <Plus className="size-4" />
+                {t("quiz.create")}
               </Button>
-              <Button
-                variant="outline"
-                onClick={() =>
-                  quizzesApi
-                    .editor(quiz.id)
-                    .then(setEditor)
-                    .catch((e) => setError(errorText(e)))
-                }
-              >
-                <Pencil className="size-4" />
-                {t("quiz.edit")}
-              </Button>
-              <Button variant="ghost" onClick={() => setDeleting(true)}>
-                <Trash2 className="size-4" />
-                {t("quiz.delete")}
-              </Button>
+            ) : undefined
+          }
+        />
+        <LearnNav active="quizzes" />
+        {error && (
+          <p role="alert" className="text-danger">
+            {error}
+          </p>
+        )}
+        {!quizId ? (
+          <QuizzesList />
+        ) : (
+          quiz && (
+            <div className="space-y-6">
+              <p dir="auto" className="text-muted-foreground">
+                {quiz.description}
+              </p>
+              <p>
+                {quiz.question_count} {t("quiz.questions")}
+              </p>
+              <SourceAction conversationId={quiz.source_conversation_id} />
+              {quiz.source_note_id && (
+                <Link
+                  className="text-sm text-primary"
+                  to={`/learn/notes/${quiz.source_note_id}`}
+                >
+                  {t("learn.viewSource")}
+                </Link>
+              )}
+              <p className="text-sm text-muted-foreground">
+                {t(quiz.grounded ? "quiz.grounded" : "quiz.general")}
+              </p>
+              <div className="flex gap-3">
+                <Button
+                  onClick={() => navigate(`/learn/quizzes/${quiz.id}/take`)}
+                >
+                  {t("quiz.take")}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    quizzesApi
+                      .editor(quiz.id)
+                      .then(setEditor)
+                      .catch((e) => setError(errorText(e)))
+                  }
+                >
+                  <Pencil className="size-4" />
+                  {t("quiz.edit")}
+                </Button>
+                <Button variant="ghost" onClick={() => setDeleting(true)}>
+                  <Trash2 className="size-4" />
+                  {t("quiz.delete")}
+                </Button>
+              </div>
+              <h2 className="font-medium">{t("quiz.history")}</h2>
+              {history.map((a) => (
+                <button
+                  key={a.id}
+                  className="block w-full text-start border border-border p-4 rounded-xl"
+                  onClick={() =>
+                    a.submitted_at
+                      ? setResult(a)
+                      : navigate(`/learn/quizzes/${quiz.id}/take`)
+                  }
+                >
+                  {formatDateTime(a.created_at)} ·{" "}
+                  {a.submitted_at
+                    ? `${a.score} / ${a.snapshot.questions.length}`
+                    : t("quiz.resume")}
+                </button>
+              ))}
             </div>
-            <h2 className="font-medium">{t("quiz.history")}</h2>
-            {history.map((a) => (
-              <button
-                key={a.id}
-                className="block w-full text-start border border-border p-4 rounded-xl"
-                onClick={() =>
-                  a.submitted_at
-                    ? setResult(a)
-                    : navigate(`/learn/quizzes/${quiz.id}/take`)
-                }
-              >
-                {formatDateTime(a.created_at)} ·{" "}
-                {a.submitted_at
-                  ? `${a.score} / ${a.snapshot.questions.length}`
-                  : t("quiz.resume")}
-              </button>
-            ))}
-          </div>
-        )
-      )}
-      {creating && (
-        <QuizEditor
-          onClose={() => setCreating(false)}
-          onSaved={(q) => {
-            setCreating(false);
-            navigate(`/learn/quizzes/${q.id}`);
-          }}
-        />
-      )}
-      {editor && (
-        <QuizEditor
-          initial={editor}
-          onClose={() => setEditor(null)}
-          onSaved={(q) => {
-            setQuiz(q);
-            setEditor(null);
-          }}
-        />
-      )}
-      {deleting && quiz && (
-        <ConfirmDelete
-          warning={t("quiz.delete")}
-          onClose={() => setDeleting(false)}
-          onConfirm={async () => {
-            await quizzesApi.delete(quiz.id);
-            navigate("/learn/quizzes");
-          }}
-        />
-      )}
-    </PageContainer>
+          )
+        )}
+        {creating && (
+          <QuizEditor
+            onClose={() => setCreating(false)}
+            onSaved={(q) => {
+              setCreating(false);
+              navigate(`/learn/quizzes/${q.id}`);
+            }}
+          />
+        )}
+        {editor && (
+          <QuizEditor
+            initial={editor}
+            onClose={() => setEditor(null)}
+            onSaved={(q) => {
+              setQuiz(q);
+              setEditor(null);
+            }}
+          />
+        )}
+        {deleting && quiz && (
+          <ConfirmDelete
+            warning={t("quiz.delete")}
+            onClose={() => setDeleting(false)}
+            onConfirm={async () => {
+              await quizzesApi.delete(quiz.id);
+              navigate("/learn/quizzes");
+            }}
+          />
+        )}
+      </PageContainer>
+    </div>
   );
 }

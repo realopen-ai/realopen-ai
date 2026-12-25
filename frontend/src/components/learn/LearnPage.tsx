@@ -386,7 +386,7 @@ function FlashcardsPage() {
       <div className="md:hidden shrink-0 px-3 pt-2">
         <MobileMenuButton />
       </div>
-      <div className="flex-1 min-h-0 overflow-y-auto">
+      <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable]">
         {pathname === "/learn/review" ? (
           <StudySession deckId="review" />
         ) : deckId ? (
