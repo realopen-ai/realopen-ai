@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 import httpx
+import os
 
 from app.config import settings
 from app.agent.tracing import observe, observe_provider_request
@@ -329,11 +330,14 @@ def set_groq_key(api_key: str) -> None:
     """Persist the Groq API key (called only after validation)."""
     path = _groq_key_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(api_key.strip() + "\n", encoding="utf-8")
-    try:  # best-effort permission tightening
-        path.chmod(0o600)
-    except OSError:
-        pass
+    # Private from the start, so that no other account can read it in between.
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600), "w", encoding="utf-8") as file:
+        try:  # a file from an older version keeps its permissions otherwise
+            path.chmod(0o600)
+        except OSError:
+            pass
+        file.truncate()
+        file.write(api_key.strip() + "\n")
 
 
 def clear_groq_key() -> bool:

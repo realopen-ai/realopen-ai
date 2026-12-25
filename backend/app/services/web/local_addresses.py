@@ -13,14 +13,21 @@ import socket
 import httpcore
 
 _typed: ContextVar[frozenset[str]] = ContextVar("addresses_typed_by_the_user", default=frozenset())
-_ADDRESS_RE = re.compile(r"\[[0-9a-f:.]+\](?::\d+)?|[\w.-]*\w(?::\d+)?", re.IGNORECASE)
+_ADDRESS_RE = re.compile(r"\[[0-9a-f:.]+\](?::\d+)?|[\w.-]+(?:(?<=\w):\d+)?", re.IGNORECASE)
 _DEFAULT_PORTS = ("", ":80", ":443")
+
+
+def _addresses(text: str) -> list[str]:
+    # The dots and dashes after a name are cut here: in the pattern, a long line
+    # of dashes would take minutes.
+    found = (address.rstrip(".-") for address in _ADDRESS_RE.findall(text))
+    return [address for address in found if address]
 
 
 def remember_typed(texts: list[str]) -> None:
     """Note the addresses in the user's own messages of this conversation."""
     _typed.set(
-        frozenset(address.casefold() for text in texts for address in _ADDRESS_RE.findall(text))
+        frozenset(address.casefold() for text in texts for address in _addresses(text))
     )
 
 

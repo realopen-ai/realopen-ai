@@ -2,6 +2,7 @@
 
 import http.server
 import threading
+import time
 
 import httpx
 import pytest
@@ -142,3 +143,22 @@ async def test_the_agent_reads_a_local_page_only_for_the_user(
         trace_user_message=typed,
     )
     assert site.asked == (["/notes"] if asked_for_it else [])
+
+
+@pytest.mark.parametrize(
+    ("text", "addresses"),
+    [
+        ("open localhost:5173/a.", ["open", "localhost:5173", "a"]),
+        ("see 192.168.1.1... then nas.local-", ["see", "192.168.1.1", "then", "nas.local"]),
+        ("http://[::1]:8000/", ["http", "[::1]:8000"]),
+        ("--- -", []),
+    ],
+)
+def test_addresses_in_a_message(text, addresses):
+    assert local_addresses._addresses(text) == addresses
+
+
+def test_a_long_line_of_dashes_is_read_at_once():
+    started = time.perf_counter()
+    assert local_addresses._addresses("-" * 200_000) == []
+    assert time.perf_counter() - started < 5
