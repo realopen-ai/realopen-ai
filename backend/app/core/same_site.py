@@ -19,6 +19,8 @@ from starlette.responses import JSONResponse
 from app.config import settings
 
 READ_ONLY = {"GET", "HEAD", "OPTIONS"}
+# Sandbox previews run here: code from the model and from packages, not the app.
+PREVIEW_PORTS = {6767, 6969}
 # Names of home networks, and of tunnels that manage the addresses themselves.
 OWN_NAMES = (
     *(".localhost", ".local", ".internal", ".lan", ".home", ".home.arpa", ".localdomain"),
@@ -41,6 +43,13 @@ def _host(address: str) -> str:
     return host
 
 
+def _from_preview(origin: str) -> bool:
+    try:
+        return urlsplit(origin).port in PREVIEW_PORTS
+    except ValueError:
+        return False
+
+
 def _is_known(host: str) -> bool:
     if "." not in host or host.endswith(OWN_NAMES):
         return True
@@ -61,6 +70,8 @@ def from_another_site(headers: Headers) -> bool:
     # Only browsers send these two, and a page can change neither.
     if origin is None or headers.get("sec-fetch-site") in ("same-origin", "none"):
         return False
+    if _from_preview(origin):
+        return True
     if origin in settings.CORS_ORIGINS:
         return False
     # A reverse proxy may put its own name in Host.

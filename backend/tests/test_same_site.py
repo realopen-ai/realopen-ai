@@ -3,14 +3,19 @@
 import os
 import subprocess
 import sys
+import uuid
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
 from starlette.datastructures import Headers
 from starlette.websockets import WebSocketDisconnect
 
+from app.api import sandboxes
 from app.core import same_site
 from app.core.same_site import SameSiteMiddleware, from_another_site
 
@@ -42,6 +47,13 @@ from app.core.same_site import SameSiteMiddleware, from_another_site
         ({"origin": "https://127.0.0.1.evil.example", "host": "127.0.0.1"}, True),
         ({"origin": "http://localhost@evil.example", "host": "localhost"}, True),
         ({"origin": "null", "host": "localhost"}, True),
+        # A project running in the sandbox.
+        ({"origin": "http://localhost:6767", "host": "localhost:8000"}, True),
+        (
+            {"origin": "http://127.0.0.1:6969", "host": "localhost", "sec-fetch-site": "same-site"},
+            True,
+        ),
+        ({"origin": "http://localhost:99999", "host": "localhost"}, False),
         ({"origin": "", "host": ""}, True),
         ({"origin": "http://[bad", "host": "localhost"}, True),
     ],
@@ -159,3 +171,20 @@ except WebSocketDisconnect:
         [sys.executable, "-c", check], env=env, capture_output=True, text=True, timeout=60
     )
     assert result.stdout.split()[-1:] == ["REFUSED"], result.stderr[-2000:]
+
+
+@pytest.mark.asyncio
+async def test_a_preview_under_the_address_of_the_app_is_kept_apart(monkeypatch):
+    async def page(*args):
+        html = b"<script>fetch('/api/conversations')</script>"
+        headers = {"content-type": "text/html", "content-security-policy": "none", "set-cookie": "a=b"}
+        return httpx.Response(200, content=html, headers=headers)
+
+    monkeypatch.setattr(sandboxes, "get_one", AsyncMock())
+    monkeypatch.setattr(sandboxes.sandbox_host, "preview_get", page)
+    request = SimpleNamespace(url=SimpleNamespace(query=""))
+    answer = await sandboxes.preview(uuid.uuid4(), 6767, "", request, None)
+    policy = answer.headers["content-security-policy"]
+    assert policy.startswith("sandbox ") and "allow-same-origin" not in policy
+    assert answer.headers["content-type"] == "text/html"
+    assert "set-cookie" not in answer.headers

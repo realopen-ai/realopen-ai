@@ -390,6 +390,12 @@ async def preview(
         for key, value in response.headers.items()
         if key.lower() in {"content-type", "cache-control", "etag", "last-modified"}
     }
+    # The page comes from the app's own address. Without this, its scripts could
+    # read the chats and use the app.
+    headers["Content-Security-Policy"] = (
+        "sandbox allow-scripts allow-forms allow-modals allow-popups"
+    )
+    headers["X-Content-Type-Options"] = "nosniff"
     return Response(response.content, response.status_code, headers=headers)
 
 
