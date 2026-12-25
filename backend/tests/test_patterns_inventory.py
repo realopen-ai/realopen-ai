@@ -636,7 +636,9 @@ class TestInventoryBuilder:
             "=SUM(Inventory!$T$5:$T$54)-SUMPRODUCT(SUMIF("
             'Inventory!$N$5:$N$54,{"Sold","Lost","Retired"},Inventory!$T$5:$T$54))'
         )
-        assert blocks["B10"]["text"] == "=$B$9-$B$8"
+        assert blocks["B10"]["text"].startswith(
+            '=SUMIFS(Inventory!$T$5:$T$54,Inventory!$I$5:$I$54,"<>")'
+        )
         assert blocks["B11"]["text"] == '=COUNTIF(Inventory!$N$5:$N$54,"Lent Out")'
         assert blocks["B12"]["text"] == (
             '=SUMPRODUCT((Inventory!$E$5:$E$54<>"")*'
@@ -810,7 +812,7 @@ class TestInventoryBuilder:
 
         dash = wb["Dashboard"]
         assert dash["B6"].value == "=COUNTA(Inventory!$B$5:$B$54)"
-        assert dash["B10"].value == "=$B$9-$B$8"
+        assert dash["B10"].value.startswith("=SUMIFS(Inventory!$T$5:$T$54,")
         assert len(dash._charts) == 2
         assert dash.protection.sheet is True
         cats = wb["Categories"]

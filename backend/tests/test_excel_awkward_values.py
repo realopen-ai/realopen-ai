@@ -97,6 +97,24 @@ async def test_products_without_a_category_are_counted(tmp_path):
     assert results["Categories", "D6"] == results["Pricing", "E7"] == 13
 
 
+# ── Inventory ──
+
+
+@needs_libreoffice
+@pytest.mark.asyncio
+async def test_an_item_without_a_current_value_is_not_a_loss(tmp_path):
+    items = [
+        {"name": "Lamp", "quantity": 2, "purchase_price": 20, "current_value": 15},
+        {"name": "Sofa", "purchase_price": 1200},
+        {"name": "Ring", "current_value": 500},
+        {"name": "Bike", "purchase_price": 300, "current_value": 100, "status": "Sold"},
+    ]
+    results = await _calculated(tmp_path, "inventory", {"items": items})
+    assert results["Dashboard", "B8"] == 1240
+    assert results["Dashboard", "B9"] == 530
+    assert results["Dashboard", "B10"] == -10
+
+
 # ── Gradebook ──
 
 
