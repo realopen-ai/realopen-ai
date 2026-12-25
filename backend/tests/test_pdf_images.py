@@ -97,3 +97,24 @@ async def test_a_scan_is_kept_only_when_its_page_has_no_text(monkeypatch, text, 
     file = pdf([(picture(size=(600, 800)), (0, 0, 600, 800))], text=text)
     result, snapshot = await extraction.extract(file, "scan.pdf", "eng")
     assert len(result.images) == len(snapshot["images"]) == kept
+
+
+def test_the_user_is_told_when_pictures_of_a_long_pdf_are_skipped():
+    import asyncio
+
+    import pymupdf
+
+    from app.services.documents.extraction import extract
+
+    def warnings(pages: int) -> list:
+        with pymupdf.open() as document:
+            for _ in range(pages):
+                document.new_page().insert_text((50, 50), "Enough words on this page to skip OCR.")
+            picture = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 80, 80))
+            picture.clear_with(90)
+            document[0].insert_image(pymupdf.Rect(50, 100, 130, 180), pixmap=picture)
+            _, snapshot = asyncio.run(extract(document.tobytes(), "a.pdf", "eng"))
+        return snapshot["warnings"]
+
+    assert warnings(200) == []
+    assert warnings(201) == ["Pictures are not read in PDFs over 200 pages"]
