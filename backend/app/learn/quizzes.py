@@ -91,6 +91,21 @@ QUESTION_SCHEMA = {
 }
 
 
+_LABELED_LINE_RE = re.compile(r"\s*(?:[-*]\s+)?\(?[A-Fa-f1-6][).:]\s*(.+?)\s*")
+
+
+def without_repeated_options(prompt: str, options: list[str]) -> str:
+    """The question without its last lines, when these repeat every option in order."""
+    lines = prompt.rstrip().split("\n")
+    for option in reversed(options):
+        while lines and not lines[-1].strip():
+            lines.pop()
+        found = _LABELED_LINE_RE.fullmatch(lines.pop()) if lines else None
+        if found is None or " ".join(found[1].split()) != " ".join(option.split()):
+            return prompt
+    return "\n".join(lines).rstrip() or prompt
+
+
 def clean_question_choices(prompt: str, option_count: int) -> str:
     prose = mask_code_blocks(prompt)
     labels = list(re.finditer(r"(?<!\w)([A-Fa-f])([).])(?:\s+|$)", prose))
@@ -213,6 +228,7 @@ class Question(BaseModel):
         if not self.prompt:
             raise ValueError("Question cannot be empty")
         if self.type == "multiple_choice":
+            self.prompt = without_repeated_options(self.prompt, self.options)
             self.prompt = clean_question_choices(self.prompt, len(self.options))
             if len(self.options) < 2 or any(
                 not value or len(value) > 500 for value in self.options

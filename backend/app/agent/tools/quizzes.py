@@ -14,6 +14,7 @@ from app.db.session import async_session_factory
 from app.services.chat.temporary import stage_learning_result
 from app.learn.quizzes import QuizInput, QUESTION_SCHEMA, save_quiz
 from app.learn.quiz_sources import (
+    drop_remembered_links,
     validate_web_sources,
     grounding_summary,
     QuizCitationError,
@@ -22,6 +23,8 @@ from app.prompts import format_prompt
 from app.learn.notebooks import attach_generated
 
 logger = logging.getLogger(__name__)
+
+LINKS_LEFT_OUT = "Source links left out because their pages were not opened: {}. Do not cite them."
 
 
 class CreateQuizTool(BaseTool):
@@ -107,6 +110,7 @@ class CreateQuizTool(BaseTool):
                 questions=questions,
                 source_conversation_id=conversation_id,
             )
+            dropped = drop_remembered_links(body.questions, _evidence)
             validate_web_sources(body.questions, _evidence)
             if temporary := kwargs.get("_temporary_chat"):
                 return stage_learning_result(
@@ -134,6 +138,7 @@ class CreateQuizTool(BaseTool):
                 {
                     **artifact,
                     "grounding": grounding_summary(body.questions),
+                    **({"links_left_out": LINKS_LEFT_OUT.format(dropped)} if dropped else {}),
                     "message": "Saved in Learn. Do not reveal questions or the answer key in chat.",
                 },
                 ensure_ascii=False,

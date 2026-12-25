@@ -35,6 +35,20 @@ def citation_key(value: str) -> str:
     return urlunsplit(urlsplit(source_url(value))._replace(fragment=""))
 
 
+def drop_remembered_links(questions, evidence) -> int:
+    """Remove links that a model gives from memory, and count them.
+
+    Without any web research there is no page to correct them with, and a link
+    nobody opened must not be shown as a source. The questions are still good.
+    """
+    if any(record.get("tool") in ("use_websearch", "use_webfetch") for record in evidence):
+        return 0
+    dropped = sum(len(question.source_urls) for question in questions)
+    for question in questions:
+        question.source_urls = []
+    return dropped
+
+
 def validate_web_sources(questions, evidence):
     """Validate supplied links only; missing citations never prevent saving."""
     fetched = set()
