@@ -290,7 +290,7 @@ export function ImageGenCustom({ tool }: { tool: ToolInfo }) {
           canToggle={false}
           onToggle={() => {}}
           badge={
-            <span className="shrink-0 rounded-md bg-warning/10 px-1.5 py-0.5 text-[10.5px] font-medium text-warning">
+            <span className="shrink-0 rounded-md bg-warning/10 px-1.5 py-0.5 text-[11px] font-medium text-warning">
               {t("brain.tools.imagegen.comingSoon")}
             </span>
           }

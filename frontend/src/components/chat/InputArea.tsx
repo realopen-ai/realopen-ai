@@ -201,7 +201,7 @@ function SlashCommandMenu({
             <Slash className="w-3.5 h-3.5" />
             <span className="text-[12px] font-medium">{t("input.slash")}</span>
             <span className="ms-auto flex items-center gap-1 text-[11px] text-muted-foreground">
-              <kbd className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-secondary border border-border/50 text-[10.5px] font-mono leading-none">
+              <kbd className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-secondary border border-border/50 text-[11px] font-mono leading-none">
                 ↹
               </kbd>
               <span>autocomplete</span>
@@ -1105,7 +1105,7 @@ export function InputArea({
                               />
                               <span className="truncate">{name}</span>
                             </div>
-                            <div className="text-[10.5px] text-muted-foreground truncate ps-4.5">
+                            <div className="text-[11px] text-muted-foreground truncate ps-4.5">
                               {m.id} · {m.size}
                             </div>
                           </button>

@@ -85,7 +85,7 @@ function ProvidersSection() {
     return <LoadError error={loadError} onRetry={reload} />;
 
   const groupLabel =
-    "px-0.5 pb-1 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground";
+    "px-0.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground";
 
   return (
     <div className="space-y-5">
@@ -301,14 +301,14 @@ export function AiTab({ onManageModels }: { onManageModels?: () => void }) {
                       <button
                         onClick={() => selectModel(slot.task, null)}
                         title={t("settings.ai.models.reset")}
-                        className="inline-flex shrink-0 items-center gap-1 text-[10.5px] text-muted-foreground transition-colors hover:text-foreground"
+                        className="inline-flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
                       >
                         <RotateCcw className="h-3 w-3" />
                         {t("settings.ai.models.reset")}
                       </button>
                     )}
                     {error && (
-                      <span className="shrink-0 text-[10.5px] text-danger">
+                      <span className="shrink-0 text-[11px] text-danger">
                         {t("settings.ai.models.saveError")}
                       </span>
                     )}

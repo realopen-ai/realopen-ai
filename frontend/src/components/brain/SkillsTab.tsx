@@ -643,7 +643,7 @@ export function SkillsTab() {
                   {skill.name}
                 </h3>
                 {!skill.enabled && (
-                  <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+                  <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
                     {t("brain.skills.disabled")}
                   </span>
                 )}

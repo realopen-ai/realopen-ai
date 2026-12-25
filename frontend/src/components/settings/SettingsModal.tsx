@@ -261,7 +261,7 @@ function ModuleRow({
             {module.models.map((m, i) => (
               <span
                 key={i}
-                className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2 py-0.5 text-[10.5px] text-muted-foreground"
+                className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground"
               >
                 <span
                   className={cn(
@@ -572,7 +572,7 @@ export function SettingsModal({
               </button>
             ))}
             <div className="mt-auto px-2.5 pt-3">
-              <p className="text-[10.5px] leading-relaxed text-muted-foreground">
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
                 RealOpen-AI
               </p>
             </div>

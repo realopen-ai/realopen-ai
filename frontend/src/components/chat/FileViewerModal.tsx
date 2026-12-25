@@ -602,7 +602,7 @@ export function FileViewerModal({
                       <StickyNote className="w-2.5 h-2.5" />
                     </span>
                   )}
-                  <span className="absolute bottom-0.5 end-0.5 px-1 rounded bg-black/70 text-[10.5px] font-medium tabular-nums text-white">
+                  <span className="absolute bottom-0.5 end-0.5 px-1 rounded bg-black/70 text-[11px] font-medium tabular-nums text-white">
                     {s.index}
                   </span>
                 </button>

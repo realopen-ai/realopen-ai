@@ -131,7 +131,7 @@ function FileTreeItem({
         {!isDir && node.size && (
           <span
             className={cn(
-              "pointer-events-none hidden shrink-0 whitespace-nowrap text-[10.5px] group-hover:inline-block group-focus-visible:inline-block",
+              "pointer-events-none hidden shrink-0 whitespace-nowrap text-[11px] group-hover:inline-block group-focus-visible:inline-block",
               isActive ? "text-primary/70" : "text-muted-foreground",
             )}
           >

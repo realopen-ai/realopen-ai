@@ -1,11 +1,6 @@
 import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Play,
-  Plus,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
   automationsClient,

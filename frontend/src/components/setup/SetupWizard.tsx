@@ -1214,7 +1214,7 @@ function InstallRow({ row }: { row: PullRow }) {
         {providerLabel && (
           <span
             className={cn(
-              "text-[10.5px] px-1.5 py-0.5 rounded-full shrink-0 uppercase tracking-wide",
+              "text-[11px] px-1.5 py-0.5 rounded-full shrink-0 uppercase tracking-wide",
               isVoice
                 ? "bg-primary/10 text-primary"
                 : "bg-secondary text-muted-foreground",
@@ -1228,7 +1228,7 @@ function InstallRow({ row }: { row: PullRow }) {
           <span className="flex items-center gap-1 shrink-0">
             <Check className="w-3.5 h-3.5 text-success" />
             {row.alreadyInstalled && (
-              <span className="text-[9.5px] text-muted-foreground">
+              <span className="text-[11px] text-muted-foreground">
                 {t("setup.installing.alreadyInstalled")}
               </span>
             )}

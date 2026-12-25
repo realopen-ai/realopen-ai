@@ -449,7 +449,7 @@ export function DocumentDetailModal({
                             key={n}
                             onClick={() => setCurrentPage(n)}
                             className={cn(
-                              "h-6 w-6 rounded-md text-[10.5px] font-medium transition-colors",
+                              "h-6 w-6 rounded-md text-[11px] font-medium transition-colors",
                               n === currentPage
                                 ? "bg-primary/15 text-primary"
                                 : "text-muted-foreground hover:bg-secondary hover:text-foreground",

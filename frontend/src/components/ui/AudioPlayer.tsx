@@ -34,7 +34,7 @@ export function PlayerTooltip({
         {shortcut && (
           <kbd
             dir="ltr"
-            className="rounded border border-current/20 px-1.5 py-0.5 text-[10px] opacity-70"
+            className="rounded border border-current/20 px-1.5 py-0.5 text-[11px] opacity-70"
           >
             {shortcut}
           </kbd>
@@ -464,7 +464,7 @@ export function PlaybackControls({
                   {volume === 0 ? <VolumeX /> : <Volume2 />}
                 </Button>
                 <div className="studio-video-volume-popover">
-                  <span className="text-[10px] tabular-nums">
+                  <span className="text-[11px] tabular-nums">
                     {Math.round(volume * 100)}%
                   </span>
                   <input
@@ -550,7 +550,7 @@ export function PlaybackControls({
         </PlayerTooltip>
       </div>
       {shortcutsEnabled && !overlay && (
-        <p className="text-center text-[10px] leading-relaxed text-muted-foreground">
+        <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
           {t("studio.player.shortcuts")}
         </p>
       )}

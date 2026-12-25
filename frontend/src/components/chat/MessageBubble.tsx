@@ -1234,7 +1234,7 @@ function WebSearchDetail({ tc }: { tc: ToolCallResult }) {
                   <p className="text-[11.5px] text-muted-foreground line-clamp-2 mt-0.5 leading-relaxed">
                     {r.snippet}
                   </p>
-                  <p className="text-[10.5px] text-primary/60 truncate mt-1">
+                  <p className="text-[11px] text-primary/60 truncate mt-1">
                     {r.url}
                   </p>
                 </div>
@@ -1433,7 +1433,7 @@ function CoderToolResultDetail({
                   </p>
                   <span
                     className={cn(
-                      "text-[10.5px]",
+                      "text-[11px]",
                       step.status === "in_progress"
                         ? "text-primary"
                         : "text-muted-foreground",
@@ -1446,7 +1446,7 @@ function CoderToolResultDetail({
             ))}
           </ol>
           <div className="border-s-2 border-primary/50 ps-3">
-            <p className="mb-1 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
+            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
               {translate("tool.coder.plan.nextAction")}
             </p>
             <p className="whitespace-pre-wrap break-words text-[12px] text-foreground">
@@ -1455,7 +1455,7 @@ function CoderToolResultDetail({
           </div>
           {result.plan.notes && (
             <div>
-              <p className="mb-1 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                 {translate("tool.coder.plan.notes")}
               </p>
               <p className="whitespace-pre-wrap break-words text-[12px] text-foreground/80">
@@ -1465,7 +1465,7 @@ function CoderToolResultDetail({
           )}
           {result.plan.files.length > 0 && (
             <div>
-              <p className="mb-1 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                 {translate("tool.coder.plan.files")}
               </p>
               <ul className="space-y-1">
@@ -1484,7 +1484,7 @@ function CoderToolResultDetail({
       )}
       {result.files.length > 0 && (
         <div>
-          <p className="mb-1.5 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
+          <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
             {translate("tool.coder.files")}
           </p>
           <ul className="space-y-1">
@@ -1504,7 +1504,7 @@ function CoderToolResultDetail({
       )}
       {result.checks.length > 0 && (
         <div>
-          <p className="mb-1.5 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
+          <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
             {translate("tool.coder.checks")}
           </p>
           <ul className="space-y-1.5">
@@ -1521,7 +1521,7 @@ function CoderToolResultDetail({
         <dl className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
           {result.facts.map((fact) => (
             <div key={`${fact.label}-${fact.value}`} className="min-w-0">
-              <dt className="text-[10.5px] uppercase tracking-wide text-muted-foreground">
+              <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">
                 {fact.label}
               </dt>
               <dd className="truncate text-[11.5px] text-foreground/85">
@@ -1559,7 +1559,7 @@ function CoderOutputSection({
 }) {
   return (
     <div className="overflow-hidden rounded-md border border-border/50">
-      <p className="border-b border-border/40 bg-card/60 px-2.5 py-1 text-[10.5px] uppercase tracking-wider text-muted-foreground">
+      <p className="border-b border-border/40 bg-card/60 px-2.5 py-1 text-[11px] uppercase tracking-wider text-muted-foreground">
         {label}
       </p>
       <pre
@@ -2715,7 +2715,7 @@ export const MessageBubble = memo(function MessageBubble({
                 onClick={() => speechRef.current?.seek(-5)}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span className="text-[9px]">5s</span>
+                <span className="text-[11px]">5s</span>
               </button>
               <button
                 className="inline-flex h-6.5 items-center p-1.5 rounded-md hover:text-foreground hover:bg-surface-hover disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
@@ -2744,7 +2744,7 @@ export const MessageBubble = memo(function MessageBubble({
                 onClick={() => speechRef.current?.seek(5)}
               >
                 <RotateCw className="w-3.5 h-3.5" />
-                <span className="text-[9px]">5s</span>
+                <span className="text-[11px]">5s</span>
               </button>
               <button
                 className="inline-flex h-6.5 items-center p-1.5 rounded-md hover:text-foreground hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"

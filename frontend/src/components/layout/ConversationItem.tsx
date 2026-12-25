@@ -198,7 +198,7 @@ export function ConversationItem({
           </span>
 
           {conv.temporary && (
-            <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+            <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">
               {t("temporaryChat.badge")}
             </span>
           )}

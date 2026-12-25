@@ -79,7 +79,7 @@ function ModelRow({
       </span>
 
       {disabled && reason ? (
-        <span className="shrink-0 text-[10.5px] text-muted-foreground">
+        <span className="shrink-0 text-[11px] text-muted-foreground">
           {reason}
         </span>
       ) : selected ? (
@@ -241,7 +241,7 @@ export function ModelSelect({
             )}
 
             {localModels.length > 0 && (
-              <div className="px-3 pb-1 pt-1.5 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
+              <div className="px-3 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 {t("settings.ai.models.local")}
               </div>
             )}
@@ -259,7 +259,7 @@ export function ModelSelect({
             ))}
 
             {groqConnected && cloudModels.length > 0 && (
-              <div className="mt-1 px-3 pb-1 pt-1.5 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
+              <div className="mt-1 px-3 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 {t("settings.ai.models.cloud")}
               </div>
             )}
