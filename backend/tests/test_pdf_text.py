@@ -1,5 +1,8 @@
 """PDF pages are read in reading order, in every language, with their tables."""
 
+import gc
+import weakref
+
 import pymupdf
 import pytest
 
@@ -207,3 +210,24 @@ def test_lines_keep_their_order_however_the_page_is_turned(text_rotation, page_r
             page.insert_text(place, line, rotate=text_rotation)
         page.set_rotation(page_rotation)
         assert pdf_pages(document.tobytes())[0].splitlines() == lines
+
+
+def test_only_one_page_is_kept_in_memory(monkeypatch):
+    """The letters of a whole book take more memory than a small computer has."""
+    alive, most = weakref.WeakSet(), 0
+
+    class Letters(list):
+        __hash__ = object.__hash__
+
+    def order(chars):
+        nonlocal most
+        letters = Letters(chars)
+        alive.add(letters)
+        gc.collect()
+        most = max(most, len(alive))
+        return letters
+
+    monkeypatch.setattr(pdf_text, "_order_arabic", order)
+    pages = pdf_pages(_pdf(None, *(f"<p>Page {number}</p>" for number in range(6))))
+    assert pages == [f"Page {number}" for number in range(6)]
+    assert most <= 2
