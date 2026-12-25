@@ -637,3 +637,130 @@ async def test_hf_checksum_failure_discards_bad_partial(
         _ = [e async for e in downloads.download_files(model, variant)]
     assert not (downloads.cache_root(model) / "model.gguf.part").exists()
     assert not (downloads.cache_root(model) / "model.gguf").exists()
+
+
+def hub_model(files):
+    model = CatalogModel(
+        catalog="huggingface",
+        id="owner/model",
+        title="Model",
+        url="https://huggingface.co/owner/model",
+        revision="a" * 40,
+    )
+    size = sum(item.size for item in files)
+    return model, Variant(id="q4", label="Q4", format="gguf", size=size, files=files)
+
+
+@pytest.mark.asyncio
+async def test_a_lost_connection_resumes_by_itself(tmp_path, monkeypatch, transport):
+    monkeypatch.setattr(settings, "REALOPEN_DATA_DIR", str(tmp_path))
+    pause = AsyncMock()
+    monkeypatch.setattr(downloads.asyncio, "sleep", pause)
+    content, piece = b"GGUFtest" * 200_000, 1024 * 1024
+    ranges = []
+
+    async def broken():
+        yield content[:piece]
+        raise httpx.ReadError("connection lost")
+
+    def handler(request):
+        ranges.append(request.headers.get("range"))
+        if len(ranges) == 1:
+            return httpx.Response(200, content=broken())
+        if len(ranges) in (2, 3):
+            return httpx.Response(503)
+        return httpx.Response(
+            206,
+            content=content[piece:],
+            headers={"Content-Range": f"bytes {piece}-{len(content) - 1}/{len(content)}"},
+        )
+
+    transport(handler)
+    model, variant = hub_model(
+        [
+            ModelFile(
+                path="m.gguf", size=len(content), sha256=hashlib.sha256(content).hexdigest()
+            )
+        ]
+    )
+    events = [e async for e in downloads.download_files(model, variant)]
+    assert Path(events[-1]["files"]["m.gguf"]).read_bytes() == content
+    assert ranges == [None] + [f"bytes={piece}-"] * 3
+    assert [call.args[0] for call in pause.await_args_list] == [2, 5, 15]
+
+
+@pytest.mark.asyncio
+async def test_a_connection_that_stays_down_can_be_resumed_later(
+    tmp_path, monkeypatch, transport
+):
+    monkeypatch.setattr(settings, "REALOPEN_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(downloads.asyncio, "sleep", AsyncMock())
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        raise httpx.ConnectError("offline")
+
+    transport(handler)
+    model, variant = hub_model([ModelFile(path="m.gguf", size=4)])
+    with pytest.raises(ModelManagerError, match="Retry to resume the saved download"):
+        _ = [e async for e in downloads.download_files(model, variant)]
+    assert len(calls) == 1 + len(downloads.RETRY_DELAYS)
+
+    calls.clear()
+    transport(lambda request: calls.append(request) or httpx.Response(404))
+    with pytest.raises(httpx.HTTPStatusError):
+        _ = [e async for e in downloads.download_files(model, variant)]
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_space_is_only_asked_for_what_is_missing(tmp_path, monkeypatch, transport):
+    monkeypatch.setattr(settings, "REALOPEN_DATA_DIR", str(tmp_path))
+    transport(lambda _: httpx.Response(200, content=b"b" * 1000))
+    model, variant = hub_model(
+        [ModelFile(path="a.gguf", size=9000), ModelFile(path="b.gguf", size=1000)]
+    )
+    margin = 256 * 1024 * 1024
+    monkeypatch.setattr(
+        downloads.shutil, "disk_usage", lambda _: SimpleNamespace(free=margin + 11_000)
+    )
+    with pytest.raises(ModelManagerError, match="free space"):
+        _ = [e async for e in downloads.download_files(model, variant)]
+    (downloads.cache_root(model) / "a.gguf").write_bytes(b"a" * 9000)
+    events = [e async for e in downloads.download_files(model, variant)]
+    assert set(events[-1]["files"]) == {"a.gguf", "b.gguf"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("accepted", [True, False])
+async def test_an_imported_model_is_not_kept_twice(
+    tmp_path, monkeypatch, transport, accepted
+):
+    monkeypatch.setattr(settings, "REALOPEN_DATA_DIR", str(tmp_path))
+    model, variant = hub_model([ModelFile(path="m.gguf", size=4)])
+    source = downloads.cache_root(model) / "m.gguf"
+    other = downloads.cache_root(model) / "q8.gguf.part"
+    source.write_bytes(b"GGUF")
+    other.write_bytes(b"GG")
+
+    def handler(request):
+        if request.method == "HEAD":
+            return httpx.Response(404)
+        if request.url.path == "/api/create":
+            status = b'{"status":"success"}\n' if accepted else b'{"error":"unsupported"}\n'
+            return httpx.Response(200, content=status)
+        return httpx.Response(200, json={"capabilities": []})
+
+    transport(handler)
+    install = OllamaRuntime("http://localhost:11434").install(
+        model, variant, "m:latest", {"m.gguf": str(source)}
+    )
+    if accepted:
+        _ = [e async for e in install]
+    else:
+        with pytest.raises(ModelManagerError):
+            _ = [e async for e in install]
+    # A failed import can still be retried without downloading again.
+    assert source.exists() is not accepted
+    assert other.exists()
