@@ -138,6 +138,8 @@ class _Translator:
             name = re.sub(r"^habit_tracker_[a-z]+_", "suivi_des_habitudes_", name)
             name = re.sub(r"^meal_planner_", "menu_de_la_semaine_", name)
             name = re.sub(r"^content_calendar_[a-z]+_", "calendrier_editorial_", name)
+            name = re.sub(r"^(.+)_gradebook\.xlsx$", r"notes_\1.xlsx", name)
+            name = re.sub(r"^(.+)_survey_results\.xlsx$", r"resultats_\1.xlsx", name)
             name = re.sub(r"^(.+)_trip\.xlsx$", r"voyage_\1.xlsx", name)
             name = re.sub(r"_event_plan\.xlsx$", "_evenement.xlsx", name)
             return re.sub(r"_?expense_split\.xlsx$", "_depenses_partagees.xlsx", name).lstrip("_")

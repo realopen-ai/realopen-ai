@@ -39,11 +39,63 @@ TRANSLATED_PATTERNS = frozenset(
         "meal_planner",
         "content_calendar",
         "workout_log",
+        "gradebook",
+        "equipment_maintenance",
+        "portfolio",
+        "survey_results",
     }
 )
 
 # Words that route a request to a template. The English ones are in each pattern.
 KEYWORDS: Dict[str, Tuple[str, ...]] = {
+    "gradebook": (
+        "carnet de notes",
+        "relevé de notes",
+        "notes des élèves",
+        "notes de mes élèves",
+        "élèves",
+        "étudiants",
+        "التلاميذ",
+        "تلاميذي",
+        "الطلاب",
+        "طلابي",
+        "درجات",
+        "كشف النقاط",
+    ),
+    "equipment_maintenance": (
+        "entretien des machines",
+        "entretien du matériel",
+        "carnet d'entretien",
+        "carnet d’entretien",
+        "entretien",
+        "révisions",
+        "صيانة",
+        "الصيانة",
+    ),
+    "portfolio": (
+        "portefeuille",
+        "mes actions",
+        "bourse",
+        "placements",
+        "investissements",
+        "محفظة",
+        "محفظتي",
+        "المحفظة",
+        "أسهم",
+        "أسهمي",
+        "الأسهم",
+        "استثمار",
+        "استثماراتي",
+    ),
+    "survey_results": (
+        "sondage",
+        "enquête",
+        "réponses",
+        "استبيان",
+        "الاستبيان",
+        "استطلاع",
+        "الاستطلاع",
+    ),
     "content_calendar": (
         "calendrier éditorial",
         "calendrier de contenu",
@@ -257,6 +309,16 @@ KEYWORDS: Dict[str, Tuple[str, ...]] = {
 }
 
 SHEETS: Dict[str, Pair] = {
+    "Gradebook": ("Notes", "النقاط"),
+    "Assessments": ("Évaluations", "التقييمات"),
+    "Equipment": ("Équipements", "المعدات"),
+    "Service Log": ("Entretiens", "سجل الصيانة"),
+    "Holdings": ("Positions", "الأصول"),
+    "Performance": ("Performance", "الأداء"),
+    "Overview": ("Vue d’ensemble", "نظرة عامة"),
+    "Transactions": ("Opérations", "العمليات"),
+    "Survey": ("Sondage", "الاستبيان"),
+    "Survey2": ("Sondage 2", "الاستبيان 2"),
     "Posts": ("Publications", "المنشورات"),
     "Log": ("Séances", "التمارين"),
     "Tracker": ("Suivi", "المتابعة"),
@@ -530,6 +592,38 @@ CHOICES: Dict[str, Pair] = {
 
 # Choices whose words mean something else in the other templates.
 PATTERN_CHOICES: Dict[str, Dict[str, Pair]] = {
+    "gradebook": {
+        "General": ("Général", "عام"),
+        "Homework": ("Devoirs", "واجبات"),
+        "Quiz": ("Interrogations", "اختبارات قصيرة"),
+        "Exam": ("Examens", "امتحانات"),
+        "Test": ("Contrôles", "اختبارات"),
+        "Project": ("Projets", "مشاريع"),
+        "Participation": ("Participation orale", "مشاركة"),
+    },
+    "equipment_maintenance": {
+        "Overdue": ("En retard", "متأخر"),
+        "Due Soon": ("Bientôt", "قريبًا"),
+        "Scheduled": ("Prévu", "مجدول"),
+        "Inspection": ("Contrôle", "فحص"),
+        "Repair": ("Réparation", "إصلاح"),
+        "Preventive": ("Préventif", "وقائي"),
+    },
+    "portfolio": {
+        "Buy": ("Achat", "شراء"),
+        "Sell": ("Vente", "بيع"),
+    },
+    "survey_results": {
+        "Strongly Agree": ("Tout à fait d’accord", "موافق بشدة"),
+        "Agree": ("D’accord", "موافق"),
+        "Neutral": ("Neutre", "محايد"),
+        "Disagree": ("Pas d’accord", "غير موافق"),
+        "Strongly Disagree": ("Pas du tout d’accord", "غير موافق بشدة"),
+        "No answer": ("Sans réponse", "بدون إجابة"),
+        "rating": ("note", "تقييم"),
+        "choice": ("choix", "اختيار"),
+        "yes/no": ("oui/non", "نعم/لا"),
+    },
     "content_calendar": {
         "Idea": ("Idée", "فكرة"),
         "Drafting": ("Brouillon", "مسودة"),
@@ -635,6 +729,80 @@ FORMULA_TEXTS: Dict[str, Pair] = {
 }
 
 LABELS: Dict[str, Pair] = {
+    # Gradebook, maintenance, portfolio and survey
+    "Student": ("Élève", "التلميذ"),
+    "Total Points": ("Total des points", "مجموع النقاط"),
+    "Overall %": ("Moyenne %", "المعدل %"),
+    "Grade": ("Mention", "التقدير"),
+    "Class Average": ("Moyenne de la classe", "معدل القسم"),
+    "Overall % by Student": ("Moyenne par élève", "المعدل حسب التلميذ"),
+    "Class Gradebook": ("Carnet de notes", "سجل النقاط"),
+    "Enter scores per assessment (blank = not yet graded). Total Points, the weighted Overall % and letter grades update automatically; category weights live on the Assessments sheet.": ("Entrez les notes de chaque évaluation (vide = pas encore noté). Les totaux, moyennes et mentions se calculent seuls ; les coefficients sont dans la feuille Évaluations.", "أدخل نقاط كل تقييم (فارغ = لم يُصحح بعد). تُحسب المجاميع والمعدلات والتقديرات تلقائيًا، والأوزان في ورقة التقييمات."),
+    "Pick one of the weighted categories.": ("Choisissez une catégorie du tableau des coefficients.", "اختر فئة من جدول الأوزان."),
+    "Unknown category": ("Catégorie inconnue", "فئة غير معروفة"),
+    "Choose a category from the weights table.": ("Choisissez une catégorie du tableau des coefficients.", "اختر فئة من جدول الأوزان."),
+    "Assessment": ("Évaluation", "التقييم"),
+    "Max Score": ("Note maximale", "النقطة القصوى"),
+    "Category Weights": ("Coefficients par catégorie", "أوزان الفئات"),
+    "Assessments": ("Évaluations", "التقييمات"),
+    "Assessments & Category Weights": ("Évaluations et coefficients", "التقييمات والأوزان"),
+    "Hidden helpers — rows run 1:1 with the Gradebook sheet.": ("Calculs masqués, une ligne par élève.", "حسابات مخفية، صف لكل تلميذ."),
+    "Last Service": ("Dernier entretien", "آخر صيانة"),
+    "Interval (Days)": ("Intervalle (jours)", "الفاصل (أيام)"),
+    "Next Due": ("Prochain entretien", "الصيانة القادمة"),
+    "Responsible": ("Responsable", "المسؤول"),
+    "Total Spend": ("Dépenses totales", "إجمالي المصاريف"),
+    "Days Until Next Service": ("Jours avant le prochain entretien", "الأيام المتبقية للصيانة القادمة"),
+    "Maintenance Spend by Equipment": ("Dépenses d’entretien par équipement", "مصاريف الصيانة حسب المعدات"),
+    "Equipment Maintenance Schedule": ("Plan d’entretien des équipements", "جدول صيانة المعدات"),
+    "Equipment": ("Équipements", "المعدات"),
+    "Service Log": ("Entretiens", "سجل الصيانة"),
+    "Days Until Due and Status update live — Overdue (red) < 0 days, Due Soon (amber) within 30 days, Scheduled (green) later.": ("Les jours restants et le statut se calculent seuls : en retard (rouge), dans les 30 jours (jaune), plus tard (vert).", "تُحسب الأيام المتبقية والحالة تلقائيًا: متأخر (أحمر)، خلال 30 يومًا (أصفر)، لاحقًا (أخضر)."),
+    "Pick the machine that was serviced.": ("Choisissez l’équipement entretenu.", "اختر المعدة التي تمت صيانتها."),
+    "Not on the Equipment tab": ("Équipement inconnu", "معدة غير معروفة"),
+    "Add the machine on the Equipment tab first — the dropdown picks it up automatically.": ("Ajoutez d’abord l’équipement dans la feuille Équipements.", "أضف المعدة أولًا في ورقة المعدات."),
+    "Service type": ("Type d’entretien", "نوع الصيانة"),
+    "Inspection, Repair, Preventive — or the request's own words.": ("Contrôle, réparation, préventif ou vos propres mots.", "فحص أو إصلاح أو وقائي أو كلماتك الخاصة."),
+    "One row per past service — the Equipment tab sums Cost per machine and the total row shows overall maintenance spend.": ("Une ligne par entretien effectué ; les coûts sont additionnés par équipement.", "صف لكل صيانة تمت، وتُجمع التكاليف لكل معدة."),
+    "Allocation": ("Répartition", "التوزيع"),
+    "Portfolio Allocation": ("Répartition du portefeuille", "توزيع المحفظة"),
+    "Number of Holdings": ("Nombre de positions", "عدد الأصول"),
+    "Total Invested": ("Total investi", "إجمالي الاستثمار"),
+    "Total Gain/Loss": ("Gain ou perte total", "إجمالي الربح أو الخسارة"),
+    "Return": ("Rendement", "العائد"),
+    "Best Performer": ("Meilleure position", "أفضل أصل"),
+    "Worst Performer": ("Moins bonne position", "أضعف أصل"),
+    "Symbol": ("Symbole", "الرمز"),
+    "Asset": ("Actif", "الأصل"),
+    "Avg. Cost": ("Coût moyen", "متوسط التكلفة"),
+    "Invested": ("Investi", "المستثمر"),
+    "Current Price": ("Prix actuel", "السعر الحالي"),
+    "Gain/Loss": ("Gain/perte", "الربح/الخسارة"),
+    "Return %": ("Rendement %", "العائد %"),
+    "Portfolio Holdings": ("Positions du portefeuille", "أصول المحفظة"),
+    "Gain/Loss by Holding": ("Gain ou perte par position", "الربح أو الخسارة حسب الأصل"),
+    "Holdings Gaining": ("Positions en hausse", "أصول رابحة"),
+    "Holdings Losing": ("Positions en baisse", "أصول خاسرة"),
+    "Best Return": ("Meilleur rendement", "أفضل عائد"),
+    "Worst Return": ("Moins bon rendement", "أضعف عائد"),
+    "Average Return": ("Rendement moyen", "متوسط العائد"),
+    "Investment Portfolio": ("Portefeuille d’investissement", "محفظة استثمارية"),
+    "Performance": ("Performances", "الأداء"),
+    "Price": ("Prix", "السعر"),
+    "Cash Flow": ("Flux d’argent", "التدفق النقدي"),
+    "Transactions": ("Opérations", "العمليات"),
+    "Option": ("Réponse possible", "الخيار"),
+    "Responses": ("Réponses", "الإجابات"),
+    "Share %": ("Part %", "النسبة %"),
+    "Question": ("Intitulé", "السؤال"),
+    "Respondents": ("Répondants", "المشاركون"),
+    "Average Rating": ("Note moyenne", "متوسط التقييم"),
+    "Question Summary": ("Résumé par question", "ملخص الأسئلة"),
+    "Total responses": ("Total des réponses", "إجمالي الإجابات"),
+    "One block per question. Responses are the counts from the request; Share % divides by the question total (n/a when nobody answered). The most-chosen option is highlighted.": ("Un tableau par question, avec le nombre de réponses et leur part. La réponse la plus choisie est surlignée.", "جدول لكل سؤال مع عدد الإجابات ونسبتها. تظهر الإجابة الأكثر اختيارًا مميزة."),
+    "Questions 7 and onward — same layout as the Survey tab.": ("Suite des questions, à partir de la septième.", "بقية الأسئلة ابتداءً من السؤال السابع."),
+    "Hidden helpers — rating option scale values, aligned 1:1 with each question's option rows.": ("Calculs masqués : la valeur de chaque réponse notée.", "حسابات مخفية: قيمة كل إجابة في أسئلة التقييم."),
+    "One column per rating question (Qn scale). A value is the option's numeric label when it is a number, else its place on the scale — the best answer has the highest value (Strongly Agree = 5).": ("Une colonne par question notée. La meilleure réponse a la valeur la plus haute (Tout à fait d’accord = 5).", "عمود لكل سؤال تقييم. أفضل إجابة لها أعلى قيمة (موافق بشدة = 5)."),
     # Content calendar and workout log
     "Pipeline status": ("État de la publication", "حالة المنشور"),
     "Idea · Drafting · Scheduled · Published": ("Idée · Brouillon · Programmé · Publié", "فكرة · مسودة · مجدول · منشور"),
@@ -1621,6 +1789,24 @@ MONTHS: Dict[str, Pair] = {
 }
 
 VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
+    (r"(.+) Gradebook", (r"Carnet de notes — \1", r"سجل النقاط — \1")),
+    (r"(Q\d+\. .*) \(rating\)", (r"\1 (note)", r"\1 (تقييم)")),
+    (r"(Q\d+\. .*) \(choice\)", (r"\1 (choix)", r"\1 (اختيار)")),
+    (r"(Q\d+\. .*) \(yes/no\)", (r"\1 (oui/non)", r"\1 (نعم/لا)")),
+    (r"Q(\d+) scale", (r"Valeurs Q\1", r"قيم Q\1")),
+    (r"Survey — Results", (r"Résultats du sondage", r"نتائج الاستبيان")),
+    (r"Survey — Summary", (r"Résumé du sondage", r"ملخص الاستبيان")),
+    (r"Survey — Continued", (r"Suite du sondage", r"تتمة الاستبيان")),
+    (r"(.+) — Results", (r"\1 — Résultats", r"\1 — النتائج")),
+    (r"(.+) — Summary", (r"\1 — Résumé", r"\1 — الملخص")),
+    (r"(.+) — Continued", (r"\1 — Suite", r"\1 — تتمة")),
+    (
+        r"Row 2 \((\S+)\) mirrors the category weights from the Assessments sheet; .+",
+        (
+            r"Ligne 2 (\1) : coefficients de la feuille Évaluations. En dessous : notes ramenées à 1 et moyennes par catégorie.",
+            r"الصف 2 (\1): أوزان ورقة التقييمات. في الأسفل: النقاط من 1 ومعدلات الفئات.",
+        ),
+    ),
     (
         r"Blank content plan for (.+) — type your posts into the rows below .+",
         (
@@ -1732,6 +1918,118 @@ VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
 
 # Explanations under the tables, found by their first and last words.
 NOTES: Tuple[Tuple[str, str, Pair], ...] = (
+    (
+        "Reference sheet: one row per assessment",
+        "flow into every Overall %.",
+        (
+            "Une ligne par évaluation (note maximale : 100 si elle n’est pas indiquée). Le tableau des coefficients donne le poids de chaque catégorie ; leur total fait 100 %. Changer un coefficient met à jour toutes les moyennes.",
+            "صف لكل تقييم (النقطة القصوى 100 إذا لم تُحدد). يعطي جدول الأوزان وزن كل فئة ومجموعها 100%. تغيير وزن يحدّث كل المعدلات.",
+        ),
+    ),
+    (
+        "Hidden calculation sheet. Per-assessment normalized scores",
+        "Unhide to inspect.",
+        (
+            "Feuille de calcul masquée : les notes y sont ramenées à la même échelle, puis leur moyenne est calculée par catégorie.",
+            "ورقة حساب مخفية: تُحوَّل النقاط إلى سلم واحد ثم يُحسب معدل كل فئة.",
+        ),
+    ),
+    (
+        "Scores: one column per assessment",
+        "uses guarded AVERAGEs.",
+        (
+            "Une colonne par évaluation ; une cellule vide n’est pas comptée. La moyenne tient compte du coefficient de chaque catégorie. Mentions : A dès 90 %, B dès 80 %, C dès 70 %, D dès 60 %, sinon F.",
+            "عمود لكل تقييم، والخلية الفارغة لا تُحسب. يراعي المعدل وزن كل فئة. التقديرات: A من 90%، B من 80%، C من 70%، D من 60%، وإلا F.",
+        ),
+    ),
+    (
+        "One row per service with its cost",
+        "Type is a dropdown.",
+        (
+            "Une ligne par entretien avec son coût. Les dépenses de chaque équipement sont additionnées dans la feuille Équipements. L’équipement et le type se choisissent dans une liste.",
+            "صف لكل صيانة مع تكلفتها. تُجمع مصاريف كل معدة في ورقة المعدات. تُختار المعدة والنوع من قائمة.",
+        ),
+    ),
+    (
+        "Next Due defaults to Last Service + Interval",
+        "simply shows no countdown.",
+        (
+            "Le prochain entretien est le dernier plus l’intervalle ; vous pouvez changer cette date. Les jours restants et le statut sont recalculés à chaque ouverture. Sans date, aucun compte à rebours n’est affiché.",
+            "الصيانة القادمة هي آخر صيانة زائد الفاصل، ويمكنك تغيير هذا التاريخ. تُحسب الأيام المتبقية والحالة عند كل فتح. دون تاريخ لا يظهر أي عد تنازلي.",
+        ),
+    ),
+    (
+        "Invested = Quantity x Avg. Cost",
+        "most recent trade price.",
+        (
+            "Investi = quantité × coût moyen. Valeur actuelle = quantité × prix actuel. Rendement = gain ou perte ÷ montant investi. Modifiez une quantité, un coût ou un prix et tout est recalculé. Les positions et le coût moyen viennent de vos opérations ; le prix actuel est celui de la dernière opération.",
+            "المستثمر = الكمية × متوسط التكلفة. القيمة الحالية = الكمية × السعر الحالي. العائد = الربح أو الخسارة ÷ المبلغ المستثمر. عدّل كمية أو تكلفة أو سعرًا ليُعاد الحساب. تُحسب الأصول ومتوسط التكلفة من عملياتك، والسعر الحالي هو سعر آخر عملية.",
+        ),
+    ),
+    (
+        "Invested = Quantity x Avg. Cost",
+        "every column recalculates.",
+        (
+            "Investi = quantité × coût moyen. Valeur actuelle = quantité × prix actuel. Rendement = gain ou perte ÷ montant investi. Modifiez une quantité, un coût ou un prix et tout est recalculé.",
+            "المستثمر = الكمية × متوسط التكلفة. القيمة الحالية = الكمية × السعر الحالي. العائد = الربح أو الخسارة ÷ المبلغ المستثمر. عدّل كمية أو تكلفة أو سعرًا ليُعاد الحساب.",
+        ),
+    ),
+    (
+        "Counts and returns are live formulas over the Holdings sheet",
+        "absolute gain/loss.",
+        (
+            "Les chiffres viennent de la feuille Positions. Le graphique montre le gain ou la perte de chaque position.",
+            "تأتي الأرقام من ورقة الأصول. يعرض الرسم ربح أو خسارة كل أصل.",
+        ),
+    ),
+    (
+        "All metrics reference the Holdings sheet",
+        "this overview updates.",
+        (
+            "Tous les chiffres viennent de la feuille Positions : modifiez-y une quantité, un coût ou un prix et cette page suit.",
+            "تأتي كل الأرقام من ورقة الأصول: عدّل فيها كمية أو تكلفة أو سعرًا لتتحدث هذه الصفحة.",
+        ),
+    ),
+    (
+        "Cash Flow is signed from the investor's wallet",
+        "sells - buys.",
+        (
+            "Un achat est une sortie d’argent (négatif), une vente une entrée (positif). Flux net = ventes − achats.",
+            "الشراء خروج للمال (سالب) والبيع دخول (موجب). صافي التدفق = المبيعات − المشتريات.",
+        ),
+    ),
+    (
+        "Tabulation of the survey's response counts.",
+        "rating scale helpers.",
+        (
+            "Les totaux et les parts se calculent seuls. La feuille Résumé donne le nombre de répondants et la note moyenne de chaque question.",
+            "تُحسب المجاميع والنسب تلقائيًا. تعطي ورقة الملخص عدد المشاركين ومتوسط التقييم لكل سؤال.",
+        ),
+    ),
+    (
+        "Continuation of the Survey sheet",
+        "references stay live.",
+        (
+            "Suite de la feuille Sondage, à partir de la septième question.",
+            "تتمة ورقة الاستبيان ابتداءً من السؤال السابع.",
+        ),
+    ),
+    (
+        "Respondents reference each question's Total row",
+        "by total responses.",
+        (
+            "Les répondants viennent de la feuille Sondage. Seules les questions notées ont une moyenne. Le graphique montre la question qui a reçu le plus de réponses.",
+            "يأتي عدد المشاركين من ورقة الاستبيان. أسئلة التقييم فقط لها متوسط. يعرض الرسم السؤال الأكثر إجابات.",
+        ),
+    ),
+    (
+        "Hidden calculation sheet. Each column holds one rating",
+        "Unhide to inspect.",
+        (
+            "Feuille de calcul masquée : la valeur de chaque réponse notée, pour calculer les moyennes.",
+            "ورقة حساب مخفية: قيمة كل إجابة في أسئلة التقييم لحساب المتوسط.",
+        ),
+    ),
     (
         "One row per planned post.",
         "keeps covering them.",
@@ -2341,6 +2639,10 @@ NOTES: Tuple[Tuple[str, str, Pair], ...] = (
 )
 
 FILENAMES: Dict[str, str] = {  # French only: Arabic keeps the English file names.
+    "class_gradebook.xlsx": "carnet_de_notes.xlsx",
+    "equipment_maintenance.xlsx": "plan_d_entretien.xlsx",
+    "investment_portfolio.xlsx": "portefeuille.xlsx",
+    "survey_survey_results.xlsx": "resultats_du_sondage.xlsx",
     "workout_log.xlsx": "carnet_d_entrainement.xlsx",
     "inventory_tracker.xlsx": "inventaire.xlsx",
     "shift_schedule.xlsx": "planning_des_equipes.xlsx",

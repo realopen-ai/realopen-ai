@@ -33,6 +33,15 @@ TRIP = [
 ]
 # "~" marks the user's own words, which must stay as they are.
 CASES = [
+    ("gradebook", {"class_name": "~k", "assessments": [{"name": "~x", "category": "Homework", "max_score": 20}, {"name": "~w", "category": "~z", "max_score": 100}], "students": [{"name": "~a", "scores": [15, 80]}, {"name": "~b", "scores": [8, None]}], "weights": {"Homework": 0.4, "~z": 0.6}, "notes": "~n"}),
+    ("gradebook", {"assessments": [{"name": "~x"}], "students": [{"name": "~a", "scores": [15]}]}),
+    ("equipment_maintenance", {"equipment": [{"name": "~a", "location": "~l", "last_service": "2030-01-05", "interval_days": 90, "responsible": "~r"}, {"name": "~b"}], "service_log": [{"date": "2030-01-05", "equipment": "~a", "type": "~t", "cost": 20, "notes": "~m"}], "currency": "EUR", "notes": "~n"}),
+    ("equipment_maintenance", {"equipment": [{"name": "~a"}]}),
+    ("portfolio", {"portfolio_name": "~w", "currency": "EUR", "holdings": [{"symbol": "~a", "name": "~b", "quantity": 10, "average_cost": 20, "current_price": 25}, {"symbol": "~c", "quantity": 5, "average_cost": 20, "current_price": 15}], "notes": "~n"}),
+    ("portfolio", {"transactions": [{"date": "2030-01-05", "type": "buy", "symbol": "~a", "quantity": 10, "price": 20}, {"date": "2030-01-09", "type": "sell", "symbol": "~a", "quantity": 3, "price": 22}]}),
+    ("survey_results", {"survey_name": "~s", "questions": [{"question": "~q", "type": "rating", "responses": {"Agree": 5, "Neutral": 2}}, {"question": "~r", "type": "choice", "options": ["~o", "~u"], "responses": {"~o": 3, "~u": 4}}, {"question": "~v", "type": "yesno", "responses": {"Yes": 3, "No": 4}}], "notes": "~n"}),
+    ("survey_results", {"questions": [{"question": "~q", "type": "yesno", "responses": {"Yes": 3}}]}),
+    ("survey_results", {"questions": [{"question": "~0", "type": "yesno", "responses": {"Yes": 1}}, {"question": "~1", "type": "yesno", "responses": {"Yes": 1}}, {"question": "~2", "type": "yesno", "responses": {"Yes": 1}}, {"question": "~3", "type": "yesno", "responses": {"Yes": 1}}, {"question": "~4", "type": "yesno", "responses": {"Yes": 1}}, {"question": "~5", "type": "yesno", "responses": {"Yes": 1}}, {"question": "~6", "type": "yesno", "responses": {"Yes": 1}}]}),
     ("content_calendar", {}),
     ("content_calendar", {"month_start": "2030-01-01", "posts": [{"date": "2030-01-05", "title": "~a", "platform": "~p", "status": "Published", "topic": "~t"}, {"date": "2030-01-06", "title": "~b", "platform": "~q"}], "notes": "~n"}),
     ("workout_log", {}),
@@ -485,7 +494,17 @@ def test_choices_change_in_cells_lists_and_formulas_together():
 @pytest.mark.asyncio
 @pytest.mark.skipif(not libreoffice.is_available(), reason="needs LibreOffice")
 @pytest.mark.parametrize(
-    "pattern", ["habit_tracker", "meal_planner", "content_calendar", "workout_log"]
+    "pattern",
+    [
+        "habit_tracker",
+        "meal_planner",
+        "content_calendar",
+        "workout_log",
+        "gradebook",
+        "equipment_maintenance",
+        "portfolio",
+        "survey_results",
+    ],
 )
 @pytest.mark.parametrize("language", ["fr", "ar"])
 async def test_translated_plans_give_the_same_numbers(
@@ -509,6 +528,30 @@ async def test_translated_plans_give_the_same_numbers(
             "sessions": [
                 {"date": "2030-01-05", "exercise": "~a", "sets": 3, "reps": 8, "weight": 50},
                 {"date": "2030-01-07", "exercise": "~a", "sets": 2, "reps": 5, "weight": 60},
+            ]
+        },
+        "gradebook": {
+            "assessments": [
+                {"name": "~x", "category": "Homework", "max_score": 20},
+                {"name": "~y", "category": "Exam", "max_score": 20},
+            ],
+            "students": [{"name": "~a", "scores": [15, 12]}, {"name": "~b", "scores": [8, None]}],
+            "weights": {"Homework": 0.4, "Exam": 0.6},
+        },
+        "equipment_maintenance": {
+            "equipment": [{"name": "~a", "last_service": today.isoformat(), "interval_days": 20}],
+            "service_log": [{"equipment": "~a", "type": "Repair", "cost": 25}],
+        },
+        "portfolio": {
+            "transactions": [
+                {"date": "2030-01-05", "type": "buy", "symbol": "~a", "quantity": 9, "price": 20},
+                {"date": "2030-01-09", "type": "sell", "symbol": "~a", "quantity": 3, "price": 22},
+            ]
+        },
+        "survey_results": {
+            "questions": [
+                {"question": "~q", "type": "rating", "responses": {"Agree": 5, "No opinion": 2}},
+                {"question": "~r", "type": "yesno", "responses": {"Yes": 3, "No": 4}},
             ]
         },
     }[pattern]
@@ -584,7 +627,7 @@ def test_other_templates_and_english_requests_stay_as_they_are():
     params = {"target_amount": 900, "monthly_contribution": 300}
     spec = spec_of("savings_goal", params)
     assert translate_template(spec, "savings_goal", "en", params) is spec
-    assert translate_template(spec, "gradebook", "fr", params) is spec
+    assert translate_template(spec, "unknown", "fr", params) is spec
 
 
 @pytest.mark.parametrize(
@@ -625,6 +668,14 @@ def test_request_language(text, language):
         ("Fais un plan de projet avec 5 tâches", "project_plan"),
         ("Suivi des ventes de ma boutique", "sales_tracker"),
         ("Un suivi de mes habitudes quotidiennes", "habit_tracker"),
+        ("Un tableau pour les notes de mes élèves", "gradebook"),
+        ("جدول لنقاط ودرجات الطلاب", "gradebook"),
+        ("Un plan d'entretien des machines de l'atelier", "equipment_maintenance"),
+        ("جدول صيانة آلات الورشة", "equipment_maintenance"),
+        ("Suis mon portefeuille d'actions à la bourse", "portfolio"),
+        ("جدول لمتابعة محفظتي من الأسهم", "portfolio"),
+        ("Résume les résultats de notre sondage", "survey_results"),
+        ("لخص نتائج الاستبيان في جدول", "survey_results"),
         ("Un calendrier éditorial pour mes réseaux sociaux", "content_calendar"),
         ("جدول لخطة المحتوى على إنستغرام", "content_calendar"),
         ("Un carnet pour suivre ma musculation", "workout_log"),
@@ -821,7 +872,7 @@ def test_every_translated_choice_is_understood():
 
 
 def test_tables_are_complete():
-    assert set(KEYWORDS) == TRANSLATED_PATTERNS <= set(PATTERN_BUILDERS)
+    assert set(KEYWORDS) == TRANSLATED_PATTERNS == set(PATTERN_BUILDERS)
     for table in (CHOICES, LABELS, SHEETS):
         for pair in table.values():
             assert len(pair) == 2 and all(pair)
