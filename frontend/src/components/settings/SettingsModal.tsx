@@ -41,6 +41,7 @@ import {
   EmptyState,
   StatusDot,
   FilterChip,
+  SegmentedControl,
 } from "@/components/ui/primitives";
 import { SettingRow, SettingToggle } from "@/components/brain/ToolsTab";
 import { DependenciesTab } from "@/components/settings/DependenciesTab";
@@ -49,51 +50,6 @@ import { VoiceTab } from "@/components/settings/VoiceTab";
 
 type TabKey =
   "general" | "ai" | "voice" | "modules" | "dependencies" | "notifications";
-
-// ─── Segmented control (compact option switch) ───────────────────
-
-type SegmentedOption<T extends string> = {
-  value: T;
-  label: string;
-  icon?: React.ReactNode;
-};
-
-function SegmentedControl<T extends string>({
-  value,
-  options,
-  onChange,
-  ariaLabel,
-}: {
-  value: T;
-  options: SegmentedOption<T>[];
-  onChange: (v: T) => void;
-  ariaLabel?: string;
-}) {
-  return (
-    <div
-      className="inline-flex h-8 items-center rounded-lg bg-secondary p-0.5"
-      role="group"
-      aria-label={ariaLabel}
-    >
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          onClick={() => onChange(option.value)}
-          className={cn(
-            "inline-flex h-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-            value === option.value
-              ? "bg-background text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {option.icon}
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 // ─── Accent Color Swatch ─────────────────────────────────────────
 
@@ -598,7 +554,7 @@ export function SettingsModal({
                 className={cn(
                   "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-start text-[13px] transition-colors",
                   tab === tabItem.key
-                    ? "bg-primary/10 font-medium text-primary"
+                    ? "bg-primary/10 font-medium text-foreground"
                     : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
                 )}
               >
