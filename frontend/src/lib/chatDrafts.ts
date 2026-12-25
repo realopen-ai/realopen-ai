@@ -8,9 +8,15 @@ export interface SourceSelection {
   titles: Record<string, string>;
 }
 
-export interface ChatDraft<File = unknown> {
+export interface AttachedFile {
+  file: File;
+  type: "image" | "document";
+  previewUrl?: string;
+}
+
+export interface ChatDraft<Attachment = unknown> {
   input: string;
-  attachments: File[];
+  attachments: Attachment[];
   sourceSelection?: SourceSelection;
   /** A temporary chat leaves nothing behind, so its draft is not stored. */
   temporary?: boolean;
@@ -22,8 +28,8 @@ const STORAGE_KEY = "realopen-chat-drafts";
  * Unsent messages by conversation; "" is a new one. The text survives a reload
  * of this tab and goes away with it. Attached files cannot be stored.
  */
-export class ChatDrafts<File = unknown> {
-  private drafts = new Map<string, ChatDraft<File>>();
+export class ChatDrafts<Attachment = unknown> {
+  private drafts = new Map<string, ChatDraft<Attachment>>();
 
   constructor() {
     try {
@@ -39,14 +45,22 @@ export class ChatDrafts<File = unknown> {
     }
   }
 
-  get(key: string): ChatDraft<File> | undefined {
+  get(key: string): ChatDraft<Attachment> | undefined {
     return this.drafts.get(key);
   }
 
-  set(key: string, draft: ChatDraft<File>): void {
+  set(key: string, draft: ChatDraft<Attachment>): void {
     if (draft.input || draft.attachments.length) this.drafts.set(key, draft);
     else if (!this.drafts.delete(key)) return;
     this.store();
+  }
+
+  hasAttachments(): boolean {
+    return [...this.drafts.values()].some((draft) => draft.attachments.length);
+  }
+
+  delete(key: string): void {
+    if (this.drafts.delete(key)) this.store();
   }
 
   /** The same conversation, under another ID. */
@@ -78,3 +92,5 @@ export class ChatDrafts<File = unknown> {
     }
   }
 }
+
+export const chatDrafts = new ChatDrafts<AttachedFile>();

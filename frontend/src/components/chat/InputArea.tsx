@@ -50,7 +50,11 @@ import { useChatStore } from "@/store/chatStore";
 import { t, useT } from "@/store/settingsStore";
 import { useVoiceStore } from "@/voice/voiceStore";
 import { LoadError } from "@/components/ui/LoadError";
-import { ChatDrafts, type SourceSelection } from "@/lib/chatDrafts";
+import {
+  chatDrafts as drafts,
+  type AttachedFile,
+  type SourceSelection,
+} from "@/lib/chatDrafts";
 import { cn } from "@/lib/utils";
 import { DictationRecorder, appendDictation } from "@/voice/dictation";
 import { DictationWaveform, WAVEFORM_BARS } from "./DictationWaveform";
@@ -252,12 +256,6 @@ function SlashCommandMenu({
 
 // ─── File Attachment Preview ──────────────────────────────────────
 
-interface AttachedFile {
-  file: File;
-  type: "image" | "document";
-  previewUrl?: string;
-}
-
 function AttachmentPreview({
   attachment,
   onRemove,
@@ -328,8 +326,6 @@ export function parseSlashCommand(input: string): ParsedSlashCommand {
 }
 
 // ─── Input Area ───────────────────────────────────────────────────
-
-const drafts = new ChatDrafts<AttachedFile>();
 
 export function InputArea({
   onSend,
@@ -464,7 +460,9 @@ export function InputArea({
   };
   const [showSlashMenu, setShowSlashMenu] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [attachments, setAttachments] = useState<AttachedFile[]>([]);
+  const [attachments, setAttachments] = useState<AttachedFile[]>(
+    () => drafts.get(draftKey)?.attachments ?? [],
+  );
 
   // ── Voice state (global store — one session per ChatArea) ──
   const voiceState = useVoiceStore((s) => s.voiceState);

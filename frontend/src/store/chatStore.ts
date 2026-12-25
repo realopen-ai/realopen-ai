@@ -1,3 +1,4 @@
+import { chatDrafts } from "../lib/chatDrafts.ts";
 import type { PinnedArtifact } from "@/api/artifactsClient";
 import { create } from "zustand";
 import {
@@ -809,6 +810,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
   deleteConversation: async (id) => {
     const conv = get().conversations.find((c) => c.id === id);
     if (conv?.saving) return;
+    // The message box carries the text of an open unsaved chat to a new one.
+    const carried =
+      id.startsWith("local-") && get().activeConversationId === id;
     // Optimistically remove from local state
     set((s) => ({
       failedChange: null,
@@ -831,7 +835,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
           ? s.conversations
           : [...s.conversations, conv],
       }));
+      return;
     }
+    if (!carried) chatDrafts.delete(id);
   },
 
   setActiveConversation: (id) => {

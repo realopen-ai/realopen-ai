@@ -1,3 +1,4 @@
+import { chatDrafts } from "./chatDrafts.ts";
 import type { SkillInput } from "../api/skillsClient.ts";
 import type { SubtitleCue } from "./subtitleCues.ts";
 
@@ -47,6 +48,7 @@ export function forgetWorkspaceEdits(sandboxId: string) {
 
 export const hasUnsavedWork = () =>
   unsavedEdits.size > 0 ||
+  chatDrafts.hasAttachments() ||
   unsavedForms.size > 0 ||
   unsavedNotes.size > 0 ||
   unsavedTranscripts.size > 0 ||
