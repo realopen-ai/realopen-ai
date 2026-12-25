@@ -574,6 +574,8 @@ const SERVER_MESSAGES = new Map(
     "Extracted artifact exceeds source limit": "errors.contentTooLarge",
     "Generated artifact exceeds source limit": "errors.contentTooLarge",
     "Artifact extraction supports files up to 50 MB": "errors.contentTooLarge",
+    "Documents can be up to 500 MB": "errors.contentTooLarge",
+    "PDFs can have up to 3000 pages": "errors.pdfTooLong",
     "Presentation must have 1 to 100 slides": "errors.slideCount",
     "Uploaded artifacts are read-only": "errors.readOnly",
     "Uploaded artifacts are read-only; download the original":

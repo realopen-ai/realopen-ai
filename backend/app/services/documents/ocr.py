@@ -3,8 +3,10 @@
 import asyncio
 import csv
 import io
+import importlib.util
 import shutil
 import subprocess
+import sys
 import tempfile
 from base64 import b64decode
 from dataclasses import dataclass, field
@@ -22,6 +24,11 @@ class OCRResult:
 
 
 class OCREngine(Protocol):
+    # Better than the text that scanners store behind their pictures
+    rereads_scans: bool
+
+    def languages(self) -> set[str]: ...
+
     def recognize(self, image: bytes, language: str) -> OCRResult: ...
 
 
@@ -46,14 +53,24 @@ def installed_languages() -> set[str]:
         return set()
 
 
+def has_arabic(text: str) -> bool:
+    """More than a few letters: a stain or a drawing can look like one."""
+    return sum("\u0600" <= char <= "\u06ff" and char.isalpha() for char in text) >= 10
+
+
 def default_language() -> str:
-    installed = installed_languages()
+    installed = default_engine.languages()
     return (
         "+".join(language for language in ("eng", "fra", "ara") if language in installed) or "eng"
     )
 
 
 class TesseractEngine:
+    rereads_scans = False
+
+    def languages(self) -> set[str]:
+        return installed_languages()
+
     def recognize(self, image: bytes, language: str = "eng") -> OCRResult:
         if not shutil.which("tesseract"):
             raise RuntimeError("Tesseract is not installed")
@@ -99,8 +116,81 @@ class TesseractEngine:
         )
 
 
+class MacEngine:
+    """The text recognition of macOS: faster and more exact than Tesseract."""
+
+    rereads_scans = True
+    # The order matters: Arabic is only read when it comes first. Other
+    # languages then lose accents and words.
+    _CODES = {"ara": "ar-SA", "fra": "fr-FR", "eng": "en-US"}
+
+    def languages(self) -> set[str]:
+        import Vision
+
+        request = Vision.VNRecognizeTextRequest.alloc().init()
+        supported, _ = request.supportedRecognitionLanguagesAndReturnError_(None)
+        return {name for name, code in self._CODES.items() if code in (supported or ())}
+
+    def recognize(self, image: bytes, language: str = "eng") -> OCRResult:
+        result = self._read(image, language)
+        others = [name for name in language.split("+") if name != "ara"]
+        if "ara" in language and others and not has_arabic(result.text):
+            return self._read(image, "+".join(others))
+        return result
+
+    def _read(self, image: bytes, language: str) -> OCRResult:
+        import objc
+        import Vision
+        from Foundation import NSData
+
+        wanted = language.split("+")
+        if not set(wanted) <= set(self._CODES):
+            raise ValueError("Unsupported OCR language")
+        with Image.open(io.BytesIO(image)) as picture:
+            width, height = picture.size
+            if width * height > 20_000_000:
+                raise ValueError("OCR image exceeds pixel limit")
+        words, lines = [], []
+        with objc.autorelease_pool():
+            request = Vision.VNRecognizeTextRequest.alloc().init()
+            request.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelAccurate)
+            request.setRecognitionLanguages_(
+                [code for name, code in self._CODES.items() if name in wanted]
+            )
+            request.setUsesLanguageCorrection_(True)
+            handler = Vision.VNImageRequestHandler.alloc().initWithData_options_(
+                NSData.dataWithBytes_length_(image, len(image)), None
+            )
+            done, error = handler.performRequests_error_([request], None)
+            if not done:
+                raise RuntimeError(f"Text recognition failed: {error}")
+            for found in request.results() or ():
+                best = found.topCandidates_(1)[0]
+                text = str(best.string())
+                area = found.boundingBox()  # shares of the picture, from below
+                box = [
+                    round(area.origin.x * width),
+                    round((1 - area.origin.y - area.size.height) * height),
+                    round(area.size.width * width),
+                    round(area.size.height * height),
+                ]
+                lines.append(text)
+                # The box of its line is close enough for each word.
+                words += [
+                    {"text": word, "confidence": best.confidence() * 100, "box": box}
+                    for word in text.split()
+                ]
+        return OCRResult("\n".join(lines), "macos", language, words)
+
+
+def _best_engine() -> OCREngine:
+    if sys.platform == "darwin" and importlib.util.find_spec("Vision"):
+        return MacEngine()
+    return TesseractEngine()
+
+
 _slots = asyncio.Semaphore(2)
-default_engine: OCREngine = TesseractEngine()
+default_engine: OCREngine = _best_engine()
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
 
 

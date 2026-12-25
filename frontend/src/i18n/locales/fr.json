@@ -644,6 +644,7 @@
   "errors.imageGpu": "La carte graphique ne peut pas être utilisée. Mettez à jour son pilote, puis configurez à nouveau la création d’images.",
   "errors.imageReferenceSize": "Choisissez une à trois images de référence, ni trop petites ni trop étroites.",
   "errors.promptCut": "La suggestion était trop longue et a été coupée. Essayez une description plus courte.",
+  "errors.pdfTooLong": "Un PDF peut contenir jusqu’à 3 000 pages. Répartissez-le dans plusieurs fichiers.",
   "errors.contentTooLarge": "Ce contenu est trop volumineux. Raccourcissez-le ou répartissez-le dans plusieurs fichiers.",
   "errors.slideCount": "Une présentation doit contenir de 1 à 100 diapositives.",
   "errors.readOnly": "Un fichier ajouté ne peut pas être modifié ici. Téléchargez plutôt l’original.",

@@ -17,6 +17,7 @@ def test_both_images_ship_only_english():
 
 
 def test_optional_languages_use_existing_dependency_install_flow(monkeypatch):
+    monkeypatch.setattr(ocr, "default_engine", ocr.TesseractEngine())
     monkeypatch.setattr(deps_manager, "_detect_distro", lambda: "debian")
     monkeypatch.setattr(ocr, "installed_languages", lambda: {"eng", "fra"})
     french = deps_manager.get_dependency("tesseract-ocr-fra")
@@ -34,6 +35,7 @@ def test_optional_languages_use_existing_dependency_install_flow(monkeypatch):
 
 
 def test_language_detection_uses_trained_data_not_engine_presence(monkeypatch):
+    monkeypatch.setattr(ocr, "default_engine", ocr.TesseractEngine())
     monkeypatch.setattr(ocr.shutil, "which", lambda _: "/usr/bin/tesseract")
     monkeypatch.setattr(
         ocr.subprocess,

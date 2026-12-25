@@ -2,7 +2,11 @@
 
 import asyncio
 import io
+import re
+import sys
 import uuid
+from pathlib import Path
+from types import SimpleNamespace
 
 from fastapi import UploadFile
 import fitz
@@ -28,6 +32,14 @@ def _pdf(*pages):
             if text:
                 page.insert_text((40, 60), text, fontsize=9)
         return pdf.tobytes()
+
+
+@pytest.fixture(autouse=True)
+def engine(monkeypatch):
+    """The same on every system: macOS has a better engine than the others."""
+    engine = SimpleNamespace(rereads_scans=False, languages=lambda: {"eng"})
+    monkeypatch.setattr(ocr, "default_engine", engine)
+    return engine
 
 
 def _reads(monkeypatch, text, confidence=95):
@@ -126,3 +138,124 @@ async def test_a_file_over_the_scan_limits_keeps_its_written_text(monkeypatch):
     upload = UploadFile(io.BytesIO(_pdf((PARAGRAPH, False))), filename="book.pdf")
     [added] = await temporary.TemporaryChat(uuid.uuid4()).attach([(upload, False)], 0)
     assert added.chunks[0][1].text == PARAGRAPH
+
+
+STORED = "Tbe montb1y r-nt is 95O eur0s and tbe depos1t is tw0 mont8s. " * 8
+
+
+def _scan(text=STORED, *, hidden=True, pages=1, size=(600, 800)):
+    """Pictures of pages, with text behind or on top of them."""
+    buffer = io.BytesIO()
+    Image.new("RGB", size, "white").save(buffer, "JPEG")
+    with fitz.open() as pdf:
+        for _ in range(pages):
+            page = pdf.new_page(width=600, height=800)
+            page.insert_image(page.rect, stream=buffer.getvalue())
+            page.insert_textbox(page.rect, text, fontsize=9, render_mode=3 if hidden else 0)
+        return pdf.tobytes()
+
+
+@pytest.mark.asyncio
+async def test_a_better_engine_replaces_the_text_behind_a_scan(monkeypatch, engine):
+    calls = _reads(monkeypatch, PARAGRAPH * 8)
+    result, _ = await extraction.extract(_scan(), "a.pdf", "eng")
+    assert result.pages[0].text.startswith("Tbe montb1y") and not calls
+
+    engine.rereads_scans = True
+    result, snapshot = await extraction.extract(_scan(), "a.pdf", "eng")
+    assert result.pages[0].text == PARAGRAPH * 8
+    assert snapshot["sections"][0]["method"] == "ocr"
+
+
+@pytest.mark.asyncio
+async def test_visible_text_on_a_picture_is_never_replaced(monkeypatch, engine):
+    engine.rereads_scans = True
+    calls = _reads(monkeypatch, PARAGRAPH * 8)
+    result, _ = await extraction.extract(_scan(hidden=False), "a.pdf", "eng")
+    assert result.pages[0].text.startswith("Tbe montb1y") and not calls
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("problem", ["little", "error", "late"])
+async def test_the_text_behind_a_scan_is_kept_when_reading_fails(monkeypatch, engine, problem):
+    engine.rereads_scans = True
+    _reads(monkeypatch, "Tbe")
+    if problem == "error":
+
+        async def fail(*args, **options):
+            raise RuntimeError("no engine")
+
+        monkeypatch.setattr(ocr, "recognize", fail)
+    if problem == "late":
+        monkeypatch.setattr(extraction, "OCR_SECONDS", -1)
+    result, snapshot = await extraction.extract(_scan(), "a.pdf", "eng")
+    assert "Tbe montb1y" in result.pages[0].text
+    assert extraction.UNREAD not in result.pages[0].text and not snapshot["warnings"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("arabic", [True, False])
+async def test_arabic_is_looked_for_on_a_few_pages(monkeypatch, engine, arabic):
+    engine.rereads_scans = True
+    found = "تجتمع اللجنة كل يوم اثنين" if arabic else ""
+    calls = []
+
+    async def recognize(image, language="eng", *, engine=None):
+        calls.append(language)
+        return ocr.OCRResult(found if language == "ara" else PARAGRAPH * 8, "fake", language)
+
+    monkeypatch.setattr(ocr, "recognize", recognize)
+    await extraction.extract(_scan(pages=20), "a.pdf", "eng+fra+ara")
+    assert calls[:5] == ["ara"] * 5
+    assert calls[5:] == ["eng+fra+ara" if arabic else "eng+fra"] * 20
+
+
+def test_the_scan_is_taken_from_the_file_as_it_is():
+    with fitz.open(stream=_scan(size=(1200, 1600)), filetype="pdf") as pdf:
+        picture = extraction._scanned_picture(pdf, pdf[0])
+        assert Image.open(io.BytesIO(picture)).size == (1200, 1600)
+        pdf[0].set_rotation(90)
+        assert extraction._scanned_picture(pdf, pdf[0]) is None
+    with fitz.open(stream=_scan(size=(600, 800)), filetype="pdf") as pdf:
+        assert extraction._scanned_picture(pdf, pdf[0]) is None  # drawn larger instead
+
+
+@pytest.mark.asyncio
+async def test_a_long_book_is_accepted_up_to_a_limit(monkeypatch):
+    monkeypatch.setattr(extraction, "MAX_PDF_PAGES", 2)
+    await extraction.extract(_scan(pages=2), "a.pdf", "eng")
+    with pytest.raises(ValueError, match="PDFs can have up to"):
+        await extraction.extract(_scan(pages=3), "a.pdf", "eng")
+    monkeypatch.setattr(extraction, "MAX_BYTES", 0)
+    with pytest.raises(ValueError, match="Documents can be up to"):
+        await extraction.extract(_scan(), "a.pdf", "eng")
+
+
+def test_limits_are_the_same_in_docker_and_in_messages():
+    root = Path(__file__).resolve().parents[2]
+    size = extraction.MAX_BYTES // 1024**2
+    config = (root / "nginx/nginx.conf").read_text()
+    assert re.search(rf"\^/api/documents/upload.*{{\s*client_max_body_size {size + 1}M;", config)
+    assert extraction.TOO_LARGE == f"Documents can be up to {size} MB"
+    assert extraction.TOO_LONG == f"PDFs can have up to {extraction.MAX_PDF_PAGES} pages"
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the engine of macOS")
+def test_macos_reads_french_and_arabic():
+    pytest.importorskip("Vision")
+    french = "La réunion a lieu chaque lundi à dix heures"
+    arabic = "تجتمع اللجنة كل يوم اثنين في الساعة العاشرة"
+    with fitz.open() as pdf:
+        page = pdf.new_page(width=500, height=200)
+        page.insert_htmlbox(fitz.Rect(20, 20, 480, 90), french)
+        page.insert_htmlbox(fitz.Rect(20, 100, 480, 180), f'<p dir="rtl">{arabic}</p>')
+        both = page.get_pixmap(matrix=fitz.Matrix(3, 3)).tobytes("png")
+        page.draw_rect(fitz.Rect(0, 95, 500, 200), color=(1, 1, 1), fill=(1, 1, 1))
+        one = page.get_pixmap(matrix=fitz.Matrix(3, 3)).tobytes("png")
+    engine = ocr.MacEngine()
+    result = engine.recognize(both, "eng+fra+ara")
+    assert french in result.text and arabic in result.text
+    result = engine.recognize(one, "eng+fra+ara")
+    assert (result.text, result.language) == (french, "eng+fra")
+    assert result.words[0]["text"] == "La" and result.words[0]["confidence"] >= 60
+    assert all(side >= 0 for side in result.words[0]["box"])
