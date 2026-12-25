@@ -171,7 +171,7 @@ export function NotebooksList({ recent = false }: { recent?: boolean }) {
 export function NotebooksPage() {
   const t = useT();
   return (
-    <div className="h-full overflow-y-auto bg-background">
+    <div className="h-full overflow-y-auto bg-background [scrollbar-gutter:stable]">
       <PageContainer>
         <MobileMenuButton />
         <PageHeader

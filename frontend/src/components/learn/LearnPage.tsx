@@ -345,7 +345,7 @@ export function LearnPage() {
   if (pathname === "/learn/notebooks") return <NotebooksPage />;
   if (pathname === "/learn/notes" || pathname.startsWith("/learn/notes/"))
     return (
-      <div className="h-full overflow-y-auto bg-background">
+      <div className="h-full overflow-y-auto bg-background [scrollbar-gutter:stable]">
         <div className="md:hidden px-3 pt-2">
           <MobileMenuButton />
         </div>

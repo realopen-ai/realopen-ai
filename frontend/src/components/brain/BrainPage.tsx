@@ -27,7 +27,7 @@ export function BrainPage() {
   ];
 
   return (
-    <div className="h-full w-full overflow-y-auto bg-background">
+    <div className="h-full w-full overflow-y-auto bg-background [scrollbar-gutter:stable]">
       <PageContainer width="list" className="pb-16">
         <PageHeader
           title={t("brain.title")}

@@ -215,7 +215,7 @@ export function WorkspacePage() {
 
   // Folder view — workspace tiles
   return (
-    <div className="h-full w-full overflow-y-auto bg-background">
+    <div className="h-full w-full overflow-y-auto bg-background [scrollbar-gutter:stable]">
       <PageContainer width="wide" className="pb-16">
         <PageHeader
           title={t("workspace.title")}
