@@ -346,3 +346,30 @@ for (const outage of ["network", "gateway"]) {
     }
   });
 }
+
+test("large messages are not sent in the way browsers limit to 64 KiB", async () => {
+  const large = "é".repeat(40_000);
+  const sent: (boolean | undefined)[] = [];
+  const mock = installFetch((_url, init) => {
+    sent.push(init?.keepalive);
+    return sseResponse(["data: [DONE]\n\n"]);
+  });
+  const { callbacks } = recorder();
+  const ask = (content: string) => [{ role: "user", content }];
+  const options = { conversationId: "size" };
+  try {
+    await streamChat(ask("hi"), "m", callbacks, options);
+    await streamChat(ask(large), "m", callbacks, options);
+    for (const file of ["hi", large])
+      await streamChatWithFiles(
+        ask("read this"),
+        "m",
+        callbacks,
+        { documents: [new File([file], "a.txt")] },
+        options,
+      );
+    assert.deepEqual(sent, [true, false, true, false]);
+  } finally {
+    mock.restore();
+  }
+});
