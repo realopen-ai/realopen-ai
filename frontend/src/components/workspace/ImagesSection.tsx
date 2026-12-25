@@ -207,7 +207,7 @@ export function ImagesSection() {
         )}
         {state?.indexing_error && (
           <p role="alert" className="text-sm text-danger">
-            {state.indexing_error}
+            {errorText(state.indexing_error)}
           </p>
         )}
         {error && (
