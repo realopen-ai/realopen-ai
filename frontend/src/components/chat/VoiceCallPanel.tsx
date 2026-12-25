@@ -17,7 +17,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { SpeechLanguageSelect } from "@/components/ui/SpeechLanguageSelect";
-import { t, useSettingsStore } from "@/store/settingsStore";
+import { useSettingsStore, useT } from "@/store/settingsStore";
 import { useVoiceStore } from "@/voice/voiceStore";
 import {
   nearestCallOverlayCorner,
@@ -43,6 +43,7 @@ export function VoiceCallPanel({
   onEnd,
   onStopResponse,
 }: VoiceCallPanelProps) {
+  const t = useT();
   const voiceState = useVoiceStore((s) => s.voiceState);
   const isMicMuted = useVoiceStore((s) => s.isMicMuted);
   const micLevel = useVoiceStore((s) => s.micLevel);
@@ -123,6 +124,7 @@ export function VoiceCallPanel({
             }
           : undefined
       }
+      role="region"
       aria-label={t("voice.call.title")}
     >
       {dragging && (
@@ -145,7 +147,12 @@ export function VoiceCallPanel({
       >
         <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
           {minimized && <Grip className="h-3.5 w-3.5" />}
-          <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
+          <span
+            className={cn(
+              "size-2 rounded-full",
+              isMicMuted ? "bg-warning" : "animate-pulse bg-primary",
+            )}
+          />
           {stateLabel}
         </div>
         {!minimized && (
@@ -238,12 +245,13 @@ export function VoiceCallPanel({
           </div>
         )}
 
-        {!minimized && partialTranscript && !isMicMuted && (
+        {/* Always there, so that the first words do not push the rest up. */}
+        {!minimized && (
           <p
-            className="mt-2 max-w-xl truncate text-center text-xs text-muted-foreground"
+            className="mt-2 h-4 max-w-xl truncate text-center text-xs text-muted-foreground"
             aria-live="polite"
           >
-            “{partialTranscript}”
+            {partialTranscript && !isMicMuted && `“${partialTranscript}”`}
           </p>
         )}
       </div>
@@ -252,10 +260,7 @@ export function VoiceCallPanel({
         <Button
           variant="secondary"
           size="icon"
-          className={cn(
-            "h-10 w-10 rounded-full",
-            isMicMuted && "text-amber-500",
-          )}
+          className={cn("h-10 w-10 rounded-full", isMicMuted && "text-warning")}
           onClick={onToggleMute}
           aria-label={
             isMicMuted ? t("voice.button.unmute") : t("voice.button.mute")
@@ -281,13 +286,14 @@ export function VoiceCallPanel({
           </Button>
         )}
         <Button
+          variant="destructive"
           size="icon"
-          className="h-11 w-11 rounded-full bg-red-500 text-white hover:bg-red-600"
+          className="h-10 w-10 rounded-full"
           onClick={onEnd}
           aria-label={t("voice.call.end")}
           title={t("voice.call.end")}
         >
-          <PhoneOff className="h-4.5 w-4.5" />
+          <PhoneOff className="h-4 w-4" />
         </Button>
       </div>
     </div>
