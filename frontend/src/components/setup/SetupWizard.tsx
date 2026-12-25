@@ -550,9 +550,7 @@ function InfoRow({
     <div className="flex items-start gap-2">
       <span className="text-muted-foreground mt-0.5 shrink-0">{icon}</span>
       <div>
-        <p className="text-[11px] text-muted-foreground uppercase tracking-wider">
-          {label}
-        </p>
+        <p className="text-[11px] text-muted-foreground">{label}</p>
         <p className="text-[13px] text-foreground font-medium truncate">
           {value}
         </p>
@@ -872,7 +870,7 @@ function ReviewStep() {
 
       {/* Profile review */}
       <div className="rounded-xl border border-border bg-card p-4 mb-3">
-        <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">
+        <p className="text-[11px] text-muted-foreground mb-1">
           {t("setup.review.profile")}
         </p>
         <p className="text-[14px] font-medium text-foreground">
@@ -891,7 +889,7 @@ function ReviewStep() {
 
       {/* Modules review */}
       <div className="rounded-xl border border-border bg-card p-4 mb-3">
-        <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-2">
+        <p className="text-[11px] text-muted-foreground mb-2">
           {t("setup.review.modules")}
         </p>
         <div className="space-y-2">
@@ -916,7 +914,7 @@ function ReviewStep() {
 
       {/* Models to download */}
       <div className="rounded-xl border border-border bg-card p-4 mb-3">
-        <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-2">
+        <p className="text-[11px] text-muted-foreground mb-2">
           {t("setup.review.models")}
         </p>
         <div className="space-y-1.5">
@@ -1214,7 +1212,7 @@ function InstallRow({ row }: { row: PullRow }) {
         {providerLabel && (
           <span
             className={cn(
-              "text-[11px] px-1.5 py-0.5 rounded-full shrink-0 uppercase tracking-wide",
+              "text-[11px] px-1.5 py-0.5 rounded-full shrink-0",
               isVoice
                 ? "bg-primary/10 text-primary"
                 : "bg-secondary text-muted-foreground",
@@ -1387,7 +1385,7 @@ function InstallingStep() {
         {/* Completed models (compact list, kept for quick scanning) */}
         {!showRows && pullProgress.completed.length > 0 && (
           <div className="w-full max-w-sm mt-2">
-            <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">
+            <p className="text-[11px] text-muted-foreground mb-1">
               {t("setup.installing.completed")}
             </p>
             <div className="space-y-1 max-h-30 overflow-y-auto">

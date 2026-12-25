@@ -85,7 +85,7 @@ function ProvidersSection() {
     return <LoadError error={loadError} onRetry={reload} />;
 
   const groupLabel =
-    "px-0.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground";
+    "px-0.5 pb-1 text-[11px] font-medium text-muted-foreground";
 
   return (
     <div className="space-y-5">

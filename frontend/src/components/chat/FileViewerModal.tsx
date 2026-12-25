@@ -542,7 +542,7 @@ export function FileViewerModal({
           >
             <div className="flex items-center gap-1.5 mb-1.5">
               <StickyNote className="w-3.5 h-3.5 text-primary shrink-0" />
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="text-[11px] font-semibold text-muted-foreground">
                 {t("viewer.notes", { page: pageLabel(current) })}
               </p>
             </div>

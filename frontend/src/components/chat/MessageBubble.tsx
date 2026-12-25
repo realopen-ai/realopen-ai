@@ -1133,7 +1133,7 @@ function FileToolDetail({ tc }: { tc: ToolCallResult }) {
       )}
       {tc.diff && (
         <div className="overflow-hidden rounded-lg border border-border/60">
-          <div className="border-b border-border/40 bg-card/60 px-3 py-1 text-[11px] uppercase tracking-wider text-muted-foreground">
+          <div className="border-b border-border/40 bg-card/60 px-3 py-1 text-[11px] text-muted-foreground">
             {translate("tool.detail.diff")}
           </div>
           <pre className="overflow-x-auto bg-sandbox-bg p-3 font-mono text-[11.5px] leading-relaxed">
@@ -1158,7 +1158,7 @@ function FileToolDetail({ tc }: { tc: ToolCallResult }) {
       )}
       {displayedContent && (
         <div className="overflow-hidden rounded-lg border border-border/60">
-          <div className="border-b border-border/40 bg-card/60 px-3 py-1 text-[11px] uppercase tracking-wider text-muted-foreground">
+          <div className="border-b border-border/40 bg-card/60 px-3 py-1 text-[11px] text-muted-foreground">
             {tc.type === "file_write"
               ? translate("tool.detail.writtenContent")
               : translate("tool.detail.result")}
@@ -1261,7 +1261,7 @@ function VisionDetail({ tc }: { tc: ToolCallResult }) {
       )}
       {tc.imageDescription && (
         <div>
-          <p className="text-[11px] uppercase tracking-wider text-muted-foreground mb-1">
+          <p className="text-[11px] text-muted-foreground mb-1">
             {translate("tool.detail.visionDescription")}
           </p>
           <p className="text-[12.5px] text-foreground/85 leading-relaxed">
@@ -1271,7 +1271,7 @@ function VisionDetail({ tc }: { tc: ToolCallResult }) {
       )}
       {tc.ocrText && (
         <div>
-          <p className="mb-1 text-[11px] uppercase tracking-wider text-muted-foreground">
+          <p className="mb-1 text-[11px] text-muted-foreground">
             {translate("artifacts.ocr")}
           </p>
           <p
@@ -1335,7 +1335,7 @@ function CodeExecDetail({ tc }: { tc: ToolCallResult }) {
       {output && (
         <div className="rounded-lg border border-border/60 overflow-hidden">
           <div className="flex items-center gap-2 px-3 py-1 border-b border-border/40 bg-card/60">
-            <span className="text-[11px] uppercase tracking-wider text-muted-foreground">
+            <span className="text-[11px] text-muted-foreground">
               {translate("tool.detail.output")}
             </span>
             {tc.exitCode !== undefined && (
@@ -1446,7 +1446,7 @@ function CoderToolResultDetail({
             ))}
           </ol>
           <div className="border-s-2 border-primary/50 ps-3">
-            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            <p className="mb-1 text-[11px] font-medium text-muted-foreground">
               {translate("tool.coder.plan.nextAction")}
             </p>
             <p className="whitespace-pre-wrap break-words text-[12px] text-foreground">
@@ -1455,7 +1455,7 @@ function CoderToolResultDetail({
           </div>
           {result.plan.notes && (
             <div>
-              <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="mb-1 text-[11px] font-medium text-muted-foreground">
                 {translate("tool.coder.plan.notes")}
               </p>
               <p className="whitespace-pre-wrap break-words text-[12px] text-foreground/80">
@@ -1465,7 +1465,7 @@ function CoderToolResultDetail({
           )}
           {result.plan.files.length > 0 && (
             <div>
-              <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="mb-1 text-[11px] font-medium text-muted-foreground">
                 {translate("tool.coder.plan.files")}
               </p>
               <ul className="space-y-1">
@@ -1484,7 +1484,7 @@ function CoderToolResultDetail({
       )}
       {result.files.length > 0 && (
         <div>
-          <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">
             {translate("tool.coder.files")}
           </p>
           <ul className="space-y-1">
@@ -1504,7 +1504,7 @@ function CoderToolResultDetail({
       )}
       {result.checks.length > 0 && (
         <div>
-          <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">
             {translate("tool.coder.checks")}
           </p>
           <ul className="space-y-1.5">
@@ -1521,7 +1521,7 @@ function CoderToolResultDetail({
         <dl className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
           {result.facts.map((fact) => (
             <div key={`${fact.label}-${fact.value}`} className="min-w-0">
-              <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">
+              <dt className="text-[11px] text-muted-foreground">
                 {fact.label}
               </dt>
               <dd className="truncate text-[11.5px] text-foreground/85">
@@ -1559,7 +1559,7 @@ function CoderOutputSection({
 }) {
   return (
     <div className="overflow-hidden rounded-md border border-border/50">
-      <p className="border-b border-border/40 bg-card/60 px-2.5 py-1 text-[11px] uppercase tracking-wider text-muted-foreground">
+      <p className="border-b border-border/40 bg-card/60 px-2.5 py-1 text-[11px] text-muted-foreground">
         {label}
       </p>
       <pre
@@ -1665,7 +1665,7 @@ function ImageGenDetail({ tc }: { tc: ToolCallResult }) {
                   className="rounded-lg border border-border/60 overflow-hidden"
                 >
                   <div className="px-3 py-1 border-b border-border/40 bg-card/60">
-                    <span className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                    <span className="text-[11px] text-muted-foreground">
                       {translate("tool.detail.numberedResult", {
                         number: i + 1,
                       })}
@@ -1756,7 +1756,7 @@ function ReportDeliverableBadge({
           <span className="block text-[12.5px] font-medium text-foreground truncate">
             {filename}
           </span>
-          <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">
+          <span className="block text-[11px] text-muted-foreground">
             {format} · {displayLabel}
           </span>
         </span>

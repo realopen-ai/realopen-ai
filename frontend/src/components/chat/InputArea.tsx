@@ -1064,7 +1064,7 @@ export function InputArea({
                   )}
                   {modelGroups.map(([group, groupModels]) => (
                     <div key={group}>
-                      <div className="px-3 pt-1.5 pb-1 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                      <div className="px-3 pt-1.5 pb-1 text-[11px] font-semibold text-muted-foreground">
                         {t(`input.models.${group}`)}
                       </div>
                       {groupModels.map((m) => {

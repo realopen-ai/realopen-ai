@@ -159,7 +159,7 @@ export function NotesList({ recent = false }: { recent?: boolean }) {
             group.length > 0 && (
               <div key={String(pinned)} className="mb-6">
                 {!recent && (
-                  <h3 className="text-xs uppercase tracking-wide text-muted-foreground mb-3">
+                  <h3 className="text-xs text-muted-foreground mb-3">
                     {t(pinned ? "learn.pinned" : "learn.notesRecent")}
                   </h3>
                 )}
@@ -481,6 +481,7 @@ function NoteDetail({ id }: { id: string }) {
           />
         </label>
         <Button
+          variant="outline"
           size="sm"
           disabled={busy || !content.trim() || !title.trim()}
           onClick={() => propose("flashcards")}
@@ -488,6 +489,7 @@ function NoteDetail({ id }: { id: string }) {
           {t("learn.noteFlashcards")}
         </Button>
         <Button
+          variant="outline"
           size="sm"
           disabled={busy || !content.trim() || !title.trim()}
           onClick={() =>

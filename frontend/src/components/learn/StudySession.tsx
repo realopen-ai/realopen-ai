@@ -281,7 +281,7 @@ export function StudySession({
       </div>
       <section className="flex-1 min-h-56 rounded-2xl border border-border/60 bg-card p-6 sm:p-8 shadow-sm">
         <div className="flex items-center justify-between mb-4">
-          <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+          <p className="text-[11px] text-muted-foreground">
             {t("learn.front")}
           </p>
           <CardSpeaker key={card.front} text={card.front} />
@@ -290,7 +290,7 @@ export function StudySession({
         {revealed && (
           <div className="mt-6 pt-5 border-t border-border/60 animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:animate-none">
             <div className="flex items-center justify-between mb-3">
-              <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+              <p className="text-[11px] text-muted-foreground">
                 {t("learn.back")}
               </p>
               <CardSpeaker key={card.back} text={card.back} />
