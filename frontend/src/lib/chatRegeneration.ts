@@ -1,3 +1,5 @@
+import type { Conversation } from "@/store/chatStore";
+
 /** Regeneration reuses the preceding user turn and excludes later context. */
 export function regenerationHistory<T extends { id: string; role: string }>(
   messages: T[],
@@ -11,6 +13,26 @@ export function regenerationHistory<T extends { id: string; role: string }>(
   )
     return null;
   return messages.slice(0, index);
+}
+
+/**
+ * Whether the last question of a temporary chat has to be sent again with its
+ * files. The server takes all of them or none, and only then answers.
+ */
+export function filesNeverArrived(
+  chat: Pick<Conversation, "messages" | "temporaryMessageTree">,
+  index: number,
+): boolean {
+  const [question, answer] = chat.messages.slice(index - 1);
+  return (
+    index === chat.messages.length - 1 &&
+    answer.completionStatus === "error" &&
+    !answer.content &&
+    !!(question.localImageFiles || question.localDocumentFiles) &&
+    !question.digestProgress?.some((item) => item.stage === "done") &&
+    // Other versions of the chat may continue from it.
+    !chat.temporaryMessageTree?.[question.id]
+  );
 }
 
 type Turn = { id: string; role: string; content: string };

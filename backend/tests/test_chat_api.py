@@ -35,6 +35,7 @@ What is mocked — NOTHING reaches Ollama/LLM providers or Postgres:
 
 import asyncio
 import base64
+import io
 import json
 import sys
 import uuid
@@ -46,6 +47,7 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 from fastapi import FastAPI
+from PIL import Image
 
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
 if str(BACKEND_ROOT) not in sys.path:
@@ -1115,12 +1117,38 @@ async def test_stream_persist_failure_is_survived(client, env):
 # ══════════════════════════════════════════════════════════════════════
 
 
+def png_bytes():
+    buffer = io.BytesIO()
+    Image.new("RGB", (2, 2), "teal").save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_image_is_refused_before_anything_is_saved(client, env):
+    for broken in (b"", b"not an image", b"<svg/>"):
+        response = await client.post(
+            "/api/chat/stream/multipart",
+            data={
+                "messages": json.dumps([{"role": "user", "content": "see these"}]),
+                "conversation_id": str(CONV_ID),
+            },
+            files=[
+                ("images", ("good.png", png_bytes(), "image/png")),
+                ("images", ("photo.heic", broken, "image/heic")),
+            ],
+        )
+        assert response.status_code == 422
+        assert response.json()["detail"].startswith("This image could not be read.")
+    assert not env.persists
+    assert not env.agent_calls
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("saved", [False, True])
 async def test_multipart_images_encoded_to_base64(client, env, saved, monkeypatch):
     save = AsyncMock()
     monkeypatch.setattr(chat_module, "save_images", save)
-    image_bytes = b"PNGDATA-fake-image-bytes"
+    image_bytes = png_bytes()
     r = await client.post(
         "/api/chat/stream/multipart",
         data={
@@ -1874,6 +1902,36 @@ async def test_temporary_document_upload_streams_ingestion_progress(client, env)
         assert done["total_chunks"] > 0
         assert env.agent_calls[0]["attachment_ids"] == [uuid.UUID(done["document_id"])]
         assert not env.persists
+    finally:
+        await client.post(f"/api/chat/temporary/{ident}/discard")
+
+
+@pytest.mark.asyncio
+async def test_temporary_upload_says_why_a_file_was_refused(client, env, monkeypatch):
+    from app.services.chat import temporary as temporary_chats
+
+    monkeypatch.setattr(temporary_chats, "MAX_ATTACHMENTS_BYTES", 4)
+    ident = uuid.uuid4()
+    try:
+        for files, reason in [
+            ({"images": ("a.png", b"too large", "image/png")}, "Temporary chat attachments exceed 64 MiB"),
+            ({"documents": ("a.txt", b"", "text/plain")}, "This file is empty."),
+            (
+                {"images": ("a.heic", b"no", "image/heic")},
+                "This image could not be read. Choose a valid image file.",
+            ),
+        ]:
+            response = await client.post(
+                "/api/chat/temporary/stream/multipart",
+                data={
+                    "temporary_id": str(ident),
+                    "messages": json.dumps([{"role": "user", "content": "Read my file"}]),
+                },
+                files=files,
+            )
+            errors = [e["error"] for e in sse_events(response.text) if e.get("event") == "error"]
+            assert errors == [reason]
+        assert not env.agent_calls
     finally:
         await client.post(f"/api/chat/temporary/{ident}/discard")
 

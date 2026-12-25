@@ -1,6 +1,6 @@
-import { retryPlan } from "@/lib/chatRegeneration";
+import { filesNeverArrived, retryPlan } from "@/lib/chatRegeneration";
 import { errorText } from "@/lib/errorText";
-import { digestText } from "@/lib/digestProgress";
+import { digestText, progressByFile } from "@/lib/digestProgress";
 import { textDirection } from "@/lib/textDirection";
 import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { chatVideoResult } from "@/lib/chatVideoResult";
@@ -267,22 +267,16 @@ function DigestProgressIndicator({
 }) {
   if (!items.length) return null;
 
-  // Group by filename so we show one card per file with the latest
-  // progress for that file (not one card per SSE event).
-  const byFile = new Map<string, (typeof items)[number]>();
-  for (const item of items) {
-    byFile.set(item.filename, item);
-  }
-
   return (
     <div className="flex flex-col gap-1.5 mb-1.5 justify-end">
-      {Array.from(byFile.entries()).map(([filename, p]) => {
+      {progressByFile(items).map((p, index) => {
+        const { filename } = p;
         const isDone = p.stage === "done";
         const isError = p.stage === "error";
         const isRunning = !isDone && !isError;
         return (
           <div
-            key={filename}
+            key={`${filename}-${index}`}
             className={cn(
               "rounded-lg px-2.5 py-1.5 text-[11px]",
               isError
@@ -2148,7 +2142,10 @@ export const MessageBubble = memo(function MessageBubble({
           ),
         }));
       setRetryError("");
-      if (conversationId.startsWith("local-")) {
+      if (
+        conversationId.startsWith("local-") ||
+        (conv.temporary && filesNeverArrived(conv, index))
+      ) {
         // Never reached the server: only this page knows the question.
         setMessages(shown.filter((m) => m !== question && m.id !== message.id));
       } else if (!(await store.loadMessages(conversationId))) {
@@ -2161,7 +2158,11 @@ export const MessageBubble = memo(function MessageBubble({
           .getState()
           .conversations.find((c) => c.id === conversationId)?.messages ?? [];
       const plan = retryPlan(shown, saved, index);
-      if (plan === "send" && question.hasDocument) {
+      if (
+        plan === "send" &&
+        question.hasDocument &&
+        !question.localDocumentFiles
+      ) {
         // The files are gone from the page: keep the question to copy it.
         setMessages(shown);
         setRetryError("message.resendFiles");
@@ -2173,7 +2174,12 @@ export const MessageBubble = memo(function MessageBubble({
           detail: {
             content: userMsg.content,
             conversationId,
-            ...(plan === "send" ? { images: question.localImageFiles } : plan),
+            ...(plan === "send"
+              ? {
+                  images: question.localImageFiles,
+                  documents: question.localDocumentFiles,
+                }
+              : plan),
             selectedSourceIds: userMsg.selectedSourceIds,
             pinnedArtifact: userMsg.pinnedArtifact,
             selectedSourceTitles: userMsg.selectedSourceTitles,

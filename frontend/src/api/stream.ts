@@ -81,6 +81,16 @@ const STREAM_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
  */
 const KEEPALIVE_MAX_BYTES = 32 * 1024;
 
+/** Why the server refused a message, when it says so. */
+async function refusal(response: Response): Promise<Error> {
+  const body = (await response.json().catch(() => null)) as {
+    detail?: unknown;
+  } | null;
+  return new Error(
+    typeof body?.detail === "string" ? body.detail : `HTTP ${response.status}`,
+  );
+}
+
 const activeControllers = new Set<AbortController>();
 const temporaryControllers = new Map<string, AbortController>();
 
@@ -200,7 +210,7 @@ export async function streamChat(
       dbgError(
         `❌ streamChat response NOT OK  status=${response.status}  statusText=${response.statusText}`,
       );
-      throw new Error(`HTTP ${response.status}`);
+      throw await refusal(response);
     }
 
     log("✅ streamChat response OK — starting SSE parse");
@@ -338,7 +348,7 @@ export async function streamChatWithFiles(
       dbgError(
         `❌ streamChatWithFiles response NOT OK  status=${response.status}`,
       );
-      throw new Error(`HTTP ${response.status}`);
+      throw await refusal(response);
     }
 
     log("✅ streamChatWithFiles response OK — starting SSE parse");

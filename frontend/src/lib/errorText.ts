@@ -375,6 +375,224 @@ const SERVER_MESSAGES = new Map(
       "errors.previewFailed",
     "Artifact version not found": "errors.itemMissing",
     "Artifact output not found": "errors.itemMissing",
+    "The automation chat is no longer available.": "errors.chatMissing",
+    "The automation project is unavailable.": "errors.projectMissing",
+    "Wait for the current response to finish before resuming.":
+      "errors.waitForResponse",
+    "A response is already running in this conversation.":
+      "errors.waitForResponse",
+    "The selected branch already has a response": "errors.changedElsewhere",
+    "A staged memory changed outside this chat": "errors.changedElsewhere",
+    "Cannot connect to the AI engine. Is it running?": "errors.engineOffline",
+    "The model returned an empty reply twice. Any completed results have been kept. Try again or shorten the request.":
+      "errors.emptyReply",
+    "Agent round limit reached; the request may be incomplete.":
+      "errors.roundLimit",
+    "The model repeatedly returned invalid tool arguments; these calls were not executed.":
+      "errors.toolUse",
+    "The model repeatedly returned invalid tool-call JSON. Nothing was executed for these calls.":
+      "errors.toolUse",
+    "The model could not rebuild valid tool arguments within the retry limit.":
+      "errors.toolUse",
+    "This request came from another website.": "errors.anotherSite",
+    "Document Search is disabled. Enable it in Brain → Tools to use /library.":
+      "errors.commandOff",
+    "Document Search is disabled. Enable it in Brain → Tools to use /find.":
+      "errors.commandOff",
+    "Web Search is disabled. Enable it in Brain → Tools to use /web.":
+      "errors.commandOff",
+    "Coder is unavailable. Check Brain → Tools to use /coder.":
+      "errors.commandOff",
+    "Enable a source reading tool in Brain → Tools to use the selected files.":
+      "errors.commandOff",
+    "Summarize Artifact is unavailable. Check Brain → Tools.":
+      "errors.commandOff",
+    "Library search is unavailable in notebooks. Use the notebook's selected sources.":
+      "errors.commandNotebook",
+    "Web Search is unavailable in notebooks. Use the notebook's selected sources.":
+      "errors.commandNotebook",
+    "Enter a search query after /library.": "errors.commandText",
+    "Enter a search query after /web.": "errors.commandText",
+    "Enter a task after /coder.": "errors.commandText",
+    "Enter a topic or instructions after /quiz.": "errors.commandText",
+    "Choose a single artifact from its preview to use this version in chat.":
+      "errors.commandFile",
+    "Select one file for /summarize.": "errors.commandFile",
+    "Specify which file to summarize after /summarize.": "errors.commandFile",
+    "Attach a document or specify an artifact after /summarize.":
+      "errors.commandAttach",
+    "Enter between 1 and 300 characters of exact text after /find.":
+      "errors.findText",
+    "Summary instructions must be 1,000 characters or fewer.":
+      "errors.summaryText",
+    "Save this chat before using /coder.": "errors.coderChat",
+    "Use /coder in a regular saved chat. Coder is unavailable in notebooks.":
+      "errors.coderChat",
+    "A selected source is no longer available in this chat. Select the sources again.":
+      "errors.sourceGone",
+    "Only stopped, failed or interrupted coding tasks can be resumed.":
+      "errors.taskResume",
+    "This task predates resumable checkpoints. Start a new coding request.":
+      "errors.taskOld",
+    "Resume the latest coding task in this workspace instead.":
+      "errors.taskLatest",
+    "Coding task is no longer running": "errors.taskStopped",
+    "Coding task not found": "errors.itemMissing",
+    "Coding task not found in this conversation.": "errors.itemMissing",
+    "Model installation job not found.": "errors.itemMissing",
+    "Sandbox operation failed. Check server logs.": "errors.workspaceFailed",
+    "Document processing failed.": "errors.documentFailed",
+    "Unknown error: digestion completed without result or error":
+      "errors.documentFailed",
+    "Unknown error: reindex completed without result or error":
+      "errors.documentFailed",
+    "No chunks produced from document": "errors.documentFailed",
+    "Dependency installation failed. Check server logs.":
+      "errors.installFailed",
+    "Could not detect OS distribution.": "errors.installUnsupported",
+    "Cannot prepare dependency installation for this platform. Check server logs for details.":
+      "errors.installUnsupported",
+    "Dependency removal failed. Check server logs.": "errors.removeFailed",
+    "Cannot prepare dependency removal for this platform. Check server logs for details.":
+      "errors.removeFailed",
+    "Wait for this transcript to finish before saving changes.":
+      "errors.waitForTranscript",
+    "The key was rejected — check it and try again": "errors.keyRejected",
+    "Save the Google CSE id before (or together with) the API key":
+      "errors.searchEngineId",
+    "Groq model selected but no API key is saved": "errors.engineKey",
+    "Renderer did not produce a file": "errors.exportFailed",
+    "The model manager is shutting down. Try again shortly.":
+      "errors.modelService",
+    "Finish uploading the model files before inspecting or importing them.":
+      "errors.importAgain",
+    "Choose a skill ZIP or folder": "errors.skillFile",
+    "Skill archive must contain exactly one SKILL.md": "errors.skillFile",
+    "Select one skill folder containing SKILL.md": "errors.skillFile",
+    "SKILL.md must start with YAML frontmatter": "errors.skillHeader",
+    "SKILL.md frontmatter is not closed": "errors.skillHeader",
+    "Skill frontmatter must be a mapping": "errors.skillHeader",
+    "Skill name must contain letters or numbers": "errors.skillRequired",
+    "Skill name and description are required": "errors.skillRequired",
+    "Skill archive exceeds 10 MB": "errors.skillSize",
+    "Extracted skill exceeds 10 MB": "errors.skillSize",
+    "Skill folder exceeds 10 MB": "errors.skillSize",
+    "Skill instructions exceed 200 KB": "errors.skillSize",
+    "Skill archive contains too many files": "errors.skillSize",
+    "Skill archive cannot contain symbolic links": "errors.skillUnsafe",
+    "Skill archive contains an unsafe path": "errors.skillUnsafe",
+    "Skill folder contains an unsafe path": "errors.skillUnsafe",
+    "Image request exceeds the supported size.": "errors.imageTooLarge",
+    "Upload a supported image under 20 MiB and 20 megapixels.":
+      "errors.imageTooLarge",
+    "Upload an image under 20 MiB.": "errors.imageTooLarge",
+    "The normalized image exceeds 20 MiB.": "errors.imageTooLarge",
+    "Image file is unavailable or invalid.": "errors.imageMissing",
+    "Choose a still image under 20 MiB and 16 megapixels.": "errors.imageStill",
+    "The mask must match the source image dimensions or working canvas.":
+      "errors.imageMask",
+    "Choose a valid still image and matching mask.": "errors.imageMask",
+    "Choose a valid black-and-white mask matching the source image.":
+      "errors.imageMask",
+    "Paint the area you want to change before generating.": "errors.imageArea",
+    "Increase strength or steps so img2img performs at least one denoising step.":
+      "errors.imageStrength",
+    "Increase change strength or steps to perform at least one editing step.":
+      "errors.imageStrength",
+    "Describe the image in 1–4000 characters.": "errors.imageDescription",
+    "Please shorten the image description to about 300 words.":
+      "errors.imageDescription",
+    "The image model declined this request. Please try a different description.":
+      "errors.imageDeclined",
+    "The generated image exceeds the supported size. Try a smaller resolution.":
+      "errors.imageSmaller",
+    "The enhanced image exceeds the supported size.": "errors.imageSmaller",
+    "The upscaled image exceeds 20 MiB.": "errors.imageSmaller",
+    "The image worker is busy. Wait for the current task to finish and retry.":
+      "errors.imageBusy",
+    "Cannot reach the image worker. Restart the native runtime and retry.":
+      "errors.imageRestart",
+    "Upscale the original image, up to 2048 pixels per side and 4 megapixels.":
+      "errors.imageSize",
+    "Upscaling supports originals up to 2048 pixels per side and 4 megapixels.":
+      "errors.imageSize",
+    "The upscaler returned no image. Please retry.": "errors.enhanceFailed",
+    "CUDA is unavailable. Install a compatible NVIDIA driver and rerun image generation setup.":
+      "errors.imageGpu",
+    "Metal acceleration is unavailable. Image generation requires native Apple Silicon execution.":
+      "errors.imageGpu",
+    "Model download did not return its files. Please retry installation.":
+      "errors.modelIncomplete",
+    "The model download is incomplete. Retry installation.":
+      "errors.modelIncomplete",
+    "Image model checksum mismatch. Retry installation.":
+      "errors.modelIncomplete",
+    "Upscaler checksum mismatch. Retry installation.": "errors.modelIncomplete",
+    "Image editing model download failed its integrity check. Retry setup.":
+      "errors.modelIncomplete",
+    "Object boundary model failed its integrity check. Retry setup.":
+      "errors.modelIncomplete",
+    "The image model is not ready. Rerun installation in Settings → Modules → Image Generation.":
+      "errors.imageModelMissing",
+    "The image generation runtime is incomplete. Rerun image generation setup.":
+      "errors.imageModelMissing",
+    "The image editing model is missing or incomplete. Repair Image Generation setup.":
+      "errors.imageModelMissing",
+    "Repair image generation setup to install the supported editing runtime.":
+      "errors.imageModelMissing",
+    "Upscaler weights are incomplete. Repair image generation setup.":
+      "errors.imageModelMissing",
+    "The installed Klein weights are incomplete or damaged. Repair Klein in Ollama first.":
+      "errors.imageModelMissing",
+    "Image model produced invalid values.": "errors.imageFailed",
+    "Image editing produced invalid values. Retry with a different seed.":
+      "errors.imageFailed",
+    "Klein produced invalid values. Try a different seed.":
+      "errors.imageFailed",
+    "Choose one to three reference images, in the order used in your prompt.":
+      "errors.imageReferenceSize",
+    "Reference images must be at least 16 pixels on each side.":
+      "errors.imageReferenceSize",
+    "Choose a less narrow reference image.": "errors.imageReferenceSize",
+    "This Ollama image API supports text-to-image only. Choose an editing-capable model for reference images or masks.":
+      "errors.imageTextOnly",
+    "This Ollama image API supports text-to-image only; choose an editing-capable model for reference images or masks.":
+      "errors.imageTextOnly",
+    "Describe the image before enhancing the prompt.": "errors.describeImage",
+    "Choose a local chat model in Brain → Models to enhance prompts.":
+      "errors.chooseChatModel",
+    "The suggestion was cut short. Try a shorter prompt.": "errors.promptCut",
+    "The local model could not create a usable suggestion. Try again.":
+      "errors.modelInvalid",
+    "Source exceeds size limit": "errors.contentTooLarge",
+    "Extracted artifact exceeds source limit": "errors.contentTooLarge",
+    "Generated artifact exceeds source limit": "errors.contentTooLarge",
+    "Artifact extraction supports files up to 50 MB": "errors.contentTooLarge",
+    "Presentation must have 1 to 100 slides": "errors.slideCount",
+    "Uploaded artifacts are read-only": "errors.readOnly",
+    "Uploaded artifacts are read-only; download the original":
+      "errors.readOnly",
+    "Export is not available": "errors.exportFailed",
+    "Unsupported export format": "errors.exportFailed",
+    "Caption request is too large.": "errors.subtitleFile",
+    "This upload is referenced by an import job and is retained for retry. Cancel the job to stop importing.":
+      "errors.modelBusy",
+    "Transcript preview unavailable.": "errors.transcriptMissing",
+    "Review key already used": "errors.changedElsewhere",
+    "Temporary document not found": "errors.documentMissing",
+    "Temporary report not found": "errors.documentMissing",
+    "Temporary report file not found": "errors.documentMissing",
+    "Linked content not found": "errors.itemMissing",
+    "Source note not found": "errors.itemMissing",
+    "Source conversation not found": "errors.itemMissing",
+    "Task not found": "errors.itemMissing",
+    "RealESRGAN enhancement is available with Apple Silicon image generation.":
+      "errors.chooseImageModel",
+    "Section cannot be empty": "errors.sectionEmpty",
+    "Sheet edit content must be valid JSON": "errors.sheetFormat",
+    "Sheet must be a JSON object": "errors.sheetFormat",
+    "A slide edit must contain exactly one slide": "errors.oneSlide",
+    "Unknown section": "errors.changedElsewhere",
   }),
 );
 
@@ -450,6 +668,43 @@ const SERVER_PATTERNS: [RegExp, string][] = [
     "errors.modelDownload",
   ],
   [/^Skill '.*' already exists$/, "errors.skillExists"],
+  [/^AI engine error: [^\n]*\b(401|403)\b/, "errors.engineKey"],
+  [/^AI engine error: [^\n]*\b429\b/, "errors.engineLimit"],
+  [/^AI engine error: [^\n]*(\b404\b|not found)/i, "errors.engineModelMissing"],
+  [/^AI engine error: [^\n]*\bmemory\b/i, "job.lowMemory"],
+  [/^AI engine error: [^\n]*(timed? ?out)/i, "errors.responseTimeout"],
+  [/^AI engine error:/, "errors.responseFailed"],
+  [/: replacement must start with a # or ## /, "errors.sectionHeading"],
+  [/^Cannot prepare a safe context budget: /, "errors.engineContext"],
+  [/ could not accept the model's arguments after /, "errors.toolUse"],
+  [/^\S+ is unavailable\. Check Brain → Tools\.$/, "errors.commandOff"],
+  [/^Audit failed: /, "errors.modelUnavailable"],
+  [/^(Report|\S+ file) not found: /, "errors.documentMissing"],
+  [/^Google returned HTTP \d+/, "errors.keyRejected"],
+  [/^Unexpected error validating key: /, "errors.keyRejected"],
+  [/^Preview unavailable — LibreOffice /, "errors.libreOfficeMissing"],
+  [/^Preview unavailable — /, "errors.previewFailed"],
+  [/^The embedding model did not answer/, "errors.documentIndex"],
+  [/^Document file missing on disk: /, "errors.documentMissing"],
+  [/^pip install failed \(exit code /, "errors.installFailed"],
+  [/^Cannot start \S+ Install the package manager/, "errors.installerMissing"],
+  // From Python itself, for a ZIP file or a text that cannot be read.
+  [
+    /^(File is not a zip file|Bad magic number |'utf-8' codec )/,
+    "errors.skillFile",
+  ],
+  [/^SKILL\.md frontmatter is not valid YAML/, "errors.skillHeader"],
+  [/^Choose a \w+ under 20 MiB\./, "errors.imageTooLarge"],
+  [/^Enable .+ in Brain → Tools → Image Generation\./, "errors.imagesOff"],
+  [/^(There is not|Not) enough free (GPU )?memory\./, "job.lowMemory"],
+  [
+    /^(The image worker exited|The \S+ worker failed\.|Image generation could not finish \()/,
+    "errors.imageFailed",
+  ],
+  [
+    /^(Choose an installed Ollama image model|This Ollama image model is unavailable)/,
+    "errors.ollamaImages",
+  ],
 ];
 
 const OFFLINE =
@@ -466,7 +721,39 @@ const STATUS_NAMES = new Map(
 const STATUS =
   /^(?:HTTP|(?:[A-Za-z]+ )*request failed:?|error)\s*\(?(\d{3})\)?\.?$/i;
 const UNREADABLE =
-  /^(?:Invalid [a-z ]+ (?:response|inventory|options|progress|stream|settings)\.|Unexpected (?:token|end of JSON)\b.*|JSON\.parse:.*)$/;
+  /^(?:Invalid [a-z ]+ (?:response|inventory|options|progress|stream|settings)\.|Unexpected (?:token|end of JSON)\b.*|JSON\.parse:.*|Could not (?:load|refresh|edit|switch|select) [a-z ]+\.?|[A-Z][a-z]+ request (?:could not finish|failed)\.|No response(?: body)?)$/;
+
+/** What this app says itself when a request goes wrong. */
+const APP_MESSAGES = new Map(
+  Object.entries({
+    "Request timed out. The AI may be loading - please try again.":
+      "errors.responseTimeout",
+    "The original chat execution is no longer available; refusing to mix responses from another request.":
+      "errors.responseFailed",
+    "Could not save voice settings": "errors.settingsFailed",
+    "Global search failed.": "errors.searchFailed",
+    "Could not create project chat.": "errors.unexpected",
+    "Audio queue is full.": "errors.queueFull",
+    "The queue is full. Wait for an image to finish.": "errors.queueFull",
+    "Cancel this file and wait for it to stop before removing it.":
+      "errors.waitForConversion",
+    "Selected section changed. Generate a new proposal.":
+      "errors.selectionChanged",
+    "Choose ordered subtitle cues that fit this video.": "errors.subtitleFile",
+    "Conversion ended before the file was ready.": "errors.conversionFailed",
+    "Media conversion request failed.": "errors.conversionFailed",
+    "Image generation failed.": "errors.imageFailed",
+    "Image generation ended before a result was saved.": "errors.imageFailed",
+    "Could not prepare Klein.": "errors.modelPreparation",
+    "Model preparation ended before completion.": "errors.modelPreparation",
+    "Voice request could not finish. Please retry.": "errors.voiceFailed",
+    "Voice preview is unavailable.": "errors.voiceFailed",
+    "Voice import failed": "errors.voiceFailed",
+    "Audio generation failed.": "errors.voiceFailed",
+    "Video request failed. Please retry.": "errors.videoFailed",
+    "Subtitle alignment setup did not complete.": "errors.alignmentFailed",
+  }),
+);
 
 /** What went wrong, in the language of the interface. */
 export function errorText(error: unknown, fallback = ""): string {
@@ -487,6 +774,7 @@ export function errorText(error: unknown, fallback = ""): string {
     return fallback || t("errors.unexpected");
   const key =
     SERVER_MESSAGES.get(message) ??
+    APP_MESSAGES.get(message) ??
     SERVER_PATTERNS.find(([pattern]) => pattern.test(message))?.[1];
   return key ? t(key) : message;
 }
