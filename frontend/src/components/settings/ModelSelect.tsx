@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { isEmbeddingModel } from "@/lib/chatModels";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search, Sparkles } from "lucide-react";
@@ -72,7 +73,7 @@ function ModelRow({
         </span>
         {model.unavailable_reason && (
           <span className="block text-[11px] text-muted-foreground whitespace-normal">
-            {model.unavailable_reason}
+            {errorText(model.unavailable_reason)}
           </span>
         )}
       </span>

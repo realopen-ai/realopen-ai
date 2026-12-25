@@ -83,6 +83,22 @@ test("server messages with details are translated too", () => {
     ["PDF preview unavailable — no PDF renderer", "previewFailed"],
     ["Audio export could not finish. Refresh", "ffmpegMissing"],
     ["Skill 'notes' already exists", "skillExists"],
+    ["Image generation timed out. Retry with a smaller model.", "imageTimeout"],
+    ["Install or repair the selected image model first.", "imageModelMissing"],
+    ["The image runtime is outdated. Restart RealOpen-AI.", "imageRestart"],
+    ["The selected area was unchanged. Try again.", "imageUnchanged"],
+    [
+      "This resolution exceeds the selected profile's memory.",
+      "imageResolution",
+    ],
+    ["Cannot reach Ollama. Start its runtime and retry.", "ollamaOffline"],
+    ["Ollama returned an invalid image event.", "imageFailed"],
+    [
+      "Ollama 0.33.1 is not supported for image generation. Ollama removed it.",
+      "ollamaImages",
+    ],
+    ["Long videos require the LTX-Video 2B MLX runtime.", "videoLongModel"],
+    ["Enable Video Generation before extending a clip.", "videoOff"],
     ["Choose a non-empty file under 100 MiB.", "fileTooLarge"],
     [
       "Host runtime unavailable or outdated. Start/restart it.",

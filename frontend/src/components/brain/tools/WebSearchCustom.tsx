@@ -414,7 +414,7 @@ export function WebSearchCustom({ tool }: { tool: ToolInfo }) {
                 : [{ value: "", label: "All subjects" }]
               ).map((o) => (
                 <option key={o.value} value={o.value}>
-                  {o.label}
+                  {o.value ? o.label : t("workspace.common.all")}
                 </option>
               ))}
             </select>
