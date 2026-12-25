@@ -50,7 +50,7 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 
 from app.voice.audio import pcm_to_float32, resample_linear
-from app.voice.asr import AsrError, AsrProvider
+from app.voice.asr import AsrError, AsrProvider, may_be_noise
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +59,8 @@ ASR_SAMPLE_RATE = 16000
 BYTES_PER_SAMPLE = 2
 
 # Partial strategy tuning (chunked re-transcription).
+_CONFIGURED = object()  # "use the configured language"
+
 DEFAULT_MIN_PARTIAL_MS = 400  # audio needed before the first partial
 DEFAULT_PARTIAL_INTERVAL_S = 0.7  # min spacing between partial inferences
 # Partials are SKIPPED once the utterance exceeds this much buffered audio:
@@ -253,8 +255,15 @@ class Qwen3AsrEngine(AsrProvider):
             self._last_partial_text = ""
             if not pcm:
                 return ""
-            text = await asyncio.to_thread(self._transcribe, pcm)
-        return text.strip()
+            text = (await asyncio.to_thread(self._transcribe, pcm)).strip()
+            if may_be_noise(text, self._language) and self._loaded.qwen_asr is not None:
+                try:
+                    heard = await asyncio.to_thread(self._transcribe, pcm, None)
+                except AsrError as e:  # better a stray word than lost speech
+                    logger.warning("speech check failed: %s", e)
+                    return text
+                return text if heard.strip() else ""
+        return text
 
     async def cancel(self) -> None:
         async with self._lock:
@@ -466,7 +475,7 @@ class Qwen3AsrEngine(AsrProvider):
 
     # ── Transcription core ───────────────────────────────────────────
 
-    def _transcribe(self, pcm: bytes) -> str:
+    def _transcribe(self, pcm: bytes, language: Any = _CONFIGURED) -> str:
         """Blocking inference — always called via asyncio.to_thread."""
         if self._loaded is None:
             raise AsrError(
@@ -488,7 +497,7 @@ class Qwen3AsrEngine(AsrProvider):
                 results = loaded.qwen_asr.transcribe(
                     audio=(audio, ASR_SAMPLE_RATE),
                     context="",
-                    language=self._language,
+                    language=self._language if language is _CONFIGURED else language,
                 )
                 if not results:
                     return ""

@@ -65,6 +65,16 @@ class AsrError(Exception):
         return self.message
 
 
+def may_be_noise(text: str, language: Any) -> bool:
+    """Whether a transcript needs a second look before it counts as speech.
+
+    With a fixed language, Qwen3-ASR has to write something, so noise comes out as
+    "The.", "Ah." or "Yes.". Left free to choose the language it answers that nobody
+    spoke. Only a few words are ever made up, so longer transcripts are trusted.
+    """
+    return bool(language) and 0 < len(text.split()) <= 3
+
+
 class AsrProvider:
     """Streaming ASR interface (see module docstring for the contract)."""
 

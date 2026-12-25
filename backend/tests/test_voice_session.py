@@ -991,3 +991,16 @@ async def test_an_answer_that_fails_halfway_is_kept(env, monkeypatch):
     await finish(task, ws)
     answers = [c for c in env.persist_calls if c["role"] == "assistant"]
     assert [a["completion_status"] for a in answers] == ["interrupted"]
+
+
+@pytest.mark.asyncio
+async def test_noise_starts_no_turn_and_clears_the_shown_words(env):
+    env.asr.partial, env.asr.final = "The.", ""
+    ws = FakeWebSocket()
+    task = await start_session(env, ws)
+    feed_speech(ws, 4)
+    feed_silence(ws, 2)
+    assert await wait_until(lambda: ws.frames_of("asr_final"))
+    assert [f["text"] for f in ws.frames_of("asr_final")] == [""]
+    await finish(task, ws)
+    assert env.persist_calls == [] and env.agent_calls == []
