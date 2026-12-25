@@ -462,6 +462,8 @@ def _pdf_pages_fallback(buf: bytes) -> List[ExtractedPage]:
 
 
 MAX_PICTURE_PAGES = 200
+# How much of the text in a picture is saved with it.
+_PICTURE_TEXT = 4000
 
 
 def _extract_pdf(buf: bytes) -> ExtractionResult:
@@ -913,6 +915,28 @@ async def save_image_file_async(
     return await asyncio.to_thread(save_image_file, image_bytes, doc_id, image_index, format_hint)
 
 
+async def text_in_picture(data: bytes) -> str:
+    """The labels of a diagram or the words of a screenshot, as they are written.
+
+    A vision model describes a picture, but often gets its words wrong.
+    """
+    # Imported here since the package needs this module.
+    from app.services.documents import ocr
+
+    try:
+        picture = await asyncio.to_thread(_normalize_image, data, 2000)
+        language = await asyncio.to_thread(ocr.default_language)
+        found = await ocr.recognize(picture, language)
+    except Exception as error:
+        logger.warning("the text in a picture could not be read: %s", error)
+        return ""
+    sure = [word["text"] for word in found.words if word["confidence"] >= 60]
+    # Patterns in a photo are read as a few unsure, short words.
+    if len("".join(sure)) < 4 or len(sure) * 2 < len(found.words):
+        return ""
+    return _sanitize_text_for_pg(found.text.strip())[:_PICTURE_TEXT]
+
+
 async def save_extracted_image_chunk(
     image: ExtractedImage,
     doc_id: uuid.UUID,
@@ -920,12 +944,17 @@ async def save_extracted_image_chunk(
     image_index: int,
     chunk_index: int,
     description: str = "",
+    read_text: bool = True,
 ) -> Chunk:
     path = await save_image_file_async(
         image.image_bytes, doc_id, image_index, image.format_hint
     )
+    title = f"[Image on page {image.page_number} of {filename}]"
+    written = await text_in_picture(image.image_bytes) if read_text else ""
+    if written:
+        written = f"Text in the image:\n{written}"
     return Chunk(
-        text=f"[Image on page {image.page_number} of {filename}]\n{description}",
+        text="\n".join([title, *filter(None, (description, written))]),
         chunk_index=chunk_index,
         page_number=image.page_number,
         line_start=None,

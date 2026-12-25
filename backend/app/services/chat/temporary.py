@@ -296,7 +296,13 @@ class TemporaryChat:
                 ).images
                 for index, image in enumerate(extracted, start=0):
                     chunk = await rag.save_extracted_image_chunk(
-                        image, item.id, item.filename, index, len(chunks)
+                        image,
+                        item.id,
+                        item.filename,
+                        index,
+                        len(chunks),
+                        # Saving a chat must not wait for hundreds of pictures.
+                        read_text=False,
                     )
                     chunks.append((uuid.uuid4(), chunk))
             db.add(
