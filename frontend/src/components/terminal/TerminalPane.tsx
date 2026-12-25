@@ -54,7 +54,7 @@ export function TerminalPane({
     if (!terminalRef.current || xtermRef.current) return;
 
     const accentColor = useSettingsStore.getState().accentColor;
-    const css = accentColorMap[accentColor];
+    const css = accentColorMap[accentColor].dark;
     const accent = hexToAnsi(css.primary);
     // Canvas color follows the --color-terminal-bg token (set by ThemeManager,
     // which keeps the terminal dark in light mode too) so the xterm surface is
@@ -231,7 +231,7 @@ export function TerminalPane({
     if (newEntries.length === 0) return;
 
     const accent = hexToAnsi(
-      accentColorMap[useSettingsStore.getState().accentColor].primary,
+      accentColorMap[useSettingsStore.getState().accentColor].dark.primary,
     );
 
     for (const entry of newEntries) {
@@ -244,7 +244,7 @@ export function TerminalPane({
   useEffect(() => {
     const xterm = xtermRef.current;
     if (!xterm) return;
-    const css = accentColorMap[useSettingsStore.getState().accentColor];
+    const css = accentColorMap[useSettingsStore.getState().accentColor].dark;
     xterm.options.theme = {
       ...xterm.options.theme,
       cursor: css.primary,

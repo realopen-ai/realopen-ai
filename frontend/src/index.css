@@ -75,18 +75,19 @@ html.dark {
   --color-card-foreground: #ececef;
   --color-popover: #141419;
   --color-popover-foreground: #ececef;
-  --color-primary: #6366f1;
-  --color-primary-foreground: #ffffff;
+  --color-primary: #a1a1aa;
+  --color-primary-foreground: #09090b;
   --color-secondary: #17171c;
   --color-secondary-foreground: #e4e4e8;
   --color-muted: #17171c;
-  --color-muted-foreground: #8f8f9a;
+  --color-muted-foreground: #9a9aa5;
   --color-accent: #1d1d24;
   --color-accent-foreground: #ececef;
-  --color-destructive: #ef4444;
+  --color-destructive: #dc2626;
+  --color-destructive-foreground: #ffffff;
   --color-border: #222228;
   --color-input: #26262d;
-  --color-ring: #6366f1;
+  --color-ring: #a1a1aa;
   --color-sidebar-bg: #0c0c0e;
   --color-sidebar-border: #1b1b20;
   --color-sidebar-accent: #17171c;
@@ -115,6 +116,10 @@ html.dark {
 
 html {
   --app-font-size: 14px;
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
 }
 
 html,

@@ -21,6 +21,7 @@ import {
 import {
   useSettingsStore,
   accentColorMap,
+  isDarkAppearance,
   fontSizeOptions,
   type Appearance,
   type Contrast,
@@ -106,7 +107,9 @@ function AccentSwatch({
   onChange: (v: AccentColor) => void;
 }) {
   const isActive = color === current;
-  const css = accentColorMap[color];
+  const appearance = useSettingsStore((s) => s.appearance);
+  const css =
+    accentColorMap[color][isDarkAppearance(appearance) ? "dark" : "light"];
   return (
     <button
       onClick={() => onChange(color)}
@@ -181,7 +184,7 @@ function ModuleRow({
           "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
           module.enabled && isAvailable
             ? "bg-primary/10 text-primary"
-            : "bg-secondary text-muted-foreground/80",
+            : "bg-secondary text-muted-foreground",
         )}
       >
         <ModuleIcon icon={module.icon} className="h-4.5 w-4.5" />
@@ -252,7 +255,7 @@ function ModuleRow({
         </div>
 
         {error && (
-          <p role="alert" className="mt-2 text-xs text-destructive">
+          <p role="alert" className="mt-2 text-xs text-danger">
             {error}
           </p>
         )}
@@ -604,7 +607,7 @@ export function SettingsModal({
                     "shrink-0 transition-colors",
                     tab === tabItem.key
                       ? "text-primary"
-                      : "text-muted-foreground/70",
+                      : "text-muted-foreground",
                   )}
                 >
                   {tabItem.icon}
@@ -613,7 +616,7 @@ export function SettingsModal({
               </button>
             ))}
             <div className="mt-auto px-2.5 pt-3">
-              <p className="text-[10.5px] leading-relaxed text-muted-foreground/70">
+              <p className="text-[10.5px] leading-relaxed text-muted-foreground">
                 RealOpen-AI
               </p>
             </div>
@@ -830,7 +833,7 @@ export function SettingsModal({
                           "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
                           notifyDeepSearch
                             ? "bg-primary/10 text-primary"
-                            : "bg-secondary text-muted-foreground/80",
+                            : "bg-secondary text-muted-foreground",
                         )}
                       >
                         {notifyDeepSearch ? (

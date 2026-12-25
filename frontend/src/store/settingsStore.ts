@@ -44,73 +44,57 @@ interface SettingsState {
 
 // ─── Accent color → CSS values ──────────────────────────────────
 
+interface AccentShade {
+  primary: string;
+  primaryForeground: string;
+}
+
+/**
+ * Each accent has one shade per theme. Both reach a 4.5:1 contrast as text on
+ * every surface, on their own 15% tint, and under their button label.
+ */
 export const accentColorMap: Record<
   AccentColor,
-  {
-    primary: string;
-    primaryForeground: string;
-    primaryHover: string;
-    ring: string;
-    glow: string;
-  }
+  { dark: AccentShade; light: AccentShade }
 > = {
   gray: {
-    primary: "#a1a1aa",
-    primaryForeground: "#000000",
-    primaryHover: "#d4d4d8",
-    ring: "#a1a1aa",
-    glow: "rgba(161,161,170,0.15)",
+    dark: { primary: "#a1a1aa", primaryForeground: "#09090b" },
+    light: { primary: "#52525b", primaryForeground: "#ffffff" },
   },
   blue: {
-    primary: "#6366f1",
-    primaryForeground: "#ffffff",
-    primaryHover: "#5558e6",
-    ring: "#6366f1",
-    glow: "rgba(99,102,241,0.15)",
+    dark: { primary: "#818cf8", primaryForeground: "#09090b" },
+    light: { primary: "#4338ca", primaryForeground: "#ffffff" },
   },
   green: {
-    primary: "#22c55e",
-    primaryForeground: "#000000",
-    primaryHover: "#16a34a",
-    ring: "#22c55e",
-    glow: "rgba(34,197,94,0.15)",
+    dark: { primary: "#22c55e", primaryForeground: "#09090b" },
+    light: { primary: "#166534", primaryForeground: "#ffffff" },
   },
   yellow: {
-    primary: "#eab308",
-    primaryForeground: "#000000",
-    primaryHover: "#ca8a04",
-    ring: "#eab308",
-    glow: "rgba(234,179,8,0.15)",
+    dark: { primary: "#eab308", primaryForeground: "#09090b" },
+    light: { primary: "#854d0e", primaryForeground: "#ffffff" },
   },
   pink: {
-    primary: "#ec4899",
-    primaryForeground: "#ffffff",
-    primaryHover: "#db2777",
-    ring: "#ec4899",
-    glow: "rgba(236,72,153,0.15)",
+    dark: { primary: "#f472b6", primaryForeground: "#09090b" },
+    light: { primary: "#a8124f", primaryForeground: "#ffffff" },
   },
   orange: {
-    primary: "#f97316",
-    primaryForeground: "#000000",
-    primaryHover: "#ea580c",
-    ring: "#f97316",
-    glow: "rgba(249,115,22,0.15)",
+    dark: { primary: "#f97316", primaryForeground: "#09090b" },
+    light: { primary: "#9a3412", primaryForeground: "#ffffff" },
   },
   purple: {
-    primary: "#a855f7",
-    primaryForeground: "#ffffff",
-    primaryHover: "#9333ea",
-    ring: "#a855f7",
-    glow: "rgba(168,85,247,0.15)",
+    dark: { primary: "#c084fc", primaryForeground: "#09090b" },
+    light: { primary: "#7e22ce", primaryForeground: "#ffffff" },
   },
   black: {
-    primary: "#e5e5e5",
-    primaryForeground: "#000000",
-    primaryHover: "#f5f5f5",
-    ring: "#e5e5e5",
-    glow: "rgba(229,229,229,0.1)",
+    dark: { primary: "#e5e5e5", primaryForeground: "#09090b" },
+    light: { primary: "#18181b", primaryForeground: "#ffffff" },
   },
 };
+
+export function isDarkAppearance(appearance: Appearance): boolean {
+  if (appearance !== "system") return appearance === "dark";
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
 
 // ─── Font size options ──────────────────────────────────────────
 
