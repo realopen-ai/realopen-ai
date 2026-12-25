@@ -67,6 +67,7 @@ from app.services.skills import store as skill_store  # noqa: E402
 from app.services.chat.temporary import discard_session  # noqa: E402
 from app.db.session import async_session_factory  # noqa: E402
 from app.core.middleware import DebugLoggingMiddleware  # noqa: E402
+from app.core.same_site import SameSiteMiddleware  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -429,6 +430,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Other websites open in the browser must not control the app
+app.add_middleware(SameSiteMiddleware)
 
 # Debug request/response logging middleware (no-op when DEBUG=false)
 app.add_middleware(DebugLoggingMiddleware)
