@@ -649,9 +649,31 @@ async def _chat_stream(
                         }
                     ) + "\n\n"
                 try:
-                    attachments = await session.attach(
-                        files, len(messages) - 1, message_id=request.user_message_id
+                    pages_read: asyncio.Queue = asyncio.Queue()
+                    reading = asyncio.create_task(
+                        session.attach(
+                            files,
+                            len(messages) - 1,
+                            message_id=request.user_message_id,
+                            progress=lambda *page: pages_read.put_nowait(page),
+                        )
                     )
+                    reading.add_done_callback(lambda _: pages_read.put_nowait(None))
+                    try:
+                        while (page := await pages_read.get()) is not None:
+                            yield "data: " + json.dumps(
+                                {
+                                    "event": "document_digest_progress",
+                                    "filename": page[0],
+                                    "stage": "extracting_text",
+                                    "percent": 10,
+                                    "details": f"Reading scanned page {page[1]}",
+                                }
+                            ) + "\n\n"
+                    finally:
+                        if not reading.done():
+                            reading.cancel()
+                    attachments = await reading
                 except Exception as exc:
                     faulty = getattr(exc, "filename", None)
                     for filename in [faulty] if faulty else filenames:

@@ -2,11 +2,14 @@
 
 import asyncio
 import io
+import uuid
 
+from fastapi import UploadFile
 import fitz
 import pytest
 from PIL import Image
 
+from app.services.chat import temporary
 from app.services.documents import extraction, ocr
 
 FOOTER = "Page 1 of 3 - Confidential - Scanned with OfficeScan"
@@ -92,3 +95,34 @@ async def test_a_file_without_any_readable_page_stays_empty(monkeypatch):
     monkeypatch.setattr(extraction, "OCR_SECONDS", -1)
     snapshot = await _sections(("", True), ("", True))
     assert [part["content"] for part in snapshot["sections"]] == ["", ""]
+
+
+@pytest.mark.asyncio
+async def test_a_temporary_chat_reads_a_scan_and_counts_its_pages(monkeypatch):
+    _reads(monkeypatch, PARAGRAPH)
+    steps = []
+    upload = UploadFile(io.BytesIO(_pdf(("", True), ("", True))), filename="lease.pdf")
+    chat = temporary.TemporaryChat(uuid.uuid4())
+    [added] = await chat.attach([(upload, False)], 0, progress=lambda *step: steps.append(step))
+    assert [chunk.text for _, chunk in added.chunks] == [PARAGRAPH] * 2
+    assert steps == [("lease.pdf", "1/2"), ("lease.pdf", "2/2")]
+
+
+@pytest.mark.asyncio
+async def test_a_temporary_chat_says_which_pages_were_not_read(monkeypatch):
+    _reads(monkeypatch, PARAGRAPH)
+    monkeypatch.setattr(temporary, "OCR_SECONDS", 0)
+    upload = UploadFile(io.BytesIO(_pdf((PARAGRAPH, False), ("", True))), filename="lease.pdf")
+    [added] = await temporary.TemporaryChat(uuid.uuid4()).attach([(upload, False)], 0)
+    assert [chunk.text for _, chunk in added.chunks] == [PARAGRAPH, extraction.UNREAD]
+
+
+@pytest.mark.asyncio
+async def test_a_file_over_the_scan_limits_keeps_its_written_text(monkeypatch):
+    async def too_big(*args, **options):
+        raise ValueError("PDF exceeds 500-page extraction limit")
+
+    monkeypatch.setattr(temporary, "extract", too_big)
+    upload = UploadFile(io.BytesIO(_pdf((PARAGRAPH, False))), filename="book.pdf")
+    [added] = await temporary.TemporaryChat(uuid.uuid4()).attach([(upload, False)], 0)
+    assert added.chunks[0][1].text == PARAGRAPH

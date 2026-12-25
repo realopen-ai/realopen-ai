@@ -51,7 +51,9 @@ def _with_recognized(text: str, recognized: ocr.OCRResult) -> str | None:
     return "\n".join([recognized.text, *rest])
 
 
-async def extract(buf: bytes, filename: str, language=None, progress=None):
+async def extract(
+    buf: bytes, filename: str, language=None, progress=None, ocr_seconds: float | None = None
+):
     """Read a file. *progress* receives "3/40" for each scanned page."""
     language = (
         language
@@ -106,7 +108,7 @@ async def extract(buf: bytes, filename: str, language=None, progress=None):
                 scale = min(2, (20_000_000 / max(1, page.rect.width * page.rect.height)) ** 0.5)
                 return page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False).tobytes("png")
 
-        deadline = time.monotonic() + OCR_SECONDS
+        deadline = time.monotonic() + (OCR_SECONDS if ocr_seconds is None else ocr_seconds)
         methods = {page.page_number: "native" for page in result.pages}
         scanned = [
             page
