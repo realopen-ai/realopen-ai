@@ -32,7 +32,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import Delete
+from sqlalchemy import Delete, Update
 
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
 if str(BACKEND_ROOT) not in sys.path:
@@ -176,15 +176,17 @@ def test_update_conversation_title_writes_values_and_flushes():
     assert db.flush_count == 1
 
 
-def test_delete_conversation_removes_messages_first():
+def test_delete_conversation_lets_go_of_messages_and_memories_first():
     db = FakeSession()
     run(svc.delete_conversation(db, CONV_ID))
-    assert len(db.executed) == 2
-    assert isinstance(db.executed[0], Delete)
-    assert isinstance(db.executed[1], Delete)
-    # first statement targets messages, second the conversation
-    assert db.executed[0].table.name == "messages"
-    assert db.executed[1].table.name == "conversations"
+    messages, memories, conversation = db.executed
+    assert isinstance(messages, Delete) and messages.table.name == "messages"
+    # What the chat taught is kept: without this the database refuses to delete it.
+    assert isinstance(memories, Update) and memories.table.name == "memories"
+    assert update_values(memories)["conversation_id"] is None
+    assert "updated_at=memories.updated_at" in str(memories)
+    assert isinstance(conversation, Delete)
+    assert conversation.table.name == "conversations"
     assert db.flush_count == 1
 
 

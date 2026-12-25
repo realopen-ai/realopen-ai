@@ -1632,11 +1632,43 @@ async def test_get_conversation_unknown_404(client, env):
 
 
 @pytest.mark.asyncio
-async def test_delete_conversation(client, env):
+async def test_delete_conversation(client, env, db_override, tmp_path, monkeypatch):
+    private, other = uuid.uuid4(), uuid.uuid4()
+    for ident in (private, other):
+        (tmp_path / str(ident)).mkdir()
+        (tmp_path / str(ident) / "letter.txt").write_text("private")
+    monkeypatch.setattr(
+        chat_module.rag_service, "get_document_dir", lambda ident: tmp_path / str(ident)
+    )
+    db_override.scalars = AsyncMock(return_value=[private])
+    db_override.commit = AsyncMock()
+
     r = await client.delete(f"/api/conversations/{CONV_ID}")
+
     assert r.status_code == 200
     assert r.json() == {"status": "deleted"}
     assert env.deleted == [CONV_ID]
+    db_override.commit.assert_awaited_once()
+    assert env.stop_calls == [str(CONV_ID)]
+    assert [path.name for path in tmp_path.iterdir()] == [str(other)]
+
+
+@pytest.mark.asyncio
+async def test_a_chat_that_cannot_be_deleted_keeps_its_files(
+    client, env, db_override, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(
+        chat_module.rag_service, "get_document_dir", lambda ident: tmp_path
+    )
+    db_override.scalars = AsyncMock(return_value=[uuid.uuid4()])
+    refuse = AsyncMock(side_effect=chat_module.HTTPException(409, "Notebook"))
+    monkeypatch.setattr(chat_module.conv_service, "delete_conversation", refuse)
+
+    r = await client.delete(f"/api/conversations/{CONV_ID}")
+
+    assert r.status_code == 409
+    assert tmp_path.exists()
+    assert env.stop_calls == []
 
 
 @pytest.mark.asyncio

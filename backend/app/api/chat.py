@@ -2063,10 +2063,24 @@ async def delete_conversation(
     conversation_id: str,
     db: AsyncSession = Depends(get_db),
 ):
-    """Delete a conversation."""
+    """Delete a conversation, with the files of its private documents.
+
+    Files made by the assistant stay in the Workspace, which lists them itself.
+    """
     dbg("🔵 DELETE /conversations/%s", conversation_id)
     conv_id = _parse_uuid(conversation_id)
+    documents = list(
+        await db.scalars(select(Document.id).where(Document.conversation_id == conv_id))
+    )
+    # Checks first whether the chat can be deleted at all.
     await conv_service.delete_conversation(db, conv_id)
+    await db.commit()
+    # Nobody can read the rest of an answer that is still being written.
+    await stop_stream(str(conv_id))
+    for ident in documents:
+        await asyncio.to_thread(
+            shutil.rmtree, rag_service.get_document_dir(ident), True
+        )
     dbg("   deleted conversation %s", conversation_id)
     return {"status": "deleted"}
 

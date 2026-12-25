@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
 from app.core.times import epoch_ms
-from app.db.models import Conversation, Message, Document
+from app.db.models import Conversation, Message, Document, Memory
 from app.services.chat.streams import get_stream
 
 logger = logging.getLogger(__name__)
@@ -147,11 +147,19 @@ async def set_conversation_flags(
 
 
 async def delete_conversation(db: AsyncSession, conversation_id: uuid.UUID) -> None:
-    """Delete a conversation and all its messages."""
+    """Delete a conversation and all its messages. What it taught is kept."""
     conversation = await db.get(Conversation, conversation_id)
     if conversation and conversation.is_notebook is True:
         raise HTTPException(409, "Delete the notebook instead of its conversation")
     await db.execute(delete(Message).where(Message.conversation_id == conversation_id))
+    # The database refuses to delete a chat that memories still point to. They
+    # keep their date: nothing about them has changed.
+    await db.execute(
+        update(Memory)
+        .where(Memory.conversation_id == conversation_id)
+        .values(conversation_id=None, updated_at=Memory.updated_at)
+        .execution_options(synchronize_session=False)
+    )
     await db.execute(delete(Conversation).where(Conversation.id == conversation_id))
     await db.flush()
 
