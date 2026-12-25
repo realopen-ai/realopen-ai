@@ -740,6 +740,7 @@ export function InputArea({
     if (
       (!trimmed && (!canAttach || attachments.length === 0)) ||
       isStreaming ||
+      saving ||
       isChangingBranch ||
       commandNeedsText ||
       commandUnavailable
