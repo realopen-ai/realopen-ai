@@ -188,3 +188,22 @@ def test_filled_form_fields_are_read():
         text = pdf_pages(document.tobytes())[0]
     assert "Name:" in text
     assert text.count("Amina Diallo") == 1
+
+
+@pytest.mark.parametrize("page_rotation", [0, 90, 180, 270])
+@pytest.mark.parametrize("text_rotation", [0, 90, 180, 270])
+def test_lines_keep_their_order_however_the_page_is_turned(text_rotation, page_rotation):
+    lines = ["First line", "Second line", "Third line", "Fourth line"]
+    with pymupdf.open() as document:
+        page = document.new_page(width=600, height=800)
+        for number, line in enumerate(lines):
+            down = 80 + number * 20
+            place = {
+                0: (60, down),
+                90: (down, 740),
+                180: (540, 800 - down),
+                270: (600 - down, 60),
+            }[text_rotation]
+            page.insert_text(place, line, rotate=text_rotation)
+        page.set_rotation(page_rotation)
+        assert pdf_pages(document.tobytes())[0].splitlines() == lines
