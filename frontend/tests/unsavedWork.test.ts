@@ -1,3 +1,4 @@
+import { chatDrafts } from "../src/lib/chatDrafts.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -59,5 +60,17 @@ test("a form gets its unsaved content back, unless it was saved since", () => {
   assert.equal(formDraft("project:a", "2"), undefined);
   assert.equal(formDraft("project:b", "1"), undefined);
   unsavedForms.clear();
+  assert.equal(hasUnsavedWork(), false);
+});
+
+test("files attached to an unsent message are unsaved work, its text is not", () => {
+  chatDrafts.set("a", { input: "kept by itself", attachments: [] });
+  assert.equal(hasUnsavedWork(), false);
+  chatDrafts.set("a", {
+    input: "",
+    attachments: [{ file: new File(["x"], "x.txt"), type: "document" }],
+  });
+  assert.equal(hasUnsavedWork(), true);
+  chatDrafts.set("a", { input: "", attachments: [] });
   assert.equal(hasUnsavedWork(), false);
 });

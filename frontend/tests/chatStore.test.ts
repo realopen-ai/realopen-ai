@@ -376,6 +376,26 @@ test("createConversation() prefers the backend and falls back to a local id", as
   }
 });
 
+test("a deleted chat takes its unsent message with it, unless deleting fails", async () => {
+  const { chatDrafts } = await import("../src/lib/chatDrafts.ts");
+  let works = false;
+  const mock = installFetch(() => jsonResponse({}, works ? 200 : 500));
+  try {
+    reset({ conversations: [conversation("a"), conversation("b")] });
+    chatDrafts.set("a", { input: "unsent", attachments: [] });
+    chatDrafts.set("b", { input: "other", attachments: [] });
+    await useChatStore.getState().deleteConversation("a");
+    assert.equal(chatDrafts.get("a")?.input, "unsent");
+    works = true;
+    await useChatStore.getState().deleteConversation("a");
+    assert.equal(chatDrafts.get("a"), undefined);
+    assert.equal(chatDrafts.get("b")?.input, "other");
+  } finally {
+    chatDrafts.delete("b");
+    mock.restore();
+  }
+});
+
 test("deleteConversation() removes optimistically and clears the active id", async () => {
   reset({
     conversations: [conversation("a"), conversation("b")],
