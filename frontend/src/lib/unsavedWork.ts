@@ -1,4 +1,5 @@
 import type { SkillInput } from "../api/skillsClient.ts";
+import type { SubtitleCue } from "./subtitleCues.ts";
 
 /** Workspace files edited but not saved yet, as "workspace:path". */
 export const unsavedEdits = new Map<string, string>();
@@ -8,6 +9,24 @@ export const unsavedSkill: {
   current: { id: string | null; original: string; draft: SkillInput } | null;
 } = { current: null };
 
+/** Changes left without saving, by note. They come back with the note. */
+export const unsavedNotes = new Map<
+  string,
+  { title: string; content: string }
+>();
+
+/** Unsaved text or subtitles, by transcript, with the version they change. */
+export const unsavedTranscripts = new Map<
+  string,
+  { base: string; text?: string; cues?: SubtitleCue[] }
+>();
+
+/** The unsaved changes of a transcript, unless it was changed since. */
+export function transcriptDraft(id: string, base: string) {
+  const draft = unsavedTranscripts.get(id);
+  return draft?.base === base ? draft : undefined;
+}
+
 /** Edits of a deleted workspace can no longer be saved. */
 export function forgetWorkspaceEdits(sandboxId: string) {
   for (const key of unsavedEdits.keys())
@@ -15,4 +34,7 @@ export function forgetWorkspaceEdits(sandboxId: string) {
 }
 
 export const hasUnsavedWork = () =>
-  unsavedEdits.size > 0 || unsavedSkill.current !== null;
+  unsavedEdits.size > 0 ||
+  unsavedNotes.size > 0 ||
+  unsavedTranscripts.size > 0 ||
+  unsavedSkill.current !== null;

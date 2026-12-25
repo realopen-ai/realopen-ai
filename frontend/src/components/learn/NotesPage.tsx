@@ -1,4 +1,5 @@
 import { errorText } from "@/lib/errorText";
+import { unsavedNotes } from "@/lib/unsavedWork";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -211,9 +212,6 @@ export function NotesPage({ id }: { id?: string }) {
     </PageContainer>
   );
 }
-
-/** Changes left without saving, by note. They come back with the note. */
-const unsavedNotes = new Map<string, { title: string; content: string }>();
 
 function NoteDetail({ id }: { id: string }) {
   const t = useT();
