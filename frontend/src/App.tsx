@@ -8,11 +8,13 @@ import { fetchSetupStatus } from "@/api/setupClient";
 import { ResponseCompletionToasts } from "@/components/ui/ResponseCompletionToasts";
 import { LoadError } from "@/components/ui/LoadError";
 import { useLeaveGuard } from "@/lib/leaveGuard";
+import { ignoreStrayFiles } from "@/lib/useFileDrop";
 import { useT } from "@/store/settingsStore";
 
 export default function App() {
   const t = useT();
   useLeaveGuard();
+  useEffect(ignoreStrayFiles, []);
   const [setupNeeded, setSetupNeeded] = useState<boolean | null>(null);
 
   const [error, setError] = useState<string | null>(null);

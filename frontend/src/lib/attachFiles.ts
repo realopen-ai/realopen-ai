@@ -25,6 +25,22 @@ export function sortFiles(files: Iterable<File>): {
   return { accepted, refused };
 }
 
+/** The documents among *files*, and the names of the others. */
+export function sortDocuments(files: Iterable<File>): {
+  documents: File[];
+  refused: string[];
+} {
+  const { accepted, refused } = sortFiles(files);
+  const isDocument = (type: string) => type === "document";
+  return {
+    documents: accepted.filter((f) => isDocument(f.type)).map((f) => f.file),
+    refused: [
+      ...accepted.filter((f) => !isDocument(f.type)).map((f) => f.file.name),
+      ...refused,
+    ],
+  };
+}
+
 /**
  * The files of a paste, or none when its text is meant: Word and Excel add a
  * picture of what was copied.

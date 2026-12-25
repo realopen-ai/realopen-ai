@@ -49,6 +49,7 @@ import {
 import { useChatStore } from "@/store/chatStore";
 import { spokenLanguage, t, useT } from "@/store/settingsStore";
 import { useVoiceStore } from "@/voice/voiceStore";
+import { DropHint } from "@/components/ui/DropHint";
 import { LoadError } from "@/components/ui/LoadError";
 import {
   chatDrafts as drafts,
@@ -911,12 +912,7 @@ export function InputArea({
           ref={composerRef}
           className="input-glow relative rounded-xl border border-border/70 bg-card shadow-[0_8px_30px_var(--color-shadow-soft)] transition-all"
         >
-          {isDropping && (
-            <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary/60 bg-card/95 text-sm font-medium text-foreground">
-              <Paperclip className="h-4 w-4" aria-hidden="true" />
-              {t("input.dropFiles")}
-            </div>
-          )}
+          {isDropping && <DropHint className="absolute inset-0 z-10" />}
           {/* Attachment Previews */}
           {canAttach && attachments.length > 0 && (
             <div className="flex flex-wrap gap-1.5 px-3.5 pt-3">

@@ -1,9 +1,34 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 
+/** Whether an event brings files that nothing else on the page takes. */
+const hasFreeFiles = (event: DragEvent): boolean =>
+  !event.defaultPrevented &&
+  !!event.dataTransfer?.types.includes("Files") &&
+  // A file button takes them itself.
+  !(event.target instanceof HTMLInputElement && event.target.type === "file");
+
+/**
+ * Ignores files dropped where nothing takes them: the browser would open the
+ * file and leave the app. Returns a function that ends this.
+ */
+export function ignoreStrayFiles(): () => void {
+  // On the window, so after everything on the page.
+  const ignore = (event: DragEvent) => {
+    if (!hasFreeFiles(event)) return;
+    event.preventDefault();
+    event.dataTransfer!.dropEffect = "none";
+  };
+  window.addEventListener("dragover", ignore);
+  window.addEventListener("drop", ignore);
+  return () => {
+    window.removeEventListener("dragover", ignore);
+    window.removeEventListener("drop", ignore);
+  };
+}
+
 /**
  * Takes files dropped anywhere on the page while *target* is in use, and tells
- * whether files are being dragged. Without this the browser would open the
- * file and leave the app.
+ * whether files are being dragged.
  */
 export function useFileDrop(
   target: RefObject<HTMLElement | null>,
@@ -24,15 +49,14 @@ export function useFileDrop(
     };
     // The page may hold a hidden copy, or a dialog may cover it.
     const isMine = (event: DragEvent) =>
-      !event.defaultPrevented &&
-      !!event.dataTransfer?.types.includes("Files") &&
+      latest.current.enabled &&
+      hasFreeFiles(event) &&
       !!target.current?.getClientRects().length &&
       !target.current.closest("[inert], [aria-hidden='true']");
     const over = (event: DragEvent) => {
       if (!isMine(event)) return;
       event.preventDefault();
-      event.dataTransfer!.dropEffect = latest.current.enabled ? "copy" : "none";
-      if (!latest.current.enabled) return;
+      event.dataTransfer!.dropEffect = "copy";
       setDragging(true);
       // Browsers do not say reliably when the files leave the window, but
       // repeat this event for as long as they are over it.
@@ -44,14 +68,14 @@ export function useFileDrop(
       event.preventDefault();
       stop();
       const files = Array.from(event.dataTransfer!.files);
-      if (latest.current.enabled && files.length) latest.current.onFiles(files);
+      if (files.length) latest.current.onFiles(files);
     };
-    window.addEventListener("dragover", over);
-    window.addEventListener("drop", drop);
+    document.addEventListener("dragover", over);
+    document.addEventListener("drop", drop);
     return () => {
       window.clearTimeout(timer);
-      window.removeEventListener("dragover", over);
-      window.removeEventListener("drop", drop);
+      document.removeEventListener("dragover", over);
+      document.removeEventListener("drop", drop);
     };
   }, [target]);
 

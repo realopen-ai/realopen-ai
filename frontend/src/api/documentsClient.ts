@@ -268,9 +268,8 @@ export async function uploadDocumentStream(
   }
 
   if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    dbgError(`   ❌ uploadDocumentStream status=${res.status}  body=${text}`);
-    opts.onError?.(`Upload failed (HTTP ${res.status}): ${text}`);
+    dbgError(`   ❌ uploadDocumentStream status=${res.status}`);
+    opts.onError?.((await failure(res)).message);
     return;
   }
 

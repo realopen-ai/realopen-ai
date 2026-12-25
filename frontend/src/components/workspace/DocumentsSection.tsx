@@ -2,7 +2,7 @@ import { FileButton } from "@/components/ui/FileButton";
 import { digestText } from "@/lib/digestProgress";
 import { errorText } from "@/lib/errorText";
 import { confirmDialog } from "@/lib/appDialogs";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getDocument } from "@/api/documentsClient";
 import {
@@ -43,7 +43,10 @@ import {
 import { ConversationPicker } from "@/components/workspace/ConversationPicker";
 import { DocumentDetailModal } from "@/components/workspace/DocumentDetailModal";
 import { t, useT } from "@/store/settingsStore";
-import { DOCUMENT_TYPES } from "@/lib/attachFiles";
+import { DOCUMENT_TYPES, sortDocuments } from "@/lib/attachFiles";
+import { type FailedUpload, uploadDocuments } from "@/lib/uploadDocuments";
+import { useFileDrop } from "@/lib/useFileDrop";
+import { DropHint } from "@/components/ui/DropHint";
 import { formatBytes, formatDate } from "@/lib/format";
 
 // ─── Helpers ─────────────────────────────────────────────────────────
@@ -348,24 +351,28 @@ function DocumentCard({
 
 interface UploadState {
   open: boolean;
-  file: File | null;
+  files: File[];
   scope: DocumentScope;
   conversationId: string;
   progress: DigestProgress | null;
   isUploading: boolean;
   error: string | null;
-  doneDoc: DocumentDTO | null;
+  current: string;
+  failed: FailedUpload[];
+  added: DocumentDTO[];
 }
 
 const initialUpload: UploadState = {
   open: false,
-  file: null,
+  files: [],
   scope: "public",
   conversationId: "",
   progress: null,
   isUploading: false,
   error: null,
-  doneDoc: null,
+  current: "",
+  failed: [],
+  added: [],
 };
 
 const dialogPanelClass =
@@ -414,21 +421,24 @@ function DialogChrome({
 
 function UploadDialog({
   state,
-  onFileSelect,
+  onFiles,
   onScopeChange,
   onConversationChange,
   onStart,
   onClose,
 }: {
   state: UploadState;
-  onFileSelect: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onFiles: (files: File[]) => void;
   onScopeChange: (scope: DocumentScope) => void;
   onConversationChange: (cid: string) => void;
   onStart: () => void;
   onClose: () => void;
 }) {
-  const { progress, isUploading, error, doneDoc, file, scope, conversationId } =
-    state;
+  const { progress, isUploading, error, files, scope, conversationId } = state;
+  const { current, failed, added } = state;
+  const finished = added.length > 0 && files.length === 0;
+  const ready = added.filter(isSearchable);
+  const unsearchable = added.filter((doc) => !isSearchable(doc));
 
   return (
     <DialogChrome
@@ -446,13 +456,22 @@ function UploadDialog({
           <div className="flex min-w-0 items-center gap-3">
             <FileButton
               accept={DOCUMENT_TYPES}
-              onChange={onFileSelect}
+              multiple
+              onChange={(e) => {
+                onFiles(Array.from(e.target.files ?? []));
+                // The same file can be chosen again
+                e.target.value = "";
+              }}
               disabled={isUploading}
             />
-            {file && (
-              <bdi className="min-w-0 truncate text-xs text-muted-foreground">
-                {file.name}
-              </bdi>
+            {files.length > 0 && (
+              <ul className="max-h-24 min-w-0 flex-1 overflow-y-auto text-xs text-muted-foreground">
+                {files.map((file, i) => (
+                  <li key={`${file.name}-${i}`} className="truncate">
+                    <bdi>{file.name}</bdi>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
           <p className="mt-1 text-[11px] text-muted-foreground">
@@ -524,8 +543,11 @@ function UploadDialog({
         )}
 
         {/* Progress bar */}
-        {progress && (
+        {progress && isUploading && (
           <div className="rounded-lg bg-secondary px-3.5 py-3">
+            <bdi className="mb-1 block truncate text-xs text-muted-foreground">
+              {current}
+            </bdi>
             <div className="mb-1.5 flex items-center justify-between">
               <span className="text-xs font-medium text-foreground">
                 {progress.stage === "error"
@@ -553,7 +575,7 @@ function UploadDialog({
         )}
 
         {/* Done badge */}
-        {doneDoc && !isSearchable(doneDoc) && (
+        {unsearchable.length > 0 && (
           <div
             role="alert"
             className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 px-3.5 py-2.5"
@@ -563,38 +585,55 @@ function UploadDialog({
               <p className="font-medium text-warning">
                 {t("workspace.documents.notSearchable")}
               </p>
+              {unsearchable.map((doc) => (
+                <p key={doc.id} className="break-words text-foreground">
+                  <bdi>{doc.filename}</bdi>
+                </p>
+              ))}
               <p className="text-muted-foreground">
                 {t("workspace.documents.notSearchableDescription")}
               </p>
             </div>
           </div>
         )}
-        {doneDoc && isSearchable(doneDoc) && (
+        {ready.length > 0 && (
           <div className="flex items-start gap-2 rounded-lg border border-success/30 bg-success/5 px-3.5 py-2.5">
             <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
             <div className="text-[12.5px]">
               <p className="font-medium text-success">
                 {t("workspace.documents.ready")}
               </p>
-              <p className="text-muted-foreground">
-                {doneDoc.filename}:{" "}
-                {t("workspace.documents.chunkCount", {
-                  count: doneDoc.total_chunks,
-                })}
-                {doneDoc.total_images > 0
-                  ? `, ${t("workspace.documents.imageCount", { count: doneDoc.total_images })}`
-                  : ""}
-                .
-              </p>
+              {ready.map((doc) => (
+                <p key={doc.id} className="break-words text-muted-foreground">
+                  <bdi>{doc.filename}</bdi>:{" "}
+                  {t("workspace.documents.chunkCount", {
+                    count: doc.total_chunks,
+                  })}
+                  {doc.total_images > 0
+                    ? `, ${t("workspace.documents.imageCount", { count: doc.total_images })}`
+                    : ""}
+                  .
+                </p>
+              ))}
             </div>
           </div>
         )}
 
         {/* Error */}
-        {error && (
-          <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 px-3.5 py-2.5">
+        {(error || failed.length > 0) && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/5 px-3.5 py-2.5"
+          >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
-            <p className="text-[12.5px] text-danger">{error}</p>
+            <div className="min-w-0 space-y-1 text-[12.5px] break-words text-danger">
+              {error && <p>{error}</p>}
+              {failed.map(({ file, message }, i) => (
+                <p key={`${file.name}-${i}`}>
+                  <bdi>{file.name}</bdi>: {message}
+                </p>
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -607,14 +646,16 @@ function UploadDialog({
           onClick={onClose}
           disabled={isUploading}
         >
-          {doneDoc ? t("common.close") : t("workspace.cancel")}
+          {added.length ? t("common.close") : t("workspace.cancel")}
         </Button>
-        {!doneDoc && (
+        {!finished && (
           <Button
             size="sm"
             onClick={onStart}
             disabled={
-              isUploading || !file || (scope === "private" && !conversationId)
+              isUploading ||
+              !files.length ||
+              (scope === "private" && !conversationId)
             }
           >
             {isUploading ? (
@@ -769,13 +810,30 @@ export function DocumentsSection() {
     setUpload(initialUpload);
   };
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (f) setUpload((u) => ({ ...u, file: f, error: null, doneDoc: null }));
+  /** Opens the upload window with *files*, or replaces the ones in it. */
+  const chooseFiles = (files: File[]) => {
+    if (!files.length) return;
+    const { documents, refused } = sortDocuments(files);
+    setUpload((u) => ({
+      ...(u.open ? u : initialUpload),
+      open: true,
+      files: documents,
+      error: refused.length
+        ? t("documents.filesRefused", { files: refused.join(", ") })
+        : null,
+      failed: [],
+      added: [],
+    }));
   };
+  const rootRef = useRef<HTMLDivElement>(null);
+  const isDropping = useFileDrop(
+    rootRef,
+    !upload.isUploading && !detailDoc && !scopeDialog,
+    chooseFiles,
+  );
 
   const startUpload = async () => {
-    if (!upload.file) return;
+    if (!upload.files.length) return;
     if (upload.scope === "private" && !upload.conversationId) {
       setUpload((u) => ({
         ...u,
@@ -788,22 +846,29 @@ export function DocumentsSection() {
       isUploading: true,
       error: null,
       progress: null,
-      doneDoc: null,
+      failed: [],
     }));
 
-    await uploadDocumentStream(upload.file, {
+    const failed = await uploadDocuments(upload.files, {
+      upload: uploadDocumentStream,
       scope: upload.scope,
       conversationId:
         upload.scope === "private" ? upload.conversationId : undefined,
       onProgress: (p) => setUpload((u) => ({ ...u, progress: p })),
-      onDone: (doc) => {
-        setUpload((u) => ({ ...u, isUploading: false, doneDoc: doc }));
+      onStart: (file) =>
+        setUpload((u) => ({ ...u, current: file.name, progress: null })),
+      onAdded: (doc) => {
+        setUpload((u) => ({ ...u, added: [...u.added, doc] }));
         refresh();
       },
-      onError: (err) => {
-        setUpload((u) => ({ ...u, isUploading: false, error: errorText(err) }));
-      },
     });
+    // The ones that failed stay, to try them again.
+    setUpload((u) => ({
+      ...u,
+      isUploading: false,
+      failed,
+      files: failed.map(({ file }) => file),
+    }));
   };
 
   /** Run one change to a document and say so when it did not happen. */
@@ -868,7 +933,8 @@ export function DocumentsSection() {
     search !== "" || filterScope !== "all" || filterType !== "all";
 
   return (
-    <div className="flex h-full flex-col">
+    <div ref={rootRef} className="flex h-full flex-col">
+      {isDropping && <DropHint className="fixed inset-4 z-100" />}
       {/* Toolbar */}
       <div className="shrink-0 px-6 pt-5 lg:px-10">
         <div className="mx-auto w-full max-w-300 space-y-3">
@@ -1066,7 +1132,7 @@ export function DocumentsSection() {
       {upload.open && (
         <UploadDialog
           state={upload}
-          onFileSelect={handleFileSelect}
+          onFiles={chooseFiles}
           onScopeChange={(scope) =>
             setUpload((u) => ({ ...u, scope, error: null }))
           }
