@@ -245,3 +245,8 @@ def test_spreadsheet_currencies_and_codes():
     for cell, number_format in zip(sheet[1], formats):
         cell.number_format = number_format
     assert "1250.5 $,3 €,7 MAD,00123,9" in _text(book, "a.xlsx")
+
+
+def test_one_damaged_letter_does_not_garble_the_others():
+    text = decode_text("Élodie a payé à Orléans, été".encode() + b"\xff fin")
+    assert text == "Élodie a payé à Orléans, été\ufffd fin"

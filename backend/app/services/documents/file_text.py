@@ -53,6 +53,11 @@ def decode_text(buf: bytes) -> str:
         return codecs.getincrementaldecoder("utf-8-sig")().decode(buf)
     except UnicodeDecodeError:
         pass
+    # One damaged letter must not turn all the others into gibberish.
+    text = buf.decode("utf-8-sig", errors="replace")
+    damaged = text.count("\ufffd")
+    if sum(char > "\x7f" for char in text) - damaged > 2 * damaged:
+        return text
     # French letters are the same in both, but Arabic words only appear in the Arabic one.
     arabic = buf.decode("cp1256", errors="replace")
     if len(_ARABIC_WORD_RE.findall(arabic)) >= 2:
