@@ -61,12 +61,15 @@ export function formatNumber(value: number): string {
 const UNITS = ["byte", "kilobyte", "megabyte", "gigabyte"] as const;
 
 /** A file size, such as "1.2 MB", "1,2 Mo" or "1.2 م.ب". */
-export function formatBytes(bytes: number | null | undefined): string {
+export function formatBytes(
+  bytes: number | null | undefined,
+  step = 1024,
+): string {
   if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return "—";
   let size = bytes;
   let unit = 0;
-  while (size >= 1024 && unit < UNITS.length - 1) {
-    size /= 1024;
+  while (size >= step && unit < UNITS.length - 1) {
+    size /= step;
     unit += 1;
   }
   return new Intl.NumberFormat(locale(), {
@@ -79,3 +82,7 @@ export function formatBytes(bytes: number | null | undefined): string {
     .replace("kB", "KB")
     .replace(/(\d)B$/, "$1 B");
 }
+
+/** A model size, counted in thousands as on Ollama and Hugging Face. */
+export const modelBytes = (size: number | null | undefined) =>
+  formatBytes(size, 1000);

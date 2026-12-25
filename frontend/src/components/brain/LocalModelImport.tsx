@@ -1,3 +1,4 @@
+import { modelBytes } from "@/lib/format";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
 import { FolderOpen, Loader2, Upload } from "lucide-react";
@@ -9,7 +10,7 @@ import {
   type ModelJob,
 } from "@/api/modelManagerClient";
 import { localModelFiles } from "@/lib/localModels";
-import { modelBytes, modelJobProgress } from "@/lib/modelManager";
+import { modelJobProgress } from "@/lib/modelManager";
 import { ModelDetails } from "@/components/brain/ModelDetails";
 import { useT } from "@/store/settingsStore";
 import { Button } from "@/components/ui/button";

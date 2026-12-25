@@ -1,3 +1,4 @@
+import { modelBytes } from "@/lib/format";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
 import { Download, ExternalLink, Loader2, X } from "lucide-react";
@@ -8,7 +9,7 @@ import {
   type ModelJob,
   type ModelImportConfiguration,
 } from "@/api/modelManagerClient";
-import { modelBytes, modelInstallName } from "@/lib/modelManager";
+import { modelInstallName } from "@/lib/modelManager";
 import { useT } from "@/store/settingsStore";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
