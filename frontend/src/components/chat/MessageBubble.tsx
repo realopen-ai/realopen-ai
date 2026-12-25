@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { filesNeverArrived, retryPlan } from "@/lib/chatRegeneration";
 import { errorText } from "@/lib/errorText";
 import { digestText, progressByFile } from "@/lib/digestProgress";
@@ -2754,25 +2755,27 @@ export const MessageBubble = memo(function MessageBubble({
               >
                 <Square className="w-3.5 h-3.5" />
               </button>
-              <select
-                className="h-6.5 bg-transparent text-[11px] rounded-md px-1 hover:text-foreground disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-                aria-label={translate("reading.speed")}
+              <span
+                className="inline-flex"
                 title={translate(
                   readingState.canSeek ? "reading.speed" : "reading.noSeek",
                 )}
-                disabled={readingState.loading || !readingState.canSeek}
-                value={readingState.speed}
-                onChange={(event) =>
-                  speechRef.current?.setSpeed(Number(event.target.value))
-                }
               >
-                {readingState.speed === 0.5 && (
-                  <option value={0.5}>×0.5</option>
-                )}
-                <option value={1}>×1</option>
-                <option value={1.5}>×1.5</option>
-                <option value={2}>×2</option>
-              </select>
+                <Select
+                  size="sm"
+                  className="h-6.5 w-auto gap-1 rounded-md border-transparent bg-transparent px-1.5 text-[11px] text-inherit hover:border-transparent"
+                  aria-label={translate("reading.speed")}
+                  disabled={readingState.loading || !readingState.canSeek}
+                  value={readingState.speed}
+                  onValueChange={(speed) => speechRef.current?.setSpeed(speed)}
+                  options={[
+                    ...(readingState.speed === 0.5 ? [0.5] : []),
+                    1,
+                    1.5,
+                    2,
+                  ].map((speed) => ({ value: speed, label: `×${speed}` }))}
+                />
+              </span>
             </div>
           )}
           <button

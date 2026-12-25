@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { VoicePreview, CustomVoices } from "./VoiceTools";
@@ -193,7 +194,7 @@ export function VoiceTab() {
           <SpeechLanguageSelect
             value={speechLanguage}
             onValueChange={setSpeechLanguage}
-            className={cn(controlClass, "w-full sm:w-64 cursor-pointer")}
+            className="sm:w-64"
           />
         </SettingRow>
 
@@ -204,32 +205,27 @@ export function VoiceTab() {
                 {t("settings.voice.voice")}
               </div>
             </div>
-            <select
+            <Select
+              className="sm:w-64"
+              aria-label={t("settings.voice.voice")}
               value={settings.voice}
               disabled={saving}
-              onChange={(e) => void save({ voice: e.target.value })}
-              className={cn(controlClass, "w-full sm:w-64 cursor-pointer")}
-              aria-label={t("settings.voice.voice")}
-            >
-              <optgroup label={t("settings.voice.builtinVoices")}>
-                {voices.builtin.map((voice) => (
-                  <option key={voice} value={voice}>
-                    {voice
-                      .replace(/_/g, " ")
-                      .replace(/\b\w/g, (value) => value.toUpperCase())}
-                  </option>
-                ))}
-              </optgroup>
-              {voices.custom.length > 0 && (
-                <optgroup label={t("settings.voice.myVoices")}>
-                  {voices.custom.map((voice) => (
-                    <option key={voice.id} value={voice.voice}>
-                      {voice.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
+              onValueChange={(voice) => void save({ voice })}
+              options={[
+                ...voices.builtin.map((voice) => ({
+                  value: voice,
+                  label: voice
+                    .replace(/_/g, " ")
+                    .replace(/\b\w/g, (value) => value.toUpperCase()),
+                  group: t("settings.voice.builtinVoices"),
+                })),
+                ...voices.custom.map((voice) => ({
+                  value: voice.voice,
+                  label: voice.name,
+                  group: t("settings.voice.myVoices"),
+                })),
+              ]}
+            />
           </div>
 
           <div className="mt-3">

@@ -157,7 +157,8 @@ export function VoiceCallPanel({
             <SpeechLanguageSelect
               value={speechLanguage}
               onValueChange={setSpeechLanguage}
-              className="min-w-0 max-w-44 cursor-pointer truncate bg-transparent outline-none"
+              size="sm"
+              className="h-7 max-w-44 gap-1 border-transparent bg-transparent px-1 text-inherit hover:border-transparent hover:bg-transparent"
             />
           </label>
         )}

@@ -226,6 +226,7 @@
   "artifacts.useInChatUnavailable": "تعذّر تحميل هذا الملف كمصدر للمحادثة.",
   "artifacts.wholeFile": "الملف بالكامل",
   "artifacts.currentSection": "القسم الحالي · {title}",
+  "artifacts.versions": "سجل الإصدارات",
   "artifacts.version": "الإصدار {number}",
   "artifacts.empty": "ستظهر هنا الملفات المرفوعة والملفات المُنشأة حديثاً.",
   "artifacts.more": "تحميل المزيد",

@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { textDirection } from "@/lib/textDirection";
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
@@ -146,17 +147,17 @@ function MemoryCard({
             </p>
           )}
           <div className="flex items-center gap-2">
-            <select
+            <Select
+              size="sm"
+              className="w-auto"
+              aria-label={t("brain.memories.category")}
               value={editCategory}
-              onChange={(e) => onEditCategoryChange(e.target.value)}
-              className="h-8 px-2.5 rounded-lg border border-border/60 bg-background text-[12.5px] text-foreground focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
-            >
-              {categoryList.map((cat) => (
-                <option key={cat} value={cat}>
-                  {categoryLabel(cat)}
-                </option>
-              ))}
-            </select>
+              onValueChange={onEditCategoryChange}
+              options={categoryList.map((cat) => ({
+                value: cat,
+                label: categoryLabel(cat),
+              }))}
+            />
             <div className="flex-1" />
             <Button variant="ghost" size="xs" onClick={onCancelEdit}>
               {t("brain.memories.cancel")}
@@ -295,17 +296,17 @@ function AddMemoryForm({
           </p>
         )}
         <div className="flex items-center gap-2">
-          <select
+          <Select
+            size="sm"
+            className="w-auto"
+            aria-label={t("brain.memories.category")}
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="h-8 px-2.5 rounded-lg border border-border/60 bg-background text-[12.5px] text-foreground focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
-          >
-            {categoryList.map((cat) => (
-              <option key={cat} value={cat}>
-                {categoryLabel(cat)}
-              </option>
-            ))}
-          </select>
+            onValueChange={setCategory}
+            options={categoryList.map((cat) => ({
+              value: cat,
+              label: categoryLabel(cat),
+            }))}
+          />
           <div className="flex-1" />
           <Button variant="ghost" size="xs" onClick={onCancel}>
             {t("brain.memories.cancel")}

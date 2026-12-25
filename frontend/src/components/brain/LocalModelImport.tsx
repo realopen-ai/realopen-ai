@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { modelBytes } from "@/lib/format";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
@@ -249,16 +250,17 @@ export function LocalModelImport({
           )}
           <label className="block space-y-2 text-xs text-muted-foreground">
             {t("models.local.format")}
-            <select
-              className={cn(input, "block w-full sm:max-w-xs text-foreground")}
+            <Select
+              className="h-10 rounded-xl px-3 text-sm sm:max-w-xs"
               value={format}
               disabled={busy}
-              onChange={(e) => setFormat(e.target.value)}
-            >
-              <option value="auto">{t("models.local.auto")}</option>
-              <option value="safetensors">Safetensors</option>
-              <option value="mlx">MLX</option>
-            </select>
+              onValueChange={setFormat}
+              options={[
+                { value: "auto", label: t("models.local.auto") },
+                { value: "safetensors", label: "Safetensors" },
+                { value: "mlx", label: "MLX" },
+              ]}
+            />
           </label>
           {busy && mode === "files" && (
             <div role="status" className="space-y-2">

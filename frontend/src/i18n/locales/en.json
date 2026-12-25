@@ -226,6 +226,7 @@
   "artifacts.useInChatUnavailable": "Could not load this file as a chat source.",
   "artifacts.wholeFile": "Whole file",
   "artifacts.currentSection": "Current section · {title}",
+  "artifacts.versions": "Version history",
   "artifacts.version": "Version {number}",
   "artifacts.empty": "Uploaded and newly generated files will appear here.",
   "artifacts.more": "Load more",

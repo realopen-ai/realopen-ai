@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { errorText } from "@/lib/errorText";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useEffect, useState } from "react";
@@ -242,47 +243,43 @@ function ArtifactEditor({ id }: { id: string }) {
         </h2>
         <label className="flex items-center gap-2 text-sm">
           <History className="h-4 w-4" />
-          <select
-            className="rounded-md border border-border bg-background p-2"
+          <Select
+            size="sm"
+            className="w-auto"
+            aria-label={t("artifacts.versions")}
             disabled={busy}
             value={detail.selected_version}
-            onChange={async (e) => {
-              const value = e.target.value;
+            onValueChange={async (version) => {
               if (await canLeave()) {
                 setEdit(false);
-                select({ version: Number(value) });
+                select({ version });
               }
             }}
-          >
-            {detail.versions.map((v) => (
-              <option key={v.number} value={v.number}>
-                {t("artifacts.version", { number: v.number })} ·{" "}
-                {formatDate(v.created_at)}
-              </option>
-            ))}
-          </select>
+            options={detail.versions.map((v) => ({
+              value: v.number,
+              label: `${t("artifacts.version", { number: v.number })} · ${formatDate(v.created_at)}`,
+            }))}
+          />
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <select
+        <Select
+          size="sm"
+          className="w-auto max-w-full"
           aria-label={t("artifacts.sections")}
-          className="max-w-full rounded-md border border-border bg-background p-2"
           disabled={busy}
           value={section}
-          onChange={async (e) => {
-            const value = e.target.value;
+          onValueChange={async (id) => {
             if (await canLeave()) {
               setEdit(false);
-              select({ section: value });
+              select({ section: id });
             }
           }}
-        >
-          {detail.outline.sections.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.title}
-            </option>
-          ))}
-        </select>
+          options={detail.outline.sections.map((s) => ({
+            value: s.id,
+            label: s.title,
+          }))}
+        />
         <ArtifactChatMenu
           artifact={detail}
           section={selected}

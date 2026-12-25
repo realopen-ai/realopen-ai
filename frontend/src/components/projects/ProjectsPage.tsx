@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { textDirection } from "@/lib/textDirection";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -362,20 +363,19 @@ function ProjectWorkspace({
                 if (documentId && !busy) void changeDocument(documentId, true);
               }}
             >
-              <select
+              <Select
                 aria-label={t("projects.chooseDocument")}
-                className={`${input} min-w-0`}
                 value={documentId}
                 disabled={busy}
-                onChange={(event) => setDocumentId(event.target.value)}
-              >
-                <option value="">{t("projects.chooseDocument")}</option>
-                {available.map((doc) => (
-                  <option key={doc.id} value={doc.id}>
-                    {doc.original_filename}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setDocumentId}
+                options={[
+                  { value: "", label: t("projects.chooseDocument") },
+                  ...available.map((doc) => ({
+                    value: doc.id,
+                    label: doc.original_filename,
+                  })),
+                ]}
+              />
               <Button size="sm" type="submit" disabled={busy || !documentId}>
                 {t("projects.linkDocument")}
               </Button>

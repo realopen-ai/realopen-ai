@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { useEffect, useState } from "react";
 import { ChevronDown, Loader2 } from "lucide-react";
 import { useT } from "@/store/settingsStore";
@@ -212,19 +213,14 @@ export function AdvancedAiSettings() {
                 <span className="block font-medium text-foreground">
                   {t("settings.ai.advanced.tools")}
                 </span>
-                <select
-                  className={inputClass}
+                <Select<AgentPreferences["tool_calling"]>
                   value={draft.tool_calling}
-                  onChange={(e) =>
-                    update(
-                      "tool_calling",
-                      e.target.value as AgentPreferences["tool_calling"],
-                    )
-                  }
-                >
-                  <option value="auto">{t("settings.ai.advanced.auto")}</option>
-                  <option value="text">{t("settings.ai.advanced.text")}</option>
-                </select>
+                  onValueChange={(value) => update("tool_calling", value)}
+                  options={[
+                    { value: "auto", label: t("settings.ai.advanced.auto") },
+                    { value: "text", label: t("settings.ai.advanced.text") },
+                  ]}
+                />
                 <span className="block text-xs leading-relaxed text-muted-foreground">
                   {t("settings.ai.advanced.toolsHint")}
                 </span>

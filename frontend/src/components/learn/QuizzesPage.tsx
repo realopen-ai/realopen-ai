@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useLocation } from "react-router-dom";
@@ -94,24 +95,20 @@ function QuizEditor({
             </legend>
             <label>
               {t("quiz.type")}
-              <select
-                className={fieldClass}
+              <Select<QuizQuestion["type"]>
                 value={q.type}
-                onChange={(e) =>
+                onValueChange={(type) =>
                   change(i, {
-                    type: e.target.value as QuizQuestion["type"],
-                    options:
-                      e.target.value === "multiple_choice" ? ["", ""] : [],
-                    correct_option:
-                      e.target.value === "multiple_choice" ? 0 : null,
+                    type,
+                    options: type === "multiple_choice" ? ["", ""] : [],
+                    correct_option: type === "multiple_choice" ? 0 : null,
                   })
                 }
-              >
-                <option value="short_answer">{t("quiz.shortAnswer")}</option>
-                <option value="multiple_choice">
-                  {t("quiz.multipleChoice")}
-                </option>
-              </select>
+                options={[
+                  { value: "short_answer", label: t("quiz.shortAnswer") },
+                  { value: "multiple_choice", label: t("quiz.multipleChoice") },
+                ]}
+              />
             </label>
             <label className="block">
               {t("quiz.question")}

@@ -14,6 +14,7 @@
  * generically unless a tool deserves bespoke UI.
  */
 
+import { Select } from "@/components/ui/select";
 import { useState } from "react";
 
 import { useToolsStore } from "@/store/toolsStore";
@@ -136,18 +137,14 @@ function FieldRow({
         />
       )}
       {field.type === "select" && (
-        <select
+        <Select
+          className="w-44"
+          aria-label={field.label}
           value={(current as string) ?? field.options?.[0]?.value ?? ""}
           disabled={isSaving}
-          onChange={(e) => commit(e.target.value)}
-          className={`${inputClass} w-44`}
-        >
-          {(field.options ?? []).map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
+          onValueChange={(value) => commit(value)}
+          options={field.options ?? []}
+        />
       )}
     </SettingRow>
   );

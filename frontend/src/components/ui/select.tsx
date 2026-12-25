@@ -1,4 +1,4 @@
-import { Fragment, useId, type ReactNode } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
 
@@ -49,6 +49,8 @@ export function Select<T extends string | number>({
 }) {
   const dir = useDirection();
   const base = useId();
+  // In full screen, only what is inside the full-screen element is visible.
+  const [container, setContainer] = useState<HTMLElement>();
   const current = options.find((option) => option.value === value);
   const groups: { label?: string; options: SelectOption<T>[] }[] = [];
   for (const option of options) {
@@ -62,6 +64,12 @@ export function Select<T extends string | number>({
       dir={dir}
       value={current ? toKey(current.value) : ""}
       disabled={disabled}
+      onOpenChange={(open) => {
+        if (open)
+          setContainer(
+            (document.fullscreenElement as HTMLElement | null) ?? undefined,
+          );
+      }}
       onValueChange={(key) => {
         const next = options.find((option) => toKey(option.value) === key);
         if (next) onValueChange(next.value);
@@ -88,7 +96,7 @@ export function Select<T extends string | number>({
         </span>
         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
       </SelectPrimitive.Trigger>
-      <SelectPrimitive.Portal>
+      <SelectPrimitive.Portal container={container}>
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}

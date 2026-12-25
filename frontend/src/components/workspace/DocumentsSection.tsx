@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { FileButton } from "@/components/ui/FileButton";
 import { digestText } from "@/lib/digestProgress";
 import { errorText } from "@/lib/errorText";
@@ -22,7 +23,6 @@ import {
   AlertCircle,
   FolderOpen,
   Files,
-  ChevronDown,
 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
@@ -690,9 +690,6 @@ function ScopeDialog({
 
 // ─── DocumentsSection ─────────────────────────────────────────────────
 
-const selectClass =
-  "h-9 cursor-pointer appearance-none rounded-lg border border-border/60 bg-transparent ps-2.5 pe-7 text-[13px] text-foreground outline-none transition-colors focus:border-primary/50";
-
 export function DocumentsSection() {
   const [searchParams, setSearchParams] = useSearchParams();
   useT();
@@ -887,44 +884,29 @@ export function DocumentsSection() {
             </div>
 
             {/* Scope filter */}
-            <div className="relative">
-              <ChevronDown className="pointer-events-none absolute end-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <select
-                value={filterScope}
-                onChange={(e) =>
-                  setFilterScope(e.target.value as "all" | DocumentScope)
-                }
-                className={selectClass}
-                title={t("workspace.documents.filterScope")}
-              >
-                <option value="all">
-                  {t("workspace.documents.allScopes")}
-                </option>
-                <option value="public">
-                  {t("workspace.documents.public")}
-                </option>
-                <option value="private">
-                  {t("workspace.documents.private")}
-                </option>
-              </select>
-            </div>
+            <Select<"all" | DocumentScope>
+              className="w-auto"
+              value={filterScope}
+              onValueChange={setFilterScope}
+              aria-label={t("workspace.documents.filterScope")}
+              options={[
+                { value: "all", label: t("workspace.documents.allScopes") },
+                { value: "public", label: t("workspace.documents.public") },
+                { value: "private", label: t("workspace.documents.private") },
+              ]}
+            />
 
             {/* Sort */}
-            <div className="relative">
-              <ChevronDown className="pointer-events-none absolute end-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <select
-                value={sortKey}
-                onChange={(e) => setSortKey(e.target.value as SortKey)}
-                className={selectClass}
-                title={t("workspace.documents.sortOrder")}
-              >
-                {SORT_OPTIONS.map((o) => (
-                  <option key={o.key} value={o.key}>
-                    {t(`workspace.documents.sort.${o.key}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <Select<SortKey>
+              className="w-auto"
+              value={sortKey}
+              onValueChange={setSortKey}
+              aria-label={t("workspace.documents.sortOrder")}
+              options={SORT_OPTIONS.map((o) => ({
+                value: o.key,
+                label: t(`workspace.documents.sort.${o.key}`),
+              }))}
+            />
 
             <div className="flex-1" />
 

@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { errorText } from "@/lib/errorText";
 import { GenerationModels } from "@/components/brain/GenerationModels";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -479,22 +480,17 @@ export function ModelsTab() {
               });
             }}
           >
-            <select
-              className={input}
+            <Select
+              className="h-10 w-auto rounded-xl px-3 text-sm"
               value={catalog}
-              onChange={(e) => {
-                setCatalog(e.target.value);
+              onValueChange={(id) => {
+                setCatalog(id);
                 setResults([]);
                 setDetail(null);
               }}
               aria-label={t("models.catalog")}
-            >
-              {catalogs.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
+              options={catalogs.map((c) => ({ value: c.id, label: c.label }))}
+            />
             <input
               className={cn(input, "flex-1 min-w-48")}
               value={query}

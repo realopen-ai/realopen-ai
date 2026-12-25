@@ -226,6 +226,7 @@
   "artifacts.useInChatUnavailable": "Impossible de charger ce fichier comme source de la conversation.",
   "artifacts.wholeFile": "Fichier entier",
   "artifacts.currentSection": "Section actuelle · {title}",
+  "artifacts.versions": "Historique des versions",
   "artifacts.version": "Version {number}",
   "artifacts.empty": "Les fichiers importés et nouvellement générés apparaîtront ici.",
   "artifacts.more": "Charger davantage",

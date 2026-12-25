@@ -347,7 +347,6 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                   value={language}
                   onValueChange={setLanguage}
                   disabled={busy}
-                  className="w-full rounded-lg border border-border bg-background p-2"
                 />
               </label>
             )}

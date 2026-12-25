@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Play, Plus } from "lucide-react";
@@ -312,22 +313,23 @@ export function AutomationsPage() {
         <section className={card}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-medium">{t("automations.history")}</h2>
-            <select
-              className="max-w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs"
+            <Select
+              size="sm"
+              className="w-auto max-w-full"
               aria-label={t("automations.history")}
               value={filter}
-              onChange={(event) => {
-                setFilter(event.target.value);
+              onValueChange={(id) => {
+                setFilter(id);
                 setOffset(0);
               }}
-            >
-              <option value="">{t("automations.allRuns")}</option>
-              {items?.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: t("automations.allRuns") },
+                ...(items ?? []).map((item) => ({
+                  value: item.id,
+                  label: item.name,
+                })),
+              ]}
+            />
           </div>
           {runs.length ? (
             <ul className="divide-y divide-border">

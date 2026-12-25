@@ -21,6 +21,7 @@
  * effect at runtime immediately.
  */
 
+import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import {
   BookOpen,
@@ -402,41 +403,36 @@ export function WebSearchCustom({ tool }: { tool: ToolInfo }) {
           onToggle={(v) => patchProvider("arxiv", { enabled: v })}
         >
           <CardField label={t("brain.tools.websearch.subject")}>
-            <select
+            <Select
+              className="w-44"
+              aria-label={t("brain.tools.websearch.subject")}
               value={(arxiv?.subject as string) || ""}
-              onChange={(e) =>
-                patchProvider("arxiv", { subject: e.target.value })
-              }
-              className={`${inputClass} w-44`}
-            >
-              {(subjectOptions.length
+              onValueChange={(subject) => patchProvider("arxiv", { subject })}
+              options={(subjectOptions.length
                 ? subjectOptions
                 : [{ value: "", label: "All subjects" }]
-              ).map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.value ? o.label : t("workspace.common.all")}
-                </option>
-              ))}
-            </select>
+              ).map((o) => ({
+                value: o.value,
+                label: o.value ? o.label : t("workspace.common.all"),
+              }))}
+            />
           </CardField>
           <CardField label={t("brain.tools.websearch.sortBy")}>
-            <select
+            <Select
+              className="w-44"
+              aria-label={t("brain.tools.websearch.sortBy")}
               value={(arxiv?.sort_by as string) || "relevance"}
-              onChange={(e) =>
-                patchProvider("arxiv", { sort_by: e.target.value })
-              }
-              className={`${inputClass} w-44`}
-            >
-              {sortOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.value === "relevance"
+              onValueChange={(sort_by) => patchProvider("arxiv", { sort_by })}
+              options={sortOptions.map((o) => ({
+                value: o.value,
+                label:
+                  o.value === "relevance"
                     ? t("brain.tools.websearch.sortRelevance")
                     : o.value === "submittedDate"
                       ? t("brain.tools.websearch.sortNewest")
-                      : o.label}
-                </option>
-              ))}
-            </select>
+                      : o.label,
+              }))}
+            />
           </CardField>
           <NumberField
             label={t("brain.tools.websearch.maxResults")}
@@ -457,20 +453,22 @@ export function WebSearchCustom({ tool }: { tool: ToolInfo }) {
           onToggle={(v) => patchProvider("wikipedia", { enabled: v })}
         >
           <CardField label={t("brain.tools.websearch.language")}>
-            <select
+            <Select
+              className="w-36"
+              aria-label={t("brain.tools.websearch.language")}
               value={(wikipedia?.language as string) || "en"}
-              onChange={(e) =>
-                patchProvider("wikipedia", { language: e.target.value })
+              onValueChange={(language) =>
+                patchProvider("wikipedia", { language })
               }
-              className={`${inputClass} w-36`}
-            >
-              <option value="en">English</option>
-              <option value="fr">Français</option>
-              <option value="de">Deutsch</option>
-              <option value="es">Español</option>
-              <option value="pt-br">Português (BR)</option>
-              <option value="ar">العربية</option>
-            </select>
+              options={[
+                { value: "en", label: "English" },
+                { value: "fr", label: "Français" },
+                { value: "de", label: "Deutsch" },
+                { value: "es", label: "Español" },
+                { value: "pt-br", label: "Português (BR)" },
+                { value: "ar", label: "العربية" },
+              ]}
+            />
           </CardField>
           <NumberField
             label={t("brain.tools.websearch.maxResults")}

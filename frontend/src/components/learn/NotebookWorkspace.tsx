@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { digestText } from "@/lib/digestProgress";
 import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
@@ -578,18 +579,15 @@ export function NotebookWorkspace({ id }: { id: string }) {
             <DialogHeader>
               <DialogTitle>{t("notebooks.linkExisting")}</DialogTitle>
             </DialogHeader>
-            <select
+            <Select
               aria-label={t("notebooks.kind")}
-              className={fieldClass}
               value={kind}
-              onChange={(e) => setKind(e.target.value as NotebookKind)}
-            >
-              {kinds.map((k) => (
-                <option key={k} value={k}>
-                  {t(`notebooks.kind.${k}`)}
-                </option>
-              ))}
-            </select>
+              onValueChange={setKind}
+              options={kinds.map((k) => ({
+                value: k,
+                label: t(`notebooks.kind.${k}`),
+              }))}
+            />
             <input
               aria-label={t("notebooks.search")}
               placeholder={t("notebooks.search")}

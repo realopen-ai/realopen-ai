@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { useEffect, useState } from "react";
 import { FolderInput } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -103,20 +104,20 @@ export function ProjectChatControls({
               void save();
             }}
           >
-            <select
+            <Select
+              className="mt-4"
               aria-label={t("projects.title")}
               value={target}
               disabled={!projects || busy}
-              onChange={(event) => setTarget(event.target.value)}
-              className="mt-4 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-            >
-              <option value="">{t("projects.noProject")}</option>
-              {projects?.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-            </select>
+              onValueChange={setTarget}
+              options={[
+                { value: "", label: t("projects.noProject") },
+                ...(projects ?? []).map((project) => ({
+                  value: project.id,
+                  label: project.name,
+                })),
+              ]}
+            />
             {error && (
               <p role="alert" className="mt-2 text-sm text-danger">
                 {t("projects.error")}

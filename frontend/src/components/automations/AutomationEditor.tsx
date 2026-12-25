@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { textDirection } from "@/lib/textDirection";
 import { useState } from "react";
 import type { Automation, AutomationSettings } from "@/api/automationsClient";
@@ -144,46 +145,41 @@ export function AutomationEditor({
             </span>
           </label>
           <label className="block space-y-1.5 text-sm">
-            <span>{t("projects.openProject")}</span>
-            <select
-              className={input}
+            <span className="block">{t("projects.openProject")}</span>
+            <Select
               value={draft.project_id ?? ""}
-              onChange={(event) =>
-                setDraft({ ...draft, project_id: event.target.value || null })
+              onValueChange={(id) =>
+                setDraft({ ...draft, project_id: id || null })
               }
-            >
-              <option value="">{t("projects.noProject")}</option>
-              {missingProject && (
-                <option value={draft.project_id!} disabled>
-                  {t("automations.errors.project_unavailable")}
-                </option>
-              )}
-              {projects.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: t("projects.noProject") },
+                ...(missingProject
+                  ? [
+                      {
+                        value: draft.project_id!,
+                        label: t("automations.errors.project_unavailable"),
+                        disabled: true,
+                      },
+                    ]
+                  : []),
+                ...projects.map((project) => ({
+                  value: project.id,
+                  label: project.name,
+                })),
+              ]}
+            />
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block space-y-1.5 text-sm">
-              <span>{t("automations.repeat")}</span>
-              <select
-                className={input}
+              <span className="block">{t("automations.repeat")}</span>
+              <Select
                 value={draft.frequency}
-                onChange={(event) => {
-                  const frequency = frequencies.find(
-                    (value) => value === event.target.value,
-                  );
-                  if (frequency) setDraft({ ...draft, frequency });
-                }}
-              >
-                {frequencies.map((frequency) => (
-                  <option key={frequency} value={frequency}>
-                    {t(`automations.${frequency}`)}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(frequency) => setDraft({ ...draft, frequency })}
+                options={frequencies.map((frequency) => ({
+                  value: frequency,
+                  label: t(`automations.${frequency}`),
+                }))}
+              />
             </label>
             <label className="block space-y-1.5 text-sm">
               <span>{t("automations.firstRun")}</span>
