@@ -255,6 +255,7 @@ from app.services.artifacts.excel_formulas import (
 )
 from app.services.artifacts.excel_labels import KEYWORDS as TRANSLATED_KEYWORDS
 from app.services.artifacts.excel_labels import TRANSLATED_PATTERNS
+from app.services.artifacts.excel_invented import drop_invented
 from app.services.artifacts.excel_left_out import (
     add_unread,
     left_out,
@@ -3937,6 +3938,7 @@ async def _try_pattern_spec(
 
     if language != "en":
         params = read_day_first(params)
+    params = drop_invented(pattern, params, f"{brief}\n{requirements}")
     if pattern in TRANSLATED_PATTERNS:
         params = english_choices(params)
 
