@@ -1037,7 +1037,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                     />
                     {selected && (
                       <CleanUpControls
-                        key={selected.id}
+                        key={`cleanupcontrols-${selected.id}`}
                         asset={selected.id}
                         position={position}
                         denoise={options.denoise ?? "off"}
@@ -1128,7 +1128,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                       )}
                     </section>
                     <VideoCaptionControls
-                      key={selected.id}
+                      key={`captions-${selected.id}`}
                       value={options.captions ?? null}
                       duration={selected.duration}
                       capabilities={config?.captions}
@@ -1242,7 +1242,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                     />
                   ) : (
                     <VideoPlayer
-                      key={selected.id}
+                      key={`videoplayer-${selected.id}`}
                       src={selected.media_url}
                       label={selected.name}
                       shortcutsEnabled={active}
@@ -1257,7 +1257,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                       }
                       overlay={(container) => (
                         <VideoCaptionPreview
-                          key={selected.id}
+                          key={`preview-${selected.id}`}
                           container={container}
                           value={
                             workspace === "edit"
