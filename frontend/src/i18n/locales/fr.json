@@ -606,6 +606,7 @@
   "errors.roundLimit": "L’IA a atteint le nombre maximal d’étapes : le travail est peut-être incomplet.",
   "errors.toolUse": "L’IA n’a pas réussi à utiliser correctement l’un de ses outils. Ce qui était déjà fait a été conservé. Réessayez ou choisissez un autre modèle.",
   "errors.anotherSite": "Cette adresse n’est pas autorisée à modifier quoi que ce soit ici. Ouvrez RealOpen-AI à son adresse habituelle.",
+  "errors.unknownAddress": "L’application ne connaît pas cette adresse. Ajoutez son nom à ALLOWED_HOSTS dans le fichier .env.",
   "errors.commandOff": "L’outil de cette commande n’est pas disponible. Activez-le dans Cerveau → Outils.",
   "errors.commandNotebook": "Cette commande ne fonctionne pas dans les carnets. Utilisez les sources choisies dans le carnet.",
   "errors.commandText": "Écrivez ce que vous voulez après la commande.",

@@ -399,6 +399,8 @@ const SERVER_MESSAGES = new Map(
     "The model could not rebuild valid tool arguments within the retry limit.":
       "errors.toolUse",
     "This request came from another website.": "errors.anotherSite",
+    "The app does not know this address. Add its name to ALLOWED_HOSTS in .env.":
+      "errors.unknownAddress",
     "Document Search is disabled. Enable it in Brain → Tools to use /library.":
       "errors.commandOff",
     "Document Search is disabled. Enable it in Brain → Tools to use /find.":
