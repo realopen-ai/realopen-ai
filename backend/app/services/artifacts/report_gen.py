@@ -49,6 +49,7 @@ from app.config import settings
 from app.services.chat.temporary import report_output_directory
 from app.services.inference import model_prefs
 from app.services.inference import providers
+from app.services.artifacts.file_details import set_file_details
 from app.services.artifacts.sources import (
     capture_source,
     sections_for,
@@ -1477,6 +1478,7 @@ def _generate_docx(
     _add_docx_footer(doc, language)
     if language.right_to_left:
         set_docx_right_to_left(doc)
+    set_file_details(doc.core_properties, title)
     doc.save(str(output_path))
 
 

@@ -21,6 +21,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
 from app.services.artifacts.excel_translate import is_arabic, request_language
+from app.services.artifacts.file_details import set_file_details
 from app.services.artifacts.pptx_slides import (
     COVER_TEXT,
     Slide,
@@ -1167,5 +1168,6 @@ def _render_deck(
 
     # Atomic-ish save: write to a sibling temp file, then move over.
     tmp = output_path.with_suffix(output_path.suffix + ".tmp")
+    set_file_details(prs.core_properties, deck_name or topic)
     prs.save(str(tmp))
     tmp.replace(output_path)
