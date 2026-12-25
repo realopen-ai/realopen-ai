@@ -5,7 +5,7 @@ import re
 from urllib.parse import quote
 
 import httpx
-from ._common import _HEADERS
+from ..wikimedia import USER_AGENT
 from ..query_language import query_language
 
 
@@ -22,7 +22,7 @@ async def search_wikipedia(query: str, language: str = "en", max_results: int = 
         "srlimit": max(1, int(max_results)),
         "format": "json",
     }
-    async with httpx.AsyncClient(timeout=15.0, headers=_HEADERS, follow_redirects=True) as client:
+    async with httpx.AsyncClient(timeout=15.0, headers={"User-Agent": USER_AGENT}, follow_redirects=True) as client:
         response = await client.get(url, params=params)
         response.raise_for_status()
         data = response.json()

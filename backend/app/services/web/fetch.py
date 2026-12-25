@@ -13,6 +13,7 @@ from markdownify import MarkdownConverter
 import trafilatura
 
 from app.services.documents.pdf_text import pdf_pages
+from app.services.web import wikimedia
 from app.services.web.local_addresses import public_only
 
 MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024
@@ -80,8 +81,10 @@ class _MarkdownConverter(MarkdownConverter):
         return f"\n\n{fence}{_language(el)}\n{code}\n{fence}\n\n"
 
 
-def _root(html: str, url: str) -> Tag:
+def _root(html: str, url: str) -> tuple[Tag, bool]:
+    """The main part of a page, and whether it is known to be only the text."""
     soup = BeautifulSoup(html, "html.parser")
+    wiki = wikimedia.article(soup)
     for node in soup.select(
         "script, style, noscript, nav, footer, aside, [hidden], [aria-hidden='true']"
     ):
@@ -95,7 +98,7 @@ def _root(html: str, url: str) -> Tag:
     articles = soup.find_all("article")
     # Several articles are a list, such as the front page of a newspaper.
     article = articles[0] if len(articles) == 1 else None
-    root = soup.select_one("main, [role='main']") or article or soup.body or soup
+    root = wiki or soup.select_one("main, [role='main']") or article or soup.body or soup
     for anchor in root.find_all("a", href=True):
         try:
             target = urljoin(url, anchor["href"])
@@ -105,7 +108,7 @@ def _root(html: str, url: str) -> Tag:
             del anchor["href"]
         else:
             anchor["href"] = target
-    return root
+    return root, wiki is not None
 
 
 def _lost_structure(root: Tag, markdown: str) -> bool:
@@ -133,7 +136,7 @@ def _lost_structure(root: Tag, markdown: str) -> bool:
 
 def extract(html: str, url: str, requested_url: str | None = None) -> FetchedPage:
     """Use Trafilatura first; recover absent content/structure with Markdownify."""
-    root = _root(html, url)
+    root, is_text = _root(html, url)
     try:
         metadata = trafilatura.extract_metadata(html, default_url=url, extensive=False)
     except Exception:
@@ -145,9 +148,10 @@ def extract(html: str, url: str, requested_url: str | None = None) -> FetchedPag
         or urlsplit(url).hostname
         or "Web page"
     )
+    content = ""
     try:
-        content = (
-            trafilatura.extract(
+        if not is_text:
+            content = trafilatura.extract(
                 html,
                 url=url,
                 output_format="markdown",
@@ -155,12 +159,9 @@ def extract(html: str, url: str, requested_url: str | None = None) -> FetchedPag
                 include_links=True,
                 include_tables=True,
                 favor_recall=True,
-            )
-            or ""
-        )
+            ) or ""
     except Exception:
         logger.debug("Trafilatura extraction failed; trying Markdownify", exc_info=True)
-        content = ""
     extractor = "trafilatura"
     if not content.strip() or _lost_structure(root, content):
         content = (
@@ -219,7 +220,12 @@ def _pdf_page(body: bytes, url: str, requested_url: str) -> FetchedPage:
 async def fetch(url: str, timeout_s: int = 20) -> FetchedPage:
     async with asyncio.timeout(timeout_s):
         async with public_only(
-            httpx.AsyncClient(timeout=timeout_s, follow_redirects=True, max_redirects=5)
+            httpx.AsyncClient(
+                timeout=timeout_s,
+                follow_redirects=True,
+                max_redirects=5,
+                event_hooks={"request": [wikimedia.identify]},
+            )
         ) as client:
             async with client.stream(
                 "GET",
