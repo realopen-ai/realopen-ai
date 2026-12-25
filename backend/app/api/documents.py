@@ -704,9 +704,23 @@ async def get_document(document_id: str):
         from sqlalchemy import select
         from sqlalchemy.orm import selectinload
 
+        chunk = rag_service.DocumentChunk
         stmt = (
             select(rag_service.Document)
-            .options(selectinload(rag_service.Document.chunks))
+            # Not the vectors: a long document can have 200 MB of them.
+            .options(
+                selectinload(rag_service.Document.chunks).load_only(
+                    chunk.document_id,
+                    chunk.chunk_index,
+                    chunk.text,
+                    chunk.page_number,
+                    chunk.line_start,
+                    chunk.line_end,
+                    chunk.chunk_type,
+                    chunk.image_path,
+                    raiseload=True,
+                )
+            )
             .where(rag_service.Document.id == doc_uuid)
         )
         result = await db.execute(stmt)
