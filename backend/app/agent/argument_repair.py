@@ -217,6 +217,23 @@ def missing_items(tool, arguments, schema):
     return FieldRepair(deepcopy(arguments), fields, tool.accepts)
 
 
+def drop_extra_items(tool, arguments, request):
+    """Keep only as many list items as the user asked for, when the request says how many.
+
+    A count that only the model names may be wrong, so nothing is dropped for it.
+    """
+    if not tool.counted_items:
+        return arguments
+    key = tool.counted_items[0]
+    wanted, items = arguments.get("requested_count"), arguments.get(key)
+    if not isinstance(wanted, int) or not isinstance(items, list) or not 0 < wanted < len(items):
+        return arguments
+    # int() reads Arabic digits as well.
+    if wanted not in {int(number) for number in re.findall(r"\d{1,4}", request)}:
+        return arguments
+    return {**arguments, key: items[:wanted]}
+
+
 def keep_valid_items(tool, arguments, schema):
     """Drop the items that still fail once no repair round is left.
 
