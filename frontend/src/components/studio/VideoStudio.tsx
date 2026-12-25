@@ -54,6 +54,10 @@ import {
   StudioToolbar,
   StudioViewSwitch,
 } from "./StudioFrame";
+import { Select } from "@/components/ui/select";
+import { imageItems, videoItems } from "@/lib/studioMedia";
+import { MediaPicker } from "./MediaPicker";
+import { ModelDot } from "./ModelDot";
 import { useT } from "@/store/settingsStore";
 const field =
   "w-full min-w-0 rounded-lg border border-border/70 bg-background/70 px-3 py-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -153,20 +157,18 @@ function CleanUpControls({
         {controls.map(([name, value]) => (
           <label key={name} className="block text-xs">
             {t(`studio.video.${name}`)}
-            <select
-              className={`${field} mt-1`}
+            <Select
+              className="mt-1"
               value={value}
-              onChange={(event) => {
+              onValueChange={(strength) => {
                 setTime(position);
-                onChange({ [name]: event.target.value as VideoStrength });
+                onChange({ [name]: strength });
               }}
-            >
-              {strengths.map((strength) => (
-                <option key={strength} value={strength}>
-                  {t(`studio.video.strength.${strength}`)}
-                </option>
-              ))}
-            </select>
+              options={strengths.map((strength) => ({
+                value: strength,
+                label: t(`studio.video.strength.${strength}`),
+              }))}
+            />
           </label>
         ))}
       </div>
@@ -568,28 +570,21 @@ export function VideoStudio({ active }: { active: boolean }) {
                       </p>
                     )}
                     <label className="block space-y-2 text-xs font-medium">
-                      <span>{t("studio.video.extendSource")}</span>
-                      <select
-                        className={field}
-                        value={selected?.id || ""}
+                      <span className="block">
+                        {t("studio.video.extendSource")}
+                      </span>
+                      <MediaPicker
                         aria-label={t("studio.video.extendSource")}
-                        onChange={(event) => {
+                        placeholder={t("studio.video.chooseVideo")}
+                        value={selected?.id}
+                        items={videoItems(extensionSources)}
+                        onSelect={(id) => {
                           const asset = extensionSources.find(
-                            (item) => item.id === event.target.value,
+                            (item) => item.id === id,
                           );
                           if (asset) beginExtension(asset);
                         }}
-                      >
-                        <option value="">
-                          {t("studio.video.chooseVideo")}
-                        </option>
-                        {extensionSources.map((asset) => (
-                          <option key={asset.id} value={asset.id}>
-                            {asset.name.slice(0, 60)} ·{" "}
-                            {asset.duration.toFixed(2)}s
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </label>
                     <p className="text-[11px] text-muted-foreground">
                       {t("studio.video.extendHelp")}
@@ -638,22 +633,19 @@ export function VideoStudio({ active }: { active: boolean }) {
                         }}
                       />
                     </label>
-                    <select
-                      aria-label={t("studio.video.libraryImage")}
-                      className={field}
+                    <MediaPicker
+                      placeholder={t("studio.video.libraryImage")}
                       value={imageId}
-                      onChange={(e) => {
-                        setImageId(e.target.value);
+                      items={imageItems(images)}
+                      onSelect={(id) => {
+                        setImageId(id);
                         setImage("");
                       }}
-                    >
-                      <option value="">{t("studio.video.libraryImage")}</option>
-                      {images.map((i) => (
-                        <option key={i.id} value={i.id}>
-                          {i.prompt.slice(0, 65)}
-                        </option>
-                      ))}
-                    </select>
+                      onClear={() => {
+                        setImageId("");
+                        setImage("");
+                      }}
+                    />
                     <p className="text-[11px] text-muted-foreground">
                       {t("studio.video.centerCrop")}
                     </p>
@@ -756,26 +748,44 @@ export function VideoStudio({ active }: { active: boolean }) {
                   {modelChoices && modelChoices.length > 0 && (
                     <>
                       <label className="block space-y-1 text-xs">
-                        <span>{t("studio.video.model")}</span>
-                        <select
-                          className={field}
+                        <span className="block">{t("studio.video.model")}</span>
+                        <Select
                           aria-label={t("studio.video.model")}
                           value={chosenModel?.id || ""}
                           disabled={busy}
-                          onChange={(event) =>
-                            setDraft({ ...draft, model: event.target.value })
+                          onValueChange={(model) =>
+                            setDraft({ ...draft, model })
                           }
-                        >
-                          {modelChoices.map((model) => (
-                            <option
-                              key={model.id}
-                              value={model.id}
-                              disabled={!model.eligible}
-                            >
-                              {model.label}
-                            </option>
-                          ))}
-                        </select>
+                          options={modelChoices.map((model) => ({
+                            value: model.id,
+                            label: model.label,
+                            disabled: !model.eligible,
+                            icon: (
+                              <ModelDot
+                                state={
+                                  !model.eligible
+                                    ? "unavailable"
+                                    : model.installed
+                                      ? "ready"
+                                      : "missing"
+                                }
+                              />
+                            ),
+                            description: model.eligible
+                              ? [
+                                  t(
+                                    model.installed
+                                      ? "studio.modelInstalled"
+                                      : "images.notInstalled",
+                                  ),
+                                  t("studio.modelSteps", {
+                                    count: model.steps,
+                                  }),
+                                  model.precision,
+                                ].join(" · ")
+                              : model.reason || t("studio.video.hardware"),
+                          }))}
+                        />
                       </label>
                       <p className="text-[11px] text-muted-foreground">
                         {t(
@@ -1003,22 +1013,17 @@ export function VideoStudio({ active }: { active: boolean }) {
                       </p>
                       <label className="block text-xs">
                         {t("studio.video.exportSpeed")}
-                        <select
-                          className={`${field} mt-1`}
+                        <Select
+                          className="mt-1"
                           value={options.speed}
-                          onChange={(e) =>
-                            setOptions({
-                              ...options,
-                              speed: Number(e.target.value),
-                            })
+                          onValueChange={(speed) =>
+                            setOptions({ ...options, speed })
                           }
-                        >
-                          {[0.5, 1, 1.5, 2].map((n) => (
-                            <option key={n} value={n}>
-                              {n}×
-                            </option>
-                          ))}
-                        </select>
+                          options={[0.5, 1, 1.5, 2].map((value) => ({
+                            value,
+                            label: `${value}×`,
+                          }))}
+                        />
                       </label>
                       <p className="text-[11px] text-muted-foreground">
                         {t("studio.video.speedHint")}
@@ -1045,47 +1050,47 @@ export function VideoStudio({ active }: { active: boolean }) {
                     <section className={panel}>
                       <label className="block text-xs">
                         {t("studio.video.audio")}
-                        <select
-                          className={`${field} mt-1`}
+                        <Select
+                          className="mt-1"
                           value={options.audio}
-                          onChange={(e) =>
+                          onValueChange={(audio) =>
                             setOptions({
                               ...options,
-                              audio: e.target.value as VideoEdit["audio"],
+                              audio,
                               audio_clip_id: null,
                               audio_upload_id: null,
                             })
                           }
-                        >
-                          {["keep", "mute", "replace"].map((v) => (
-                            <option key={v} value={v}>
-                              {t(`studio.video.audio.${v}`)}
-                            </option>
-                          ))}
-                        </select>
+                          options={(["keep", "mute", "replace"] as const).map(
+                            (value) => ({
+                              value,
+                              label: t(`studio.video.audio.${value}`),
+                            }),
+                          )}
+                        />
                       </label>
                       {options.audio === "replace" && (
                         <>
-                          <select
+                          <Select
                             aria-label={t("studio.video.speech")}
-                            className={field}
                             value={options.audio_clip_id || ""}
-                            onChange={(e) => {
+                            onValueChange={(id) => {
                               setOptions({
                                 ...options,
-                                audio_clip_id: e.target.value || null,
+                                audio_clip_id: id || null,
                                 audio_upload_id: null,
                               });
                               setReplacementName("");
                             }}
-                          >
-                            <option value="">{t("studio.video.speech")}</option>
-                            {audio.map((a) => (
-                              <option key={a.id} value={a.id}>
-                                {a.text.slice(0, 65)}
-                              </option>
-                            ))}
-                          </select>
+                            options={[
+                              { value: "", label: t("studio.video.speech") },
+                              ...audio.map((a) => ({
+                                value: a.id,
+                                label: a.text,
+                                description: `${a.duration.toFixed(1)}s`,
+                              })),
+                            ]}
+                          />
                           <label className="block cursor-pointer rounded-lg border border-border p-2 text-xs">
                             {replacementName || t("studio.video.uploadAudio")}
                             <input
@@ -1147,22 +1152,19 @@ export function VideoStudio({ active }: { active: boolean }) {
                       <div className="flex gap-2">
                         <label className="min-w-0 flex-1 text-xs">
                           {t("studio.video.quality")}
-                          <select
-                            className={`${field} mt-1`}
+                          <Select
+                            className="mt-1"
                             value={options.quality}
-                            onChange={(e) =>
-                              setOptions({
-                                ...options,
-                                quality: e.target.value as VideoEdit["quality"],
-                              })
+                            onValueChange={(quality) =>
+                              setOptions({ ...options, quality })
                             }
-                          >
-                            {["high", "balanced"].map((v) => (
-                              <option key={v} value={v}>
-                                {t(`studio.video.${v}`)}
-                              </option>
-                            ))}
-                          </select>
+                            options={(["high", "balanced"] as const).map(
+                              (value) => ({
+                                value,
+                                label: t(`studio.video.${value}`),
+                              }),
+                            )}
+                          />
                         </label>
                       </div>
                       <p className="text-[11px] text-muted-foreground">
@@ -1334,19 +1336,17 @@ export function VideoStudio({ active }: { active: boolean }) {
                     <span className="text-xs font-medium text-muted-foreground">
                       {t("studio.video.frameSnapshot")}
                     </span>
-                    <select
+                    <Select
+                      size="sm"
+                      className="w-auto min-w-20"
                       aria-label={t("studio.video.frameFormat")}
-                      className="rounded border border-border bg-background px-2 py-1 text-xs"
                       value={frameFormat}
-                      onChange={(e) =>
-                        setFrameFormat(
-                          e.target.value === "jpeg" ? "jpeg" : "png",
-                        )
-                      }
-                    >
-                      <option value="png">PNG</option>
-                      <option value="jpeg">JPEG</option>
-                    </select>
+                      onValueChange={setFrameFormat}
+                      options={[
+                        { value: "png", label: "PNG" },
+                        { value: "jpeg", label: "JPEG" },
+                      ]}
+                    />
                     <Button asChild size="xs" variant="ghost">
                       <a
                         href={`/api/studio/video/assets/${selected.id}/frame?time=${Math.max(0, Math.min(position, selected.duration - 0.001))}&format=${frameFormat}`}

@@ -1,6 +1,6 @@
 import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Sparkles, Loader2, Undo2 } from "lucide-react";
 import { imagesClient } from "@/api/imagesClient";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,8 @@ interface Props {
   disabled: boolean;
   onApply: (prompt: string) => void;
   onBusyChange: (busy: boolean) => void;
+  /** More prompt actions, beside the enhance button. */
+  children?: ReactNode;
 }
 
 export function PromptEnhancer({
@@ -18,6 +20,7 @@ export function PromptEnhancer({
   disabled,
   onApply,
   onBusyChange,
+  children,
 }: Props) {
   const t = useT();
   const [busy, setBusy] = useState(false);
@@ -129,6 +132,7 @@ export function PromptEnhancer({
             {t("images.undoPrompt")}
           </Button>
         )}
+        {children}
       </div>
       {error && (
         <p role="alert" className="text-xs text-danger">

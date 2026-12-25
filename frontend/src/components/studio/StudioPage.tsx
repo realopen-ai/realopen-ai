@@ -40,7 +40,6 @@ import {
   prepareImageModel,
   type ImageConfig,
   type ImageGeneration,
-  type ImageOptions,
   type GenerationInput,
 } from "@/api/imagesClient";
 import { installModuleModels, toggleModule } from "@/api/client";
@@ -58,6 +57,14 @@ import {
   StudioToolbar,
   StudioViewSwitch,
 } from "./StudioFrame";
+import { Select } from "@/components/ui/select";
+import {
+  imageBackendName,
+  imageModelState,
+  recentPromptItems,
+} from "@/lib/studioMedia";
+import { RecentPrompts } from "./MediaPicker";
+import { ModelDot } from "./ModelDot";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -872,6 +879,7 @@ function CreateImages({
       )}
     </section>
   );
+  const promptInput = useRef<HTMLTextAreaElement>(null);
   const modelStatus = (
     <StatusDot
       tone={config?.module_enabled && modelReady ? "success" : "neutral"}
@@ -1038,6 +1046,7 @@ function CreateImages({
               <textarea
                 dir={textDirection(draft.prompt)}
                 id="studio-prompt"
+                ref={promptInput}
                 className={cn(
                   field,
                   "min-h-24 resize-y bg-background/60 leading-relaxed",
@@ -1064,29 +1073,20 @@ function CreateImages({
                   disabled={busy || readingReferences}
                   onApply={(prompt) => patch({ prompt })}
                   onBusyChange={setEnhancingPrompt}
-                />
-              </div>
-              {history.length > 0 && (
-                <select
-                  aria-label={t("images.recentPrompts")}
-                  className={cn(field, "mt-2 h-8 py-0 text-xs")}
-                  value=""
-                  disabled={readingReferences}
-                  onChange={(event) => {
-                    const value = history.find(
-                      (row) => row.id === event.target.value,
-                    );
-                    if (value) patch({ prompt: value.prompt });
-                  }}
                 >
-                  <option value="">{t("images.choosePrompt")}</option>
-                  {history.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.prompt.slice(0, 80)}
-                    </option>
-                  ))}
-                </select>
-              )}
+                  {history.length > 0 && (
+                    <RecentPrompts
+                      items={recentPromptItems(history)}
+                      disabled={readingReferences}
+                      promptRef={promptInput}
+                      onSelect={(id) => {
+                        const value = history.find((row) => row.id === id);
+                        if (value) patch({ prompt: value.prompt });
+                      }}
+                    />
+                  )}
+                </PromptEnhancer>
+              </div>
             </section>
 
             {/* Source, only when the picture starts from another one */}
@@ -1300,14 +1300,12 @@ function CreateImages({
                   </span>
                 </div>
                 <div className="flex gap-1.5">
-                  <select
-                    className={cn(field, "h-9 py-0 text-xs")}
+                  <Select
+                    aria-label={t("images.model")}
                     disabled={!config?.models.length}
                     value={draft.model}
-                    onChange={(event) => {
-                      const value = config?.models.find(
-                        (row) => row.id === event.target.value,
-                      );
+                    onValueChange={(id) => {
+                      const value = config?.models.find((row) => row.id === id);
                       if (value)
                         patch({
                           model: value.id,
@@ -1318,18 +1316,43 @@ function CreateImages({
                           imageMode: !!value.img2img && draft.imageMode,
                         });
                     }}
-                  >
-                    {!model && draft.model && (
-                      <option value={draft.model} disabled>
-                        {draft.model} · {t("images.backendUnavailable")}
-                      </option>
-                    )}
-                    {config?.models.map((value) => (
-                      <option key={value.id} value={value.id}>
-                        {value.title}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      ...(!model && draft.model
+                        ? [
+                            {
+                              value: draft.model,
+                              label: draft.model,
+                              description: t("images.backendUnavailable"),
+                              icon: <ModelDot state="unavailable" />,
+                              disabled: true,
+                            },
+                          ]
+                        : []),
+                      ...(config?.models ?? []).map((value) => {
+                        const state = imageModelState(value);
+                        return {
+                          value: value.id,
+                          label: value.title,
+                          icon: <ModelDot state={state} />,
+                          description: [
+                            t(
+                              state === "ready"
+                                ? "studio.modelInstalled"
+                                : state === "missing"
+                                  ? "images.notInstalled"
+                                  : "images.backendUnavailable",
+                            ),
+                            value.backend && imageBackendName[value.backend],
+                            t("studio.modelMaxSize", {
+                              size: value.max_dimension,
+                            }),
+                          ]
+                            .filter(Boolean)
+                            .join(" · "),
+                        };
+                      }),
+                    ]}
+                  />
                   {model && (!model.installed || !config?.module_enabled) && (
                     <Button
                       type="button"
@@ -1355,23 +1378,6 @@ function CreateImages({
                   >
                     {t("images.selectedModelUnavailable")}
                   </p>
-                )}
-                {model?.backend && (
-                  <details className="text-[11px] text-muted-foreground">
-                    <summary className="cursor-pointer">
-                      {t("studio.modelDetails")}
-                    </summary>
-                    <p className="mt-1">
-                      {t("images.backend")}:{" "}
-                      {
-                        {
-                          ollama: "Ollama",
-                          mlx: "MLX",
-                          diffusers: "Diffusers",
-                        }[model.backend]
-                      }
-                    </p>
-                  </details>
                 )}
                 {model?.unavailable_reason && (
                   <p
@@ -1460,26 +1466,20 @@ function CreateImages({
                 <span className="text-[11.5px] font-medium text-muted-foreground">
                   {t("images.enhancement")}
                 </span>
-                <select
-                  className={cn(field, "h-9 py-0 text-xs")}
+                <Select
                   disabled={!model}
                   value={draft.upscaler}
-                  onChange={(event) =>
-                    patch({
-                      upscaler: event.target.value as ImageOptions["upscaler"],
-                    })
-                  }
-                >
-                  {model?.upscalers.map((value) => (
-                    <option key={value} value={value}>
-                      {value === "none"
+                  onValueChange={(upscaler) => patch({ upscaler })}
+                  options={(model?.upscalers ?? []).map((value) => ({
+                    value,
+                    label:
+                      value === "none"
                         ? t("images.originalOnly")
                         : value === "span"
                           ? "SPAN 4×"
-                          : "RealESRGAN 4×"}
-                    </option>
-                  ))}
-                </select>
+                          : "RealESRGAN 4×",
+                  }))}
+                />
               </label>
 
               <details className="group/advanced overflow-hidden rounded-xl border border-border/60 bg-background/40">
@@ -1497,7 +1497,7 @@ function CreateImages({
                   className="space-y-2 border-t border-border/60 px-2.5 py-2.5"
                 >
                   <label className="block space-y-1 text-[11px] text-muted-foreground">
-                    <span>{t("images.steps")}</span>
+                    <span className="block">{t("images.steps")}</span>
                     <input
                       className={cn(field, "h-9 py-0 text-xs tabular-nums")}
                       type="number"
@@ -1554,19 +1554,15 @@ function CreateImages({
               </details>
               <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                 {t("images.batchCount")}
-                <select
-                  className={cn(field, "w-20 py-1 text-foreground")}
+                <Select
+                  className="w-20"
                   value={batchCount}
-                  onChange={(event) =>
-                    setBatchCount(Number(event.target.value))
-                  }
-                >
-                  {[1, 2, 3, 4].map((count) => (
-                    <option key={count} value={count}>
-                      {count}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={setBatchCount}
+                  options={[1, 2, 3, 4].map((value) => ({
+                    value,
+                    label: String(value),
+                  }))}
+                />
               </label>
               {!model?.multi_reference && !draft.imageMode && (
                 <p className="text-[11px] leading-relaxed text-muted-foreground">

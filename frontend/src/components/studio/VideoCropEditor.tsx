@@ -1,6 +1,7 @@
 import { useRef, useState, type PointerEvent } from "react";
 import type { VideoAsset, VideoCrop } from "@/api/videoClient";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { useT } from "@/store/settingsStore";
 const full: VideoCrop = { x: 0, y: 0, width: 1, height: 1 };
 /** Normalized coordinates keep the export crop independent of display size. */
@@ -69,18 +70,17 @@ export function VideoCropEditor({
     <div className="space-y-2">
       <div className="flex items-center gap-2">
         <label className="text-xs">{t("studio.video.crop")}</label>
-        <select
+        <Select
+          size="sm"
+          className="w-auto min-w-24"
           aria-label={t("studio.video.cropRatio")}
-          className="rounded-md border border-border bg-background p-1 text-xs"
           value={ratio}
-          onChange={(e) => preset(e.target.value)}
-        >
-          {["free", "16:9", "9:16", "1:1", "4:3"].map((r) => (
-            <option key={r} value={r}>
-              {r === "free" ? t("studio.video.free") : r}
-            </option>
-          ))}
-        </select>
+          onValueChange={preset}
+          options={["free", "16:9", "9:16", "1:1", "4:3"].map((value) => ({
+            value,
+            label: value === "free" ? t("studio.video.free") : value,
+          }))}
+        />
         <Button
           size="xs"
           variant="ghost"

@@ -2,6 +2,8 @@ import { errorText } from "@/lib/errorText";
 import { useEffect, useRef } from "react";
 import { ArrowLeft, ArrowRight, Trash2 } from "lucide-react";
 import type { ImageReference, ImageGeneration } from "@/api/imagesClient";
+import { imageItems } from "@/lib/studioMedia";
+import { MediaPicker } from "./MediaPicker";
 import { useT } from "@/store/settingsStore";
 import { Button } from "@/components/ui/button";
 import { FileButton } from "@/components/ui/FileButton";
@@ -163,23 +165,14 @@ export function ReferenceImages({
           />
 
           {history.length > 0 && (
-            <select
-              aria-label={t("images.referenceFromHistory")}
+            <MediaPicker
+              placeholder={t("images.referenceFromHistory")}
               disabled={blocked}
-              className="w-full rounded-lg border border-border bg-background p-2 text-xs"
-              value=""
-              onChange={(e) => {
-                if (e.target.value)
-                  onChange([...value, { generation_id: e.target.value }]);
-              }}
-            >
-              <option value="">{t("images.referenceFromHistory")}</option>
-              {history.map((row) => (
-                <option value={row.id} key={row.id}>
-                  {row.prompt.slice(0, 70)}
-                </option>
-              ))}
-            </select>
+              onSelect={(generation_id) =>
+                onChange([...value, { generation_id }])
+              }
+              items={imageItems(history)}
+            />
           )}
         </>
       )}

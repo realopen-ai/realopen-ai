@@ -52,6 +52,7 @@ import {
   StudioToolbar,
   studioWideColumns,
 } from "./StudioFrame";
+import { Select } from "@/components/ui/select";
 import { useT } from "@/store/settingsStore";
 const field =
   "mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring";
@@ -574,33 +575,25 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                     htmlFor="convert-format"
                   >
                     {t("studio.convert.output")}
-                    <select
+                    <Select
                       id="convert-format"
-                      className={field}
+                      className="mt-2"
                       value={options.format}
-                      onChange={(event) =>
-                        setOptions({
-                          ...options,
-                          format: event.target
-                            .value as ConvertOptions["format"],
-                        })
+                      onValueChange={(format) =>
+                        setOptions({ ...options, format })
                       }
-                    >
-                      {formats.map((item) => (
-                        <option
-                          key={item.id}
-                          value={item.id}
-                          disabled={!item.available}
-                        >
-                          {item.id === "pdf" && source.kind === "document"
+                      options={formats.map((item) => ({
+                        value: item.id,
+                        label:
+                          item.id === "pdf" && source.kind === "document"
                             ? t("studio.convert.compressPdf")
-                            : item.id.toUpperCase()}
-                          {!item.available
-                            ? ` · ${t("studio.convert.unavailable")}`
-                            : ""}
-                        </option>
-                      ))}
-                    </select>
+                            : item.id.toUpperCase(),
+                        description: item.available
+                          ? undefined
+                          : t("studio.convert.unavailable"),
+                        disabled: !item.available,
+                      }))}
+                    />
                   </label>
                   {source.kind === "document" && !compressesPdf && (
                     <label
@@ -608,23 +601,16 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                       htmlFor="convert-dpi"
                     >
                       {t("studio.convert.dpi")}
-                      <select
+                      <Select
                         id="convert-dpi"
-                        className={field}
-                        value={options.dpi}
-                        onChange={(event) =>
-                          setOptions({
-                            ...options,
-                            dpi: Number(event.target.value),
-                          })
-                        }
-                      >
-                        {[72, 150, 300].map((n) => (
-                          <option key={n} value={n}>
-                            {n} dpi
-                          </option>
-                        ))}
-                      </select>
+                        className="mt-2"
+                        value={options.dpi ?? 150}
+                        onValueChange={(dpi) => setOptions({ ...options, dpi })}
+                        options={[72, 150, 300].map((value) => ({
+                          value,
+                          label: `${value} dpi`,
+                        }))}
+                      />
                     </label>
                   )}
                   {takesFrames && (
@@ -633,26 +619,23 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                       htmlFor="convert-frames"
                     >
                       {t("studio.convert.frames")}
-                      <select
+                      <Select
                         id="convert-frames"
-                        className={field}
-                        value={options.frame_every}
-                        onChange={(event) =>
-                          setOptions({
-                            ...options,
-                            frame_every: Number(event.target.value),
-                          })
+                        className="mt-2"
+                        value={options.frame_every ?? 0}
+                        onValueChange={(frame_every) =>
+                          setOptions({ ...options, frame_every })
                         }
-                      >
-                        <option value={0}>
-                          {t("studio.convert.framesOne")}
-                        </option>
-                        {[1, 2, 5, 10, 30, 60].map((n) => (
-                          <option key={n} value={n}>
-                            {t("studio.convert.framesEvery", { seconds: n })}
-                          </option>
-                        ))}
-                      </select>
+                        options={[
+                          { value: 0, label: t("studio.convert.framesOne") },
+                          ...[1, 2, 5, 10, 30, 60].map((value) => ({
+                            value,
+                            label: t("studio.convert.framesEvery", {
+                              seconds: value,
+                            }),
+                          })),
+                        ]}
+                      />
                     </label>
                   )}
                   {(selected?.kind === "image" ||
@@ -664,26 +647,24 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                         htmlFor="convert-size"
                       >
                         {t("studio.convert.size")}
-                        <select
+                        <Select
                           id="convert-size"
-                          className={field}
+                          className="mt-2"
                           value={options.max_edge}
-                          onChange={(event) =>
-                            setOptions({
-                              ...options,
-                              max_edge: Number(event.target.value),
-                            })
+                          onValueChange={(max_edge) =>
+                            setOptions({ ...options, max_edge })
                           }
-                        >
-                          <option value={0}>
-                            {t("studio.convert.originalSize")}
-                          </option>
-                          {[640, 1280, 1920, 2560, 3840].map((n) => (
-                            <option key={n} value={n}>
-                              {n}px
-                            </option>
-                          ))}
-                        </select>
+                          options={[
+                            {
+                              value: 0,
+                              label: t("studio.convert.originalSize"),
+                            },
+                            ...[640, 1280, 1920, 2560, 3840].map((value) => ({
+                              value,
+                              label: `${value}px`,
+                            })),
+                          ]}
+                        />
                       </label>
                     )}
                   {(["jpeg", "webp", "mp4", "webm"].includes(options.format) ||
@@ -693,35 +674,35 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                       htmlFor="convert-quality"
                     >
                       {t("studio.convert.quality")}
-                      <select
+                      <Select
                         id="convert-quality"
-                        className={field}
+                        className="mt-2"
                         value={targetMb == null ? options.quality : "target"}
-                        onChange={(event) =>
+                        onValueChange={(quality) =>
                           setOptions(
-                            event.target.value === "target"
+                            quality === "target"
                               ? { ...options, target_mb: 10 }
-                              : {
-                                  ...options,
-                                  target_mb: null,
-                                  quality: event.target
-                                    .value as ConvertOptions["quality"],
-                                },
+                              : { ...options, target_mb: null, quality },
                           )
                         }
-                      >
-                        {(["small", "balanced", "high"] as const).map((q) => (
-                          <option key={q} value={q}>
-                            {t(`studio.convert.quality.${q}`)}
-                          </option>
-                        ))}
-                        {supportsTargetSize(options.format, source) &&
-                          !(takesFrames && options.frame_every) && (
-                            <option value="target">
-                              {t("studio.convert.quality.target")}
-                            </option>
-                          )}
-                      </select>
+                        options={[
+                          ...(["small", "balanced", "high"] as const).map(
+                            (value) => ({
+                              value,
+                              label: t(`studio.convert.quality.${value}`),
+                            }),
+                          ),
+                          ...(supportsTargetSize(options.format, source) &&
+                          !(takesFrames && options.frame_every)
+                            ? [
+                                {
+                                  value: "target" as const,
+                                  label: t("studio.convert.quality.target"),
+                                },
+                              ]
+                            : []),
+                        ]}
+                      />
                     </label>
                   )}
                   {supportsTargetSize(options.format, source) &&
@@ -763,23 +744,18 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                         htmlFor="convert-bitrate"
                       >
                         {t("studio.convert.bitrate")}
-                        <select
+                        <Select
                           id="convert-bitrate"
-                          className={field}
+                          className="mt-2"
                           value={options.bitrate}
-                          onChange={(event) =>
-                            setOptions({
-                              ...options,
-                              bitrate: Number(event.target.value),
-                            })
+                          onValueChange={(bitrate) =>
+                            setOptions({ ...options, bitrate })
                           }
-                        >
-                          {[128, 192, 320].map((n) => (
-                            <option key={n} value={n}>
-                              {n} kbps
-                            </option>
-                          ))}
-                        </select>
+                          options={[128, 192, 320].map((value) => ({
+                            value,
+                            label: `${value} kbps`,
+                          }))}
+                        />
                       </label>
                     )}
                   {options.format === "gif" && (
@@ -789,23 +765,18 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                         htmlFor="convert-fps"
                       >
                         {t("studio.convert.fps")}
-                        <select
+                        <Select
                           id="convert-fps"
-                          className={field}
+                          className="mt-2"
                           value={options.fps}
-                          onChange={(event) =>
-                            setOptions({
-                              ...options,
-                              fps: Number(event.target.value),
-                            })
+                          onValueChange={(fps) =>
+                            setOptions({ ...options, fps })
                           }
-                        >
-                          {[8, 12, 24].map((n) => (
-                            <option key={n} value={n}>
-                              {n} fps
-                            </option>
-                          ))}
-                        </select>
+                          options={[8, 12, 24].map((value) => ({
+                            value,
+                            label: `${value} fps`,
+                          }))}
+                        />
                       </label>
                       {!trimEnabled && (
                         <label

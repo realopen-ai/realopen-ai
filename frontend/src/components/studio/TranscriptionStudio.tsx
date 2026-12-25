@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import {
   studioColumns,
   StudioError,
@@ -260,34 +261,32 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
               </p>
             )}
             <label className="block space-y-1 text-xs">
-              <span>{t("transcribe.savedClip")}</span>
-              <select
-                className="w-full rounded-lg border border-border bg-background p-2"
+              <span className="block">{t("transcribe.savedClip")}</span>
+              <Select
                 value={source}
                 disabled={busy}
-                onChange={(e) => {
-                  setSource(e.target.value);
+                onValueChange={(value) => {
+                  setSource(value);
                   setFile(null);
                 }}
-              >
-                <option value="">{t("transcribe.chooseClip")}</option>
-                <optgroup label={t("studio.audio")}>
-                  {audio.map((a) => (
-                    <option key={a.id} value={`audio:${a.id}`}>
-                      {a.text.slice(0, 65)}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label={t("studio.video")}>
-                  {video
+                options={[
+                  { value: "", label: t("transcribe.chooseClip") },
+                  ...audio.map((a) => ({
+                    value: `audio:${a.id}`,
+                    label: a.text,
+                    description: `${a.duration.toFixed(1)}s`,
+                    group: t("studio.audio"),
+                  })),
+                  ...video
                     .filter((v) => v.audio)
-                    .map((v) => (
-                      <option key={v.id} value={`video:${v.id}`}>
-                        {v.name}
-                      </option>
-                    ))}
-                </optgroup>
-              </select>
+                    .map((v) => ({
+                      value: `video:${v.id}`,
+                      label: v.name,
+                      description: `${v.duration.toFixed(1)}s`,
+                      group: t("studio.video"),
+                    })),
+                ]}
+              />
             </label>
             {more && (
               <Button
@@ -335,7 +334,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
             </label>
             {!alignmentRequired && (
               <label className="block space-y-1 text-xs">
-                <span>{t("speechLanguage.label")}</span>
+                <span className="block">{t("speechLanguage.label")}</span>
                 <SpeechLanguageSelect
                   value={language}
                   onValueChange={setLanguage}
@@ -347,50 +346,32 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
             {withSubtitles && (
               <div className="space-y-3 rounded-lg border border-border p-3 text-xs">
                 <label className="block space-y-1">
-                  <span>{t("subtitles.timingMethod")}</span>
-                  <select
+                  <span className="block">{t("subtitles.timingMethod")}</span>
+                  <Select
                     value={timingMethod}
                     disabled={busy}
-                    className="w-full rounded-lg border border-border bg-background p-2"
-                    onChange={(event) =>
-                      setTimingMethod(
-                        event.target.value === "aligned"
-                          ? "aligned"
-                          : "estimated",
-                      )
-                    }
-                  >
-                    <option value="aligned">
-                      {t("subtitles.wordAligned")}
-                    </option>
-                    <option value="estimated">
-                      {t("subtitles.estimated")}
-                    </option>
-                  </select>
+                    onValueChange={setTimingMethod}
+                    options={[
+                      { value: "aligned", label: t("subtitles.wordAligned") },
+                      { value: "estimated", label: t("subtitles.estimated") },
+                    ]}
+                  />
                 </label>
                 {alignmentRequired && (
                   <>
                     <label className="block space-y-1">
-                      <span>{t("subtitles.language")}</span>
-                      <select
+                      <span className="block">{t("subtitles.language")}</span>
+                      <Select
                         value={alignmentLanguage}
                         disabled={busy}
-                        className="w-full rounded-lg border border-border bg-background p-2"
-                        onChange={(event) =>
-                          setAlignmentLanguage(event.target.value)
-                        }
-                      >
-                        <option value="">
-                          {t("subtitles.chooseLanguage")}
-                        </option>
-                        {(config?.alignment?.languages ?? []).map(
-                          (language) => (
-                            <option key={language} value={language}>
-                              {language}
-                            </option>
+                        onValueChange={setAlignmentLanguage}
+                        options={[
+                          { value: "", label: t("subtitles.chooseLanguage") },
+                          ...(config?.alignment?.languages ?? []).map(
+                            (value) => ({ value, label: value }),
                           ),
-                        )}
-                      </select>
+                        ]}
+                      />
                     </label>
                     <p className="text-[11px] text-muted-foreground">
                       {t("subtitles.languageHelp")}

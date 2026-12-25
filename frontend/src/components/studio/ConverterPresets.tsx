@@ -11,6 +11,7 @@ import {
   type ConverterPreset,
   type PresetOptions,
 } from "@/lib/converterPresets";
+import { Select } from "@/components/ui/select";
 import { useT } from "@/store/settingsStore";
 
 const field =
@@ -57,29 +58,24 @@ export function ConverterPresets({
     <div className="space-y-2 text-xs">
       {presets.length > 0 && (
         <div className="flex items-center gap-2">
-          <select
+          <Select
             aria-label={t("studio.convert.presets")}
-            className={field}
+            className="w-auto flex-1"
             value={current?.name ?? ""}
-            onChange={(event) => {
-              const preset = presets.find(
-                (item) => item.name === event.target.value,
-              );
+            onValueChange={(name) => {
+              const preset = presets.find((item) => item.name === name);
               setChosen(preset?.name ?? "");
               if (preset) onApply(preset.options);
             }}
-          >
-            <option value="">{t("studio.convert.presets.choose")}</option>
-            {presets.map((item) => (
-              <option
-                key={item.name}
-                value={item.name}
-                disabled={!formats.includes(item.options.format)}
-              >
-                {item.name} · {item.options.format.toUpperCase()}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: t("studio.convert.presets.choose") },
+              ...presets.map((item) => ({
+                value: item.name,
+                label: `${item.name} · ${item.options.format.toUpperCase()}`,
+                disabled: !formats.includes(item.options.format),
+              })),
+            ]}
+          />
           {current && (
             <Button
               type="button"

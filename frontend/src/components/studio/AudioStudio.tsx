@@ -30,6 +30,7 @@ import {
   StudioToolbar,
   StudioViewSwitch,
 } from "./StudioFrame";
+import { Select } from "@/components/ui/select";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
@@ -252,19 +253,16 @@ function SpeechStudio({
             <label htmlFor="studio-voice" className="block text-sm font-medium">
               {t("studio.voice")}
             </label>
-            <select
+            <Select
               id="studio-voice"
               value={voice}
-              onChange={(event) => setVoice(event.target.value)}
+              onValueChange={setVoice}
               disabled={loading}
-              className="w-full rounded-lg border border-border bg-background p-2 text-sm"
-            >
-              {voices.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
+              options={voices.map((item) => ({
+                value: item.id,
+                label: item.name,
+              }))}
+            />
             <VoicePreview
               voice={voice}
               active={pageActive}

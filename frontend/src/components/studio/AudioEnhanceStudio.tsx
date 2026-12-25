@@ -17,6 +17,7 @@ import {
   StudioScroll,
   studioWideColumns,
 } from "./StudioFrame";
+import { Select } from "@/components/ui/select";
 import { useT } from "@/store/settingsStore";
 import { AudioExportMenu } from "./AudioExportMenu";
 
@@ -24,8 +25,6 @@ const noiseLevels = ["off", "light", "medium", "strong"] as const;
 const pauseLengths = ["off", "natural", "tight"] as const;
 const panel =
   "min-w-0 space-y-4 rounded-2xl border border-border/70 bg-card p-4";
-const select =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm";
 
 function Comparison({
   clip,
@@ -251,23 +250,23 @@ export function AudioEnhanceStudio() {
               </p>
             </div>
             <label className="block space-y-1.5 text-sm">
-              <span>{t("transcribe.savedClip")}</span>
-              <select
-                className={select}
+              <span className="block">{t("transcribe.savedClip")}</span>
+              <Select
                 value={sourceId}
-                onChange={(event) => {
-                  setSourceId(event.currentTarget.value);
+                onValueChange={(id) => {
+                  setSourceId(id);
                   setFile(null);
                   if (input.current) input.current.value = "";
                 }}
-              >
-                <option value="">{t("transcribe.chooseClip")}</option>
-                {clips.map((clip) => (
-                  <option key={clip.id} value={clip.id}>
-                    {clip.text}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: t("transcribe.chooseClip") },
+                  ...clips.map((clip) => ({
+                    value: clip.id,
+                    label: clip.text,
+                    description: `${clip.duration.toFixed(1)}s`,
+                  })),
+                ]}
+              />
             </label>
             {(more || libraryError) && (
               <Button
@@ -291,23 +290,15 @@ export function AudioEnhanceStudio() {
               </Button>
             )}
             <label className="block space-y-1.5 text-sm">
-              <span>{t("enhance.noiseReduction")}</span>
-              <select
-                className={select}
+              <span className="block">{t("enhance.noiseReduction")}</span>
+              <Select
                 value={noise}
-                onChange={(event) => {
-                  const value = noiseLevels.find(
-                    (level) => level === event.target.value,
-                  );
-                  if (value) setNoise(value);
-                }}
-              >
-                {noiseLevels.map((level) => (
-                  <option key={level} value={level}>
-                    {t(`enhance.noise.${level}`)}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setNoise}
+                options={noiseLevels.map((value) => ({
+                  value,
+                  label: t(`enhance.noise.${value}`),
+                }))}
+              />
             </label>
             <label className="flex items-center gap-2 text-sm">
               <input
@@ -318,23 +309,15 @@ export function AudioEnhanceStudio() {
               {t("enhance.normalize")}
             </label>
             <label className="block space-y-1.5 text-sm">
-              <span>{t("enhance.pauses")}</span>
-              <select
-                className={select}
+              <span className="block">{t("enhance.pauses")}</span>
+              <Select
                 value={pauses}
-                onChange={(event) => {
-                  const value = pauseLengths.find(
-                    (length) => length === event.target.value,
-                  );
-                  if (value) setPauses(value);
-                }}
-              >
-                {pauseLengths.map((length) => (
-                  <option key={length} value={length}>
-                    {t(`enhance.pauses.${length}`)}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setPauses}
+                options={pauseLengths.map((value) => ({
+                  value,
+                  label: t(`enhance.pauses.${value}`),
+                }))}
+              />
               {pauses !== "off" && (
                 <span className="block text-xs text-muted-foreground">
                   {t("enhance.pausesHint")}
