@@ -844,3 +844,33 @@ def test_text_that_looks_like_a_missing_bracket_is_kept():
         question,
         {"prompt": "p", "options": ["a", "b"]},
     ]
+
+
+def test_a_forgotten_closing_bracket_is_put_back():
+    text = _quiz_text(r'["[6, 7]", "a \"b\", c"')
+    (question,) = normalize_structured_arguments(text, QUESTIONS_SCHEMA)
+    assert question["options"] == ["[6, 7]", 'a "b", c']
+    assert question["correct_option"] == 0
+
+
+def test_line_breaks_inside_a_text_are_accepted():
+    text = _quiz_text('["a", "b"]').replace("Say", "Say\n")
+    (question,) = normalize_structured_arguments(text, QUESTIONS_SCHEMA)
+    assert question["prompt"] == 'Say\n "hi", [ok]?'
+
+
+@pytest.mark.parametrize(
+    ("options", "correct", "result"),
+    [
+        (["a view\n a copy\n\nnothing"], 2, ["a view", "a copy", "nothing"]),
+        (["a view\na copy"], 2, None),  # the marked answer does not exist
+        (["1. a view\n2. a copy"], 1, None),  # counted from 0 or from 1?
+        (["```\na\n```"], 0, None),
+        (["one"], 0, None),
+        (["a\nb", "c"], 0, None),
+    ],
+)
+def test_options_joined_into_one_are_split(options, correct, result):
+    question = {"type": "multiple_choice", "options": options, "correct_option": correct}
+    (found,) = CreateQuizTool().normalize_arguments({"questions": [question]})["questions"]
+    assert found["options"] == (result or options)

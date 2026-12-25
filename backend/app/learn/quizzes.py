@@ -94,6 +94,26 @@ QUESTION_SCHEMA = {
 _LABELED_LINE_RE = re.compile(r"\s*(?:[-*]\s+)?\(?[A-Fa-f1-6][).:]\s*(.+?)\s*")
 
 
+def split_joined_options(question: dict) -> dict:
+    """The question with one option per line, when all were written as a single one."""
+    options = question.get("options")
+    if question.get("type") != "multiple_choice" or not isinstance(options, list):
+        return question
+    if len(options) != 1 or not isinstance(options[0], str) or "```" in options[0]:
+        return question
+    lines = [line.strip() for line in options[0].splitlines() if line.strip()]
+    correct = question.get("correct_option")
+    # Numbered lines are counted from 1, so the marked answer would be unsure.
+    if (
+        not 2 <= len(lines) <= 6
+        or type(correct) is not int
+        or not 0 <= correct < len(lines)
+        or any(_LABELED_LINE_RE.fullmatch(line) for line in lines)
+    ):
+        return question
+    return {**question, "options": lines}
+
+
 def without_repeated_options(prompt: str, options: list[str]) -> str:
     """The question without its last lines, when these repeat every option in order."""
     lines = prompt.rstrip().split("\n")
