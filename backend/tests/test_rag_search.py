@@ -405,3 +405,19 @@ async def test_the_right_words_win_over_a_slightly_closer_vector(mock_db):
     with patch("app.services.retrieval.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
         found = await rag.search_documents(mock_db, "amiodarone")
     assert [source.document_filename for source in found] == ["named.pdf", "near.pdf", "far.pdf"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("passages", "kept"), [(10, 3), (40, 5)])
+async def test_a_long_document_gives_more_passages(mock_db, passages, kept):
+    book, note = uuid.uuid4(), uuid.uuid4()
+    vectors = MagicMock()
+    vectors.all.return_value = [
+        *(_make_row(distance=0.1, doc_id=book, filename="book.pdf") for _ in range(passages)),
+        *(_make_row(distance=0.2, doc_id=note, filename="note.txt") for _ in range(5)),
+    ]
+    mock_db.execute.side_effect = [vectors, []]
+    with patch("app.services.retrieval.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
+        found = await rag.search_documents(mock_db, "query")
+    names = [source.document_filename for source in found]
+    assert names == ["book.pdf"] * kept + ["note.txt"] * 3
