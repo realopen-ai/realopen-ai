@@ -138,7 +138,7 @@ export function TrimFilmstrip({
           ) : (
             <>
               <Film className="size-4" />
-              <span className="text-[10px]">
+              <span className="text-[11px]">
                 {t("studio.trim.framesUnavailable")}
               </span>
             </>

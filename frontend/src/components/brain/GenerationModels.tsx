@@ -2,7 +2,7 @@ import { jobText } from "@/lib/jobText";
 import { errorText } from "@/lib/errorText";
 import { useChatStore } from "@/store/chatStore";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Film, Image as ImageIcon, Loader2 } from "lucide-react";
+import { Film, Image as ImageIcon, Loader2, Settings } from "lucide-react";
 import { installModuleModels } from "@/api/client";
 import {
   fetchGenerationModels,
@@ -122,14 +122,21 @@ export function GenerationModels({
         </p>
       </div>
       {error && (
-        <p role="alert" className="text-xs text-destructive">
+        <p role="alert" className="text-xs text-danger">
           {error}
         </p>
       )}
       {!groups && !error && (
-        <p role="status" className="text-xs text-muted-foreground">
-          {t("models.generation.loading")}
-        </p>
+        <div role="status" className="space-y-3">
+          <span className="sr-only">{t("models.generation.loading")}</span>
+          {[0, 1].map((index) => (
+            <div
+              key={index}
+              aria-hidden="true"
+              className="h-30 rounded-xl border border-border bg-card motion-safe:animate-pulse"
+            />
+          ))}
+        </div>
       )}
       {groups?.map((group) => (
         <div key={group.kind} className="rounded-xl border border-border">
@@ -147,8 +154,11 @@ export function GenerationModels({
                 {t("models.generation.disabled")}
               </span>
             )}
-            <button
-              className="ms-auto text-xs text-muted-foreground hover:underline"
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="ms-auto"
               onClick={() =>
                 window.dispatchEvent(
                   new CustomEvent("realopen-open-settings", {
@@ -157,11 +167,12 @@ export function GenerationModels({
                 )
               }
             >
+              <Settings />
               {t("models.generation.settings")}
-            </button>
+            </Button>
           </div>
           {group.error && (
-            <p role="status" className="px-4 pb-3 text-xs text-amber-500">
+            <p role="status" className="px-4 pb-3 text-xs text-warning">
               {errorText(group.error)}
             </p>
           )}
@@ -227,7 +238,7 @@ export function GenerationModels({
                 ) : (
                   <>
                     <span
-                      className={`text-xs ${model.available ? "text-emerald-500" : "text-muted-foreground"}`}
+                      className={`text-xs ${model.available ? "text-success" : "text-muted-foreground"}`}
                     >
                       {t(
                         model.available

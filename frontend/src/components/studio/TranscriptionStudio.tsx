@@ -1,10 +1,24 @@
+import { Select } from "@/components/ui/select";
+import {
+  studioColumns,
+  StudioError,
+  studioPanelTitle,
+  StudioScroll,
+} from "./StudioFrame";
 import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { SubtitleEditor } from "./SubtitleEditor";
 import { useSearchParams } from "react-router-dom";
 import { transcriptionQueue } from "@/lib/transcriptionQueue";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { FileText, Loader2, Upload, Trash2, Download } from "lucide-react";
+import {
+  FileText,
+  Loader2,
+  Upload,
+  Trash2,
+  Download,
+  Settings,
+} from "lucide-react";
 import {
   transcriptionClient as client,
   transcriptionPending,
@@ -200,508 +214,466 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
     : { language: spokenLanguage(language) };
   const media = preview || chosenAudio?.audio_url || chosenVideo?.media_url;
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-360 space-y-3 px-4 py-4 sm:px-6">
-        {error && (
-          <p
-            role="alert"
-            className="rounded-xl border border-danger/30 p-3 text-xs text-danger"
-          >
-            {error}
-          </p>
-        )}
-        <div className="grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_220px]">
-          <div className="space-y-3">
-            <section className="space-y-3 rounded-xl border border-border bg-card p-4">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-medium">
-                  {t("transcribe.source")}
-                </h3>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() =>
-                    void action(async () => {
-                      setConfig(await client.config());
-                      await sources(true);
-                    })
-                  }
-                >
-                  {t("studio.refresh")}
-                </Button>
-              </div>
-              <input
-                ref={input}
-                type="file"
-                accept="audio/*,video/*"
-                className="hidden"
-                disabled={busy}
-                onChange={(e) => {
-                  const value = e.target.files?.[0];
-                  e.target.value = "";
-                  if (!value) return;
-                  if (value.size > 100 * 1024 ** 2) {
-                    setError(t("transcribe.uploadLimit"));
-                    return;
-                  }
-                  setFile(value);
-                  setSource("");
-                }}
-              />
+    <StudioScroll>
+      {error && <StudioError>{error}</StudioError>}
+      <div className={studioColumns}>
+        <div className="space-y-3">
+          <section className="space-y-3 rounded-2xl border border-border/70 bg-card p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className={studioPanelTitle}>{t("transcribe.source")}</h3>
               <Button
-                variant="outline"
-                className="w-full"
+                size="xs"
+                variant="ghost"
                 disabled={busy}
-                onClick={() => input.current?.click()}
-              >
-                <Upload />
-                {t("transcribe.upload")}
-              </Button>
-              {file && (
-                <p className="truncate text-xs" title={file.name}>
-                  {file.name}
-                </p>
-              )}
-              <label className="block space-y-1 text-xs">
-                <span>{t("transcribe.savedClip")}</span>
-                <select
-                  className="w-full rounded-lg border border-border bg-background p-2"
-                  value={source}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setSource(e.target.value);
-                    setFile(null);
-                  }}
-                >
-                  <option value="">{t("transcribe.chooseClip")}</option>
-                  <optgroup label={t("studio.audio")}>
-                    {audio.map((a) => (
-                      <option key={a.id} value={`audio:${a.id}`}>
-                        {a.text.slice(0, 65)}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label={t("studio.video")}>
-                    {video
-                      .filter((v) => v.audio)
-                      .map((v) => (
-                        <option key={v.id} value={`video:${v.id}`}>
-                          {v.name}
-                        </option>
-                      ))}
-                  </optgroup>
-                </select>
-              </label>
-              {more && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => void action(() => sources())}
-                >
-                  {t("transcribe.moreClips")}
-                </Button>
-              )}
-              <p className="text-[11px] text-muted-foreground">
-                {t("transcribe.uploadLimit")}
-              </p>
-              {!config?.ready && (
-                <div className="space-y-1 text-xs text-muted-foreground">
-                  <p>{t("transcribe.unavailable")}</p>
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    onClick={() =>
-                      window.dispatchEvent(
-                        new CustomEvent("realopen-open-settings", {
-                          detail: "voice",
-                        }),
-                      )
-                    }
-                  >
-                    {t("settings.voice.openSettings")}
-                  </Button>
-                </div>
-              )}
-              <label className="flex items-start gap-2 text-xs">
-                <input
-                  type="checkbox"
-                  checked={withSubtitles}
-                  disabled={busy}
-                  onChange={(event) => setWithSubtitles(event.target.checked)}
-                />
-                <span>
-                  {t("subtitles.generate")}
-                  <span className="mt-1 block text-[11px] text-muted-foreground">
-                    {t("subtitles.generationHelp")}
-                  </span>
-                </span>
-              </label>
-              {!alignmentRequired && (
-                <label className="block space-y-1 text-xs">
-                  <span>{t("speechLanguage.label")}</span>
-                  <SpeechLanguageSelect
-                    value={language}
-                    onValueChange={setLanguage}
-                    disabled={busy}
-                    className="w-full rounded-lg border border-border bg-background p-2"
-                  />
-                </label>
-              )}
-              {withSubtitles && (
-                <div className="space-y-3 rounded-lg border border-border p-3 text-xs">
-                  <label className="block space-y-1">
-                    <span>{t("subtitles.timingMethod")}</span>
-                    <select
-                      value={timingMethod}
-                      disabled={busy}
-                      className="w-full rounded-lg border border-border bg-background p-2"
-                      onChange={(event) =>
-                        setTimingMethod(
-                          event.target.value === "aligned"
-                            ? "aligned"
-                            : "estimated",
-                        )
-                      }
-                    >
-                      <option value="aligned">
-                        {t("subtitles.wordAligned")}
-                      </option>
-                      <option value="estimated">
-                        {t("subtitles.estimated")}
-                      </option>
-                    </select>
-                  </label>
-                  {alignmentRequired && (
-                    <>
-                      <label className="block space-y-1">
-                        <span>{t("subtitles.language")}</span>
-                        <select
-                          value={alignmentLanguage}
-                          disabled={busy}
-                          className="w-full rounded-lg border border-border bg-background p-2"
-                          onChange={(event) =>
-                            setAlignmentLanguage(event.target.value)
-                          }
-                        >
-                          <option value="">
-                            {t("subtitles.chooseLanguage")}
-                          </option>
-                          {(config?.alignment?.languages ?? []).map(
-                            (language) => (
-                              <option key={language} value={language}>
-                                {language}
-                              </option>
-                            ),
-                          )}
-                        </select>
-                      </label>
-                      <p className="text-[11px] text-muted-foreground">
-                        {t("subtitles.languageHelp")}
-                      </p>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span>
-                          Qwen3-ForcedAligner
-                          {config?.alignment?.label
-                            ? ` · ${config.alignment.label}`
-                            : ""}
-                        </span>
-                        {config?.alignment?.eligible &&
-                          !config.alignment.installed && (
-                            <Button
-                              size="xs"
-                              variant="outline"
-                              disabled={busy}
-                              onClick={() =>
-                                void action(async () => {
-                                  const controller = new AbortController();
-                                  installation.current = controller;
-                                  setInstallStatus(t("subtitles.installing"));
-                                  try {
-                                    await client.installAlignment(
-                                      setInstallStatus,
-                                      controller.signal,
-                                    );
-                                    setConfig(await client.config());
-                                  } finally {
-                                    installation.current = null;
-                                    setInstallStatus("");
-                                  }
-                                })
-                              }
-                            >
-                              {t("subtitles.install")}
-                            </Button>
-                          )}
-                      </div>
-                      <p
-                        role="status"
-                        className="text-[11px] text-muted-foreground"
-                      >
-                        {installStatus ||
-                          (!config?.alignment?.eligible
-                            ? t("subtitles.unsupportedHardware")
-                            : config.alignment.installed
-                              ? t("subtitles.ready")
-                              : t("subtitles.installHelp"))}
-                      </p>
-                    </>
-                  )}
-                </div>
-              )}
-              <Button
-                className="w-full"
-                disabled={
-                  busy ||
-                  !config?.ready ||
-                  (alignmentRequired &&
-                    (!config?.alignment?.eligible ||
-                      !config.alignment.installed ||
-                      !alignmentLanguage)) ||
-                  (!file && !source) ||
-                  pending.length >= 8
-                }
                 onClick={() =>
                   void action(async () => {
-                    if (
-                      dirty &&
-                      !(await confirmDialog(t("transcribe.discard")))
-                    )
-                      return;
-                    const job = file
-                      ? await client.upload(
-                          file,
-                          withSubtitles,
-                          subtitleOptions,
-                        )
-                      : await client.create(
-                          chosenAudio
-                            ? {
-                                audio_id: chosenAudio.id,
-                                subtitles: withSubtitles,
-                                ...subtitleOptions,
-                              }
-                            : {
-                                video_id: chosenVideo!.id,
-                                subtitles: withSubtitles,
-                                ...subtitleOptions,
-                              },
-                        );
-                    if (selected) unsavedTranscripts.delete(selected.id);
-                    selection.current = job.id;
-                    completed.current = null;
-                    setSelected(job);
-                    setText("");
-                    const next = new URLSearchParams(params);
-                    next.set("transcript", job.id);
-                    setParams(next, { replace: true });
-                    await transcriptionQueue.refresh();
+                    setConfig(await client.config());
+                    await sources(true);
                   })
                 }
               >
-                {busy ? <Loader2 className="animate-spin" /> : <FileText />}
-                {t(
-                  pending.length
-                    ? "studio.video.addToQueue"
-                    : "transcribe.start",
-                )}
+                {t("studio.refresh")}
               </Button>
-            </section>
-            {media &&
-              !(
-                selected?.subtitles &&
-                selected.state === "completed" &&
-                selected.preview_url
-              ) && (
-                <section className="rounded-xl border border-border bg-card p-3">
-                  {chosenVideo || file?.type.startsWith("video/") ? (
-                    <VideoPlayer
-                      src={media}
-                      label={file?.name || chosenVideo?.name || ""}
-                      shortcutsEnabled={active}
-                    />
-                  ) : (
-                    <AudioPlayer
-                      src={media}
-                      label={file?.name || chosenAudio?.text || ""}
-                      shortcutsEnabled={active}
-                    />
-                  )}
-                </section>
-              )}
-          </div>
-          <section className="space-y-3 rounded-xl border border-border bg-card p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-medium">
-                {t("transcribe.transcript")}
-              </h3>
-              {selected && (
-                <span className="text-xs text-muted-foreground">
-                  {Math.round(selected.duration)}s
-                </span>
-              )}
             </div>
-            <p className="text-xs text-muted-foreground">
-              {selected
-                ? transcriptionPending(selected)
-                  ? t("transcribe.processing")
-                  : jobText(selected.message)
-                : t("transcribe.empty")}
-            </p>
-            {selected && transcriptionPending(selected) && (
-              <>
-                <progress
-                  className="h-1 w-full"
-                  max={100}
-                  value={selected.percent}
-                  aria-label={t("transcribe.progress")}
-                />
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  disabled={selected.state === "cancelling"}
-                  onClick={() =>
-                    void action(async () => {
-                      setSelected(await client.cancel(selected.id));
-                    })
-                  }
-                >
-                  {t("common.cancel")}
-                </Button>
-              </>
-            )}
-            {selected?.state === "completed" && selected.subtitles && (
-              <SubtitleEditor
-                key={selected.id}
-                transcript={selected}
-                active={active}
-                onDirty={setSubtitleDirty}
-                onSaved={(value) => {
-                  // Another transcript may have been opened during the save.
-                  if (selection.current !== value.id) return;
-                  setSelected(value);
-                  setText(value.text ?? "");
-                  setSubtitleDirty(false);
-                }}
-              />
-            )}
-            <textarea
-              dir={textDirection(text)}
-              readOnly={!!selected?.subtitles}
-              aria-label={t("transcribe.transcript")}
-              className="min-h-80 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm leading-relaxed"
-              value={text}
-              maxLength={1000000}
-              disabled={selected?.state !== "completed" || busy}
-              onChange={(e) => setText(e.target.value)}
+            <input
+              ref={input}
+              type="file"
+              accept="audio/*,video/*"
+              className="hidden"
+              disabled={busy}
+              onChange={(e) => {
+                const value = e.target.files?.[0];
+                e.target.value = "";
+                if (!value) return;
+                if (value.size > 100 * 1024 ** 2) {
+                  setError(t("transcribe.uploadLimit"));
+                  return;
+                }
+                setFile(value);
+                setSource("");
+              }}
             />
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                size="sm"
-                disabled={!dirty || busy || !!selected?.subtitles}
-                onClick={() =>
-                  void action(async () => {
-                    if (selected)
-                      setSelected(await client.save(selected.id, text));
-                  })
-                }
-              >
-                {t("transcribe.save")}
-              </Button>
-              {(["txt", "json"] as const).map((format) => (
-                <Button
-                  key={format}
-                  size="sm"
-                  variant="outline"
-                  disabled={selected?.state !== "completed" || dirty || busy}
-                  asChild
-                >
-                  <a
-                    href={
-                      selected?.state === "completed" && !dirty
-                        ? client.exportUrl(selected.id, format)
-                        : undefined
-                    }
-                    download
-                    onClick={(e) => {
-                      if (dirty || busy || selected?.state !== "completed")
-                        e.preventDefault();
-                    }}
-                  >
-                    <Download />
-                    {format.toUpperCase()}
-                  </a>
-                </Button>
-              ))}
-            </div>
-            {dirty && (
-              <p role="status" className="text-xs text-muted-foreground">
-                {t("transcribe.saveBeforeExport")}
+            <Button
+              variant="outline"
+              className="w-full"
+              disabled={busy}
+              onClick={() => input.current?.click()}
+            >
+              <Upload />
+              {t("transcribe.upload")}
+            </Button>
+            {file && (
+              <p className="truncate text-xs" title={file.name}>
+                {file.name}
               </p>
+            )}
+            <label className="block space-y-1 text-xs">
+              <span className="block">{t("transcribe.savedClip")}</span>
+              <Select
+                value={source}
+                disabled={busy}
+                onValueChange={(value) => {
+                  setSource(value);
+                  setFile(null);
+                }}
+                options={[
+                  { value: "", label: t("transcribe.chooseClip") },
+                  ...audio.map((a) => ({
+                    value: `audio:${a.id}`,
+                    label: a.text,
+                    description: `${a.duration.toFixed(1)}s`,
+                    group: t("studio.audio"),
+                  })),
+                  ...video
+                    .filter((v) => v.audio)
+                    .map((v) => ({
+                      value: `video:${v.id}`,
+                      label: v.name,
+                      description: `${v.duration.toFixed(1)}s`,
+                      group: t("studio.video"),
+                    })),
+                ]}
+              />
+            </label>
+            {more && (
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => void action(() => sources())}
+              >
+                {t("transcribe.moreClips")}
+              </Button>
             )}
             <p className="text-[11px] text-muted-foreground">
-              {t(
-                selected?.subtitles
-                  ? "subtitles.transcriptHelp"
-                  : "transcribe.timingNote",
-              )}
+              {t("transcribe.uploadLimit")}
             </p>
-          </section>
-          <section className="space-y-2 rounded-xl border border-border bg-card p-3 xl:max-h-[70vh] xl:overflow-y-auto">
-            <h3 className="text-sm font-medium">{t("transcribe.history")}</h3>
-            {jobs.map((job) => (
-              <div
-                key={job.id}
-                className="flex items-center gap-1 rounded-lg border border-border p-2"
-              >
-                <button
-                  className="min-w-0 flex-1 text-start text-xs"
-                  disabled={busy}
-                  onClick={() => void action(() => choose(job))}
+            {!config?.ready && (
+              <div className="space-y-2 pb-1 text-xs text-muted-foreground">
+                <p>{t("transcribe.unavailable")}</p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    window.dispatchEvent(
+                      new CustomEvent("realopen-open-settings", {
+                        detail: "voice",
+                      }),
+                    )
+                  }
                 >
-                  <p className="truncate">{job.name}</p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    {transcriptionPending(job)
-                      ? t("transcribe.processing")
-                      : t(`transcribe.state.${job.state}`)}
-                  </p>
-                </button>
-                {!transcriptionPending(job) && (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("transcribe.delete")}
-                    onClick={() =>
-                      void action(async () => {
-                        if (
-                          !(await confirmDialog(t("transcribe.deleteConfirm"), {
-                            danger: true,
-                            confirmLabel: t("transcribe.delete"),
-                          }))
-                        )
-                          return;
-                        await client.delete(job.id);
-                        unsavedTranscripts.delete(job.id);
-                        await transcriptionQueue.refresh();
-                        if (selection.current === job.id) {
-                          selection.current = null;
-                          setSelected(null);
-                          setText("");
-                          const next = new URLSearchParams(params);
-                          next.delete("transcript");
-                          setParams(next, { replace: true });
-                        }
-                      })
-                    }
-                  >
-                    <Trash2 />
-                  </Button>
+                  <Settings />
+                  {t("settings.voice.openSettings")}
+                </Button>
+              </div>
+            )}
+            <label className="flex items-start gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={withSubtitles}
+                disabled={busy}
+                onChange={(event) => setWithSubtitles(event.target.checked)}
+              />
+              <span>
+                {t("subtitles.generate")}
+                <span className="mt-1 block text-[11px] text-muted-foreground">
+                  {t("subtitles.generationHelp")}
+                </span>
+              </span>
+            </label>
+            {!alignmentRequired && (
+              <label className="block space-y-1 text-xs">
+                <span className="block">{t("speechLanguage.label")}</span>
+                <SpeechLanguageSelect
+                  value={language}
+                  onValueChange={setLanguage}
+                  disabled={busy}
+                />
+              </label>
+            )}
+            {withSubtitles && (
+              <div className="space-y-3 rounded-lg border border-border p-3 text-xs">
+                <label className="block space-y-1">
+                  <span className="block">{t("subtitles.timingMethod")}</span>
+                  <Select
+                    value={timingMethod}
+                    disabled={busy}
+                    onValueChange={setTimingMethod}
+                    options={[
+                      { value: "aligned", label: t("subtitles.wordAligned") },
+                      { value: "estimated", label: t("subtitles.estimated") },
+                    ]}
+                  />
+                </label>
+                {alignmentRequired && (
+                  <>
+                    <label className="block space-y-1">
+                      <span className="block">{t("subtitles.language")}</span>
+                      <Select
+                        value={alignmentLanguage}
+                        disabled={busy}
+                        onValueChange={setAlignmentLanguage}
+                        options={[
+                          { value: "", label: t("subtitles.chooseLanguage") },
+                          ...(config?.alignment?.languages ?? []).map(
+                            (value) => ({ value, label: value }),
+                          ),
+                        ]}
+                      />
+                    </label>
+                    <p className="text-[11px] text-muted-foreground">
+                      {t("subtitles.languageHelp")}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        Qwen3-ForcedAligner
+                        {config?.alignment?.label
+                          ? ` · ${config.alignment.label}`
+                          : ""}
+                      </span>
+                      {config?.alignment?.eligible &&
+                        !config.alignment.installed && (
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() =>
+                              void action(async () => {
+                                const controller = new AbortController();
+                                installation.current = controller;
+                                setInstallStatus(t("subtitles.installing"));
+                                try {
+                                  await client.installAlignment(
+                                    setInstallStatus,
+                                    controller.signal,
+                                  );
+                                  setConfig(await client.config());
+                                } finally {
+                                  installation.current = null;
+                                  setInstallStatus("");
+                                }
+                              })
+                            }
+                          >
+                            {t("subtitles.install")}
+                          </Button>
+                        )}
+                    </div>
+                    <p
+                      role="status"
+                      className="text-[11px] text-muted-foreground"
+                    >
+                      {installStatus ||
+                        (!config?.alignment?.eligible
+                          ? t("subtitles.unsupportedHardware")
+                          : config.alignment.installed
+                            ? t("subtitles.ready")
+                            : t("subtitles.installHelp"))}
+                    </p>
+                  </>
                 )}
               </div>
-            ))}
+            )}
+            <Button
+              className="w-full"
+              disabled={
+                busy ||
+                !config?.ready ||
+                (alignmentRequired &&
+                  (!config?.alignment?.eligible ||
+                    !config.alignment.installed ||
+                    !alignmentLanguage)) ||
+                (!file && !source) ||
+                pending.length >= 8
+              }
+              onClick={() =>
+                void action(async () => {
+                  if (dirty && !(await confirmDialog(t("transcribe.discard"))))
+                    return;
+                  const job = file
+                    ? await client.upload(file, withSubtitles, subtitleOptions)
+                    : await client.create(
+                        chosenAudio
+                          ? {
+                              audio_id: chosenAudio.id,
+                              subtitles: withSubtitles,
+                              ...subtitleOptions,
+                            }
+                          : {
+                              video_id: chosenVideo!.id,
+                              subtitles: withSubtitles,
+                              ...subtitleOptions,
+                            },
+                      );
+                  if (selected) unsavedTranscripts.delete(selected.id);
+                  selection.current = job.id;
+                  completed.current = null;
+                  setSelected(job);
+                  setText("");
+                  const next = new URLSearchParams(params);
+                  next.set("transcript", job.id);
+                  setParams(next, { replace: true });
+                  await transcriptionQueue.refresh();
+                })
+              }
+            >
+              {busy ? <Loader2 className="animate-spin" /> : <FileText />}
+              {t(
+                pending.length ? "studio.video.addToQueue" : "transcribe.start",
+              )}
+            </Button>
           </section>
+          {media &&
+            !(
+              selected?.subtitles &&
+              selected.state === "completed" &&
+              selected.preview_url
+            ) && (
+              <section className="rounded-2xl border border-border/70 bg-card p-3">
+                {chosenVideo || file?.type.startsWith("video/") ? (
+                  <VideoPlayer
+                    src={media}
+                    label={file?.name || chosenVideo?.name || ""}
+                    shortcutsEnabled={active}
+                  />
+                ) : (
+                  <AudioPlayer
+                    src={media}
+                    label={file?.name || chosenAudio?.text || ""}
+                    shortcutsEnabled={active}
+                  />
+                )}
+              </section>
+            )}
         </div>
+        <section className="space-y-3 rounded-2xl border border-border/70 bg-card p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className={studioPanelTitle}>{t("transcribe.transcript")}</h3>
+            {selected && (
+              <span className="text-xs text-muted-foreground">
+                {Math.round(selected.duration)}s
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {selected
+              ? transcriptionPending(selected)
+                ? t("transcribe.processing")
+                : jobText(selected.message)
+              : t("transcribe.empty")}
+          </p>
+          {selected && transcriptionPending(selected) && (
+            <>
+              <progress
+                className="h-1 w-full"
+                max={100}
+                value={selected.percent}
+                aria-label={t("transcribe.progress")}
+              />
+              <Button
+                size="xs"
+                variant="ghost"
+                disabled={selected.state === "cancelling"}
+                onClick={() =>
+                  void action(async () => {
+                    setSelected(await client.cancel(selected.id));
+                  })
+                }
+              >
+                {t("common.cancel")}
+              </Button>
+            </>
+          )}
+          {selected?.state === "completed" && selected.subtitles && (
+            <SubtitleEditor
+              key={selected.id}
+              transcript={selected}
+              active={active}
+              onDirty={setSubtitleDirty}
+              onSaved={(value) => {
+                // Another transcript may have been opened during the save.
+                if (selection.current !== value.id) return;
+                setSelected(value);
+                setText(value.text ?? "");
+                setSubtitleDirty(false);
+              }}
+            />
+          )}
+          <textarea
+            dir={textDirection(text)}
+            readOnly={!!selected?.subtitles}
+            aria-label={t("transcribe.transcript")}
+            className="min-h-80 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm leading-relaxed"
+            value={text}
+            maxLength={1000000}
+            disabled={selected?.state !== "completed" || busy}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              disabled={!dirty || busy || !!selected?.subtitles}
+              onClick={() =>
+                void action(async () => {
+                  if (selected)
+                    setSelected(await client.save(selected.id, text));
+                })
+              }
+            >
+              {t("transcribe.save")}
+            </Button>
+            {(["txt", "json"] as const).map((format) => (
+              <Button
+                key={format}
+                size="sm"
+                variant="outline"
+                disabled={selected?.state !== "completed" || dirty || busy}
+                asChild
+              >
+                <a
+                  href={
+                    selected?.state === "completed" && !dirty
+                      ? client.exportUrl(selected.id, format)
+                      : undefined
+                  }
+                  download
+                  onClick={(e) => {
+                    if (dirty || busy || selected?.state !== "completed")
+                      e.preventDefault();
+                  }}
+                >
+                  <Download />
+                  {format.toUpperCase()}
+                </a>
+              </Button>
+            ))}
+          </div>
+          {dirty && (
+            <p role="status" className="text-xs text-muted-foreground">
+              {t("transcribe.saveBeforeExport")}
+            </p>
+          )}
+          <p className="text-[11px] text-muted-foreground">
+            {t(
+              selected?.subtitles
+                ? "subtitles.transcriptHelp"
+                : "transcribe.timingNote",
+            )}
+          </p>
+        </section>
+        <section className="space-y-2 rounded-2xl border border-border/70 bg-card p-4 xl:max-h-[70vh] xl:overflow-y-auto">
+          <h3 className={studioPanelTitle}>{t("transcribe.history")}</h3>
+          {jobs.map((job) => (
+            <div
+              key={job.id}
+              className="flex items-center gap-1 rounded-lg border border-border p-2"
+            >
+              <button
+                className="min-w-0 flex-1 text-start text-xs"
+                disabled={busy}
+                onClick={() => void action(() => choose(job))}
+              >
+                <p className="truncate">{job.name}</p>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  {transcriptionPending(job)
+                    ? t("transcribe.processing")
+                    : t(`transcribe.state.${job.state}`)}
+                </p>
+              </button>
+              {!transcriptionPending(job) && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("transcribe.delete")}
+                  onClick={() =>
+                    void action(async () => {
+                      if (
+                        !(await confirmDialog(t("transcribe.deleteConfirm"), {
+                          danger: true,
+                          confirmLabel: t("transcribe.delete"),
+                        }))
+                      )
+                        return;
+                      await client.delete(job.id);
+                      unsavedTranscripts.delete(job.id);
+                      await transcriptionQueue.refresh();
+                      if (selection.current === job.id) {
+                        selection.current = null;
+                        setSelected(null);
+                        setText("");
+                        const next = new URLSearchParams(params);
+                        next.delete("transcript");
+                        setParams(next, { replace: true });
+                      }
+                    })
+                  }
+                >
+                  <Trash2 />
+                </Button>
+              )}
+            </div>
+          ))}
+        </section>
       </div>
-    </div>
+    </StudioScroll>
   );
 }

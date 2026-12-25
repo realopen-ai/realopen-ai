@@ -21,6 +21,7 @@ import {
 import {
   useSettingsStore,
   accentColorMap,
+  isDarkAppearance,
   fontSizeOptions,
   type Appearance,
   type Contrast,
@@ -40,59 +41,16 @@ import {
   EmptyState,
   StatusDot,
   FilterChip,
+  SegmentedControl,
+  Switch,
 } from "@/components/ui/primitives";
-import { SettingRow, SettingToggle } from "@/components/brain/ToolsTab";
+import { SettingRow } from "@/components/brain/ToolsTab";
 import { DependenciesTab } from "@/components/settings/DependenciesTab";
 import { AiTab } from "@/components/settings/AiTab";
 import { VoiceTab } from "@/components/settings/VoiceTab";
 
 type TabKey =
   "general" | "ai" | "voice" | "modules" | "dependencies" | "notifications";
-
-// ─── Segmented control (compact option switch) ───────────────────
-
-type SegmentedOption<T extends string> = {
-  value: T;
-  label: string;
-  icon?: React.ReactNode;
-};
-
-function SegmentedControl<T extends string>({
-  value,
-  options,
-  onChange,
-  ariaLabel,
-}: {
-  value: T;
-  options: SegmentedOption<T>[];
-  onChange: (v: T) => void;
-  ariaLabel?: string;
-}) {
-  return (
-    <div
-      className="inline-flex h-8 items-center rounded-lg bg-secondary p-0.5"
-      role="group"
-      aria-label={ariaLabel}
-    >
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          onClick={() => onChange(option.value)}
-          className={cn(
-            "inline-flex h-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-            value === option.value
-              ? "bg-background text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {option.icon}
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 // ─── Accent Color Swatch ─────────────────────────────────────────
 
@@ -106,7 +64,9 @@ function AccentSwatch({
   onChange: (v: AccentColor) => void;
 }) {
   const isActive = color === current;
-  const css = accentColorMap[color];
+  const appearance = useSettingsStore((s) => s.appearance);
+  const css =
+    accentColorMap[color][isDarkAppearance(appearance) ? "dark" : "light"];
   return (
     <button
       onClick={() => onChange(color)}
@@ -181,7 +141,7 @@ function ModuleRow({
           "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
           module.enabled && isAvailable
             ? "bg-primary/10 text-primary"
-            : "bg-secondary text-muted-foreground/80",
+            : "bg-secondary text-muted-foreground",
         )}
       >
         <ModuleIcon icon={module.icon} className="h-4.5 w-4.5" />
@@ -252,7 +212,7 @@ function ModuleRow({
         </div>
 
         {error && (
-          <p role="alert" className="mt-2 text-xs text-destructive">
+          <p role="alert" className="mt-2 text-xs text-danger">
             {error}
           </p>
         )}
@@ -302,7 +262,7 @@ function ModuleRow({
             {module.models.map((m, i) => (
               <span
                 key={i}
-                className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2 py-0.5 text-[10.5px] text-muted-foreground"
+                className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground"
               >
                 <span
                   className={cn(
@@ -319,7 +279,7 @@ function ModuleRow({
 
       {/* Right: toggle (optional) or locked indicator (required) */}
       {canToggle ? (
-        <SettingToggle
+        <Switch
           checked={module.enabled}
           onChange={(v) => onToggle(module.name, v)}
           disabled={isDownloading}
@@ -595,7 +555,7 @@ export function SettingsModal({
                 className={cn(
                   "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-start text-[13px] transition-colors",
                   tab === tabItem.key
-                    ? "bg-primary/10 font-medium text-primary"
+                    ? "bg-primary/10 font-medium text-foreground"
                     : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
                 )}
               >
@@ -604,7 +564,7 @@ export function SettingsModal({
                     "shrink-0 transition-colors",
                     tab === tabItem.key
                       ? "text-primary"
-                      : "text-muted-foreground/70",
+                      : "text-muted-foreground",
                   )}
                 >
                   {tabItem.icon}
@@ -613,7 +573,7 @@ export function SettingsModal({
               </button>
             ))}
             <div className="mt-auto px-2.5 pt-3">
-              <p className="text-[10.5px] leading-relaxed text-muted-foreground/70">
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
                 RealOpen-AI
               </p>
             </div>
@@ -782,7 +742,7 @@ export function SettingsModal({
                       label={t("settings.completionSound")}
                       help={t("settings.completionSoundDescription")}
                     >
-                      <SettingToggle
+                      <Switch
                         checked={completionSound}
                         onChange={setCompletionSound}
                         label={t("settings.completionSound")}
@@ -796,7 +756,7 @@ export function SettingsModal({
                           : t("settings.browserNotificationsDescription")
                       }
                     >
-                      <SettingToggle
+                      <Switch
                         checked={
                           browserCompletionNotifications &&
                           notificationPermission === "granted"
@@ -815,7 +775,7 @@ export function SettingsModal({
                       label={t("settings.inAppNotifications")}
                       help={t("settings.inAppNotificationsDescription")}
                     >
-                      <SettingToggle
+                      <Switch
                         checked={inAppCompletionNotifications}
                         onChange={setInAppCompletionNotifications}
                         label={t("settings.inAppNotifications")}
@@ -830,7 +790,7 @@ export function SettingsModal({
                           "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
                           notifyDeepSearch
                             ? "bg-primary/10 text-primary"
-                            : "bg-secondary text-muted-foreground/80",
+                            : "bg-secondary text-muted-foreground",
                         )}
                       >
                         {notifyDeepSearch ? (
@@ -847,7 +807,7 @@ export function SettingsModal({
                           {t("settings.notifyDeepSearchDescription")}
                         </div>
                       </div>
-                      <SettingToggle
+                      <Switch
                         checked={notifyDeepSearch}
                         onChange={(v) => setNotifyDeepSearch(v)}
                         label={t("settings.notifyDeepSearch")}

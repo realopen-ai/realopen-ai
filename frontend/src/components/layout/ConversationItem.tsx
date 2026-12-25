@@ -117,7 +117,7 @@ export function ConversationItem({
         <MessageSquare
           className={cn(
             "size-4 shrink-0",
-            active ? "text-foreground/70" : "text-muted-foreground/80",
+            active ? "text-foreground/70" : "text-muted-foreground",
           )}
         />
       )
@@ -198,7 +198,7 @@ export function ConversationItem({
           </span>
 
           {conv.temporary && (
-            <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+            <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">
               {t("temporaryChat.badge")}
             </span>
           )}
@@ -289,7 +289,7 @@ export function ConversationItem({
                     }
                   }}
                   className={cn(
-                    "text-destructive focus:text-destructive focus:bg-destructive/10 [&_svg]:text-destructive",
+                    "text-danger focus:text-danger focus:bg-destructive/10 [&_svg]:text-danger",
                     confirmDelete && "bg-destructive/10 font-semibold",
                   )}
                 >

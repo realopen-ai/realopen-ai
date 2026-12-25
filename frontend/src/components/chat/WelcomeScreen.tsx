@@ -50,7 +50,7 @@ export function WelcomeScreen({
             {t("welcome.heading")}
           </p>
           {profileLabel && (
-            <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground/80">
+            <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
               <span
                 className="h-1.5 w-1.5 rounded-full bg-success"
                 aria-hidden="true"

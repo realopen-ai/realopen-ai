@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -19,7 +20,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { CardMarkdown } from "./CardMarkdown";
-import { fieldClass } from "./LearnDialogs";
 
 export function NotebookSourcePreview({
   id,
@@ -188,25 +188,22 @@ export function NotebookSourcePreview({
         />
       )}
       {detail && (
-        <select
+        <Select
           aria-label={t("artifacts.sections")}
-          className={fieldClass}
           value={section}
-          onChange={(e) => {
-            setSection(e.target.value);
+          onValueChange={(id) => {
+            setSection(id);
             setOffset(0);
           }}
-        >
-          {detail.outline.sections.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.title}
-            </option>
-          ))}
-        </select>
+          options={detail.outline.sections.map((item) => ({
+            value: item.id,
+            label: item.title,
+          }))}
+        />
       )}
       <div className="max-h-[60vh] overflow-y-auto" aria-live="polite">
         {error ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         ) : loading ? (

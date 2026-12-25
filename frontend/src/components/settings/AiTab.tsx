@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -85,7 +87,7 @@ function ProvidersSection() {
     return <LoadError error={loadError} onRetry={reload} />;
 
   const groupLabel =
-    "px-0.5 pb-1 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground/80";
+    "px-0.5 pb-1 text-[11px] font-medium text-muted-foreground";
 
   return (
     <div className="space-y-5">
@@ -158,7 +160,7 @@ function ProvidersSection() {
                     onChange={(e) => setApiKey(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && handleConnect()}
                     placeholder={t("settings.ai.providers.apiKeyPlaceholder")}
-                    className="h-9 flex-1 rounded-lg border border-border/60 bg-transparent px-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+                    className={cn(fieldClass, "h-9 flex-1")}
                     autoComplete="off"
                     spellCheck={false}
                   />
@@ -253,7 +255,7 @@ export function AiTab({ onManageModels }: { onManageModels?: () => void }) {
           description={t("settings.ai.description")}
           actions={
             <Button
-              variant="link"
+              variant="outline"
               size="sm"
               onClick={() => {
                 onManageModels?.();
@@ -266,9 +268,17 @@ export function AiTab({ onManageModels }: { onManageModels?: () => void }) {
         />
 
         {isLoading && tasks.length === 0 && (
-          <div className="flex items-center gap-2 py-4 text-[12px] text-muted-foreground">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            {t("settings.ai.models.loading")}
+          <div role="status" className="divide-y divide-border/50">
+            <span className="sr-only">{t("settings.ai.models.loading")}</span>
+            {[0, 1, 2, 3, 4, 5, 6].map((index) => (
+              <div
+                key={index}
+                aria-hidden="true"
+                className="flex h-16 items-center"
+              >
+                <div className="h-4 w-40 rounded bg-secondary motion-safe:animate-pulse" />
+              </div>
+            ))}
           </div>
         )}
 
@@ -301,14 +311,14 @@ export function AiTab({ onManageModels }: { onManageModels?: () => void }) {
                       <button
                         onClick={() => selectModel(slot.task, null)}
                         title={t("settings.ai.models.reset")}
-                        className="inline-flex shrink-0 items-center gap-1 text-[10.5px] text-muted-foreground transition-colors hover:text-foreground"
+                        className="inline-flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
                       >
                         <RotateCcw className="h-3 w-3" />
                         {t("settings.ai.models.reset")}
                       </button>
                     )}
                     {error && (
-                      <span className="shrink-0 text-[10.5px] text-danger">
+                      <span className="shrink-0 text-[11px] text-danger">
                         {t("settings.ai.models.saveError")}
                       </span>
                     )}

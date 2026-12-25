@@ -102,6 +102,9 @@
   text-align: center;
   background: transparent;
 }
+.studio-video-controls .studio-player-speed svg {
+  display: none;
+}
 @container (max-width: 480px) {
   .studio-overlay-volume:hover .studio-video-volume-popover,
   .studio-overlay-volume:focus-within .studio-video-volume-popover {

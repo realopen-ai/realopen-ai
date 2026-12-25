@@ -71,17 +71,18 @@ function NavRow({
     <button
       type="button"
       onClick={onClick}
+      aria-current={active ? "page" : undefined}
       className={cn(
-        "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] transition-colors",
+        "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
         active
-          ? "bg-primary/10 font-medium text-primary"
+          ? "bg-primary/10 font-medium text-foreground"
           : prominent
-            ? "text-foreground hover:bg-surface-hover"
+            ? "border border-border font-medium text-foreground hover:bg-surface-hover"
             : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
         className,
       )}
     >
-      <Icon className="size-4 shrink-0" />
+      <Icon className={cn("size-4 shrink-0", active && "text-primary")} />
       <span className="min-w-0 truncate text-start">{label}</span>
     </button>
   );
@@ -113,8 +114,9 @@ function RailButton({
           type="button"
           onClick={onClick}
           aria-label={label}
+          aria-current={active ? "page" : undefined}
           className={cn(
-            "relative flex h-9 w-9 items-center justify-center rounded-lg transition-colors",
+            "relative flex h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
             active
               ? activeVariant === "primary"
                 ? "bg-primary/10 text-primary"
@@ -432,7 +434,7 @@ export function Sidebar() {
         <div className="shrink-0 px-2 pb-1 pt-3">
           <div className="sidebar-chats-row flex h-10 items-center justify-between ps-1.5 pe-1">
             <span className="text-[15px] font-semibold tracking-[-0.01em] text-foreground">
-              {t("sidebar.chats")}
+              {t("welcome.title")}
             </span>
             <Button
               onClick={handleOpenSearch}
@@ -448,14 +450,15 @@ export function Sidebar() {
 
         {/* Primary navigation */}
         <nav
-          className="shrink-0 space-y-0.5 px-2 pb-1.5"
-          aria-label={t("sidebar.chats")}
+          className="shrink-0 space-y-0.5 px-2 pb-3"
+          aria-label={t("sidebar.navigation")}
         >
           <NavRow
             icon={SquarePen}
             label={t("sidebar.newChat")}
             onClick={handleNewChat}
             prominent
+            className="mb-2"
           />
           <NavRow
             icon={Brain}
@@ -498,8 +501,10 @@ export function Sidebar() {
           />
         </nav>
 
-        {/* Hairline between navigation and history */}
-        <div className="mx-2 my-1 h-px shrink-0 bg-border/60" />
+        {/* The history has its own title, so it reads apart from the pages */}
+        <h2 className="shrink-0 border-t border-border/60 px-4.5 pb-1 pt-3 text-xs font-medium text-muted-foreground">
+          {t("sidebar.chats")}
+        </h2>
 
         {/* Conversation list */}
         <ScrollArea className="min-h-0 flex-1 px-2">
@@ -535,11 +540,11 @@ export function Sidebar() {
             )}
             {conversationsLoaded && activeConversations.length === 0 && (
               <div className="flex flex-col items-center justify-center py-12 text-center">
-                <MessageSquare className="mb-2 size-5 text-muted-foreground/70" />
-                <p className="text-[12.5px] text-muted-foreground/70">
+                <MessageSquare className="mb-2 size-5 text-muted-foreground" />
+                <p className="text-[12.5px] text-muted-foreground">
                   {t("sidebar.noConversations")}
                 </p>
-                <p className="mt-0.5 text-[11.5px] text-muted-foreground/70">
+                <p className="mt-0.5 text-[11.5px] text-muted-foreground">
                   {t("sidebar.startNew")}
                 </p>
               </div>
@@ -563,7 +568,7 @@ export function Sidebar() {
                 <button
                   onClick={() => setArchivedOpen((o) => !o)}
                   aria-expanded={archivedOpen}
-                  className="flex h-7 w-full items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70 transition-colors hover:bg-surface-hover hover:text-foreground"
+                  className="flex h-7 w-full items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
                 >
                   {archivedOpen ? (
                     <ChevronDown className="size-3.5 shrink-0" />
@@ -604,32 +609,29 @@ export function Sidebar() {
             onClick={handleSettingsClick}
           />
 
-          {/* Hardware profile */}
-          <div className="px-2.5 pb-1 pt-2">
-            <div className="flex items-center gap-2">
-              <span className="size-1.5 shrink-0 rounded-full bg-success" />
-              <span className="min-w-0 truncate text-[12.5px] font-medium text-foreground">
-                {profileLabel || profileName || "—"}
-              </span>
-            </div>
-            <p className="mt-0.5 ps-3.5 text-[11px] text-muted-foreground">
-              {t("sidebar.hardwareProfile")}
-            </p>
-            <p className="ps-3.5 text-[10.5px] text-muted-foreground/80">
-              {t("sidebar.offlinePrivate")}
-            </p>
-          </div>
-
-          {/* Collapse toggle (desktop only) */}
-          <div className="hidden md:block">
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
+          {/* Hardware profile, with the collapse toggle beside it */}
+          <div className="flex items-center gap-2 ps-2.5 pt-1">
+            <span
+              className="size-1.5 shrink-0 rounded-full bg-success"
+              aria-hidden="true"
+            />
+            <p
+              className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+              title={t("sidebar.hardwareProfile")}
             >
-              <PanelLeftClose className="size-4 shrink-0" />
-              <span>{t("sidebar.collapse")}</span>
-            </button>
+              <span className="sr-only">{t("sidebar.hardwareProfile")}: </span>
+              {profileLabel || profileName || "—"}
+            </p>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={toggleSidebar}
+              aria-label={t("sidebar.collapse")}
+              title={t("sidebar.collapse")}
+              className="hidden md:inline-flex"
+            >
+              <PanelLeftClose className="rtl:rotate-180" />
+            </Button>
           </div>
         </div>
       </div>

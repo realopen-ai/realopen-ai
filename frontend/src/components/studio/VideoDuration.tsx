@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { durationPresets, validVideoDuration } from "@/lib/videoDuration";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/store/settingsStore";
@@ -42,7 +44,7 @@ export function VideoDuration({
                 event.target.value === "" ? NaN : Number(event.target.value),
               )
             }
-            className="h-8 w-20 rounded-lg border border-border bg-background px-2 text-xs tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(fieldClass, "h-8 w-20 tabular-nums")}
           />
           <span className="text-xs text-muted-foreground">
             {t("studio.video.secondsUnit")}

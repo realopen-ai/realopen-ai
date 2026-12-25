@@ -1,3 +1,7 @@
+import { fieldClass } from "@/components/ui/field";
+import { Button } from "@/components/ui/button";
+import { toolActivity } from "@/lib/toolActivity";
+import { Select } from "@/components/ui/select";
 import { filesNeverArrived, retryPlan } from "@/lib/chatRegeneration";
 import { errorText } from "@/lib/errorText";
 import { digestText, progressByFile } from "@/lib/digestProgress";
@@ -8,6 +12,7 @@ import { useImageViewerStore } from "@/store/imageViewerStore";
 import type { PinnedArtifact } from "@/api/artifactsClient";
 import { memo, useState, useRef, useCallback, useEffect } from "react";
 import {
+  CircleStop,
   Brain,
   ChevronDown,
   ChevronLeft,
@@ -89,7 +94,7 @@ function SourceImage({ chunkId }: { chunkId: string }) {
   return (
     <div className="mt-1.5 rounded-md overflow-hidden border border-border/40 bg-background/40 max-w-70">
       {!loaded && (
-        <div className="w-full h-30 flex items-center justify-center text-[11px] text-muted-foreground/80">
+        <div className="w-full h-30 flex items-center justify-center text-[11px] text-muted-foreground">
           {translate("tool.detail.loadingImage")}
         </div>
       )}
@@ -112,7 +117,7 @@ function highlightExactText(text: string, query?: string) {
     index % 2 === 0 ? (
       part
     ) : (
-      <mark key={index} className="rounded-sm bg-amber-300/40 text-foreground">
+      <mark key={index} className="rounded-sm bg-warning/40 text-foreground">
         {part}
       </mark>
     ),
@@ -157,14 +162,14 @@ function SourceCards({
             { count: sources.length },
           )}
         </span>
-        <span className="text-[11px] text-muted-foreground/80 truncate">
+        <span className="text-[11px] text-muted-foreground truncate">
           {translate("tool.detail.retrievedDocuments")}
         </span>
       </button>
 
       {/* Source rows */}
       {expanded && (
-        <div className="mt-1 ms-4.5 rounded-lg bg-background/60 divide-y divide-border/40 overflow-hidden">
+        <div className="mt-1 ms-4.5 divide-y divide-border/50 overflow-hidden rounded-lg border border-border/70 bg-card">
           {sources.map((s, i) => {
             const isOpen = openIdx === i;
             const locationParts: string[] = [];
@@ -194,7 +199,7 @@ function SourceCards({
                   ) : (
                     <ChevronRight className="rtl:rotate-180 w-3 h-3 text-muted-foreground shrink-0" />
                   )}
-                  <FileText className="w-3 h-3 text-muted-foreground/70 shrink-0" />
+                  <FileText className="w-3 h-3 text-muted-foreground shrink-0" />
                   <span
                     className="text-[11.5px] font-medium text-foreground truncate flex-1"
                     title={s.document_filename}
@@ -202,17 +207,17 @@ function SourceCards({
                     {s.document_filename}
                   </span>
                   {isImage && (
-                    <Image className="w-3 h-3 text-muted-foreground/80 shrink-0" />
+                    <Image className="w-3 h-3 text-muted-foreground shrink-0" />
                   )}
                   {location && (
                     <span
-                      className="max-w-[40%] shrink-0 truncate text-[11px] text-muted-foreground/70"
+                      className="max-w-[40%] shrink-0 truncate text-[11px] text-muted-foreground"
                       title={location}
                     >
                       {location}
                     </span>
                   )}
-                  <span className="text-[11px] text-muted-foreground/70 shrink-0 tabular-nums">
+                  <span className="text-[11px] text-muted-foreground shrink-0 tabular-nums">
                     {(s.score * 100).toFixed(0)}%
                   </span>
                 </button>
@@ -338,17 +343,16 @@ function ThinkingBlockView({ block }: { block: MessageBlock }) {
   // Quiet disclosure — muted icon + muted label + chevron. Never competes
   // with the response below it; expanded content stays clearly secondary.
   return (
-    <div className="mb-2">
+    <div className="my-1">
       <button
         onClick={() => setExpanded(!expanded)}
-        className="flex items-center gap-1.5 py-1 w-full text-start cursor-pointer rounded-md text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-        style={{ fontSize: "var(--app-font-size)" }}
+        className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[12.5px] text-muted-foreground transition-colors hover:bg-secondary/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
         aria-expanded={expanded}
       >
         {isThinking ? (
-          <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+          <Loader2 className="size-3.5 shrink-0 animate-spin" />
         ) : (
-          <Brain className="w-5 h-5 shrink-0" />
+          <Brain className="size-3.5 shrink-0" />
         )}
         <span>
           {block.agent === "coder" && `${translate("message.coder")} · `}
@@ -363,7 +367,7 @@ function ThinkingBlockView({ block }: { block: MessageBlock }) {
         )}
       </button>
       {expanded && (
-        <div className="ms-1 mt-1 border-s-2 border-border/60 ps-3 animate-fade-in">
+        <div className="mb-2 ms-[6px] mt-1 border-s border-border ps-[15px] animate-fade-in">
           <p
             dir={textDirection(block.content)}
             className="text-[13px] text-muted-foreground leading-relaxed whitespace-pre-wrap"
@@ -434,13 +438,15 @@ function StatusDot({ status }: { status: string }) {
 
 function ToolCallBlockView({
   block,
+  interrupted,
   conversationId,
   canViewPptx,
   onViewPptx,
 }: {
   block: MessageBlock;
   conversationId: string;
-  isStreaming: boolean;
+  /** The response was stopped, so a call left running is over too. */
+  interrupted: boolean;
   canViewPptx: boolean;
   onViewPptx: (
     reportId: string,
@@ -452,8 +458,11 @@ function ToolCallBlockView({
 }) {
   const translate = useT();
   const [expanded, setExpanded] = useState<boolean | null>(null);
-  const tc = block.toolCall;
-  if (!tc) return null;
+  if (!block.toolCall) return null;
+  const cutOff = interrupted && block.toolCall.status === "running";
+  const tc: ToolCallResult = cutOff
+    ? { ...block.toolCall, status: "warning" }
+    : block.toolCall;
   const stagedOutputs = tc.genResults?.filter(
     (result) => result.type === "temporary_output",
   );
@@ -667,10 +676,13 @@ function ToolCallBlockView({
         : "report_gen";
   }
 
-  const { label, runningLabel } = configs[effectiveType] ?? {
-    label: tc.title,
-    runningLabel: tc.title,
-  };
+  const activity = toolActivity(tc);
+  const { label, runningLabel } = activity
+    ? {
+        label: translate(`tool.activity.${activity}.done`),
+        runningLabel: translate(`tool.activity.${activity}.running`),
+      }
+    : (configs[effectiveType] ?? { label: tc.title, runningLabel: tc.title });
 
   // Display label: "Generating..." while running, "Generated ..." when done
   const access =
@@ -680,8 +692,9 @@ function ToolCallBlockView({
       : null;
   const outputPage =
     tc.type === "tool_output" ? toolOutputDetails(tc.output) : null;
-  const displayLabel =
-    tc.status === "warning"
+  const displayLabel = cutOff
+    ? `${label} · ${translate("coderTask.status.interrupted")}`
+    : tc.status === "warning"
       ? translate(
           access?.readRequired
             ? "tool.access.readRequired"
@@ -742,7 +755,7 @@ function ToolCallBlockView({
       {/* Activity row — click to toggle details */}
       <button
         onClick={() => setExpanded(!isExpanded)}
-        className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start transition-colors hover:bg-secondary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        className="group -mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-1.5 text-start transition-colors hover:bg-secondary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
         aria-expanded={isExpanded}
       >
         {/* Status icon — colored only for terminal states */}
@@ -750,6 +763,8 @@ function ToolCallBlockView({
           <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-muted-foreground" />
         ) : tc.status === "error" ? (
           <XCircle className="w-3.5 h-3.5 shrink-0 text-danger" />
+        ) : cutOff ? (
+          <CircleStop className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
         ) : tc.status === "warning" ? (
           <AlertCircle className="w-3.5 h-3.5 shrink-0 text-warning" />
         ) : (
@@ -758,7 +773,7 @@ function ToolCallBlockView({
         <span
           className={cn(
             "text-[12.5px] transition-colors truncate",
-            tc.status === "warning"
+            tc.status === "warning" && !cutOff
               ? "text-warning"
               : "text-muted-foreground group-hover:text-foreground",
           )}
@@ -766,25 +781,25 @@ function ToolCallBlockView({
           {displayLabel}
         </span>
         {shortTarget && (
-          <span className="text-[11.5px] text-muted-foreground/80 truncate">
+          <span className="text-[11.5px] text-muted-foreground truncate">
             {shortTarget}
           </span>
         )}
         {resultCount ? (
-          <span className="text-[11px] text-muted-foreground/70 shrink-0">
+          <span className="text-[11px] text-muted-foreground shrink-0">
             · {resultCount}
           </span>
         ) : null}
         <span className="flex-1" />
         {duration ? (
-          <span className="text-[11px] text-muted-foreground/80 tabular-nums shrink-0">
+          <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">
             {duration}s
           </span>
         ) : null}
         {isExpanded ? (
-          <ChevronDown className="w-3 h-3 text-muted-foreground/80 shrink-0" />
+          <ChevronDown className="w-3 h-3 text-muted-foreground shrink-0" />
         ) : (
-          <ChevronRight className="rtl:rotate-180 w-3 h-3 text-muted-foreground/80 shrink-0" />
+          <ChevronRight className="rtl:rotate-180 w-3 h-3 text-muted-foreground shrink-0" />
         )}
       </button>
 
@@ -793,8 +808,13 @@ function ToolCallBlockView({
       {isExpanded && (
         <div
           className={cn(
-            "ms-5 mt-0.5 mb-1 rounded-lg bg-secondary px-3 py-2.5",
-            tc.type !== "video_gen" && "max-h-96 overflow-y-auto",
+            "mb-2 ms-5.5 mt-1",
+            // Files and code scroll inside their own frame.
+            !["video_gen", "image_gen", "file_write", "code_exec"].includes(
+              tc.type,
+            ) &&
+              !(tc.type === "file_read" && tc.fileContent) &&
+              "max-h-96 overflow-y-auto",
           )}
         >
           <ToolCallDetail
@@ -845,6 +865,10 @@ function ToolCallBlockView({
     </div>
   );
 }
+
+/** Title bar of a framed result. */
+const toolFrameHeader =
+  "flex min-h-8 items-center justify-between gap-3 border-b border-border/50 bg-card px-3 py-1 text-[11.5px] text-muted-foreground";
 
 function ToolCallDetail({
   tc,
@@ -1021,7 +1045,7 @@ function ToolOutputDetail({ tc }: { tc: ToolCallResult }) {
         {page.count ? (
           <div
             dir="ltr"
-            className="max-h-64 overflow-auto rounded-md bg-background/50 p-2 text-start"
+            className="overflow-x-auto rounded-lg border border-border/70 bg-sandbox-bg p-3 text-start"
           >
             {page.isJson ? (
               <pre className="font-mono text-[11.5px] leading-relaxed">
@@ -1106,8 +1130,9 @@ function FileToolDetail({ tc }: { tc: ToolCallResult }) {
     (tc.type === "file_read" || tc.type === "file_write") &&
     Boolean(tc.filePath) &&
     tc.filePath !== "/workspace";
+  const canOpen = Boolean(tc.filePath) && tc.filePath !== "/workspace";
   const openFile = async () => {
-    if (!tc.filePath || tc.filePath === "/workspace") return;
+    if (!tc.filePath || !canOpen) return;
     useUIStore.getState().setRightPanelOpen(true);
     useUIStore.getState().setRightPanelTab("code");
     await useSandboxStore.getState().fetchFileContent(tc.filePath);
@@ -1115,28 +1140,21 @@ function FileToolDetail({ tc }: { tc: ToolCallResult }) {
   const diffLines = tc.diff?.split("\n") ?? [];
   return (
     <div className="space-y-2">
-      {tc.filePath && (
-        <button
-          type="button"
-          onClick={() => void openFile()}
-          disabled={tc.filePath === "/workspace"}
-          className="flex items-center gap-1.5 font-mono text-[11.5px] text-primary hover:underline disabled:no-underline disabled:opacity-70"
-          title={
-            tc.filePath === "/workspace"
-              ? translate("tool.detail.workspaceRoot")
-              : translate("tool.detail.openFiles")
-          }
-        >
-          <FileCode className="h-3.5 w-3.5" />
-          {tc.filePath}
-        </button>
-      )}
       {tc.diff && (
-        <div className="overflow-hidden rounded-lg border border-border/60">
-          <div className="border-b border-border/40 bg-card/60 px-3 py-1 text-[11px] uppercase tracking-wider text-muted-foreground">
+        <div className="overflow-hidden rounded-lg border border-border/70">
+          <div className={toolFrameHeader}>
             {translate("tool.detail.diff")}
+            {canOpen && (
+              <button
+                type="button"
+                onClick={() => void openFile()}
+                className="shrink-0 rounded font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              >
+                {translate("tool.detail.openFiles")}
+              </button>
+            )}
           </div>
-          <pre className="overflow-x-auto bg-sandbox-bg p-3 font-mono text-[11.5px] leading-relaxed">
+          <pre className="max-h-80 overflow-auto bg-sandbox-bg p-3 font-mono text-[11.5px] leading-relaxed">
             {diffLines.map((line, index) => (
               <span
                 key={`${index}-${line}`}
@@ -1157,13 +1175,22 @@ function FileToolDetail({ tc }: { tc: ToolCallResult }) {
         </div>
       )}
       {displayedContent && (
-        <div className="overflow-hidden rounded-lg border border-border/60">
-          <div className="border-b border-border/40 bg-card/60 px-3 py-1 text-[11px] uppercase tracking-wider text-muted-foreground">
+        <div className="overflow-hidden rounded-lg border border-border/70">
+          <div className={toolFrameHeader}>
             {tc.type === "file_write"
               ? translate("tool.detail.writtenContent")
               : translate("tool.detail.result")}
+            {!tc.diff && canOpen && (
+              <button
+                type="button"
+                onClick={() => void openFile()}
+                className="shrink-0 rounded font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              >
+                {translate("tool.detail.openFiles")}
+              </button>
+            )}
           </div>
-          <pre className="max-h-64 overflow-auto bg-sandbox-bg p-3 font-mono text-[11.5px] leading-relaxed text-foreground/80">
+          <pre className="max-h-80 overflow-auto bg-sandbox-bg p-3 font-mono text-[11.5px] leading-relaxed text-foreground/80">
             {highlightContent ? (
               <HighlightedCode code={displayedContent} filePath={tc.filePath} />
             ) : (
@@ -1189,16 +1216,12 @@ function PreviewToolDetail({ tc }: { tc: ToolCallResult }) {
     <div className="space-y-2">
       {tc.code && <CodeExecDetail tc={tc} />}
       {tc.previewUrl && (
-        <button
-          type="button"
-          onClick={openPreview}
-          className="rounded-lg bg-primary/10 px-2.5 py-1.5 text-[11.5px] font-medium text-primary hover:bg-primary/20 transition-colors"
-        >
+        <Button size="sm" variant="outline" onClick={openPreview}>
           {translate("tool.detail.openPreview")}
           {tc.previewPort
             ? ` · ${translate("tool.detail.port", { port: tc.previewPort })}`
             : ""}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -1217,14 +1240,14 @@ function WebSearchDetail({ tc }: { tc: ToolCallResult }) {
         </div>
       )}
       {tc.webResults && tc.webResults.length > 0 && (
-        <div className="rounded-lg bg-background/60 divide-y divide-border/40 overflow-hidden">
+        <div className="divide-y divide-border/50 overflow-hidden rounded-lg border border-border/70 bg-card">
           {tc.webResults.map((r, i) => (
             <div
               key={i}
               className="p-2.5 hover:bg-surface-hover/50 transition-colors cursor-pointer"
             >
               <div className="flex items-start gap-2.5">
-                <span className="text-[11px] text-muted-foreground/80 tabular-nums shrink-0 mt-1 font-mono">
+                <span className="text-[11px] text-muted-foreground tabular-nums shrink-0 mt-1 font-mono">
                   {i + 1}
                 </span>
                 <div className="min-w-0">
@@ -1234,7 +1257,7 @@ function WebSearchDetail({ tc }: { tc: ToolCallResult }) {
                   <p className="text-[11.5px] text-muted-foreground line-clamp-2 mt-0.5 leading-relaxed">
                     {r.snippet}
                   </p>
-                  <p className="text-[10.5px] text-primary/60 truncate mt-1">
+                  <p className="text-[11px] text-primary/60 truncate mt-1">
                     {r.url}
                   </p>
                 </div>
@@ -1261,7 +1284,7 @@ function VisionDetail({ tc }: { tc: ToolCallResult }) {
       )}
       {tc.imageDescription && (
         <div>
-          <p className="text-[11px] uppercase tracking-wider text-muted-foreground/70 mb-1">
+          <p className="text-[11px] text-muted-foreground mb-1">
             {translate("tool.detail.visionDescription")}
           </p>
           <p className="text-[12.5px] text-foreground/85 leading-relaxed">
@@ -1271,12 +1294,12 @@ function VisionDetail({ tc }: { tc: ToolCallResult }) {
       )}
       {tc.ocrText && (
         <div>
-          <p className="mb-1 text-[11px] uppercase tracking-wider text-muted-foreground/70">
+          <p className="mb-1 text-[11px] text-muted-foreground">
             {translate("artifacts.ocr")}
           </p>
           <p
             dir="auto"
-            className="whitespace-pre-wrap break-words rounded-md bg-background/60 px-2.5 py-2 text-[12.5px] leading-relaxed text-foreground/85"
+            className="whitespace-pre-wrap break-words rounded-lg border border-border/70 bg-card px-3 py-2 text-[12.5px] leading-relaxed text-foreground/85"
           >
             {tc.ocrText}
           </p>
@@ -1317,13 +1340,9 @@ function CodeExecDetail({ tc }: { tc: ToolCallResult }) {
         </div>
       )}
       {tc.code && (
-        <div className="rounded-lg border border-border/60 overflow-hidden">
-          <div className="px-3 py-1 border-b border-border/40 bg-card/60">
-            <span className="text-[11px] text-muted-foreground font-mono uppercase tracking-wider">
-              {tc.language ?? "code"}
-            </span>
-          </div>
-          <pre className="overflow-x-auto bg-sandbox-bg p-3 font-mono text-[11.5px] leading-relaxed text-foreground/80">
+        <div className="overflow-hidden rounded-lg border border-border/70">
+          <div className={toolFrameHeader}>{tc.language ?? "code"}</div>
+          <pre className="max-h-80 overflow-auto bg-sandbox-bg p-3 font-mono text-[11.5px] leading-relaxed text-foreground/80">
             <HighlightedCode
               code={tc.code}
               language={tc.language ?? "python"}
@@ -1333,11 +1352,9 @@ function CodeExecDetail({ tc }: { tc: ToolCallResult }) {
       )}
       {coderOutput && <CoderToolResultDetail result={coderOutput} />}
       {output && (
-        <div className="rounded-lg border border-border/60 overflow-hidden">
-          <div className="flex items-center gap-2 px-3 py-1 border-b border-border/40 bg-card/60">
-            <span className="text-[11px] uppercase tracking-wider text-muted-foreground">
-              {translate("tool.detail.output")}
-            </span>
+        <div className="overflow-hidden rounded-lg border border-border/70">
+          <div className={toolFrameHeader}>
+            {translate("tool.detail.output")}
             {tc.exitCode !== undefined && (
               <span
                 className={cn(
@@ -1351,7 +1368,7 @@ function CodeExecDetail({ tc }: { tc: ToolCallResult }) {
               </span>
             )}
           </div>
-          <pre className="p-3 text-[12px] text-terminal-green font-mono overflow-x-auto leading-relaxed bg-sandbox-bg">
+          <pre className="max-h-80 overflow-auto bg-sandbox-bg p-3 font-mono text-[11.5px] leading-relaxed text-foreground/80">
             {output}
           </pre>
         </div>
@@ -1370,7 +1387,7 @@ function CoderCheckRow({ check }: { check: CoderCheck }) {
       <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground" />
     );
   return (
-    <li className="rounded-md border border-border/50 bg-background/50 px-2.5 py-2">
+    <li className="rounded-lg border border-border/70 bg-card px-3 py-2">
       <div className="flex items-start gap-2">
         <span className="mt-0.5">{icon}</span>
         <div className="min-w-0 flex-1">
@@ -1433,7 +1450,7 @@ function CoderToolResultDetail({
                   </p>
                   <span
                     className={cn(
-                      "text-[10.5px]",
+                      "text-[11px]",
                       step.status === "in_progress"
                         ? "text-primary"
                         : "text-muted-foreground",
@@ -1446,7 +1463,7 @@ function CoderToolResultDetail({
             ))}
           </ol>
           <div className="border-s-2 border-primary/50 ps-3">
-            <p className="mb-1 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
+            <p className="mb-1 text-[11px] font-medium text-muted-foreground">
               {translate("tool.coder.plan.nextAction")}
             </p>
             <p className="whitespace-pre-wrap break-words text-[12px] text-foreground">
@@ -1455,7 +1472,7 @@ function CoderToolResultDetail({
           </div>
           {result.plan.notes && (
             <div>
-              <p className="mb-1 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="mb-1 text-[11px] font-medium text-muted-foreground">
                 {translate("tool.coder.plan.notes")}
               </p>
               <p className="whitespace-pre-wrap break-words text-[12px] text-foreground/80">
@@ -1465,7 +1482,7 @@ function CoderToolResultDetail({
           )}
           {result.plan.files.length > 0 && (
             <div>
-              <p className="mb-1 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="mb-1 text-[11px] font-medium text-muted-foreground">
                 {translate("tool.coder.plan.files")}
               </p>
               <ul className="space-y-1">
@@ -1484,14 +1501,14 @@ function CoderToolResultDetail({
       )}
       {result.files.length > 0 && (
         <div>
-          <p className="mb-1.5 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground/80">
+          <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">
             {translate("tool.coder.files")}
           </p>
           <ul className="space-y-1">
             {result.files.map((path) => (
               <li
                 key={path}
-                className="flex min-w-0 items-center gap-2 rounded-md bg-background/50 px-2.5 py-1.5"
+                className="flex min-w-0 items-center gap-2 rounded-lg border border-border/70 px-2.5 py-1.5"
               >
                 <FileCode className="h-3.5 w-3.5 shrink-0 text-primary" />
                 <span className="truncate font-mono text-[11.5px] text-foreground/85">
@@ -1504,7 +1521,7 @@ function CoderToolResultDetail({
       )}
       {result.checks.length > 0 && (
         <div>
-          <p className="mb-1.5 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground/80">
+          <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">
             {translate("tool.coder.checks")}
           </p>
           <ul className="space-y-1.5">
@@ -1521,7 +1538,7 @@ function CoderToolResultDetail({
         <dl className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
           {result.facts.map((fact) => (
             <div key={`${fact.label}-${fact.value}`} className="min-w-0">
-              <dt className="text-[10.5px] uppercase tracking-wide text-muted-foreground/70">
+              <dt className="text-[11px] text-muted-foreground">
                 {fact.label}
               </dt>
               <dd className="truncate text-[11.5px] text-foreground/85">
@@ -1558,14 +1575,12 @@ function CoderOutputSection({
   danger?: boolean;
 }) {
   return (
-    <div className="overflow-hidden rounded-md border border-border/50">
-      <p className="border-b border-border/40 bg-card/60 px-2.5 py-1 text-[10.5px] uppercase tracking-wider text-muted-foreground">
-        {label}
-      </p>
+    <div className="overflow-hidden rounded-lg border border-border/70">
+      <p className={toolFrameHeader}>{label}</p>
       <pre
         className={cn(
-          "max-h-48 overflow-auto whitespace-pre-wrap break-words bg-sandbox-bg p-2.5 font-mono text-[11px] leading-relaxed",
-          danger ? "text-danger" : "text-terminal-green",
+          "max-h-80 overflow-auto whitespace-pre-wrap break-words bg-sandbox-bg p-3 font-mono text-[11.5px] leading-relaxed",
+          danger ? "text-danger" : "text-foreground/80",
         )}
       >
         {content}
@@ -1651,7 +1666,7 @@ function ImageGenDetail({ tc }: { tc: ToolCallResult }) {
         </p>
       )}
       {tc.imageDescription && (
-        <p className="text-[11.5px] text-muted-foreground/80 italic">
+        <p className="text-[11.5px] text-muted-foreground italic">
           &quot;{tc.imageDescription}&quot;
         </p>
       )}
@@ -1662,14 +1677,10 @@ function ImageGenDetail({ tc }: { tc: ToolCallResult }) {
               r.type === "image" && (
                 <div
                   key={i}
-                  className="rounded-lg border border-border/60 overflow-hidden"
+                  className="overflow-hidden rounded-lg border border-border/70"
                 >
-                  <div className="px-3 py-1 border-b border-border/40 bg-card/60">
-                    <span className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                      {translate("tool.detail.numberedResult", {
-                        number: i + 1,
-                      })}
-                    </span>
+                  <div className={toolFrameHeader}>
+                    {translate("tool.detail.numberedResult", { number: i + 1 })}
                   </div>
                   <div className="p-3 text-center bg-sandbox-bg">
                     <button
@@ -1756,7 +1767,7 @@ function ReportDeliverableBadge({
           <span className="block text-[12.5px] font-medium text-foreground truncate">
             {filename}
           </span>
-          <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">
+          <span className="block text-[11px] text-muted-foreground">
             {format} · {displayLabel}
           </span>
         </span>
@@ -1940,11 +1951,14 @@ function GenericToolDetail({ tc }: { tc: ToolCallResult }) {
     } catch {}
     return (
       <div className="space-y-3">
-        <div className="max-h-80 overflow-auto">
+        <pre
+          dir="ltr"
+          className="overflow-x-auto rounded-lg border border-border/70 bg-sandbox-bg p-3 text-start font-mono text-[11.5px] leading-relaxed text-foreground/80"
+        >
           <HighlightedCode code={output} language="json" />
-        </div>
+        </pre>
         {citations.length > 0 && (
-          <ul className="flex max-h-48 flex-col items-start gap-1 overflow-y-auto">
+          <ul className="flex flex-col items-start gap-1">
             {citations.map((source) => (
               <li key={source.artifact?.section_id} className="max-w-full">
                 <SourceAction {...source} label={source.title} />
@@ -1990,12 +2004,14 @@ function BlockView({
   block,
   conversationId,
   isStreaming,
+  interrupted,
   canViewPptx,
   onViewPptx,
 }: {
   block: MessageBlock;
   conversationId: string;
   isStreaming: boolean;
+  interrupted: boolean;
   canViewPptx: boolean;
   onViewPptx: (
     reportId: string,
@@ -2015,7 +2031,7 @@ function BlockView({
         <ToolCallBlockView
           block={block}
           conversationId={conversationId}
-          isStreaming={isStreaming}
+          interrupted={interrupted}
           canViewPptx={canViewPptx}
           onViewPptx={onViewPptx}
         />
@@ -2370,20 +2386,22 @@ export const MessageBubble = memo(function MessageBubble({
                 disabled={branchBusy}
                 rows={4}
                 maxLength={100000}
-                className="w-full resize-y rounded-lg bg-background p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                className={cn(fieldClass, "w-full resize-y p-3")}
               />
               <div className="flex justify-end gap-2">
-                <button
+                <Button
+                  size="sm"
+                  variant="ghost"
                   onClick={() => {
                     setEditing(false);
                     setBranchError(false);
                   }}
                   disabled={branchBusy}
-                  className="rounded-lg px-3 py-1.5 text-sm hover:bg-surface-hover"
                 >
                   {translate("message.cancelEdit")}
-                </button>
-                <button
+                </Button>
+                <Button
+                  size="sm"
                   onClick={() => void saveEdit()}
                   disabled={
                     branchBusy ||
@@ -2391,13 +2409,12 @@ export const MessageBubble = memo(function MessageBubble({
                     !editContent.trim() ||
                     editContent === message.content
                   }
-                  className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-40"
                 >
                   {branchBusy && (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   )}
                   {translate("message.saveAndSend")}
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -2527,7 +2544,7 @@ export const MessageBubble = memo(function MessageBubble({
             </div>
           )}
           {branchError && (
-            <p role="alert" className="mt-2 text-xs text-destructive">
+            <p role="alert" className="mt-2 text-xs text-danger">
               {translate("message.branchError")}
             </p>
           )}
@@ -2557,6 +2574,7 @@ export const MessageBubble = memo(function MessageBubble({
           <BlockView
             key={block.id}
             block={block}
+            interrupted={message.completionStatus === "interrupted"}
             conversationId={conversationId}
             isStreaming={message.isStreaming}
             canViewPptx={libreOfficeAvailable}
@@ -2670,7 +2688,7 @@ export const MessageBubble = memo(function MessageBubble({
         <div className="flex flex-wrap items-center gap-0.5 mt-2">
           <button
             onClick={handleCopy}
-            className="p-1.5 rounded-md text-muted-foreground/70 hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             aria-label={translate("common.copy")}
             title={translate("common.copy")}
           >
@@ -2686,7 +2704,7 @@ export const MessageBubble = memo(function MessageBubble({
               "p-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
               isReading
                 ? "text-primary bg-primary/10"
-                : "text-muted-foreground/70 hover:text-foreground hover:bg-surface-hover",
+                : "text-muted-foreground hover:text-foreground hover:bg-surface-hover",
             )}
             title={translate(isReading ? "reading.stop" : "reading.start")}
             aria-label={translate(isReading ? "reading.stop" : "reading.start")}
@@ -2697,7 +2715,7 @@ export const MessageBubble = memo(function MessageBubble({
             <div
               role="group"
               aria-label={translate("reading.controls")}
-              className="inline-flex h-6.5 items-center gap-0.5 text-muted-foreground/70"
+              className="inline-flex h-6.5 items-center gap-0.5 text-muted-foreground"
             >
               {readingState.loading && (
                 <Loader2
@@ -2715,7 +2733,7 @@ export const MessageBubble = memo(function MessageBubble({
                 onClick={() => speechRef.current?.seek(-5)}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span className="text-[9px]">5s</span>
+                <span className="text-[11px]">5s</span>
               </button>
               <button
                 className="inline-flex h-6.5 items-center p-1.5 rounded-md hover:text-foreground hover:bg-surface-hover disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
@@ -2744,7 +2762,7 @@ export const MessageBubble = memo(function MessageBubble({
                 onClick={() => speechRef.current?.seek(5)}
               >
                 <RotateCw className="w-3.5 h-3.5" />
-                <span className="text-[9px]">5s</span>
+                <span className="text-[11px]">5s</span>
               </button>
               <button
                 className="inline-flex h-6.5 items-center p-1.5 rounded-md hover:text-foreground hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
@@ -2754,31 +2772,33 @@ export const MessageBubble = memo(function MessageBubble({
               >
                 <Square className="w-3.5 h-3.5" />
               </button>
-              <select
-                className="h-6.5 bg-transparent text-[11px] rounded-md px-1 hover:text-foreground disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-                aria-label={translate("reading.speed")}
+              <span
+                className="inline-flex"
                 title={translate(
                   readingState.canSeek ? "reading.speed" : "reading.noSeek",
                 )}
-                disabled={readingState.loading || !readingState.canSeek}
-                value={readingState.speed}
-                onChange={(event) =>
-                  speechRef.current?.setSpeed(Number(event.target.value))
-                }
               >
-                {readingState.speed === 0.5 && (
-                  <option value={0.5}>×0.5</option>
-                )}
-                <option value={1}>×1</option>
-                <option value={1.5}>×1.5</option>
-                <option value={2}>×2</option>
-              </select>
+                <Select
+                  size="sm"
+                  className="h-6.5 w-auto gap-1 rounded-md border-transparent bg-transparent px-1.5 text-[11px] text-inherit hover:border-transparent"
+                  aria-label={translate("reading.speed")}
+                  disabled={readingState.loading || !readingState.canSeek}
+                  value={readingState.speed}
+                  onValueChange={(speed) => speechRef.current?.setSpeed(speed)}
+                  options={[
+                    ...(readingState.speed === 0.5 ? [0.5] : []),
+                    1,
+                    1.5,
+                    2,
+                  ].map((speed) => ({ value: speed, label: `×${speed}` }))}
+                />
+              </span>
             </div>
           )}
           <button
             disabled={chatBusy || changingVersion}
             onClick={() => void handleRegenerate()}
-            className="p-1.5 rounded-md text-muted-foreground/70 hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             title={translate("message.regenerate")}
             aria-label={translate("message.regenerate")}
           >
@@ -2825,25 +2845,25 @@ export const MessageBubble = memo(function MessageBubble({
             </div>
           )}
           {retryError && (
-            <span role="alert" className="text-xs text-destructive">
+            <span role="alert" className="text-xs text-danger">
               {translate(retryError)}
             </span>
           )}
           {versionError && (
-            <span role="alert" className="text-xs text-destructive">
+            <span role="alert" className="text-xs text-danger">
               {translate("message.versionError")}
             </span>
           )}
           {message.modality === "voice" && (
             <span
-              className="ms-1 inline-flex items-center select-none text-muted-foreground/70"
+              className="ms-1 inline-flex items-center select-none text-muted-foreground"
               title={t("voice.message.voiceSent")}
             >
               <Mic className="w-3 h-3" />
             </span>
           )}
           {responseTime && (
-            <span className="text-[11px] text-muted-foreground/70 ms-1.5 select-none tabular-nums">
+            <span className="text-[11px] text-muted-foreground ms-1.5 select-none tabular-nums">
               {responseTime}
             </span>
           )}

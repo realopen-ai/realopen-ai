@@ -1,6 +1,6 @@
 import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Upload, WandSparkles } from "lucide-react";
+import { Loader2, Upload, WandSparkles, AudioLines } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import {
   audioClient,
@@ -11,14 +11,20 @@ import {
 } from "@/api/audioClient";
 import { AudioPlayer } from "@/components/ui/AudioPlayer";
 import { Button } from "@/components/ui/button";
+import {
+  StudioEmpty,
+  StudioPreviewHeader,
+  StudioScroll,
+  studioWideColumns,
+} from "./StudioFrame";
+import { Select } from "@/components/ui/select";
 import { useT } from "@/store/settingsStore";
 import { AudioExportMenu } from "./AudioExportMenu";
 
 const noiseLevels = ["off", "light", "medium", "strong"] as const;
 const pauseLengths = ["off", "natural", "tight"] as const;
-const panel = "min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4";
-const select =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm";
+const panel =
+  "min-w-0 space-y-4 rounded-2xl border border-border/70 bg-card p-4";
 
 function Comparison({
   clip,
@@ -205,8 +211,8 @@ export function AudioEnhanceStudio() {
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto grid w-full max-w-360 content-start gap-4 px-4 py-4 sm:px-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+    <StudioScroll>
+      <div className={studioWideColumns}>
         <form
           className={panel}
           onSubmit={(event) => {
@@ -244,23 +250,23 @@ export function AudioEnhanceStudio() {
               </p>
             </div>
             <label className="block space-y-1.5 text-sm">
-              <span>{t("transcribe.savedClip")}</span>
-              <select
-                className={select}
+              <span className="block">{t("transcribe.savedClip")}</span>
+              <Select
                 value={sourceId}
-                onChange={(event) => {
-                  setSourceId(event.currentTarget.value);
+                onValueChange={(id) => {
+                  setSourceId(id);
                   setFile(null);
                   if (input.current) input.current.value = "";
                 }}
-              >
-                <option value="">{t("transcribe.chooseClip")}</option>
-                {clips.map((clip) => (
-                  <option key={clip.id} value={clip.id}>
-                    {clip.text}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: t("transcribe.chooseClip") },
+                  ...clips.map((clip) => ({
+                    value: clip.id,
+                    label: clip.text,
+                    description: `${clip.duration.toFixed(1)}s`,
+                  })),
+                ]}
+              />
             </label>
             {(more || libraryError) && (
               <Button
@@ -284,23 +290,15 @@ export function AudioEnhanceStudio() {
               </Button>
             )}
             <label className="block space-y-1.5 text-sm">
-              <span>{t("enhance.noiseReduction")}</span>
-              <select
-                className={select}
+              <span className="block">{t("enhance.noiseReduction")}</span>
+              <Select
                 value={noise}
-                onChange={(event) => {
-                  const value = noiseLevels.find(
-                    (level) => level === event.target.value,
-                  );
-                  if (value) setNoise(value);
-                }}
-              >
-                {noiseLevels.map((level) => (
-                  <option key={level} value={level}>
-                    {t(`enhance.noise.${level}`)}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setNoise}
+                options={noiseLevels.map((value) => ({
+                  value,
+                  label: t(`enhance.noise.${value}`),
+                }))}
+              />
             </label>
             <label className="flex items-center gap-2 text-sm">
               <input
@@ -311,23 +309,15 @@ export function AudioEnhanceStudio() {
               {t("enhance.normalize")}
             </label>
             <label className="block space-y-1.5 text-sm">
-              <span>{t("enhance.pauses")}</span>
-              <select
-                className={select}
+              <span className="block">{t("enhance.pauses")}</span>
+              <Select
                 value={pauses}
-                onChange={(event) => {
-                  const value = pauseLengths.find(
-                    (length) => length === event.target.value,
-                  );
-                  if (value) setPauses(value);
-                }}
-              >
-                {pauseLengths.map((length) => (
-                  <option key={length} value={length}>
-                    {t(`enhance.pauses.${length}`)}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setPauses}
+                options={pauseLengths.map((value) => ({
+                  value,
+                  label: t(`enhance.pauses.${value}`),
+                }))}
+              />
               {pauses !== "off" && (
                 <span className="block text-xs text-muted-foreground">
                   {t("enhance.pausesHint")}
@@ -368,35 +358,39 @@ export function AudioEnhanceStudio() {
             </Button>
           )}
           {(error || restoreError) && (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-sm text-danger">
               {error || t("enhance.restoreError")}
             </p>
           )}
         </form>
-        {(result?.original_url || restoring) && (
-          <section className={panel}>
-            <h2 className="text-sm font-medium">{t("enhance.compare")}</h2>
-            {restoring && (
-              <Loader2
-                aria-label={t("enhance.loading")}
-                className="size-4 animate-spin"
-              />
-            )}
-            {result?.original_url && (
-              <Comparison
-                key={result.id}
-                clip={result}
-                originalUrl={result.original_url}
-              />
-            )}
-            {skipped && (
-              <p className="text-sm text-muted-foreground">
-                {t("enhance.normalizationSkipped")}
-              </p>
-            )}
-          </section>
-        )}
+        <section className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+          <StudioPreviewHeader title={t("enhance.compare")} />
+          {result?.original_url || restoring ? (
+            <div className="space-y-4 p-4">
+              {restoring && (
+                <Loader2
+                  aria-label={t("enhance.loading")}
+                  className="size-4 animate-spin"
+                />
+              )}
+              {result?.original_url && (
+                <Comparison
+                  key={result.id}
+                  clip={result}
+                  originalUrl={result.original_url}
+                />
+              )}
+              {skipped && (
+                <p className="text-sm text-muted-foreground">
+                  {t("enhance.normalizationSkipped")}
+                </p>
+              )}
+            </div>
+          ) : (
+            <StudioEmpty icon={AudioLines} hint={t("enhance.empty")} />
+          )}
+        </section>
       </div>
-    </div>
+    </StudioScroll>
   );
 }

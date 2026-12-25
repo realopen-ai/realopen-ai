@@ -1,12 +1,7 @@
+import { Select } from "@/components/ui/select";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
-import {
-  CalendarClock,
-  ChevronLeft,
-  ChevronRight,
-  Play,
-  Plus,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
   automationsClient,
@@ -18,12 +13,17 @@ import { MobileMenuButton } from "@/components/layout/Sidebar";
 import { AutomationEditor, automationDraftKey } from "./AutomationEditor";
 import { unsavedForms } from "@/lib/unsavedWork";
 import { Button } from "@/components/ui/button";
+import {
+  cardClass,
+  PageContainer,
+  PageHeader,
+} from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/dialog";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useT } from "@/store/settingsStore";
 import { formatDateTime } from "@/lib/format";
 
-const card = "min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4";
+const card = `${cardClass} space-y-4 p-4`;
 const PAGE_SIZE = 30;
 
 function RunRow({ run }: { run: AutomationRun }) {
@@ -78,7 +78,7 @@ function RunRow({ run }: { run: AutomationRun }) {
           )}
         </p>
       )}
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && <p className="text-xs text-danger">{error}</p>}
       {run.conversation_id && (
         <Button asChild size="xs" variant="outline">
           <Link to={`/${run.conversation_id}`}>
@@ -192,20 +192,20 @@ export function AutomationsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-320 space-y-5 px-4 py-5 sm:px-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <MobileMenuButton />
-          <CalendarClock className="size-5 text-muted-foreground" />
-          <h1 className="text-lg font-semibold">{t("automations.title")}</h1>
-        </div>
-        <Button disabled={busy} onClick={() => edit("new")}>
-          <Plus />
-          {t("automations.create")}
-        </Button>
-      </header>
+    <PageContainer className="space-y-5">
+      <PageHeader
+        title={t("automations.title")}
+        description={t("automations.description")}
+        leading={<MobileMenuButton />}
+        actions={
+          <Button disabled={busy} onClick={() => edit("new")}>
+            <Plus />
+            {t("automations.create")}
+          </Button>
+        }
+      />
       {(error || pollError) && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-danger">
           {error || t("automations.loadError")}
         </p>
       )}
@@ -294,7 +294,7 @@ export function AutomationsPage() {
                     <Button
                       size="xs"
                       variant="ghost"
-                      className="text-destructive"
+                      className="text-danger"
                       disabled={busy}
                       onClick={() => void remove(item)}
                     >
@@ -313,22 +313,23 @@ export function AutomationsPage() {
         <section className={card}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-medium">{t("automations.history")}</h2>
-            <select
-              className="max-w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs"
+            <Select
+              size="sm"
+              className="w-auto max-w-full"
               aria-label={t("automations.history")}
               value={filter}
-              onChange={(event) => {
-                setFilter(event.target.value);
+              onValueChange={(id) => {
+                setFilter(id);
                 setOffset(0);
               }}
-            >
-              <option value="">{t("automations.allRuns")}</option>
-              {items?.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: t("automations.allRuns") },
+                ...(items ?? []).map((item) => ({
+                  value: item.id,
+                  label: item.name,
+                })),
+              ]}
+            />
           </div>
           {runs.length ? (
             <ul className="divide-y divide-border">
@@ -389,6 +390,6 @@ export function AutomationsPage() {
           />
         )}
       </Dialog>
-    </div>
+    </PageContainer>
   );
 }

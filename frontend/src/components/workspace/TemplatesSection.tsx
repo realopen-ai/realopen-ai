@@ -1,3 +1,5 @@
+import { fieldClass } from "@/components/ui/field";
+import { Toolbar } from "@/components/ui/Toolbar";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
@@ -42,8 +44,7 @@ interface Template {
 type FormMode = "view" | "edit" | "add";
 
 const fieldLabelClass = "mb-1.5 block text-xs font-medium text-foreground";
-const fieldInputClass =
-  "h-9 w-full rounded-lg border border-border/60 bg-transparent px-3 text-[13.5px] text-foreground outline-none transition-colors focus:border-primary/50 placeholder:text-muted-foreground/70";
+const fieldInputClass = cn(fieldClass, "h-9 w-full");
 
 export function TemplatesSection() {
   useT();
@@ -108,28 +109,30 @@ export function TemplatesSection() {
     <div className="flex h-full">
       {/* Left: grid */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="shrink-0 px-6 pt-5 lg:px-10">
-          <div className="mx-auto flex w-full max-w-300 items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground">
-              {t(
+        <div className="shrink-0 overflow-hidden pb-1 pt-5 [scrollbar-gutter:stable]">
+          <div className="mx-auto w-full max-w-300 px-6 lg:px-10">
+            <Toolbar
+              count={t(
                 templates.length === 1
                   ? "workspace.templates.count"
                   : "workspace.templates.countPlural",
                 { count: templates.length },
               )}
-            </p>
-            <Button size="sm" onClick={handleAdd}>
-              <Plus />
-              {t("workspace.templates.add")}
-            </Button>
+              actions={
+                <Button onClick={handleAdd}>
+                  <Plus />
+                  {t("workspace.templates.add")}
+                </Button>
+              }
+            />
           </div>
         </div>
-        <ScrollArea className="min-h-0 flex-1">
+        <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
           <div className="mx-auto w-full max-w-300 px-6 pb-16 pt-4 lg:px-10">
             {error && (
               <div
                 role="alert"
-                className="mb-4 flex items-center gap-3 text-[13px] text-destructive"
+                className="mb-4 flex items-center gap-3 text-[13px] text-danger"
               >
                 {error}
                 <Button
@@ -151,12 +154,6 @@ export function TemplatesSection() {
                 icon={<FileText />}
                 title={t("workspace.templates.empty")}
                 description={t("workspace.templates.emptyDescription")}
-                action={
-                  <Button size="sm" onClick={handleAdd}>
-                    <Plus />
-                    {t("workspace.templates.add")}
-                  </Button>
-                }
                 className="rounded-xl"
               />
             ) : (
@@ -185,7 +182,7 @@ export function TemplatesSection() {
                           />
                         ) : (
                           <div className="flex h-full items-center justify-center">
-                            <FileText className="h-7 w-7 text-muted-foreground/70" />
+                            <FileText className="h-7 w-7 text-muted-foreground" />
                           </div>
                         )}
                       </div>
@@ -245,7 +242,7 @@ export function TemplatesSection() {
               </div>
             )}
           </div>
-        </ScrollArea>
+        </div>
       </div>
 
       {/* Right: split panel (view/edit/add) */}
@@ -342,7 +339,7 @@ function TemplateDetail({
               onClick={() => setConfirmDelete(true)}
               aria-label={t("workspace.templates.delete")}
               title={t("workspace.common.delete")}
-              className="text-muted-foreground/80 hover:text-danger hover:bg-danger/10"
+              className="text-muted-foreground hover:text-danger hover:bg-danger/10"
             >
               <Trash2 />
             </Button>

@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useT } from "@/store/settingsStore";
@@ -93,7 +95,6 @@ export function CoderAiSettings() {
               <span className="flex items-center gap-2 font-medium">
                 <input
                   type="checkbox"
-                  className="accent-primary"
                   checked={draft.thinking}
                   onChange={(e) => {
                     setDraft({ ...draft, thinking: e.target.checked });
@@ -118,7 +119,7 @@ export function CoderAiSettings() {
                 step="any"
                 required
                 dir="ltr"
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                className={cn(fieldClass, "h-9 w-full")}
                 value={draft.temperature}
                 onChange={(e) => {
                   setDraft({ ...draft, temperature: Number(e.target.value) });
@@ -144,7 +145,7 @@ export function CoderAiSettings() {
                   max={max}
                   step={1}
                   dir="ltr"
-                  className="h-9 w-full rounded-lg border border-input bg-background px-3 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                  className={cn(fieldClass, "h-9 w-full")}
                   value={draft[key]}
                   onChange={(e) => {
                     setDraft({ ...draft, [key]: Number(e.target.value) });

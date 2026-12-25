@@ -138,12 +138,30 @@ test("every accent color maps to a complete CSS value set", () => {
     "purple",
     "yellow",
   ]);
-  for (const values of Object.values(accentColorMap)) {
-    assert.equal(typeof values.primary, "string");
-    assert.equal(typeof values.primaryForeground, "string");
-    assert.equal(typeof values.primaryHover, "string");
-    assert.equal(typeof values.ring, "string");
-    assert.equal(typeof values.glow, "string");
+  // WCAG AA: readable as text on the page and under a button label.
+  const channel = (value: number) =>
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  const luminance = (hex: string) =>
+    [0.2126, 0.7152, 0.0722].reduce(
+      (sum, weight, i) =>
+        sum +
+        weight * channel(parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255),
+      0,
+    );
+  const contrast = (a: string, b: string) => {
+    const [dark, light] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+    return (light + 0.05) / (dark + 0.05);
+  };
+  const surfaces = { dark: "#17171c", light: "#f1f1f3" } as const;
+  for (const [name, shades] of Object.entries(accentColorMap)) {
+    for (const theme of ["dark", "light"] as const) {
+      const { primary, primaryForeground } = shades[theme];
+      assert.ok(contrast(primary, surfaces[theme]) >= 4.5, `${name} ${theme}`);
+      assert.ok(
+        contrast(primary, primaryForeground) >= 4.5,
+        `${name} ${theme} button`,
+      );
+    }
   }
 });
 

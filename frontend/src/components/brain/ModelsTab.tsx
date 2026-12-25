@@ -1,3 +1,5 @@
+import { fieldClass } from "@/components/ui/field";
+import { Select } from "@/components/ui/select";
 import { errorText } from "@/lib/errorText";
 import { GenerationModels } from "@/components/brain/GenerationModels";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -32,13 +34,12 @@ import {
   ModelDetails,
 } from "@/components/brain/ModelDetails";
 import { LocalModelImport } from "@/components/brain/LocalModelImport";
-import { SectionHeader } from "@/components/ui/primitives";
+import { SectionHeader, SegmentedControl } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { formatDateTime, modelBytes } from "@/lib/format";
 import { jobText } from "@/lib/jobText";
 
-const input =
-  "h-10 rounded-xl border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50 min-w-0";
+const input = cn(fieldClass, "h-9 min-w-0");
 
 export function ModelsTab() {
   const t = useT();
@@ -143,35 +144,25 @@ export function ModelsTab() {
         }
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-border p-1">
-          {(
+        <SegmentedControl
+          ariaLabel={t("models.title")}
+          value={tab}
+          onChange={setTab}
+          options={(
             [
               "installed",
               "discover",
               ...(inventory?.local_import ? ["import" as const] : []),
             ] as const
-          ).map((value) => (
-            <button
-              key={value}
-              onClick={() => setTab(value)}
-              className={cn(
-                "rounded-lg px-4 py-2 text-sm transition-colors",
-                tab === value
-                  ? "bg-muted text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {t(`models.${value}`)}
-            </button>
-          ))}
-        </div>
+          ).map((value) => ({ value, label: t(`models.${value}`) }))}
+        />
         <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
           {inventory?.runtimes.map((r) => (
             <span key={r.id} className="inline-flex items-center gap-1.5">
               <span
                 className={cn(
                   "h-1.5 w-1.5 rounded-full",
-                  r.available ? "bg-emerald-500" : "bg-amber-500",
+                  r.available ? "bg-success" : "bg-warning",
                 )}
               />
               {r.label}
@@ -187,6 +178,12 @@ export function ModelsTab() {
           onInstalled={() =>
             void refresh().catch((e: Error) => setError(errorText(e)))
           }
+        />
+      )}
+      {tab === "installed" && !inventory && !error && (
+        <div
+          aria-hidden="true"
+          className="h-50 rounded-xl border border-border bg-card motion-safe:animate-pulse"
         />
       )}
       {tab === "installed" && !!inventory?.lens_models?.length && (
@@ -257,13 +254,13 @@ export function ModelsTab() {
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"
+          className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-danger"
         >
           {error}
         </div>
       )}
       {disconnected && (
-        <p role="status" className="text-xs text-amber-500">
+        <p role="status" className="text-xs text-warning">
           {t("models.reconnecting")}
         </p>
       )}
@@ -479,22 +476,17 @@ export function ModelsTab() {
               });
             }}
           >
-            <select
-              className={input}
+            <Select
+              className="h-10 w-auto rounded-xl px-3 text-sm"
               value={catalog}
-              onChange={(e) => {
-                setCatalog(e.target.value);
+              onValueChange={(id) => {
+                setCatalog(id);
                 setResults([]);
                 setDetail(null);
               }}
               aria-label={t("models.catalog")}
-            >
-              {catalogs.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
+              options={catalogs.map((c) => ({ value: c.id, label: c.label }))}
+            />
             <input
               className={cn(input, "flex-1 min-w-48")}
               value={query}

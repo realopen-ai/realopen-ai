@@ -15,6 +15,8 @@ import {
 import { useLocation, useSearchParams } from "react-router-dom";
 import { quizzesApi, type QuizAttempt } from "@/api/quizzesClient";
 import { Button } from "@/components/ui/button";
+import { cardClass } from "@/components/ui/primitives";
+import { cn } from "@/lib/utils";
 import { useT } from "@/store/settingsStore";
 import { CardMarkdown } from "./CardMarkdown";
 import { SourceAction } from "./SourceAction";
@@ -39,13 +41,11 @@ function currentAnswers(attempt: QuizAttempt): QuizAttempt["answers"] {
 
 export function QuizSession({
   quizId,
-  initial,
   onClose,
   resumeAttemptId,
   onAttemptChange,
 }: {
   quizId: string;
-  initial?: QuizAttempt;
   onClose: () => void;
   resumeAttemptId?: string;
   onAttemptChange?: (id: string) => void;
@@ -55,10 +55,8 @@ export function QuizSession({
   const [params, setParams] = useSearchParams();
   const fullPage = pathname === `/learn/quizzes/${quizId}/take`;
   const requested = fullPage ? params.get("attempt") : resumeAttemptId;
-  const [attempt, setAttempt] = useState<QuizAttempt | null>(initial ?? null);
-  const [answers, setAnswers] = useState<QuizAttempt["answers"]>(
-    initial ? currentAnswers(initial) : {},
-  );
+  const [attempt, setAttempt] = useState<QuizAttempt | null>(null);
+  const [answers, setAnswers] = useState<QuizAttempt["answers"]>({});
   const [busy, setBusy] = useState(false);
   const submitButton = useRef<HTMLButtonElement>(null);
   const [celebrating, setCelebrating] = useState<{
@@ -72,7 +70,7 @@ export function QuizSession({
   >(null);
   const [deck, setDeck] = useState<Deck | null>(null);
   useEffect(() => {
-    if (initial || (requested && attempt?.id === requested)) return;
+    if (requested && attempt?.id === requested) return;
     let alive = true;
     (requested
       ? quizzesApi.attempt(quizId, requested)
@@ -90,7 +88,7 @@ export function QuizSession({
     return () => {
       alive = false;
     };
-  }, [quizId, initial, requested]);
+  }, [quizId, requested]);
   useEffect(() => {
     if (attempt) onAttemptChange?.(attempt.id);
   }, [attempt?.id, onAttemptChange]);
@@ -144,314 +142,322 @@ export function QuizSession({
     if (attempt) unsavedAnswers.set(attempt.id, next);
   }
   return (
-    <div className="p-5 space-y-5 overflow-y-auto h-full">
-      {celebrating && (
-        <QuizCelebration origin={celebrating} onDone={endCelebration} />
-      )}
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-medium">
-          {attempt?.snapshot.title ?? t("learn.quizzes")}
-        </h2>
-        <Button variant="ghost" onClick={onClose}>
-          {t("common.close")}
-        </Button>
-      </div>
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      )}
-      {!attempt ? (
-        <p>{t("learn.loading")}</p>
-      ) : (
-        <>
-          <p className="text-sm text-muted-foreground">
-            {attempt.submitted_at
-              ? `${attempt.score} / ${attempt.snapshot.questions.length}`
-              : `${Object.values(answers).filter((a) => a !== null && a !== "").length} / ${attempt.snapshot.questions.length}`}
+    <div className="h-full overflow-y-auto bg-background p-5 [scrollbar-gutter:stable] sm:p-7">
+      <div className="mx-auto max-w-3xl space-y-5">
+        {celebrating && (
+          <QuizCelebration origin={celebrating} onDone={endCelebration} />
+        )}
+        <div className="flex items-center justify-between gap-3">
+          <h2 dir="auto" className="min-w-0 text-lg font-semibold">
+            {attempt?.snapshot.title ?? t("learn.quizzes")}
+          </h2>
+          <Button variant="outline" size="sm" onClick={onClose}>
+            {t("common.close")}
+          </Button>
+        </div>
+        {error && (
+          <p role="alert" className="text-danger">
+            {error}
           </p>
-          {attempt.needs_review > 0 && (
-            <p>
-              {t("quiz.needsReview")}: {attempt.needs_review}
+        )}
+        {!attempt ? (
+          <p>{t("learn.loading")}</p>
+        ) : (
+          <>
+            <p className="text-sm text-muted-foreground">
+              {attempt.submitted_at
+                ? `${attempt.score} / ${attempt.snapshot.questions.length}`
+                : `${Object.values(answers).filter((a) => a !== null && a !== "").length} / ${attempt.snapshot.questions.length}`}
             </p>
-          )}
-          {attempt.snapshot.questions.map((q, index) => (
-            <section
-              key={q.id}
-              className="border border-border rounded-xl p-5 space-y-3"
-            >
-              <p className="text-xs text-muted-foreground">
-                {index + 1} / {attempt.snapshot.questions.length}
+            {attempt.needs_review > 0 && (
+              <p>
+                {t("quiz.needsReview")}: {attempt.needs_review}
               </p>
-              <CardMarkdown text={q.prompt} />
-              {q.type === "multiple_choice" ? (
-                <div className="space-y-2">
-                  {q.options.map((option, i) => (
-                    <label
-                      key={i}
-                      className={`relative flex gap-3 items-start rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-primary/60 ${
-                        attempt.submitted_at && q.correct_option === i
-                          ? "border-emerald-500/70 bg-emerald-500/10"
-                          : attempt.submitted_at && answers[q.id] === i
-                            ? "border-red-500/70 bg-red-500/10"
-                            : answers[q.id] === i
-                              ? "border-primary bg-primary/10 ring-1 ring-primary/40"
-                              : "border-border hover:border-primary/40"
-                      } ${attempt.submitted_at || busy ? "" : "cursor-pointer"}`}
-                    >
-                      <input
-                        type="radio"
-                        className="sr-only"
-                        name={q.id}
-                        checked={answers[q.id] === i}
-                        disabled={!!attempt.submitted_at || busy}
-                        onChange={() => change(q.id, i)}
-                      />
-                      <span
-                        aria-hidden="true"
-                        className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${answers[q.id] === i ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/60"}`}
+            )}
+            {attempt.snapshot.questions.map((q, index) => (
+              <section key={q.id} className={cn(cardClass, "space-y-3 p-5")}>
+                <p className="text-xs text-muted-foreground">
+                  {index + 1} / {attempt.snapshot.questions.length}
+                </p>
+                <CardMarkdown text={q.prompt} />
+                {q.type === "multiple_choice" ? (
+                  <div className="space-y-2">
+                    {q.options.map((option, i) => (
+                      <label
+                        key={i}
+                        className={`relative flex gap-3 items-start rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-primary/60 ${
+                          attempt.submitted_at && q.correct_option === i
+                            ? "border-success/70 bg-success/10"
+                            : attempt.submitted_at && answers[q.id] === i
+                              ? "border-danger/70 bg-danger/10"
+                              : answers[q.id] === i
+                                ? "border-primary bg-primary/10 ring-1 ring-primary/40"
+                                : "border-border hover:border-primary/40"
+                        } ${attempt.submitted_at || busy ? "" : "cursor-pointer"}`}
                       >
-                        {answers[q.id] === i && <Circle className="size-3.5" />}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <CardMarkdown text={option} />
-                      </div>
-                      {attempt.submitted_at && q.correct_option === i && (
-                        <CheckCircle2
-                          aria-hidden="true"
-                          className="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                        <input
+                          type="radio"
+                          className="sr-only"
+                          name={q.id}
+                          checked={answers[q.id] === i}
+                          disabled={!!attempt.submitted_at || busy}
+                          onChange={() => change(q.id, i)}
                         />
-                      )}
-                      {attempt.submitted_at &&
-                        answers[q.id] === i &&
-                        q.correct_option !== i && (
-                          <XCircle
+                        <span
+                          aria-hidden="true"
+                          className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${answers[q.id] === i ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/60"}`}
+                        >
+                          {answers[q.id] === i && (
+                            <Circle className="size-3.5" />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <CardMarkdown text={option} />
+                        </div>
+                        {attempt.submitted_at && q.correct_option === i && (
+                          <CheckCircle2
                             aria-hidden="true"
-                            className="mt-0.5 size-5 shrink-0 text-red-600 dark:text-red-400"
+                            className="mt-0.5 size-5 shrink-0 text-success"
                           />
                         )}
-                    </label>
-                  ))}
-                </div>
-              ) : (
-                <textarea
-                  aria-label={t("quiz.yourAnswer")}
-                  dir="auto"
-                  className={fieldClass}
-                  value={String(answers[q.id] ?? "")}
-                  maxLength={2000}
-                  disabled={!!attempt.submitted_at || busy}
-                  onChange={(e) => change(q.id, e.target.value)}
-                />
-              )}
-              {attempt.submitted_at && attempt.results && (
-                <div className="space-y-2 border-t border-border pt-3">
-                  <p
-                    className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-semibold ${attempt.results[q.id].correct === null ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400" : attempt.results[q.id].correct ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-400"}`}
-                  >
-                    {attempt.results[q.id].correct === null ? (
-                      <CircleHelp aria-hidden="true" className="size-4" />
-                    ) : attempt.results[q.id].correct ? (
-                      <CheckCircle2 aria-hidden="true" className="size-4" />
-                    ) : (
-                      <XCircle aria-hidden="true" className="size-4" />
-                    )}
-                    {t(
-                      attempt.results[q.id].correct === null
-                        ? "quiz.needsReview"
-                        : attempt.results[q.id].correct
-                          ? "quiz.correct"
-                          : "quiz.incorrect",
-                    )}
-                  </p>
-                  <CardMarkdown
-                    text={
-                      q.type === "multiple_choice"
-                        ? q.options[q.correct_option!]
-                        : (q.answer ?? "")
-                    }
+                        {attempt.submitted_at &&
+                          answers[q.id] === i &&
+                          q.correct_option !== i && (
+                            <XCircle
+                              aria-hidden="true"
+                              className="mt-0.5 size-5 shrink-0 text-danger"
+                            />
+                          )}
+                      </label>
+                    ))}
+                  </div>
+                ) : (
+                  <textarea
+                    aria-label={t("quiz.yourAnswer")}
+                    dir="auto"
+                    className={fieldClass}
+                    value={String(answers[q.id] ?? "")}
+                    maxLength={2000}
+                    disabled={!!attempt.submitted_at || busy}
+                    onChange={(e) => change(q.id, e.target.value)}
                   />
-                  <CardMarkdown text={q.explanation ?? ""} />
-                  {attempt.results[q.id].feedback && (
-                    <p className="text-sm text-muted-foreground">
-                      {attempt.results[q.id].feedback}
-                    </p>
-                  )}
-                  <SourceAction
-                    conversationId={
-                      q.source_urls?.length
-                        ? null
-                        : attempt.snapshot.source_conversation_id
-                    }
-                    documentId={q.source_document_id}
-                    page={q.source_page}
-                    chunk={q.source_chunk_id}
-                    artifact={q.source_artifact}
-                  />
-                  {quizSourceLinks(q.source_urls).map((source) => (
-                    <a
-                      key={source.href}
-                      href={source.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-primary"
+                )}
+                {attempt.submitted_at && attempt.results && (
+                  <div className="space-y-2 border-t border-border pt-3">
+                    <p
+                      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-semibold ${attempt.results[q.id].correct === null ? "border-warning/40 bg-warning/10 text-warning" : attempt.results[q.id].correct ? "border-success/40 bg-success/10 text-success" : "border-danger/40 bg-danger/10 text-danger"}`}
                     >
-                      <ExternalLink className="size-3" />
-                      {t("learn.viewSource")} · {source.label}
-                    </a>
-                  ))}
-                  {q.type === "short_answer" && (
-                    <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() =>
-                          run(() =>
-                            quizzesApi.override(quizId, attempt.id, q.id, true),
-                          )
-                        }
+                      {attempt.results[q.id].correct === null ? (
+                        <CircleHelp aria-hidden="true" className="size-4" />
+                      ) : attempt.results[q.id].correct ? (
+                        <CheckCircle2 aria-hidden="true" className="size-4" />
+                      ) : (
+                        <XCircle aria-hidden="true" className="size-4" />
+                      )}
+                      {t(
+                        attempt.results[q.id].correct === null
+                          ? "quiz.needsReview"
+                          : attempt.results[q.id].correct
+                            ? "quiz.correct"
+                            : "quiz.incorrect",
+                      )}
+                    </p>
+                    <CardMarkdown
+                      text={
+                        q.type === "multiple_choice"
+                          ? q.options[q.correct_option!]
+                          : (q.answer ?? "")
+                      }
+                    />
+                    <CardMarkdown text={q.explanation ?? ""} />
+                    {attempt.results[q.id].feedback && (
+                      <p className="text-sm text-muted-foreground">
+                        {attempt.results[q.id].feedback}
+                      </p>
+                    )}
+                    <SourceAction
+                      conversationId={
+                        q.source_urls?.length
+                          ? null
+                          : attempt.snapshot.source_conversation_id
+                      }
+                      documentId={q.source_document_id}
+                      page={q.source_page}
+                      chunk={q.source_chunk_id}
+                      artifact={q.source_artifact}
+                    />
+                    {quizSourceLinks(q.source_urls).map((source) => (
+                      <a
+                        key={source.href}
+                        href={source.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-primary"
                       >
-                        {t("quiz.acceptAnswer")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={busy}
-                        onClick={() =>
-                          run(() =>
-                            quizzesApi.override(
-                              quizId,
-                              attempt.id,
-                              q.id,
-                              false,
-                            ),
-                          )
-                        }
-                      >
-                        {t("quiz.markIncorrect")}
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </section>
-          ))}
-          {!attempt.submitted_at ? (
-            <div className="flex gap-3">
-              <Button
-                ref={submitButton}
-                disabled={busy}
-                onClick={() =>
-                  run(
-                    () => quizzesApi.submit(quizId, attempt.id, answers),
-                    true,
-                  )
-                }
-              >
-                {t(busy ? "quiz.grading" : "quiz.submit")}
-              </Button>
-              <Button
-                variant="outline"
-                disabled={busy}
-                onClick={() =>
-                  run(() => quizzesApi.draft(quizId, attempt.id, answers))
-                }
-              >
-                {t("learn.save")}
-              </Button>
-            </div>
-          ) : (
-            <div className="flex flex-wrap gap-3">
-              <Button
-                disabled={busy}
-                onClick={async () => {
-                  await run(() => quizzesApi.start(quizId));
-                  setDeck(null);
-                }}
-              >
-                {t("quiz.retry")}
-              </Button>
-              {Object.values(attempt.results ?? {}).some(
-                (result) => result.correct === false,
-              ) && (
+                        <ExternalLink className="size-3" />
+                        {t("learn.viewSource")} · {source.label}
+                      </a>
+                    ))}
+                    {q.type === "short_answer" && (
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() =>
+                            run(() =>
+                              quizzesApi.override(
+                                quizId,
+                                attempt.id,
+                                q.id,
+                                true,
+                              ),
+                            )
+                          }
+                        >
+                          {t("quiz.acceptAnswer")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={() =>
+                            run(() =>
+                              quizzesApi.override(
+                                quizId,
+                                attempt.id,
+                                q.id,
+                                false,
+                              ),
+                            )
+                          }
+                        >
+                          {t("quiz.markIncorrect")}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            ))}
+            {!attempt.submitted_at ? (
+              <div className="flex gap-3">
                 <Button
-                  variant="outline"
+                  ref={submitButton}
                   disabled={busy}
-                  onClick={async () => {
-                    await run(() => quizzesApi.retryMissed(quizId, attempt.id));
-                    setDeck(null);
-                  }}
+                  onClick={() =>
+                    run(
+                      () => quizzesApi.submit(quizId, attempt.id, answers),
+                      true,
+                    )
+                  }
                 >
-                  {t("quiz.retryMissed")}
+                  {t(busy ? "quiz.grading" : "quiz.submit")}
                 </Button>
-              )}
-              {attempt.score !== attempt.snapshot.questions.length && (
                 <Button
                   variant="outline"
                   disabled={busy}
                   onClick={() =>
-                    quizzesApi
-                      .mistakes(quizId, attempt.id)
-                      .then(setCards)
-                      .catch((e) => setError(errorText(e)))
+                    run(() => quizzesApi.draft(quizId, attempt.id, answers))
                   }
-                >
-                  {t("quiz.mistakes")}
-                </Button>
-              )}
-            </div>
-          )}
-          {deck && (
-            <DeckArtifact
-              id={deck.id}
-              title={deck.title}
-              count={deck.card_count}
-            />
-          )}
-          {cards && (
-            <Dialog open onOpenChange={() => setCards(null)}>
-              <DialogContent className="max-h-[80vh] overflow-y-auto">
-                <DialogHeader>
-                  <DialogTitle>{t("quiz.preview")}</DialogTitle>
-                </DialogHeader>
-                {cards.map((card) => (
-                  <div
-                    key={card.question_id}
-                    className="border border-border rounded-lg p-3"
-                  >
-                    <CardMarkdown text={card.front} />
-                    <CardMarkdown text={card.back} />
-                  </div>
-                ))}
-                <Button
-                  disabled={busy || cards.length === 0}
-                  onClick={async () => {
-                    setBusy(true);
-                    try {
-                      setDeck(
-                        await quizzesApi.saveMistakes(
-                          quizId,
-                          attempt.id,
-                          attempt.snapshot.title,
-                          cards.map((c) => c.question_id),
-                        ),
-                      );
-                      setCards(null);
-                    } catch (e) {
-                      setError(errorText(e));
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
                 >
                   {t("learn.save")}
                 </Button>
-              </DialogContent>
-            </Dialog>
-          )}
-        </>
-      )}
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-3">
+                <Button
+                  disabled={busy}
+                  onClick={async () => {
+                    await run(() => quizzesApi.start(quizId));
+                    setDeck(null);
+                  }}
+                >
+                  {t("quiz.retry")}
+                </Button>
+                {Object.values(attempt.results ?? {}).some(
+                  (result) => result.correct === false,
+                ) && (
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={async () => {
+                      await run(() =>
+                        quizzesApi.retryMissed(quizId, attempt.id),
+                      );
+                      setDeck(null);
+                    }}
+                  >
+                    {t("quiz.retryMissed")}
+                  </Button>
+                )}
+                {attempt.score !== attempt.snapshot.questions.length && (
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() =>
+                      quizzesApi
+                        .mistakes(quizId, attempt.id)
+                        .then(setCards)
+                        .catch((e) => setError(errorText(e)))
+                    }
+                  >
+                    {t("quiz.mistakes")}
+                  </Button>
+                )}
+              </div>
+            )}
+            {deck && (
+              <DeckArtifact
+                id={deck.id}
+                title={deck.title}
+                count={deck.card_count}
+              />
+            )}
+            {cards && (
+              <Dialog open onOpenChange={() => setCards(null)}>
+                <DialogContent className="max-h-[80vh] overflow-y-auto">
+                  <DialogHeader>
+                    <DialogTitle>{t("quiz.preview")}</DialogTitle>
+                  </DialogHeader>
+                  {cards.map((card) => (
+                    <div
+                      key={card.question_id}
+                      className="border border-border rounded-lg p-3"
+                    >
+                      <CardMarkdown text={card.front} />
+                      <CardMarkdown text={card.back} />
+                    </div>
+                  ))}
+                  <Button
+                    disabled={busy || cards.length === 0}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        setDeck(
+                          await quizzesApi.saveMistakes(
+                            quizId,
+                            attempt.id,
+                            attempt.snapshot.title,
+                            cards.map((c) => c.question_id),
+                          ),
+                        );
+                        setCards(null);
+                      } catch (e) {
+                        setError(errorText(e));
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {t("learn.save")}
+                  </Button>
+                </DialogContent>
+              </Dialog>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
+import { SearchField } from "@/components/ui/Toolbar";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Loader2, RefreshCw, Search, X } from "lucide-react";
+import { ImagePlus, Loader2, RefreshCw, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { lensClient, lensViewerImage, type LensImage } from "@/api/lensClient";
 import { Button } from "@/components/ui/button";
@@ -98,8 +99,8 @@ export function ImagesSection() {
   }, [busy, reference, result, submitted]);
 
   return (
-    <section className="h-full overflow-y-auto px-6 pb-12 pt-5 lg:px-10">
-      <div className="mx-auto max-w-300 space-y-4">
+    <section className="h-full overflow-y-auto [scrollbar-gutter:stable]">
+      <div className="mx-auto w-full max-w-300 space-y-4 px-6 pb-16 pt-5 lg:px-10">
         <form
           className="flex flex-wrap items-center gap-2"
           onSubmit={(event) => {
@@ -109,24 +110,13 @@ export function ImagesSection() {
             void load(query.trim(), null);
           }}
         >
-          <div className="relative min-w-52 flex-1">
-            <Search
-              aria-hidden
-              className="pointer-events-none absolute start-3 top-3 size-4 text-muted-foreground"
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              maxLength={500}
-              aria-label={t("lens.search")}
-              placeholder={t("lens.search")}
-              className="h-10 w-full rounded-xl border border-border bg-secondary/40 ps-9 pe-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            />
-          </div>
-          <Button type="submit" size="sm">
-            {t("models.search")}
-          </Button>
+          <SearchField
+            className="max-sm:basis-full"
+            value={query}
+            onChange={setQuery}
+            label={t("lens.search")}
+          />
+          <Button type="submit">{t("models.search")}</Button>
           <input
             ref={fileInput}
             type="file"
@@ -145,7 +135,6 @@ export function ImagesSection() {
           <Button
             type="button"
             variant="outline"
-            size="sm"
             onClick={() => fileInput.current?.click()}
           >
             <ImagePlus className="size-4" /> {t("lens.reference")}
@@ -153,7 +142,7 @@ export function ImagesSection() {
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon-lg"
             disabled={busy}
             aria-label={t("models.refresh")}
             onClick={() => void load(submitted, reference)}

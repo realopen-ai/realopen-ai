@@ -1,9 +1,13 @@
+import { SearchField } from "@/components/ui/Toolbar";
+import { forgetLearnLists } from "@/lib/learnLists";
+import { Select } from "@/components/ui/select";
 import { digestText } from "@/lib/digestProgress";
 import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
+  CircleHelp,
   ArrowLeft,
   Plus,
   Upload,
@@ -306,17 +310,17 @@ export function NotebookWorkspace({ id }: { id: string }) {
   return (
     <div ref={rootRef} className="absolute inset-0 z-30 pointer-events-none">
       {isDropping && <DropHint className="fixed inset-4 z-100" />}
-      <header className="pointer-events-auto absolute inset-x-0 top-0 h-14 border-b border-border bg-background flex items-center gap-3 px-4">
+      <header className="pointer-events-auto absolute inset-x-0 top-0 flex h-14 items-center gap-2 border-b border-border/70 bg-background px-3">
         <MobileMenuButton />
-        <Link
-          to="/learn/notebooks"
-          aria-label={t("notebooks.back")}
-          className="p-2 hover:bg-accent rounded-lg"
-        >
-          <ArrowLeft className="size-4 rtl:rotate-180" />
-        </Link>
-        <BookOpen className="size-5 text-primary shrink-0" />
-        <h1 className="font-medium truncate flex-1">{notebook.title}</h1>
+        <Button asChild variant="ghost" size="icon">
+          <Link to="/learn/notebooks" aria-label={t("notebooks.back")}>
+            <ArrowLeft className="rtl:rotate-180" />
+          </Link>
+        </Button>
+        <BookOpen className="size-4 shrink-0 text-muted-foreground" />
+        <h1 className="min-w-0 flex-1 truncate text-start text-[15px] font-medium">
+          <bdi>{notebook.title}</bdi>
+        </h1>
         <Button
           variant="ghost"
           size="icon"
@@ -327,7 +331,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
             setEditing(true);
           }}
         >
-          <Pencil className="size-4" />
+          <Pencil />
         </Button>
         <Button
           variant="ghost"
@@ -336,14 +340,16 @@ export function NotebookWorkspace({ id }: { id: string }) {
           aria-label={t("notebooks.delete")}
           onClick={() => setDeleting(true)}
         >
-          <Trash2 className="size-4" />
+          <Trash2 />
         </Button>
       </header>
       <nav className="pointer-events-auto absolute top-14 inset-x-0 h-10 flex xl:hidden bg-background border-b border-border">
         {(["sources", "chat", "studio"] as const).map((tab) => (
           <button
             key={tab}
-            className={`flex-1 text-sm ${mobileTab === tab ? "text-primary border-b-2 border-primary" : "text-muted-foreground"}`}
+            type="button"
+            aria-current={mobileTab === tab ? "page" : undefined}
+            className={`flex-1 border-b-2 text-[13.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 ${mobileTab === tab ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
             onClick={() => useNotebookStore.getState().setMobileTab(tab)}
           >
             {t(`notebooks.${tab}`)}
@@ -351,15 +357,17 @@ export function NotebookWorkspace({ id }: { id: string }) {
         ))}
       </nav>
       <aside
-        className={`pointer-events-auto absolute inset-y-24 xl:inset-y-14 start-0 w-full xl:w-64 border-e border-border bg-card overflow-y-auto p-4 ${mobileTab === "sources" ? "block" : "hidden xl:block"}`}
+        className={`pointer-events-auto absolute bottom-0 top-24 xl:top-14 start-0 w-full xl:w-64 border-e border-border/70 bg-card overflow-y-auto p-4 [scrollbar-gutter:stable] ${mobileTab === "sources" ? "block" : "hidden xl:block"}`}
       >
-        <div className="flex justify-between items-center mb-5">
-          <h2 className="text-sm font-medium">{t("notebooks.sources")}</h2>
+        <div className="mb-4 flex h-8 items-center justify-between">
+          <h2 className="text-[13.5px] font-medium">
+            {t("notebooks.sources")}
+          </h2>
           <span dir="ltr" className="text-xs text-muted-foreground">
             {notebookSourceCount(notebook.items)} / {sources.length}
           </span>
         </div>
-        <div className="grid grid-cols-2 gap-2 mb-5">
+        <div className="grid grid-cols-2 gap-2 mb-4">
           <Button
             variant="outline"
             size="sm"
@@ -409,15 +417,14 @@ export function NotebookWorkspace({ id }: { id: string }) {
             </p>
           </div>
         )}
-        <div className="space-y-2">
+        <div className="-mx-2 space-y-0.5">
           {sources.map((source) => (
             <div
               key={source.id}
-              className="group flex items-start gap-2 rounded-xl p-3 border border-border/60 hover:bg-accent/40"
+              className="group flex min-h-9 items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-surface-hover"
             >
               <input
                 type="checkbox"
-                className="mt-1 accent-primary"
                 aria-label={t("notebooks.selectSource", {
                   title: source.title,
                 })}
@@ -432,11 +439,10 @@ export function NotebookWorkspace({ id }: { id: string }) {
               <div className="min-w-0 flex-1">
                 <button
                   onClick={() => setSourcePreview(source)}
-                  dir="auto"
                   title={source.title}
-                  className="block w-full truncate text-start text-sm hover:text-primary"
+                  className="block w-full truncate rounded text-start text-[13px] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                 >
-                  {source.title}
+                  <bdi>{source.title}</bdi>
                 </button>
                 {source.status && source.status !== "ready" && (
                   <p className="text-xs text-muted-foreground mt-1">
@@ -448,26 +454,30 @@ export function NotebookWorkspace({ id }: { id: string }) {
                   </p>
                 )}
               </div>
-              <button
+              <Button
+                variant="ghost"
+                size="icon-sm"
                 aria-label={t("notebooks.removeItem")}
                 disabled={busy || streaming}
+                className="shrink-0 text-muted-foreground hover:text-danger"
                 onClick={() =>
                   perform(() => notebooksApi.unlink(id, source.id))
                 }
-                className="text-muted-foreground hover:text-destructive p-0.5"
               >
-                <X className="size-3.5" />
-              </button>
+                <X />
+              </Button>
             </div>
           ))}
         </div>
       </aside>
       <aside
-        className={`pointer-events-auto absolute inset-y-24 xl:inset-y-14 end-0 w-full xl:w-72 border-s border-border bg-card overflow-y-auto p-4 ${mobileTab === "studio" ? "block" : "hidden xl:block"}`}
+        className={`pointer-events-auto absolute bottom-0 top-24 xl:top-14 end-0 w-full xl:w-72 border-s border-border/70 bg-card overflow-y-auto p-4 [scrollbar-gutter:stable] ${mobileTab === "studio" ? "block" : "hidden xl:block"}`}
       >
-        <div className="flex justify-between items-center mb-5">
-          <h2 className="text-sm font-medium">{t("notebooks.studio")}</h2>
-          <button
+        <div className="mb-4 flex h-8 items-center justify-between">
+          <h2 className="text-[13.5px] font-medium">{t("notebooks.studio")}</h2>
+          <Button
+            variant="ghost"
+            size="icon"
             aria-label={t("notebooks.linkMaterials")}
             disabled={busy || streaming}
             onClick={() => {
@@ -475,39 +485,32 @@ export function NotebookWorkspace({ id }: { id: string }) {
               setPicker(true);
             }}
           >
-            <Plus className="size-4" />
-          </button>
+            <Plus />
+          </Button>
         </div>
-        <div className="grid grid-cols-2 gap-2 mb-5">
-          <button
-            disabled={streaming || !notebookSourceCount(notebook.items)}
-            onClick={() => prompt("notes")}
-            className="rounded-xl border border-border bg-background p-4 text-start hover:border-primary/40 disabled:opacity-40"
-          >
-            <FileText className="size-5 text-primary mb-3" />
-            <span className="text-sm">{t("notebooks.generateNotes")}</span>
-          </button>
-          <button
-            disabled={streaming || !notebookSourceCount(notebook.items)}
-            onClick={() => prompt("flashcards")}
-            className="rounded-xl border border-border bg-background p-4 text-start hover:border-primary/40 disabled:opacity-40"
-          >
-            <Layers className="size-5 text-primary mb-3" />
-            <span className="text-sm">{t("notebooks.generateCards")}</span>
-          </button>
-          <button
-            disabled={streaming || !notebookSourceCount(notebook.items)}
-            onClick={() => prompt("quiz")}
-            className="rounded-xl border border-border bg-background p-4 text-start hover:border-primary/40 disabled:opacity-40"
-          >
-            <BookOpen className="size-5 text-primary mb-3" />
-            <span className="text-sm">{t("quiz.generate")}</span>
-          </button>
+        <div className="mb-2 space-y-2">
+          {(
+            [
+              ["notes", FileText, "notebooks.generateNotes"],
+              ["flashcards", Layers, "notebooks.generateCards"],
+              ["quiz", CircleHelp, "quiz.generate"],
+            ] as const
+          ).map(([action, Icon, label]) => (
+            <Button
+              key={action}
+              variant="outline"
+              className="w-full justify-start"
+              disabled={streaming || !notebookSourceCount(notebook.items)}
+              onClick={() => prompt(action)}
+            >
+              <Icon className="text-muted-foreground" />
+              {t(label)}
+            </Button>
+          ))}
         </div>
         <Button
           variant="outline"
-          size="sm"
-          className="w-full mb-5"
+          className="mb-5 w-full justify-start"
           disabled={busy || streaming}
           onClick={() => setNewNote(true)}
         >
@@ -523,16 +526,16 @@ export function NotebookWorkspace({ id }: { id: string }) {
           {materials.map((material) => (
             <div
               key={material.id}
-              className="rounded-xl border border-border bg-background p-3"
+              className="rounded-xl border border-border/70 bg-background p-3 pe-2"
             >
               <div className="flex gap-2 items-center">
                 {material.kind === "note" ? (
-                  <FileText className="size-4 text-primary shrink-0" />
+                  <FileText className="size-4 shrink-0 text-muted-foreground" />
                 ) : (
-                  <Layers className="size-4 text-primary shrink-0" />
+                  <Layers className="size-4 shrink-0 text-muted-foreground" />
                 )}
                 <button
-                  className="text-sm text-start truncate flex-1 hover:text-primary"
+                  className="min-w-0 flex-1 truncate rounded text-start text-[13px] font-medium hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                   onClick={async () => {
                     if (material.kind === "quiz") {
                       setQuiz(material.target_id);
@@ -559,21 +562,23 @@ export function NotebookWorkspace({ id }: { id: string }) {
                     }
                   }}
                 >
-                  {material.title}
+                  <bdi>{material.title}</bdi>
                 </button>
-                <button
-                  disabled={busy || streaming}
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
                   aria-label={t("notebooks.removeItem")}
-                  className="text-muted-foreground hover:text-destructive"
+                  disabled={busy || streaming}
+                  className="shrink-0 text-muted-foreground hover:text-danger"
                   onClick={() =>
                     perform(() => notebooksApi.unlink(id, material.id))
                   }
                 >
-                  <X className="size-3.5" />
-                </button>
+                  <X />
+                </Button>
               </div>
               <Link
-                className="text-xs text-muted-foreground hover:text-primary block mt-3"
+                className="text-xs text-muted-foreground mt-1 block w-fit ps-6 underline-offset-4 hover:text-foreground hover:underline"
                 to={itemUrl(material)}
               >
                 {t("notebooks.openLearn")}
@@ -601,26 +606,22 @@ export function NotebookWorkspace({ id }: { id: string }) {
             <DialogHeader>
               <DialogTitle>{t("notebooks.linkExisting")}</DialogTitle>
             </DialogHeader>
-            <select
+            <Select
               aria-label={t("notebooks.kind")}
-              className={fieldClass}
               value={kind}
-              onChange={(e) => setKind(e.target.value as NotebookKind)}
-            >
-              {kinds.map((k) => (
-                <option key={k} value={k}>
-                  {t(`notebooks.kind.${k}`)}
-                </option>
-              ))}
-            </select>
-            <input
-              aria-label={t("notebooks.search")}
-              placeholder={t("notebooks.search")}
-              className={fieldClass}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onValueChange={setKind}
+              options={kinds.map((k) => ({
+                value: k,
+                label: t(`notebooks.kind.${k}`),
+              }))}
             />
-            <div className="max-h-80 overflow-y-auto space-y-1">
+            <SearchField
+              className="mt-3 flex-none"
+              label={t("notebooks.search")}
+              value={search}
+              onChange={setSearch}
+            />
+            <div className="mt-3 h-72 space-y-0.5 overflow-y-auto">
               {loadingCandidates ? (
                 <Loader2 className="size-5 animate-spin" />
               ) : (
@@ -638,7 +639,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
                     <button
                       key={c.id}
                       disabled={busy || streaming}
-                      className="w-full text-start flex items-center justify-between gap-3 rounded-lg p-3 hover:bg-accent disabled:opacity-50"
+                      className="flex min-h-9 w-full items-center justify-between gap-3 rounded-lg px-3 py-1.5 text-start transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 disabled:opacity-50"
                       onClick={() =>
                         perform(async () => {
                           await notebooksApi.attach(id, kind, c.id);
@@ -663,7 +664,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
         <CitationPreview
           key={JSON.stringify(citation)}
           source={citation}
-          className="pointer-events-auto absolute inset-y-24 end-0 z-30 h-auto w-full border-s shadow-xl xl:inset-y-14 xl:w-[min(50%,40rem)]"
+          className="pointer-events-auto absolute bottom-0 top-24 end-0 z-30 h-auto w-full border-s shadow-xl xl:top-14 xl:w-[min(50%,40rem)]"
           onClose={() => setCitation(null)}
         />
       )}
@@ -832,6 +833,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
             await notebooksApi.delete(id);
+            forgetLearnLists();
             useNotebookStore.getState().setNotebook(null);
             navigate("/learn/notebooks");
           }}

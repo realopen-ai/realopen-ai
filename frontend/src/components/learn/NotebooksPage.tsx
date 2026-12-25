@@ -1,10 +1,10 @@
 import { errorText } from "@/lib/errorText";
-import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { BookOpen, Plus, Loader2, Search } from "lucide-react";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { BookOpen } from "lucide-react";
 import { notebooksApi, type Notebook } from "@/api/notebooksClient";
 import { Button } from "@/components/ui/button";
-import { PageContainer, PageHeader } from "@/components/ui/primitives";
+import { EmptyState } from "@/components/ui/primitives";
 import {
   Dialog,
   DialogContent,
@@ -12,104 +12,73 @@ import {
   DialogHeader,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { useLearnList } from "@/hooks/useLearnList";
 import { useT } from "@/store/settingsStore";
-import { LearnNav } from "./NotesPage";
 import { fieldClass } from "./LearnDialogs";
-import { MobileMenuButton } from "@/components/layout/Sidebar";
+import {
+  CreateButton,
+  LearnCard,
+  LearnCardsLoading,
+  LearnCollection,
+  LearnGrid,
+} from "./LearnFrame";
 import { formatDate } from "@/lib/format";
 
 export function NotebooksList({ recent = false }: { recent?: boolean }) {
   const t = useT();
   const navigate = useNavigate();
-  const [notebooks, setNotebooks] = useState<Notebook[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const { items: notebooks, error } = useLearnList<Notebook>(
+    "notebooks",
+    notebooksApi.list,
+  );
+  const [createError, setCreateError] = useState("");
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    notebooksApi
-      .list(controller.signal)
-      .then(setNotebooks)
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(errorText(e));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, []);
-  const displayed = notebooks
-    .filter((n) =>
-      `${n.title} ${n.description}`
-        .toLocaleLowerCase()
-        .includes(search.toLocaleLowerCase()),
+  const query = search.trim().toLocaleLowerCase();
+  const shown = notebooks
+    ?.filter((n) =>
+      `${n.title} ${n.description}`.toLocaleLowerCase().includes(query),
     )
     .slice(0, recent ? 4 : undefined);
   return (
-    <section className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-medium">
-          {t(recent ? "notebooks.recent" : "learn.notebooks")}
-        </h2>
-        <Button size="sm" onClick={() => setCreating(true)}>
-          <Plus className="size-4" />
-          {t("notebooks.create")}
-        </Button>
-      </div>
-      {!recent && (
-        <div className="relative">
-          <Search className="absolute start-3 top-3 size-4 text-muted-foreground" />
-          <input
-            aria-label={t("notebooks.search")}
-            placeholder={t("notebooks.search")}
-            className={`${fieldClass} ps-10`}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      {loading ? (
-        <Loader2 className="size-5 animate-spin" />
-      ) : displayed.length ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {displayed.map((n) => (
-            <Link
+    <LearnCollection
+      recent={recent}
+      title={t(recent ? "notebooks.recent" : "learn.notebooks")}
+      search={search}
+      onSearch={setSearch}
+      searchLabel={t("notebooks.search")}
+      error={error}
+      action={
+        <CreateButton
+          recent={recent}
+          label={t("notebooks.create")}
+          onClick={() => setCreating(true)}
+        />
+      }
+    >
+      {!shown ? (
+        !error && <LearnCardsLoading />
+      ) : !shown.length ? (
+        <EmptyState
+          icon={<BookOpen />}
+          title={t(query ? "notebooks.noResults" : "notebooks.empty")}
+          description={query ? undefined : t("notebooks.description")}
+        />
+      ) : (
+        <LearnGrid>
+          {shown.map((n) => (
+            <LearnCard
               key={n.id}
               to={`/learn/notebooks/${n.id}`}
-              className="rounded-2xl border border-border bg-card p-5 hover:border-primary/40 transition-colors group"
-            >
-              <BookOpen className="size-6 text-primary mb-5" />
-              <h3 className="font-medium truncate group-hover:text-primary">
-                {n.title}
-              </h3>
-              <p className="text-sm text-muted-foreground line-clamp-2 min-h-10 mt-2">
-                {n.description || t("notebooks.description")}
-              </p>
-              <p className="text-xs text-muted-foreground mt-5">
-                {t("notebooks.items", { count: n.items.length })} ·{" "}
-                {formatDate(n.updated_at)}
-              </p>
-            </Link>
+              icon={BookOpen}
+              title={n.title}
+              description={n.description}
+              meta={`${t("notebooks.items", { count: n.items.length })} · ${formatDate(n.updated_at)}`}
+            />
           ))}
-        </div>
-      ) : (
-        <div className="rounded-2xl border border-dashed border-border py-14 text-center">
-          <BookOpen className="size-8 mx-auto text-muted-foreground mb-4" />
-          <h3 className="font-medium">
-            {t(search ? "notebooks.noResults" : "notebooks.empty")}
-          </h3>
-          <p className="text-sm text-muted-foreground mt-2">
-            {t("notebooks.description")}
-          </p>
-        </div>
+        </LearnGrid>
       )}
       {creating && (
         <Dialog
@@ -132,6 +101,11 @@ export function NotebooksList({ recent = false }: { recent?: boolean }) {
                 onChange={(e) => setTitle(e.target.value)}
               />
             </label>
+            {createError && (
+              <p role="alert" className="text-sm text-danger">
+                {createError}
+              </p>
+            )}
             <DialogFooter>
               <Button
                 variant="outline"
@@ -148,7 +122,7 @@ export function NotebooksList({ recent = false }: { recent?: boolean }) {
                     const n = await notebooksApi.create(title.trim());
                     navigate(`/learn/notebooks/${n.id}`);
                   } catch (e) {
-                    setError(errorText(e));
+                    setCreateError(errorText(e));
                   } finally {
                     setBusy(false);
                   }
@@ -160,23 +134,6 @@ export function NotebooksList({ recent = false }: { recent?: boolean }) {
           </DialogContent>
         </Dialog>
       )}
-    </section>
-  );
-}
-
-export function NotebooksPage() {
-  const t = useT();
-  return (
-    <div className="h-full overflow-y-auto bg-background">
-      <PageContainer>
-        <MobileMenuButton />
-        <PageHeader
-          title={t("learn.notebooks")}
-          description={t("notebooks.description")}
-        />
-        <LearnNav active="notebooks" />
-        <NotebooksList />
-      </PageContainer>
-    </div>
+    </LearnCollection>
   );
 }
