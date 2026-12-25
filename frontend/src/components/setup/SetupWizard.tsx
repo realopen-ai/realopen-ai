@@ -75,7 +75,7 @@ function StepIndicator({ current }: { current: SetupStep }) {
             className={cn(
               "w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-medium transition-all",
               idx < currentIdx
-                ? "bg-emerald-500 text-white"
+                ? "bg-success text-background"
                 : idx === currentIdx
                   ? "bg-primary text-primary-foreground"
                   : "bg-secondary text-muted-foreground",
@@ -87,7 +87,7 @@ function StepIndicator({ current }: { current: SetupStep }) {
             <div
               className={cn(
                 "w-4 h-0.5 rounded-full transition-colors",
-                idx < currentIdx ? "bg-emerald-500" : "bg-secondary",
+                idx < currentIdx ? "bg-success" : "bg-secondary",
               )}
             />
           )}
@@ -227,16 +227,16 @@ function PrerequisitesStep() {
             className={cn(
               "flex items-start gap-3 p-3 rounded-xl border",
               check.ok
-                ? "border-emerald-500/20 bg-emerald-500/5"
-                : "border-amber-500/20 bg-amber-500/5",
+                ? "border-success/20 bg-success/5"
+                : "border-warning/20 bg-warning/5",
             )}
           >
             <div
               className={cn(
                 "w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5",
                 check.ok
-                  ? "bg-emerald-500 text-white"
-                  : "bg-amber-500 text-white",
+                  ? "bg-success text-background"
+                  : "bg-warning text-background",
               )}
             >
               {check.ok ? (
@@ -476,7 +476,7 @@ function ProfileCard({
       className={cn(
         "w-full text-start p-3 rounded-xl border transition-all",
         isRecommended && isSelected
-          ? "border-emerald-500/40 bg-emerald-500/5 ring-1 ring-emerald-500/20"
+          ? "border-success/40 bg-success/5 ring-1 ring-success/20"
           : isSelected
             ? "border-primary/30 bg-primary/5 ring-1 ring-primary/20"
             : "border-border bg-card hover:bg-accent",
@@ -489,7 +489,7 @@ function ProfileCard({
               "w-4 h-4 rounded-full border-2 flex items-center justify-center",
               isSelected
                 ? isRecommended
-                  ? "border-emerald-500"
+                  ? "border-success"
                   : "border-primary"
                 : "border-muted-foreground/30",
             )}
@@ -498,7 +498,7 @@ function ProfileCard({
               <div
                 className={cn(
                   "w-1.5 h-1.5 rounded-full",
-                  isRecommended ? "bg-emerald-500" : "bg-primary",
+                  isRecommended ? "bg-success" : "bg-primary",
                 )}
               />
             )}
@@ -508,7 +508,7 @@ function ProfileCard({
           </span>
         </div>
         {isRecommended && (
-          <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 font-medium">
+          <span className="text-[11px] px-2 py-0.5 rounded-full bg-success/10 text-success font-medium">
             {t("setup.hardware.recommended")}
           </span>
         )}
@@ -619,7 +619,7 @@ function ModulesStep() {
               "flex items-start gap-2 rounded-xl border p-3 cursor-pointer transition-all",
               provider.enabled
                 ? provider.recommended
-                  ? "border-emerald-500/40 bg-emerald-500/5 ring-1 ring-emerald-500/20"
+                  ? "border-success/40 bg-success/5 ring-1 ring-success/20"
                   : "border-primary/30 bg-primary/5 ring-1 ring-primary/20"
                 : "border-border bg-card hover:bg-accent",
             )}
@@ -636,7 +636,7 @@ function ModulesStep() {
                 "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border-2 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background",
                 provider.enabled
                   ? provider.recommended
-                    ? "border-emerald-500 bg-emerald-500 text-white"
+                    ? "border-success bg-success text-background"
                     : "border-primary bg-primary text-primary-foreground"
                   : "border-muted-foreground/30",
               )}
@@ -651,7 +651,7 @@ function ModulesStep() {
                   {provider.name}
                 </span>
                 {provider.recommended && (
-                  <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-500">
+                  <span className="rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success">
                     {t("setup.search.recommended")}
                   </span>
                 )}
@@ -780,7 +780,7 @@ function ModuleSetupCard({
               </button>
             )}
             {module.required && (
-              <div className="flex items-center gap-1 text-emerald-500">
+              <div className="flex items-center gap-1 text-success">
                 <Check className="w-4 h-4" />
               </div>
             )}
@@ -968,8 +968,8 @@ function ReviewStep() {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3 mb-3">
-          <p className="text-[12px] text-red-500">{t(error)}</p>
+        <div className="rounded-xl border border-danger/20 bg-danger/5 p-3 mb-3">
+          <p className="text-[12px] text-danger">{t(error)}</p>
         </div>
       )}
 
@@ -1134,12 +1134,12 @@ function HuggingFaceConnect({ pocket }: { pocket: boolean }) {
             />
           </label>
           {error && (
-            <p role="alert" className="text-sm text-red-500">
+            <p role="alert" className="text-sm text-danger">
               {error}
             </p>
           )}
           {connected && (
-            <p role="status" className="text-sm text-emerald-500">
+            <p role="status" className="text-sm text-success">
               {t("setup.huggingface.connected", {
                 action: t("setup.installing.retry"),
               })}
@@ -1176,7 +1176,7 @@ function InstallError({ row }: { row: PullRow }) {
         : t("setup.installing.modelError");
   return (
     <div className="mt-2 text-xs space-y-2">
-      <p className="text-red-500 break-words">{message}</p>
+      <p className="text-danger break-words">{message}</p>
       {auth && <HuggingFaceConnect pocket={row.provider === "pocket-tts"} />}
       <details className="text-muted-foreground">
         <summary className="cursor-pointer">
@@ -1199,9 +1199,9 @@ function InstallRow({ row }: { row: PullRow }) {
       className={cn(
         "rounded-lg border px-2.5 py-2",
         row.status === "error"
-          ? "border-red-500/30 bg-red-500/5"
+          ? "border-danger/30 bg-danger/5"
           : row.status === "done"
-            ? "border-emerald-500/20 bg-emerald-500/5"
+            ? "border-success/20 bg-success/5"
             : "border-border/60 bg-secondary/30",
       )}
     >
@@ -1226,7 +1226,7 @@ function InstallRow({ row }: { row: PullRow }) {
         {/* Terminal state indicator */}
         {row.status === "done" && (
           <span className="flex items-center gap-1 shrink-0">
-            <Check className="w-3.5 h-3.5 text-emerald-500" />
+            <Check className="w-3.5 h-3.5 text-success" />
             {row.alreadyInstalled && (
               <span className="text-[9.5px] text-muted-foreground">
                 {t("setup.installing.alreadyInstalled")}
@@ -1235,7 +1235,7 @@ function InstallRow({ row }: { row: PullRow }) {
           </span>
         )}
         {row.status === "error" && (
-          <AlertTriangle className="w-3.5 h-3.5 text-red-500 shrink-0" />
+          <AlertTriangle className="w-3.5 h-3.5 text-danger shrink-0" />
         )}
         {/* Live percentage when real numbers arrive */}
         {row.status === "running" && row.hasPercent && (
@@ -1393,7 +1393,7 @@ function InstallingStep() {
             <div className="space-y-1 max-h-30 overflow-y-auto">
               {pullProgress.completed.map((m) => (
                 <div key={m} className="flex items-center gap-1.5">
-                  <Check className="w-3 h-3 text-emerald-500 shrink-0" />
+                  <Check className="w-3 h-3 text-success shrink-0" />
                   <span className="text-[11px] text-muted-foreground truncate">
                     {m}
                   </span>
@@ -1405,7 +1405,7 @@ function InstallingStep() {
 
         {pullProgress.errors.length > 0 && (
           <div className="w-full max-w-sm mt-3 space-y-3 text-start">
-            <p role="alert" className="text-sm text-red-500">
+            <p role="alert" className="text-sm text-danger">
               {t("setup.installing.attention")}
             </p>
             {!showRows && (
@@ -1446,8 +1446,8 @@ function InstallingStep() {
 function DoneStep() {
   return (
     <div className="flex flex-col items-center justify-center py-8 text-center">
-      <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 flex items-center justify-center mb-6">
-        <Check className="w-8 h-8 text-emerald-500" />
+      <div className="w-16 h-16 rounded-2xl bg-success/10 flex items-center justify-center mb-6">
+        <Check className="w-8 h-8 text-success" />
       </div>
       <h3 className="text-[20px] font-bold text-foreground mb-2">
         {t("setup.done.title")}

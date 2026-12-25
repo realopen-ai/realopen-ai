@@ -70,7 +70,7 @@ export function SearchServiceStatus() {
                   className={cn(
                     "h-1.5 w-1.5 shrink-0 rounded-full",
                     state.status === "ready"
-                      ? "bg-emerald-500"
+                      ? "bg-success"
                       : state.status === "failed"
                         ? "bg-destructive"
                         : "bg-muted-foreground/50",
@@ -82,7 +82,7 @@ export function SearchServiceStatus() {
                 <span
                   className={cn(
                     "text-muted-foreground",
-                    state.status === "ready" && "text-emerald-500",
+                    state.status === "ready" && "text-success",
                     state.status === "failed" && "text-danger",
                   )}
                 >

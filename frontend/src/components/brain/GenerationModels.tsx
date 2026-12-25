@@ -161,7 +161,7 @@ export function GenerationModels({
             </button>
           </div>
           {group.error && (
-            <p role="status" className="px-4 pb-3 text-xs text-amber-500">
+            <p role="status" className="px-4 pb-3 text-xs text-warning">
               {errorText(group.error)}
             </p>
           )}
@@ -227,7 +227,7 @@ export function GenerationModels({
                 ) : (
                   <>
                     <span
-                      className={`text-xs ${model.available ? "text-emerald-500" : "text-muted-foreground"}`}
+                      className={`text-xs ${model.available ? "text-success" : "text-muted-foreground"}`}
                     >
                       {t(
                         model.available

@@ -158,7 +158,7 @@ export function VoicePreview({
         {busy ? (
           <Loader2 className="size-3 animate-spin" />
         ) : ready ? (
-          <Check className="size-3 text-emerald-500" />
+          <Check className="size-3 text-success" />
         ) : (
           <span className="size-1.5 rounded-full bg-muted-foreground/50" />
         )}

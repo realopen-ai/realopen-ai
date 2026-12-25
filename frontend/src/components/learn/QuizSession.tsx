@@ -191,9 +191,9 @@ export function QuizSession({
                       key={i}
                       className={`relative flex gap-3 items-start rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-primary/60 ${
                         attempt.submitted_at && q.correct_option === i
-                          ? "border-emerald-500/70 bg-emerald-500/10"
+                          ? "border-success/70 bg-success/10"
                           : attempt.submitted_at && answers[q.id] === i
-                            ? "border-red-500/70 bg-red-500/10"
+                            ? "border-danger/70 bg-danger/10"
                             : answers[q.id] === i
                               ? "border-primary bg-primary/10 ring-1 ring-primary/40"
                               : "border-border hover:border-primary/40"
@@ -219,7 +219,7 @@ export function QuizSession({
                       {attempt.submitted_at && q.correct_option === i && (
                         <CheckCircle2
                           aria-hidden="true"
-                          className="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                          className="mt-0.5 size-5 shrink-0 text-success"
                         />
                       )}
                       {attempt.submitted_at &&
@@ -227,7 +227,7 @@ export function QuizSession({
                         q.correct_option !== i && (
                           <XCircle
                             aria-hidden="true"
-                            className="mt-0.5 size-5 shrink-0 text-red-600 dark:text-red-400"
+                            className="mt-0.5 size-5 shrink-0 text-danger"
                           />
                         )}
                     </label>
@@ -247,7 +247,7 @@ export function QuizSession({
               {attempt.submitted_at && attempt.results && (
                 <div className="space-y-2 border-t border-border pt-3">
                   <p
-                    className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-semibold ${attempt.results[q.id].correct === null ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400" : attempt.results[q.id].correct ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-400"}`}
+                    className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-semibold ${attempt.results[q.id].correct === null ? "border-warning/40 bg-warning/10 text-warning" : attempt.results[q.id].correct ? "border-success/40 bg-success/10 text-success" : "border-danger/40 bg-danger/10 text-danger"}`}
                   >
                     {attempt.results[q.id].correct === null ? (
                       <CircleHelp aria-hidden="true" className="size-4" />

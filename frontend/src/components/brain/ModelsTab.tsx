@@ -171,7 +171,7 @@ export function ModelsTab() {
               <span
                 className={cn(
                   "h-1.5 w-1.5 rounded-full",
-                  r.available ? "bg-emerald-500" : "bg-amber-500",
+                  r.available ? "bg-success" : "bg-warning",
                 )}
               />
               {r.label}
@@ -263,7 +263,7 @@ export function ModelsTab() {
         </div>
       )}
       {disconnected && (
-        <p role="status" className="text-xs text-amber-500">
+        <p role="status" className="text-xs text-warning">
           {t("models.reconnecting")}
         </p>
       )}

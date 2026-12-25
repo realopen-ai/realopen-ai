@@ -112,7 +112,7 @@ function highlightExactText(text: string, query?: string) {
     index % 2 === 0 ? (
       part
     ) : (
-      <mark key={index} className="rounded-sm bg-amber-300/40 text-foreground">
+      <mark key={index} className="rounded-sm bg-warning/40 text-foreground">
         {part}
       </mark>
     ),

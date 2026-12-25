@@ -1338,7 +1338,7 @@ function CreateImages({
                           className={cn(
                             "size-1.5 rounded-full",
                             modelReady
-                              ? "bg-emerald-500"
+                              ? "bg-success"
                               : "bg-muted-foreground/40",
                           )}
                         />

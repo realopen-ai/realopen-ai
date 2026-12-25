@@ -144,7 +144,7 @@ export function ModelDetails({
               "text-xs",
               compatibility?.supported
                 ? "text-muted-foreground"
-                : "text-amber-500",
+                : "text-warning",
             )}
           >
             {compatibility?.reason ?? t("models.incompatible")}
