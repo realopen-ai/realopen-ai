@@ -106,9 +106,26 @@ def without_repeated_options(prompt: str, options: list[str]) -> str:
     return "\n".join(lines).rstrip() or prompt
 
 
+def _closes_bracket(text: str, index: int) -> bool:
+    """Whether the ")" after the letter at *index* ends code such as "dot(a, b)"."""
+    line = text[text.rfind("\n", 0, index) + 1 : index]
+    if re.search(r"(?<!\w)\($", line):
+        return False  # "(b)" is a label, "f(b)" is not
+    depth = 0
+    for char in reversed(line):
+        depth += (char == ")") - (char == "(")
+        if depth < 0:
+            return True
+    return False
+
+
 def clean_question_choices(prompt: str, option_count: int) -> str:
     prose = mask_code_blocks(prompt)
-    labels = list(re.finditer(r"(?<!\w)([A-Fa-f])([).])(?:\s+|$)", prose))
+    labels = [
+        label
+        for label in re.finditer(r"(?<!\w)([A-Fa-f])([).])(?:\s+|$)", prose)
+        if label[2] == "." or not _closes_bracket(prose, label.start())
+    ]
     if len(labels) < 2:
         return prompt
     boundary = prompt[: labels[0].start()]

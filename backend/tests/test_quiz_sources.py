@@ -248,6 +248,23 @@ def test_options_repeated_under_a_question_with_code_are_removed(label):
         _choice("\n".join([stem, *reversed(lines)]))
 
 
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "What does np.convolve(a,b) vs np.correlate(a,b) compute?",
+        "Which is faster: np.dot(a, b) or np.inner(a, b) for vectors?",
+        "Is f(g(x), a) equal to f(a) or f(b) here?",
+    ],
+)
+def test_brackets_of_code_are_not_answer_labels(prompt):
+    assert _choice(prompt).prompt == prompt
+
+
+def test_a_list_after_code_is_still_found():
+    with pytest.raises(ValidationError, match="labeled choice list"):
+        _choice("Compare f(a, b) and g(a, b): A) equal B) different")
+
+
 def test_web_citations_survive_edit_snapshot_reload_and_retry_without_spoilers(client):
     q = question(source_urls=[URL]).model_dump(mode="json")
     response = client.post(
