@@ -121,8 +121,9 @@ def _normalize_sale(entry: Any) -> Optional[dict]:
     quantity = to_number(
         _pick(entry, "quantity", "qty", "units", "count", "amount_sold")
     )
-    if quantity is None or quantity <= 0:
+    if not quantity:
         quantity = 1.0  # stanza: quantity 1 when not stated
+    # A negative quantity is a return: it lowers the revenue.
 
     unit_cost = to_number(_pick(entry, "unit_cost", "cost", "cogs", "unit_costs"))
     if unit_cost is not None and unit_cost < 0:

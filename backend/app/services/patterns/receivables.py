@@ -50,6 +50,7 @@ from app.services.patterns.utils import (
     _pick,
     to_iso_date,
     to_number,
+    without_accents,
 )
 
 # Registry key — must match the pattern stanza in
@@ -87,6 +88,9 @@ _BUCKETS = (
     ("61-90 days", 61, 90),
     ("Over 90 days", 91, None),  # None → open-ended "> 90"
 )
+
+
+_PAID_WORDS = {"paid", "settled", "paye", "payee", "regle", "reglee", "مدفوع", "مدفوعة"}
 
 
 def _clean_str(value: Any, cap: int) -> Optional[str]:
@@ -134,7 +138,11 @@ def coerce_receivables_params(params: dict) -> dict:
         amount = to_number(_pick(entry, "amount", "total", "invoice_amount", "value"))
         if amount is None:
             raise ValueError("invoice without an amount")
-        paid = to_number(_pick(entry, "paid_amount", "paid", "amount_paid", "payments"))
+        raw_paid = _pick(entry, "paid_amount", "paid", "amount_paid", "payments")
+        paid = to_number(raw_paid)
+        status = without_accents(str(_pick(entry, "status", "state") or ""))
+        if paid is None and (raw_paid is True or status in _PAID_WORDS):
+            paid = amount
         invoices.append(
             {
                 "customer": customer,
