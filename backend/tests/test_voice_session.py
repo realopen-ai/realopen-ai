@@ -684,8 +684,8 @@ async def test_client_interrupt_frame(env):
     ok = await wait_until(lambda: ws.frames_of("interrupted"))
     assert ok
     assert ws.frames_of("interrupted")[0]["generation_id"] == gid
-    states = [f["state"] for f in ws.frames_of("state")]
-    assert states[-1] == "LISTENING"
+    # The answer so far is saved in between.
+    assert await wait_until(lambda: ws.frames_of("state")[-1]["state"] == "LISTENING")
     await finish(task, ws)
 
 
