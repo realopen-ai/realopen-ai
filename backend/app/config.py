@@ -545,6 +545,9 @@ class Settings(BaseSettings):
         "http://localhost:3000",
         "http://localhost",
     ]
+    # Your own domain names for the app, such as "ai.example.com". This computer,
+    # the home network and the usual tunnels work without it.
+    ALLOWED_HOSTS: List[str] = []
 
     # Hardware Profile (set by setup.sh from profiles.yml)
     # Must be one of the valid profile names — invalid values are rejected

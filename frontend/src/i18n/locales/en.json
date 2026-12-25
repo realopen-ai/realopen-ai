@@ -606,6 +606,7 @@
   "errors.roundLimit": "The AI reached the maximum number of steps, so the work may be incomplete.",
   "errors.toolUse": "The AI could not use one of its tools correctly. What was already done has been kept. Try again, or choose another model.",
   "errors.anotherSite": "This address is not allowed to change anything here. Open RealOpen-AI at its usual address.",
+  "errors.unknownAddress": "The app does not know this address. Add its name to ALLOWED_HOSTS in .env.",
   "errors.commandOff": "The tool for this command is not available. Turn it on in Brain → Tools.",
   "errors.commandNotebook": "This command does not work in notebooks. Use the sources chosen in the notebook.",
   "errors.commandText": "Write what you want after the command.",
