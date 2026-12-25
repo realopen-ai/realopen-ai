@@ -366,4 +366,8 @@ def _diagram_lines(shape: Any, part: Any) -> Iterator[str]:
 
 
 def slide_text(slide: Any) -> str:
-    return "\n".join(_shapes_lines(slide.shapes, slide.part))
+    # Shapes are stored from back to front, so the title can come last.
+    title = slide.shapes.title
+    first = title.shape_id if title is not None else None
+    shapes = sorted(slide.shapes, key=lambda shape: shape.shape_id != first)
+    return "\n".join(_shapes_lines(shapes, slide.part))

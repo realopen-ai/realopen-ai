@@ -250,3 +250,12 @@ def test_spreadsheet_currencies_and_codes():
 def test_one_damaged_letter_does_not_garble_the_others():
     text = decode_text("Élodie a payé à Orléans, été".encode() + b"\xff fin")
     assert text == "Élodie a payé à Orléans, été\ufffd fin"
+
+
+def test_a_slide_title_comes_first():
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[5])
+    slide.shapes.add_textbox(0, 0, 9999, 9999).text_frame.text = "Body"
+    slide.shapes.title.text = "Title"
+    slide.shapes._spTree.append(slide.shapes.title._element)
+    assert _text(deck, "a.pptx") == "Title\nBody"
