@@ -104,7 +104,11 @@ def _coerce_entry_lines(params: dict, list_keys: Tuple[str, ...]) -> List[_Entry
         category = category.strip() or "Other"
         if value is None:
             value = 0.0
-        value = min(max(float(value), 0.0), 1e12)
+        # An overdrawn account is a negative asset. A debt is often written with
+        # a minus sign, and is owed all the same.
+        value = min(max(float(value), -1e12), 1e12)
+        if "liabilities" in list_keys:
+            value = abs(value)
         lines.append((category, item, value))
     return lines
 

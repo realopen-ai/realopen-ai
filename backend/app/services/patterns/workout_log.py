@@ -174,7 +174,16 @@ def _normalize_session(entry: Any, today: date) -> Optional[dict]:
 
     iso = to_iso_date(_pick(entry, "date", "day"))
     sets = to_int(_pick(entry, "sets", "set_count"))
-    reps = to_int(_pick(entry, "reps", "rep_count", "repetitions"))
+    raw_reps = _pick(entry, "reps", "rep_count", "repetitions")
+    if isinstance(raw_reps, list):  # one number per set: 10, 8, 6
+        numbers = [n for n in map(to_int, raw_reps) if n]
+        sets = max(sets or 0, len(raw_reps))
+        reps = round(sum(numbers) / len(numbers)) if numbers else None
+    else:
+        reps = to_int(raw_reps)
+        if reps is None and isinstance(raw_reps, str):  # "8-10" counts as 8
+            first = re.match(r"\s*(\d+)", raw_reps)
+            reps = int(first[1]) if first else None
     weight = to_number(_pick(entry, "weight", "load", "kg"))
 
     return {
