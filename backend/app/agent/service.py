@@ -40,6 +40,7 @@ from app.agent.argument_repair import (
     keep_valid_items,
     correction_token_limit,
     add_requested_count,
+    asks_for_one_set,
     drop_extra_items,
     missing_items,
     field_repair,
@@ -1574,6 +1575,8 @@ async def run_agent_stream(
     execution_state = ExecutionState()
     repair_plans = {}
     count_checked = set()
+    # Tools that saved a set with fewer items than asked for in this request.
+    saved_short = set()
     exhausted_tool = None
 
     def validation_feedback(call, errors, *, arguments=None, issues=None, plan=None):
@@ -2525,6 +2528,19 @@ async def run_agent_stream(
                     )
                     continue
 
+            if tool_name in saved_short and asks_for_one_set(original_user_message):
+                # Small models start a second set for the missing items, even when
+                # told not to. The user would get two halves.
+                observe("end_tool", "skipped", error="already saved in this request")
+                messages.append(
+                    tool_result_message(
+                        call,
+                        "It is already saved, with fewer items than requested. Nothing new was "
+                        "saved. Tell the user how many items it has and that they can ask for more.",
+                    )
+                )
+                continue
+
             # Validate the same schema supplied to the model, before injecting
             # trusted execution-only kwargs. Aliases keep legacy tools usable.
             errors = argument_errors(tool_args, schema)
@@ -3104,6 +3120,7 @@ async def run_agent_stream(
                 if result.success:
                     repair_plans.pop(tool_name, None)
                     if call.get("dropped_items"):
+                        saved_short.add(tool_name)
                         feedback += (
                             f"\n\n{call['dropped_items']} item(s) could not be corrected and "
                             "were left out. Tell the user how many are missing. Do not create "
@@ -3112,6 +3129,8 @@ async def run_agent_stream(
                     elif tool.counted_items:
                         wanted = tool_args.get("requested_count")
                         saved = len(tool_args.get(tool.counted_items[0]) or [])
+                        if wanted and saved < wanted:
+                            saved_short.add(tool_name)
                         if wanted and saved != wanted:
                             feedback += (
                                 f"\n\nThe user asked for {wanted} and {saved} were saved. Tell "

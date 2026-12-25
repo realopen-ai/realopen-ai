@@ -10,6 +10,7 @@ from app.agent.argument_repair import (
     apply_corrections,
     correction_token_limit,
     add_requested_count,
+    asks_for_one_set,
     drop_extra_items,
     native_rebuild,
     parse_rebuild,
@@ -931,3 +932,20 @@ def test_a_list_written_in_two_parts_is_joined():
     question = {"prompt": 'Fix }], [{"prompt": 1', "options": ["a", "b"]}
     text = f"[{json.dumps(question)}], [{json.dumps(question)}, {json.dumps(question)}]"
     assert normalize_structured_arguments(text, QUESTIONS_SCHEMA) == [question] * 3
+
+
+@pytest.mark.parametrize(
+    ("request_text", "one"),
+    [
+        ("give me a quiz with 10 questions", True),
+        ("Make 8 flashcards about mitosis", True),
+        ("أنشئ اختبارا من ١٠ أسئلة", True),
+        ("make two quizzes with 10 questions", False),
+        ("a quiz about rain and a quiz about snow", False),
+        ("a quiz with 5 questions on rain, then 5 questions on snow", False),
+        ("make a quiz and flashcards on rain", False),
+        ("un quiz de 5 questions pour chaque chapitre", False),
+    ],
+)
+def test_requests_for_a_single_set(request_text, one):
+    assert asks_for_one_set(request_text) is one
