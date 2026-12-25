@@ -20,6 +20,8 @@ _NUMBER_WORD_RE = re.compile(
     r"\b(?:hundred|thousand|dozen|cent|cents|mille|douzaine|مئة|مائة|مئتين|ألف|ألفين|آلاف)\b",
     re.IGNORECASE,
 )
+# "14, 16 and 12"
+_SCORES = r"\d+(?:\.\d+)?(?:\s*(?:,|;|&|and|et|و|،)\s*(?:and|et|و)?\s*\d+(?:\.\d+)?)*"
 # Any currency at all: which one it is stays the model's reading.
 _CURRENCY_RE = re.compile(
     r"[$€£¥₹₺₽₩₦₪฿₫₴]|(?-i:(?<![A-Za-z])[A-Z]{3}(?![A-Za-z]))"
@@ -83,6 +85,45 @@ def _grade_scale(params: dict, stated: set[float]) -> dict:
     return {**params, "assessments": [{**item, "max_score": scale} for item in assessments]}
 
 
+def _listed_scores(students: list, words: str) -> list:
+    """The scores after each name, when the model gave the names but no score at all."""
+    if any(
+        not isinstance(student, dict)
+        or not isinstance(student.get("scores"), list)
+        or not str(student.get("name") or "").strip()
+        or any(score is not None for score in student["scores"])
+        for student in students
+    ):
+        return students
+    text = words.translate(_DIGITS)
+    filled = []
+    for student in students:
+        name = re.escape(str(student["name"]).strip())
+        found = re.search(rf"(?<!\w){name}\s*:?\s*({_SCORES})(?![\w/%])", text, re.IGNORECASE)
+        scores = [float(score) for score in re.findall(r"\d+(?:\.\d+)?", found[1])] if found else []
+        if not scores or len(scores) != len(student["scores"]):
+            return students
+        filled.append({**student, "scores": scores})
+    return filled
+
+
+def _without_number_names(params: dict) -> dict:
+    """An event whose venue and vendors are not named after their price."""
+
+    def named(value: Any) -> Any:
+        return None if isinstance(value, str) and re.fullmatch(r"[\d\s.,]+", value) else value
+
+    vendors = params.get("vendors")
+    if isinstance(vendors, list):
+        vendors = [
+            {**vendor, "name": named(vendor.get("name")) or vendor.get("category")}
+            if isinstance(vendor, dict)
+            else vendor
+            for vendor in vendors
+        ]
+    return {**params, "venue": named(params.get("venue")), "vendors": vendors}
+
+
 def drop_invented(pattern: str, params: dict[str, Any], words: str) -> dict[str, Any]:
     """*params* without a budget and a currency that the request does not give."""
     result = dict(params)
@@ -95,4 +136,9 @@ def drop_invented(pattern: str, params: dict[str, Any], words: str) -> dict[str,
             result["budget_total"] = None
     if result.get("currency") and not _names_currency(words):
         result["currency"] = None
-    return _grade_scale(result, stated) if pattern == "gradebook" else result
+    if pattern == "event_planner":
+        return _without_number_names(result)
+    if pattern == "gradebook" and isinstance(result.get("students"), list):
+        result["students"] = _listed_scores(result["students"], words)
+        return _grade_scale(result, stated)
+    return result

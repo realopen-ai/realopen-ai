@@ -4,7 +4,45 @@ import pytest
 
 from app.services.artifacts.excel_invented import drop_invented
 
-WEDDING = {"event_name": "Wedding", "budget_total": 8500, "currency": "EGP", "guest_count": 80}
+WEDDING = {
+    "event_name": "Wedding",
+    "budget_total": 8500,
+    "currency": "EGP",
+    "guest_count": 80,
+    "venue": None,
+    "vendors": None,
+}
+
+
+def _names(params: dict) -> list:
+    return [params["venue"], *(vendor["name"] for vendor in params["vendors"])]
+
+
+def test_a_vendor_is_not_named_after_its_price():
+    vendors = [{"category": "Venue", "name": "2,500"}, {"category": "Food", "name": "Chez 25"}]
+    params = {"venue": "2500", "vendors": vendors}
+    kept = drop_invented("event_planner", params, "venue 2500")
+    assert _names(kept) == [None, "Venue", "Chez 25"]
+
+
+@pytest.mark.parametrize(
+    ("words", "scores"),
+    [
+        ("Lina 14, 16 and 12; Omar 9, 11 and 13.", [[14, 16, 12], [9, 11, 13]]),
+        ("Lina: 14, 16, 12\nOmar: 9.5, 11, 13", [[14, 16, 12], [9.5, 11, 13]]),
+        ("Lina ١٤، ١٦ و ١٢ و Omar ٩، ١١ و ١٣", [[14, 16, 12], [9, 11, 13]]),
+        ("Lina 14, 16 and 12; Omar was ill", [[None] * 3] * 2),
+        ("Lina 14/20, 16/20, 12/20; Omar 9/20, 11/20, 13/20", [[None] * 3] * 2),
+        ("Lina and Omar", [[None] * 3] * 2),
+    ],
+)
+def test_scores_that_the_model_lost_are_read_from_the_request(words, scores):
+    params = {
+        "assessments": [{"name": f"Test {number}"} for number in (1, 2, 3)],
+        "students": [{"name": name, "scores": [None] * 3} for name in ("Lina", "Omar")],
+    }
+    found = drop_invented("gradebook", params, words)
+    assert [student["scores"] for student in found["students"]] == scores
 
 
 def test_a_made_up_budget_and_currency_are_dropped():
