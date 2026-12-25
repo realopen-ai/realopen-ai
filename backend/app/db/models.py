@@ -151,6 +151,7 @@ class StudyNote(Base):
         UUID(as_uuid=True),
         ForeignKey("document_chunks.id", ondelete="SET NULL"),
         nullable=True,
+        index=True,
     )
     created_at = Column(
         DateTime(timezone=True),
@@ -217,6 +218,7 @@ class Flashcard(Base):
         UUID(as_uuid=True),
         ForeignKey("document_chunks.id", ondelete="SET NULL"),
         nullable=True,
+        index=True,
     )
     created_at = Column(
         DateTime(timezone=True),
@@ -707,6 +709,7 @@ class Document(Base):
         "DocumentChunk",
         back_populates="document",
         cascade="all, delete-orphan",
+        passive_deletes=True,  # the database deletes them, without loading them
         foreign_keys="DocumentChunk.document_id",
     )
 
