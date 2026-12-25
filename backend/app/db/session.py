@@ -1,8 +1,10 @@
 from typing import AsyncGenerator
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.config import settings
+from app.db.storable import clean_parameters, to_json
 
 # Pool sized for digestion concurrency. digest_document now releases
 # its session during CPU-bound work (extraction/chunking/embedding),
@@ -17,7 +19,9 @@ engine = create_async_engine(
     max_overflow=20,
     pool_pre_ping=True,
     pool_timeout=30,  # fail fast instead of hanging when pool is exhausted
+    json_serializer=to_json,
 )
+event.listen(engine.sync_engine, "before_cursor_execute", clean_parameters, retval=True)
 
 async_session_factory = async_sessionmaker(
     engine,
