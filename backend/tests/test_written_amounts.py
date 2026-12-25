@@ -4,7 +4,8 @@ import pytest
 
 from app.services.artifacts import excel_gen, excel_recalc
 from app.services.documents import libreoffice
-from app.services.patterns import PATTERN_BUILDERS, invoice
+from app.services.patterns import PATTERN_BUILDERS, expense_split, invoice
+from app.services.patterns.expense_split import compute_balances, compute_settlement
 
 
 def lines(items, **params):
@@ -102,3 +103,43 @@ async def test_the_calculated_total(
         pattern, params, tmp_path / "book.xlsx", monkeypatch, excel_calculation
     )
     assert any(not isinstance(v, str) and v == pytest.approx(total) for v in values), values
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("shares", [None, {"Sam": 1, "Lina": 2}])
+@pytest.mark.skipif(not libreoffice.is_available(), reason="needs LibreOffice")
+async def test_a_refund_lowers_what_everyone_owes(tmp_path, monkeypatch, excel_calculation, shares):
+    params = {
+        "members": ["Sam", "Lina"],
+        "expenses": [
+            {"description": "Riad", "paid_by": "Sam", "amount": 210, "shares": shares},
+            {"description": "Deposit back", "paid_by": "Sam", "amount": -60, "shares": shares},
+        ],
+    }
+    spec = PATTERN_BUILDERS["expense_split"](params)
+    assert excel_gen.left_out(params, spec) == []
+    values = await calculated(
+        "expense_split", params, tmp_path / "book.xlsx", monkeypatch, excel_calculation
+    )
+    numbers = [v for v in values if not isinstance(v, str)]
+    owed = 100 if shares else 75  # Lina's part of 150
+    assert pytest.approx(150) in numbers
+    assert pytest.approx(owed) in numbers and pytest.approx(-owed) in numbers
+    assert compute_settlement(compute_balances(["Sam", "Lina"], coerced(params))) == [
+        ("Lina", "Sam", owed)
+    ]
+
+
+def coerced(params):
+    return expense_split.coerce_expense_split_params(params)["expenses"]
+
+
+def test_spending_written_with_a_minus_is_not_a_refund():
+    items = [
+        {"description": "Riad", "paid_by": "Sam", "amount": -200},
+        {"description": "Taxi", "paid_by": "Lina", "amount": "-20 €"},
+    ]
+    assert [e["amount"] for e in coerced({"members": ["Sam", "Lina"], "expenses": items})] == [
+        200,
+        20,
+    ]

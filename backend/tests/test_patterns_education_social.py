@@ -1222,7 +1222,7 @@ class TestExpenseSplitCoercion:
                     {"description": "ok", "paid_by": "Ann", "amount": 10},
                     {"description": "", "paid_by": "Ann", "amount": 10},
                     {"description": "no amount", "paid_by": "Ann"},
-                    {"description": "negative", "paid_by": "Ann", "amount": -5},
+                    {"description": "nothing", "paid_by": "Ann", "amount": 0},
                     {"amount": 10, "paid_by": "Ann"},
                 ],
             }
