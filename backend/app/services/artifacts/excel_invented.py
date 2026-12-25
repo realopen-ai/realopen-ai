@@ -15,8 +15,6 @@ from app.services.patterns.utils import (
     to_number,
 )
 
-# Totals that a small model likes to make up from the other amounts.
-_TOTALS = ("budget_total", "guest_count", "opening_balance")
 _THOUSAND_WORD_RE = re.compile(r"\s*(?:thousand|mille|ألف|آلاف|الاف)(?!\w)", re.IGNORECASE)
 _NUMBER_WORD_RE = re.compile(
     r"\b(?:hundred|thousand|dozen|cent|cents|mille|douzaine|مئة|مائة|مئتين|ألف|ألفين|آلاف)\b",
@@ -86,15 +84,15 @@ def _grade_scale(params: dict, stated: set[float]) -> dict:
 
 
 def drop_invented(pattern: str, params: dict[str, Any], words: str) -> dict[str, Any]:
-    """*params* without totals and a currency that the request does not give."""
+    """*params* without a budget and a currency that the request does not give."""
     result = dict(params)
     stated = _numbers(words)
     if not _NUMBER_WORD_RE.search(words):
+        # A small model likes to make up a budget from the other amounts.
+        budget = to_amount(result.get("budget_total"))
         products = {round(a * b, 2) for a, b in combinations(stated, 2)}
-        for key in _TOTALS:
-            number = to_amount(result.get(key))
-            if number and number not in stated and round(number, 2) not in products:
-                result[key] = None
+        if budget and budget not in stated and round(budget, 2) not in products:
+            result["budget_total"] = None
     if result.get("currency") and not _names_currency(words):
         result["currency"] = None
     return _grade_scale(result, stated) if pattern == "gradebook" else result

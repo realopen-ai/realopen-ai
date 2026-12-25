@@ -7,8 +7,8 @@ from app.services.artifacts.excel_invented import drop_invented
 WEDDING = {"event_name": "Wedding", "budget_total": 8500, "currency": "EGP", "guest_count": 80}
 
 
-def test_a_made_up_total_and_currency_are_dropped():
-    words = "Plan a wedding for 80 guests: venue 2500, catering 4000."
+def test_a_made_up_budget_and_currency_are_dropped():
+    words = "Plan a wedding for 50 adults and 30 children: venue 2500, catering 4000."
     kept = drop_invented("event_planner", WEDDING, words)
     assert kept == {**WEDDING, "budget_total": None, "currency": None}
     assert WEDDING["budget_total"] == 8500
