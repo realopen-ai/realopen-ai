@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import logging
 import re
 from urllib.parse import unquote, urljoin, urlsplit
+import zlib
 
 from bs4 import BeautifulSoup, Tag
 from bs4.dammit import EncodingDetector
@@ -217,6 +218,35 @@ def _pdf_page(body: bytes, url: str, requested_url: str) -> FetchedPage:
     return FetchedPage(requested_url, url, title, "\n\n".join(parts), "text")
 
 
+def _unpacker(encoding: str):
+    """Unpack a page piece by piece, each up to a given size.
+
+    A page of a few hundred bytes can unpack to gigabytes, and httpx unpacks a
+    piece in full before its size can be checked.
+    """
+    encoding = encoding.lower().strip()
+    if encoding in ("", "identity"):
+        return lambda data, most: data
+    if encoding not in ("gzip", "x-gzip", "deflate"):
+        raise ValueError("The page is compressed in a way that Web Fetch does not read.")
+    stream = None
+
+    def unpack(data, most):
+        nonlocal stream
+        if not data:
+            return data
+        if stream is None:
+            # Some servers send "deflate" without its header.
+            bare = encoding == "deflate" and data[:1] != b"\x1f" and data[0] & 0x0F != 8
+            stream = zlib.decompressobj(-zlib.MAX_WBITS if bare else zlib.MAX_WBITS | 32)
+        try:
+            return stream.decompress(data, most)
+        except zlib.error:
+            raise ValueError("The page arrived damaged and could not be unpacked.") from None
+
+    return unpack
+
+
 async def fetch(url: str, timeout_s: int = 20) -> FetchedPage:
     async with asyncio.timeout(timeout_s):
         async with public_only(
@@ -231,6 +261,7 @@ async def fetch(url: str, timeout_s: int = 20) -> FetchedPage:
                 "GET",
                 url,
                 headers={
+                    "Accept-Encoding": "gzip, deflate",
                     "Accept": "text/html,application/xhtml+xml,text/plain,text/markdown,"
                     "application/pdf;q=0.9,application/json;q=0.9,text/csv;q=0.9"
                 },
@@ -252,8 +283,10 @@ async def fetch(url: str, timeout_s: int = 20) -> FetchedPage:
                         f"Unsupported page content type: {kind}. Web Fetch reads HTML, text and PDF; upload documents for document extraction."
                     )
                 limit = MAX_PDF_BYTES if is_pdf else MAX_DOWNLOAD_BYTES
+                unpack = _unpacker(response.headers.get("content-encoding", ""))
                 chunks, size = [], 0
-                async for chunk in response.aiter_bytes():
+                async for packed in response.aiter_raw():
+                    chunk = unpack(packed, limit - size + 1)
                     size += len(chunk)
                     if size > limit:
                         raise ValueError(

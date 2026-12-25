@@ -1,7 +1,10 @@
 """Browser-free extraction, bounded downloads, and lossless result paging."""
 
+import gzip
 import re
+import tracemalloc
 from unittest.mock import AsyncMock
+import zlib
 
 import fitz
 import httpx
@@ -21,11 +24,22 @@ def agent(monkeypatch):
 
 
 def mock_http(monkeypatch, handler):
+    def unread(request):
+        """A response made from bytes counts as read; from the web, it is not."""
+        response = handler(request)
+        if response.is_stream_consumed:
+            response = httpx.Response(
+                response.status_code,
+                headers=response.headers,
+                stream=httpx.ByteStream(response.content),
+            )
+        return response
+
     original = httpx.AsyncClient
     monkeypatch.setattr(
         web_fetch.httpx,
         "AsyncClient",
-        lambda **kw: original(transport=httpx.MockTransport(handler), **kw),
+        lambda **kw: original(transport=httpx.MockTransport(unread), **kw),
     )
 
 
@@ -369,3 +383,55 @@ def test_a_wiki_page_starts_with_its_introduction():
     assert "$h=x^{2}$" in text and "[the survey](https://peaks.example/)" in text
     for clutter in ("Language 7", "[1]", "[edit]", "A photo", "A book", "Mountains of", "other uses"):
         assert clutter not in text
+
+
+def packed_page(monkeypatch, encoding, *pieces):
+    async def body():
+        for piece in pieces:
+            yield piece
+
+    def answer(request):
+        assert request.headers["accept-encoding"] == "gzip, deflate"
+        headers = {"content-type": "text/html", "content-encoding": encoding}
+        return httpx.Response(200, headers=headers, content=body())
+
+    mock_http(monkeypatch, answer)
+    return web_fetch.fetch("https://example.com/page")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("encoding", ["gzip", "x-gzip", "deflate", "bare deflate"])
+async def test_a_packed_page_is_read(monkeypatch, encoding):
+    page = b"<article><h1>Rent</h1><p>The rent is due on the first of the month.</p></article>"
+    if encoding == "bare deflate":
+        packer = zlib.compressobj(wbits=-zlib.MAX_WBITS)
+        data = packer.compress(page) + packer.flush()
+    else:
+        data = gzip.compress(page) if "gzip" in encoding else zlib.compress(page)
+    pieces = [data[:1], b"", data[1:9], data[9:]]
+    result = await packed_page(monkeypatch, encoding.split()[-1], *pieces)
+    assert "due on the first of the month" in result.content
+
+
+@pytest.mark.asyncio
+async def test_a_small_page_that_unpacks_to_a_huge_one_is_refused_early(monkeypatch):
+    """The limit was only checked after everything was in memory."""
+    data = gzip.compress(b"a" * 60 * 1024**2)
+    assert len(data) < 65536
+    tracemalloc.start()
+    try:
+        with pytest.raises(ValueError, match="5 MiB"):
+            await packed_page(monkeypatch, "gzip", data)
+        assert tracemalloc.get_traced_memory()[1] < 25 * 1024**2
+    finally:
+        tracemalloc.stop()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "encoding,data,message",
+    [("br", b"anything", "does not read"), ("gzip", b"not packed", "damaged")],
+)
+async def test_a_page_that_cannot_be_unpacked_says_so(monkeypatch, encoding, data, message):
+    with pytest.raises(ValueError, match=message):
+        await packed_page(monkeypatch, encoding, data)
