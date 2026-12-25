@@ -1879,6 +1879,38 @@ async def test_temporary_document_upload_streams_ingestion_progress(client, env)
 
 
 @pytest.mark.asyncio
+async def test_temporary_upload_streams_the_scanned_pages(client, env, monkeypatch):
+    from app.services.chat import temporary as temporary_chats
+
+    async def attach(self, files, index, *, message_id=None, progress=None):
+        progress("scan.pdf", "1/2")
+        await asyncio.sleep(0)
+        progress("scan.pdf", "2/2")
+        return []
+
+    monkeypatch.setattr(temporary_chats.TemporaryChat, "attach", attach)
+    ident = uuid.uuid4()
+    response = await client.post(
+        "/api/chat/temporary/stream/multipart",
+        data={
+            "temporary_id": str(ident),
+            "messages": json.dumps([{"role": "user", "content": "Read my file"}]),
+        },
+        files={"documents": ("scan.pdf", b"%PDF-fake", "application/pdf")},
+    )
+    try:
+        steps = [event.get("details") for event in sse_events(response.text)[:3]]
+        assert steps == [
+            "Processing document",
+            "Reading scanned page 1/2",
+            "Reading scanned page 2/2",
+        ]
+        assert env.agent_calls
+    finally:
+        await client.post(f"/api/chat/temporary/{ident}/discard")
+
+
+@pytest.mark.asyncio
 async def test_temporary_report_download_uses_session_file(client, env):
     from app.services.chat import temporary as temporary_chats
 
