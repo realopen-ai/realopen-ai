@@ -80,7 +80,8 @@ export function CreateSandboxDialog({
   const cores = t("setup.hardware.coreCount", { count: "" }).trim();
   const gigabytes = t("setup.hardware.gigabytes", { count: "" }).trim();
   const createSandbox = useSandboxStore((state) => state.createSandbox);
-  const [name, setName] = useState("New workspace");
+  const [typedName, setName] = useState<string | null>(null);
+  const name = typedName ?? t("panel.newWorkspace").replace("…", "");
   const [cpu, setCpu] = useState(2);
   const [memoryGb, setMemoryGb] = useState(2);
   const [storageGb, setStorageGb] = useState(2);
@@ -105,7 +106,7 @@ export function CreateSandboxDialog({
         ...resources,
       });
       onOpenChange(false);
-      setName("New workspace");
+      setName(null);
     } catch (cause) {
       setError(errorText(cause));
     } finally {
