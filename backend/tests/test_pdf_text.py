@@ -173,3 +173,18 @@ def test_tables_are_only_searched_on_pages_with_lines(monkeypatch):
     assert searched == [2]
     assert first == "Only words here"
     assert second.splitlines() == ["| Item | Price |", "| --- | --- |", "| Tea | 4 |"]
+
+
+def test_filled_form_fields_are_read():
+    with pymupdf.open() as document:
+        page = document.new_page()
+        page.insert_text((50, 50), "Name:")
+        field = pymupdf.Widget()
+        field.field_name = "name"
+        field.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT
+        field.rect = pymupdf.Rect(100, 35, 300, 55)
+        field.field_value = "Amina Diallo"
+        page.add_widget(field)
+        text = pdf_pages(document.tobytes())[0]
+    assert "Name:" in text
+    assert text.count("Amina Diallo") == 1

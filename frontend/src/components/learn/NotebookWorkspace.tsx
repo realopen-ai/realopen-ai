@@ -27,6 +27,10 @@ import {
   type NotebookItem,
 } from "@/api/notebooksClient";
 import { listDocuments, uploadDocumentStream } from "@/api/documentsClient";
+import { DropHint } from "@/components/ui/DropHint";
+import { DOCUMENT_TYPES, sortDocuments } from "@/lib/attachFiles";
+import { uploadDocuments } from "@/lib/uploadDocuments";
+import { useFileDrop } from "@/lib/useFileDrop";
 import { artifactsApi } from "@/api/artifactsClient";
 import { notesApi } from "@/api/notesClient";
 import { flashcardsApi } from "@/api/flashcardsClient";
@@ -228,6 +232,41 @@ export function NotebookWorkspace({ id }: { id: string }) {
       setBusy(false);
     }
   };
+  const uploadFiles = async (files: File[]) => {
+    if (!notebook || !files.length) return;
+    const { documents, refused } = sortDocuments(files);
+    const problems = refused.length
+      ? [t("documents.filesRefused", { files: refused.join(", ") })]
+      : [];
+    setBusy(true);
+    setError("");
+    let name = "";
+    const failed = await uploadDocuments(documents, {
+      upload: uploadDocumentStream,
+      scope: "private",
+      conversationId: notebook.conversation_id,
+      onStart: (file) => {
+        name = file.name;
+      },
+      onProgress: (p) =>
+        setProgress(`${name} · ${p.percent}% · ${digestText(p)}`),
+      onAdded: async (doc) => {
+        await notebooksApi.attach(id, "document", doc.id);
+        await refresh();
+      },
+    });
+    for (const { file, message } of failed)
+      problems.push(`${file.name}: ${message}`);
+    setProgress("");
+    setError(problems.join("\n"));
+    setBusy(false);
+  };
+  const rootRef = useRef<HTMLDivElement>(null);
+  const isDropping = useFileDrop(
+    rootRef,
+    !!notebook && !busy && !streaming,
+    (files) => void uploadFiles(files),
+  );
   if (!notebook)
     return (
       <div className="absolute inset-0 z-40 flex items-center justify-center bg-background">
@@ -269,7 +308,8 @@ export function NotebookWorkspace({ id }: { id: string }) {
     );
   };
   return (
-    <div className="absolute inset-0 z-30 pointer-events-none">
+    <div ref={rootRef} className="absolute inset-0 z-30 pointer-events-none">
+      {isDropping && <DropHint className="fixed inset-4 z-100" />}
       <header className="pointer-events-auto absolute inset-x-0 top-0 flex h-14 items-center gap-2 border-b border-border/70 bg-background px-3">
         <MobileMenuButton />
         <Button asChild variant="ghost" size="icon">
@@ -354,31 +394,11 @@ export function NotebookWorkspace({ id }: { id: string }) {
           ref={fileInput}
           type="file"
           className="hidden"
-          accept=".pdf,.docx,.pptx,.xlsx,.csv,.txt,.md"
-          onChange={async (e) => {
-            const file = e.target.files?.[0];
+          accept={DOCUMENT_TYPES}
+          multiple
+          onChange={(e) => {
+            void uploadFiles(Array.from(e.target.files ?? []));
             e.target.value = "";
-            if (!file) return;
-            let documentId = "";
-            let problem = "";
-            await perform(async () => {
-              await uploadDocumentStream(file, {
-                scope: "private",
-                conversationId: notebook.conversation_id,
-                onProgress: (p) =>
-                  setProgress(`${p.percent}% · ${digestText(p)}`),
-                onDone: (doc) => {
-                  documentId = doc.id;
-                },
-                onError: (message) => {
-                  problem = message;
-                },
-              });
-              if (!documentId)
-                throw new Error(problem || t("notebooks.uploadFailed"));
-              await notebooksApi.attach(id, "document", documentId);
-            });
-            setProgress("");
           }}
         />
         {progress && (
@@ -568,8 +588,11 @@ export function NotebookWorkspace({ id }: { id: string }) {
         </div>
       </aside>
       {error && (
-        <div className="pointer-events-auto absolute top-24 xl:top-14 start-4 end-4 z-50 bg-destructive/10 border border-destructive/30 rounded-xl p-3 text-sm flex gap-2">
-          <p role="alert" className="flex-1">
+        <div className="pointer-events-auto absolute top-24 xl:top-14 start-4 end-4 z-50 bg-card border border-danger/40 text-danger shadow-lg rounded-xl p-3 text-sm flex gap-2">
+          <p
+            role="alert"
+            className="min-w-0 flex-1 break-words whitespace-pre-line"
+          >
             {error}
           </p>
           <button aria-label={t("common.close")} onClick={() => setError("")}>

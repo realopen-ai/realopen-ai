@@ -49,12 +49,15 @@ import {
 import { useChatStore } from "@/store/chatStore";
 import { spokenLanguage, t, useT } from "@/store/settingsStore";
 import { useVoiceStore } from "@/voice/voiceStore";
+import { DropHint } from "@/components/ui/DropHint";
 import { LoadError } from "@/components/ui/LoadError";
 import {
   chatDrafts as drafts,
   type AttachedFile,
   type SourceSelection,
 } from "@/lib/chatDrafts";
+import { DOCUMENT_TYPES, pastedFiles, sortFiles } from "@/lib/attachFiles";
+import { useFileDrop } from "@/lib/useFileDrop";
 import { cn } from "@/lib/utils";
 import {
   DictationRecorder,
@@ -575,6 +578,7 @@ export function InputArea({
     }
     const draft = drafts.get(draftKey);
     setAttachments(draft?.attachments ?? []);
+    setRefusedFiles([]);
     if (artifactDraft && consumedDraft.current === location.key) return;
     setInput(draft?.input ?? "");
     setSourceSelection(draft?.sourceSelection);
@@ -603,8 +607,9 @@ export function InputArea({
   }, []);
   const sourcePickerRef = useRef<{ openFromComposer: () => void }>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const imageInputRef = useRef<HTMLInputElement>(null);
-  const docInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
+  const [refusedFiles, setRefusedFiles] = useState<string[]>([]);
 
   // ── Slash menu filtering ──
   const slashFilter = useMemo(() => {
@@ -679,33 +684,21 @@ export function InputArea({
 
   // ── File attachment handling ──
 
-  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files) return;
-
-    const newAttachments: AttachedFile[] = [];
-    for (const file of Array.from(files)) {
-      if (file.type.startsWith("image/")) {
-        const previewUrl = URL.createObjectURL(file);
-        newAttachments.push({ file, type: "image", previewUrl });
-      }
-    }
-    setAttachments((prev) => [...prev, ...newAttachments]);
-    // Reset the input so the same file can be selected again
-    e.target.value = "";
+  const addFiles = (files: File[]) => {
+    const { accepted, refused } = sortFiles(files);
+    setRefusedFiles(refused);
+    setAttachments((prev) => [
+      ...prev,
+      ...accepted.map((added) =>
+        added.type === "image"
+          ? { ...added, previewUrl: URL.createObjectURL(added.file) }
+          : added,
+      ),
+    ]);
+    textareaRef.current?.focus();
   };
-
-  const handleDocumentSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files) return;
-
-    const newAttachments: AttachedFile[] = [];
-    for (const file of Array.from(files)) {
-      newAttachments.push({ file, type: "document" });
-    }
-    setAttachments((prev) => [...prev, ...newAttachments]);
-    e.target.value = "";
-  };
+  const canAddFiles = canAttach && !isStreaming && !saving;
+  const isDropping = useFileDrop(composerRef, canAddFiles, addFiles);
 
   const removeAttachment = (index: number) => {
     setAttachments((prev) => {
@@ -777,6 +770,7 @@ export function InputArea({
     setInput("");
     setSourceSelection(undefined);
     setAttachments([]);
+    setRefusedFiles([]);
     setShowSlashMenu(false);
     if (textareaRef.current) textareaRef.current.style.height = "auto";
   };
@@ -899,6 +893,11 @@ export function InputArea({
             )}
           </p>
         )}
+        {refusedFiles.length > 0 && (
+          <p role="alert" className="mb-2 break-words text-xs text-danger">
+            {t("input.filesRefused", { files: refusedFiles.join(", ") })}
+          </p>
+        )}
         {/* Slash Command Menu */}
         {showSlashMenu && filteredCommands.length > 0 && (
           <SlashCommandMenu
@@ -909,7 +908,11 @@ export function InputArea({
         )}
 
         {/* ── Composer — one cohesive floating input surface ── */}
-        <div className="input-glow rounded-xl border border-border/70 bg-card shadow-[0_8px_30px_var(--color-shadow-soft)] transition-all">
+        <div
+          ref={composerRef}
+          className="input-glow relative rounded-xl border border-border/70 bg-card shadow-[0_8px_30px_var(--color-shadow-soft)] transition-all"
+        >
+          {isDropping && <DropHint className="absolute inset-0 z-10" />}
           {/* Attachment Previews */}
           {canAttach && attachments.length > 0 && (
             <div className="flex flex-wrap gap-1.5 px-3.5 pt-3">
@@ -982,6 +985,12 @@ export function InputArea({
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
+              onPaste={(e) => {
+                const files = canAddFiles ? pastedFiles(e.clipboardData) : [];
+                if (!files.length) return;
+                e.preventDefault();
+                addFiles(files);
+              }}
               placeholder={
                 hasImages ? t("input.imagePlaceholder") : t("input.placeholder")
               }
@@ -995,38 +1004,28 @@ export function InputArea({
 
           {/* Control row — inside the composer surface, no mini-borders */}
           <div className="flex items-center gap-1 px-2 pb-2.5 pt-1">
-            {/* Hidden file inputs */}
             <input
-              ref={imageInputRef}
+              ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept={`image/*,${DOCUMENT_TYPES}`}
               multiple
               className="hidden"
-              onChange={handleImageSelect}
-            />
-            <input
-              ref={docInputRef}
-              type="file"
-              accept=".pdf,.txt,.md,.markdown,.csv,.tsv,.doc,.docx,.xls,.xlsx,.ppt,.pptx"
-              multiple
-              className="hidden"
-              onChange={handleDocumentSelect}
+              onChange={(e) => {
+                addFiles(Array.from(e.target.files ?? []));
+                // Reset the input so the same file can be selected again
+                e.target.value = "";
+              }}
             />
 
-            {/* Attach button (opens image picker on click, document on right-click) */}
             {canAttach && (
               <Button
                 variant="ghost"
                 size="icon-sm"
                 className="text-muted-foreground hover:text-foreground shrink-0"
                 disabled={isStreaming}
-                onClick={() => imageInputRef.current?.click()}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  docInputRef.current?.click();
-                }}
-                aria-label={t("input.attachImage")}
-                title={t("input.attachImage")}
+                onClick={() => fileInputRef.current?.click()}
+                aria-label={t("input.attachFiles")}
+                title={t("input.attachFiles")}
               >
                 <Paperclip className="h-4 w-4" />
               </Button>

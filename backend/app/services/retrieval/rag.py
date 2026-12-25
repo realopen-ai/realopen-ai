@@ -442,6 +442,9 @@ def _pdf_pages_fallback(buf: bytes) -> List[ExtractedPage]:
     return pages
 
 
+MAX_PICTURE_PAGES = 200
+
+
 def _extract_pdf(buf: bytes) -> ExtractionResult:
     """PDF — text page-by-page (so citations can point at a page number)
     and embedded images.
@@ -471,10 +474,11 @@ def _extract_pdf(buf: bytes) -> ExtractionResult:
     # spending minutes on a document that's mostly text anyway. The
     # user can still get text-based citations; image citations are best
     # effort.
-    if len(pages) > 200:
+    if len(pages) > MAX_PICTURE_PAGES:
         _log(
-            "pdf extract: skipping image walk for large PDF (%d pages > 200)",
+            "pdf extract: skipping image walk for large PDF (%d pages > %d)",
             len(pages),
+            MAX_PICTURE_PAGES,
         )
     else:
         try:

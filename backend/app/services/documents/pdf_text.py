@@ -58,6 +58,18 @@ def _chars(page: Any, text_page: Any) -> List[_Char]:
     return chars
 
 
+def _with_form_values(document: Any, number: int) -> Any:
+    """The page, with filled form fields and written notes made part of its text."""
+    import pypdfium2.raw as raw
+
+    page = document[number]
+    if raw.FPDFPage_GetAnnotCount(page) > 0:
+        if raw.FPDFPage_Flatten(page, raw.FLAT_NORMALDISPLAY) == raw.FLATTEN_SUCCESS:
+            page.close()
+            page = document[number]
+    return page
+
+
 def _has_drawings(page: Any) -> bool:
     """Whether anything is drawn on the page, such as the lines of a table."""
     import pypdfium2.raw as raw
@@ -221,7 +233,7 @@ def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
             drawn = set()
             for number in range(min(len(document), limit or len(document))):
                 try:
-                    page = document[number]
+                    page = _with_form_values(document, number)
                     text_page = page.get_textpage()
                     contents.append(_order_arabic(_chars(page, text_page)))
                     if _has_drawings(page):
