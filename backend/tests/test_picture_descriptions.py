@@ -1,8 +1,11 @@
 """Descriptions of the pictures in a document, which search relies on."""
 
+import uuid
+
 import httpx
 import pytest
 
+from app.services.documents import ocr
 from app.services.retrieval import rag
 
 
@@ -52,3 +55,46 @@ async def test_moondream_gets_a_short_instruction(monkeypatch, model, short):
     instruction = sent[0]["messages"][0]["content"]
     assert (instruction == "Describe this image.") is short
     assert sent[0]["options"]["num_predict"] == 500
+
+
+def _words(*words):
+    return [{"text": text, "confidence": confidence} for text, confidence in words]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("words", "kept"),
+    [
+        (_words(("Aorta", 96), ("Left", 91), ("ventricle", 88)), True),
+        (_words(("|", 20), ("~a", 30), ("Exit", 90)), False),  # a photo
+        (_words(("ok", 95)), False),
+        ([], False),
+    ],
+)
+async def test_the_labels_of_a_picture_are_saved_with_it(monkeypatch, words, kept):
+    text = " ".join(word["text"] for word in words)
+
+    async def recognize(image, language, *, engine=None):
+        return ocr.OCRResult(text, "fake", language, words)
+
+    async def save(*args):
+        return "images/1.png"
+
+    monkeypatch.setattr(ocr, "recognize", recognize)
+    monkeypatch.setattr(ocr, "default_language", lambda: "eng")
+    monkeypatch.setattr(rag, "_normalize_image", lambda data, size: data)
+    monkeypatch.setattr(rag, "save_image_file_async", save)
+    image = rag.ExtractedImage(image_bytes=b"picture", page_number=3, format_hint="PNG")
+    chunk = await rag.save_extracted_image_chunk(image, uuid.uuid4(), "a.pdf", 0, 0, "A drawing.")
+    expected = "[Image on page 3 of a.pdf]\nA drawing."
+    assert chunk.text == expected + (f"\nText in the image:\n{text}" if kept else "")
+
+
+@pytest.mark.asyncio
+async def test_a_picture_is_kept_without_text_recognition(monkeypatch):
+    async def recognize(*args, **options):
+        raise FileNotFoundError("tesseract")
+
+    monkeypatch.setattr(ocr, "recognize", recognize)
+    monkeypatch.setattr(rag, "_normalize_image", lambda data, size: data)
+    assert await rag.text_in_picture(b"picture") == ""
