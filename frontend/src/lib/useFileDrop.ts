@@ -52,7 +52,12 @@ export function useFileDrop(
       latest.current.enabled &&
       hasFreeFiles(event) &&
       !!target.current?.getClientRects().length &&
-      !target.current.closest("[inert], [aria-hidden='true']");
+      !target.current.closest("[inert], [aria-hidden='true']") &&
+      // Windows such as Settings only say that they cover what is outside.
+      Array.from(document.querySelectorAll("[aria-modal='true']")).every(
+        (window) =>
+          window.contains(target.current) || target.current?.contains(window),
+      );
     const over = (event: DragEvent) => {
       if (!isMine(event)) return;
       event.preventDefault();
