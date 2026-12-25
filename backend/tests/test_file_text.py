@@ -235,3 +235,13 @@ def test_a_cell_far_away_does_not_fill_the_sheet_with_empty_rows():
     assert text.startswith("# Sheet: Sheet\n\n,near\n\nnext\n")
     assert text.endswith("\n,,far")
     assert text.count("\n") < 200
+
+
+def test_spreadsheet_currencies_and_codes():
+    book = Workbook()
+    sheet = book.active
+    sheet.append([1250.5, 3, 7, 123, 9])
+    formats = ['"$"#,##0.00', "#,##0.00\\ [$€-40C]", "[$MAD] #,##0", "00000", "[$-409]0.00"]
+    for cell, number_format in zip(sheet[1], formats):
+        cell.number_format = number_format
+    assert "1250.5 $,3 €,7 MAD,00123,9" in _text(book, "a.xlsx")

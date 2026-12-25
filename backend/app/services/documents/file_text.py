@@ -67,6 +67,8 @@ def decode_text(buf: bytes) -> str:
 
 
 _MAX_EMPTY_ROWS = 100
+# "[$€-40C]" and "[$MAD]" name a currency, "[$-409]" only a language.
+_CURRENCY_RE = re.compile(r"\[\$([^\]\-]+)[^\]]*\]|(?<!\[)([$€£¥₹])")
 
 
 def _cell_text(cell: Any, formula: Any) -> str:
@@ -79,6 +81,12 @@ def _cell_text(cell: Any, formula: Any) -> str:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         if "%" in (cell.number_format or ""):
             return f"{round(value * 100, 6):g}%"
+        shown = (cell.number_format or "").split(";")[0]
+        if isinstance(value, int) and re.fullmatch(r"0{2,}", shown):
+            return f"{value:0{len(shown)}d}"  # a code such as 00123
+        currency = _CURRENCY_RE.search(shown)
+        if currency:
+            return f"{value} {currency[1] or currency[2]}"
         return str(value)
     return re.sub(r"\s*\n\s*", " ", str(value))
 
