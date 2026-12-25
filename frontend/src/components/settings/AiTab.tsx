@@ -266,9 +266,17 @@ export function AiTab({ onManageModels }: { onManageModels?: () => void }) {
         />
 
         {isLoading && tasks.length === 0 && (
-          <div className="flex items-center gap-2 py-4 text-[12px] text-muted-foreground">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            {t("settings.ai.models.loading")}
+          <div role="status" className="divide-y divide-border/50">
+            <span className="sr-only">{t("settings.ai.models.loading")}</span>
+            {[0, 1, 2, 3, 4, 5, 6].map((index) => (
+              <div
+                key={index}
+                aria-hidden="true"
+                className="flex h-16 items-center"
+              >
+                <div className="h-4 w-40 rounded bg-secondary motion-safe:animate-pulse" />
+              </div>
+            ))}
           </div>
         )}
 
