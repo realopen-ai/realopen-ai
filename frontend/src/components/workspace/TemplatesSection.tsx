@@ -154,12 +154,6 @@ export function TemplatesSection() {
                 icon={<FileText />}
                 title={t("workspace.templates.empty")}
                 description={t("workspace.templates.emptyDescription")}
-                action={
-                  <Button size="sm" onClick={handleAdd}>
-                    <Plus />
-                    {t("workspace.templates.add")}
-                  </Button>
-                }
                 className="rounded-xl"
               />
             ) : (

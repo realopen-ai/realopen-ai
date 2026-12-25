@@ -1,3 +1,4 @@
+import { MobileMenuButton } from "@/components/layout/Sidebar";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useT } from "@/store/settingsStore";
 import {
@@ -30,6 +31,7 @@ export function BrainPage() {
     <div className="h-full w-full overflow-y-auto bg-background [scrollbar-gutter:stable]">
       <PageContainer width="list" className="pb-16">
         <PageHeader
+          leading={<MobileMenuButton />}
           title={t("brain.title")}
           description={t("brain.description")}
         />

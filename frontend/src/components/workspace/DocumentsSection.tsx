@@ -885,6 +885,7 @@ export function DocumentsSection() {
             }
           >
             <SearchField
+              className="max-sm:basis-full"
               value={search}
               onChange={setSearch}
               label={t("workspace.documents.search")}
@@ -916,7 +917,7 @@ export function DocumentsSection() {
           </Toolbar>
 
           {/* Type filter chips */}
-          <div className="flex flex-wrap gap-1">
+          <div className="scrollbar-none flex gap-1 overflow-x-auto">
             {TYPE_GROUPS.map((g) => (
               <FilterChip
                 key={g.key}

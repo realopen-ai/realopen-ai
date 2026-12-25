@@ -74,7 +74,12 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("flex items-start gap-x-3 mb-8", className)}>
+    <div
+      className={cn(
+        "mb-8 flex flex-wrap items-start gap-x-3 gap-y-4 sm:flex-nowrap",
+        className,
+      )}
+    >
       {leading}
       <div className="min-w-0 flex-1">
         <h1 className="text-[22px] font-semibold tracking-[-0.01em] text-foreground leading-tight">
@@ -87,7 +92,9 @@ export function PageHeader({
         )}
       </div>
       {actions && (
-        <div className="flex items-center gap-2 shrink-0">{actions}</div>
+        <div className="flex shrink-0 items-center gap-2 max-sm:w-full">
+          {actions}
+        </div>
       )}
     </div>
   );

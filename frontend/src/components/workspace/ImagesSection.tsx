@@ -111,6 +111,7 @@ export function ImagesSection() {
           }}
         >
           <SearchField
+            className="max-sm:basis-full"
             value={query}
             onChange={setQuery}
             label={t("lens.search")}

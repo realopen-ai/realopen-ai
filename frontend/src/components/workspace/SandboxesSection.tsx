@@ -99,12 +99,6 @@ export function SandboxesSection() {
             icon={<Box />}
             title={t("workspace.emptySandboxes")}
             description={t("workspace.emptySandboxesDescription")}
-            action={
-              <Button size="sm" onClick={() => setCreateOpen(true)}>
-                <Plus />
-                {t("workspace.createSandbox")}
-              </Button>
-            }
             className="rounded-xl"
           />
         ) : (

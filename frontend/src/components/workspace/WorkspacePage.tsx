@@ -1,3 +1,4 @@
+import { MobileMenuButton } from "@/components/layout/Sidebar";
 import { type ReactNode } from "react";
 import {
   Box,
@@ -218,6 +219,7 @@ export function WorkspacePage() {
     <div className="h-full w-full overflow-y-auto bg-background [scrollbar-gutter:stable]">
       <PageContainer width="wide" className="pb-16">
         <PageHeader
+          leading={<MobileMenuButton />}
           title={t("workspace.title")}
           description={t("workspace.description")}
           className="mb-8"
