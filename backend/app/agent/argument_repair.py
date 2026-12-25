@@ -217,6 +217,23 @@ def missing_items(tool, arguments, schema):
     return FieldRepair(deepcopy(arguments), fields, tool.accepts)
 
 
+_ITEMS_ASKED_RE = re.compile(
+    r"(?<![\w.,-])(\d{1,2})[ \t-]+(?:[^\W\d_]+[ \t-]+){0,2}?"
+    r"(?:questions?|(?:flash)?cards?|cartes?|fiches|أسئلة|سؤالا|سؤالًا|سؤال|بطاقات|بطاقة)(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def add_requested_count(tool, arguments, request):
+    """Fill in the count that the model left out, when the request says it once."""
+    if not tool.counted_items or arguments.get("requested_count") is not None:
+        return arguments
+    counts = {int(number) for number in _ITEMS_ASKED_RE.findall(request)}
+    if len(counts) != 1 or not 0 < min(counts) <= 20:
+        return arguments
+    return {**arguments, "requested_count": counts.pop()}
+
+
 def drop_extra_items(tool, arguments, request):
     """Keep only as many list items as the user asked for, when the request says how many.
 

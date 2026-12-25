@@ -9,6 +9,7 @@ import pytest
 from app.agent.argument_repair import (
     apply_corrections,
     correction_token_limit,
+    add_requested_count,
     drop_extra_items,
     native_rebuild,
     parse_rebuild,
@@ -868,3 +869,29 @@ def test_text_that_looks_like_a_missing_bracket_is_kept():
         question,
         {"prompt": "p", "options": ["a", "b"]},
     ]
+
+
+@pytest.mark.parametrize(
+    ("request_text", "count"),
+    [
+        ("i wanna be tested in advanced `numpy` knowledge, give me a quiz with 10 questions", 10),
+        ("Create a quiz with 3 multiple-choice questions about the water cycle.", 3),
+        ("a 5-question quiz", 5),
+        ("Make 8 flashcards about mitosis", 8),
+        ("Fais un quiz de 12 questions difficiles", 12),
+        ("أنشئ اختبارا من ١٠ أسئلة", 10),
+        ("a quiz about chapter 3", None),
+        ("a quiz about the 1920 questions of law", None),
+        ("5 easy questions and 3 hard questions", None),
+        ("a quiz with 100 questions", None),
+        ("level 2.5 questions", None),
+    ],
+)
+def test_the_count_is_read_from_the_request(request_text, count):
+    arguments = add_requested_count(CreateQuizTool(), {"questions": []}, request_text)
+    assert arguments.get("requested_count") == count
+
+
+def test_the_count_of_the_model_is_kept():
+    arguments = {"requested_count": 4, "questions": []}
+    assert add_requested_count(CreateQuizTool(), arguments, "10 questions") is arguments
