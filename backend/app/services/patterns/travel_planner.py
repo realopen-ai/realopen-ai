@@ -121,7 +121,7 @@ def _normalize_booking(entry: Any) -> Optional[dict]:
         "type": btype,
         "provider": provider,
         "date": to_iso_date(_pick(entry, "date", "booking_date")),
-        "cost": cost or 0.0,
+        "cost": cost,  # blank when unknown, not free
         "status": status,
         "paid": _truthy(_pick(entry, "paid", "is_paid")),  # true only when stated
     }
