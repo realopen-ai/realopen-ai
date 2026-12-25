@@ -43,12 +43,10 @@ import {
 import { ConversationPicker } from "@/components/workspace/ConversationPicker";
 import { DocumentDetailModal } from "@/components/workspace/DocumentDetailModal";
 import { t, useT } from "@/store/settingsStore";
+import { DOCUMENT_TYPES } from "@/lib/attachFiles";
 import { formatBytes, formatDate } from "@/lib/format";
 
 // ─── Helpers ─────────────────────────────────────────────────────────
-
-const ACCEPTED_EXTS =
-  ".txt,.md,.markdown,.csv,.tsv,.pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt";
 
 function fileExt(name: string): string {
   return name.split(".").pop()?.toLowerCase() || "";
@@ -447,7 +445,7 @@ function UploadDialog({
           </p>
           <div className="flex min-w-0 items-center gap-3">
             <FileButton
-              accept={ACCEPTED_EXTS}
+              accept={DOCUMENT_TYPES}
               onChange={onFileSelect}
               disabled={isUploading}
             />
