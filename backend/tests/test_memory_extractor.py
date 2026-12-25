@@ -31,15 +31,17 @@ What is mocked:
   - settings.resolve_model / interval / audit interval via monkeypatch.
 """
 
+import asyncio
 import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
 from sqlalchemy import Select, TextClause
+from sqlalchemy.dialects import postgresql
 
 import app.services.memory.store as memory_service
 import app.services.memory.extractor as me
@@ -1048,27 +1050,22 @@ async def test_get_messages_since_watermark_with_watermark():
 
 @pytest.mark.asyncio
 async def test_update_watermark_invalid_uuid_noop():
-    db = FakeDB()
+    db = MagicMock()
     await update_watermark(db, "bad", uuid.uuid4())
-    assert db.flush_count == 0
+    db.execute.assert_not_called()
 
 
 @pytest.mark.asyncio
-async def test_update_watermark_sets_field():
-    conv = Conversation(id=uuid.uuid4(), title="t")
-    db = FakeDB(get_map={(Conversation, conv.id): conv})
-    new_wm = uuid.uuid4()
-    await update_watermark(db, str(conv.id), new_wm)
-    assert conv.memory_watermark_message_id == new_wm
-    assert conv.updated_at is not None
-    assert db.flush_count == 1
-
-
-@pytest.mark.asyncio
-async def test_update_watermark_conversation_missing():
-    db = FakeDB()
-    await update_watermark(db, str(uuid.uuid4()), uuid.uuid4())
-    assert db.flush_count == 0
+async def test_update_watermark_keeps_the_place_of_the_chat():
+    db = MagicMock(execute=AsyncMock())
+    conv_id, new_wm = uuid.uuid4(), uuid.uuid4()
+    await update_watermark(db, str(conv_id), new_wm)
+    statement = db.execute.await_args.args[0].compile(dialect=postgresql.dialect())
+    assert statement.params["memory_watermark_message_id"] == new_wm
+    # Without this, a finished job would move an old chat to the top of the list.
+    assert "updated_at=conversations.updated_at" in str(statement)
+    # A message of a branch that is no longer shown must not count.
+    assert "active_leaf_message_id" in str(statement)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -1118,10 +1115,8 @@ async def test_maybe_run_due_enqueues_job(monkeypatch):
         Message(id=uuid.uuid4(), conversation_id=conv.id, role="user", content="hi"),
         Message(id=uuid.uuid4(), conversation_id=conv.id, role="assistant", content="hello"),
     ]
-    # Session 1: read messages since watermark; Session 2: advance watermark
     db1 = FakeDB(get_map={(Conversation, conv.id): conv}, select_results=[msgs])
-    db2 = FakeDB(get_map={(Conversation, conv.id): conv})
-    factory = _fake_session_factory([db1, db2])
+    factory = _fake_session_factory([db1])
     enqueue_mock = MagicMock()
     with (
         patch.object(me, "async_session_factory", factory),
@@ -1133,9 +1128,8 @@ async def test_maybe_run_due_enqueues_job(monkeypatch):
             conv.id, "the answer", [_msg("user", "question")]
         )
     assert result == (0, True, True)
-    # Watermark advanced to the newest message before enqueueing
-    assert conv.memory_watermark_message_id == msgs[-1].id
-    assert db2.commit_count == 1
+    # Closing the app before the job is done must not lose these messages.
+    assert conv.memory_watermark_message_id is None
     enqueue_mock.assert_called_once()
     conv_id_arg, extraction_msgs = enqueue_mock.call_args[0]
     assert conv_id_arg == str(conv.id)
@@ -1187,34 +1181,86 @@ def test_extract_log_handles_bad_format_string(capsys):
 
 
 @pytest.mark.asyncio
-async def test_maybe_run_watermark_failure_still_enqueues(monkeypatch):
-    # If advancing the watermark fails, the extraction job is still enqueued.
+@pytest.mark.parametrize("end", ["done", "failed", "app closed"])
+async def test_messages_count_as_read_only_when_their_job_ends(monkeypatch, end):
+    from app.services.memory import background
+
     monkeypatch.setattr(settings, "MEMORY_EXTRACTION_INTERVAL", 2)
-    conv = Conversation(id=uuid.uuid4(), title="t", memory_watermark_message_id=None)
+    monkeypatch.setattr(me, "_queued_until", {})
+    conv = Conversation(id=uuid.uuid4(), title="t")
+    start = datetime(2026, 1, 1)
     msgs = [
-        Message(id=uuid.uuid4(), conversation_id=conv.id, role="user", content="hi"),
         Message(
-            id=uuid.uuid4(), conversation_id=conv.id, role="assistant", content="hello"
-        ),
-    ]
-    db1 = FakeDB(get_map={(Conversation, conv.id): conv}, select_results=[msgs])
-
-    class _FlakyFactory:
-        calls = 0
-
-        def __call__(self):
-            _FlakyFactory.calls += 1
-            if _FlakyFactory.calls == 1:
-                return _fake_session_factory([db1])()
-            raise RuntimeError("watermark session failed")
-
-    enqueue_mock = MagicMock()
-    with (
-        patch.object(me, "async_session_factory", _FlakyFactory()),
-        patch("app.services.memory.background.enqueue_extraction_job", enqueue_mock),
-    ):
-        result = await maybe_run_memory_extraction(
-            conv.id, "the answer", [_msg("user", "question")]
+            id=uuid.uuid4(),
+            conversation_id=conv.id,
+            role=role,
+            content="x",
+            created_at=start + timedelta(minutes=minute),
         )
-    assert result == (0, True, True)  # pending — job enqueued despite failure
-    enqueue_mock.assert_called_once()
+        for minute, role in enumerate(["user", "assistant"] * 2)
+    ]
+    shown = msgs[:2]
+    jobs, marked, release = [], AsyncMock(), asyncio.Event()
+
+    def sessions():
+        return _fake_session_factory(
+            [FakeDB(get_map={(Conversation, conv.id): conv}, select_results=[shown])]
+        )()
+
+    async def job(conversation_id, messages):
+        jobs.append(messages)
+        await release.wait()
+        if end == "failed":
+            raise RuntimeError("no model")
+
+    monkeypatch.setattr(me, "async_session_factory", sessions)
+    monkeypatch.setattr(me, "update_watermark", marked)
+    monkeypatch.setattr(background, "_run_extraction_and_audit", job)
+
+    async def turn():
+        result = await maybe_run_memory_extraction(conv.id, "a", [_msg("user", "q")])
+        await asyncio.sleep(0)
+        return result
+
+    assert await turn() == (0, True, True)
+    # The same messages are not handed over twice while their job is waiting.
+    assert await turn() == (0, False, False)
+    assert len(jobs) == 1
+    marked.assert_not_awaited()
+
+    (task,) = background._running_jobs
+    if end == "app closed":
+        task.cancel()
+    release.set()
+    await asyncio.wait([task])
+    if end == "app closed":
+        marked.assert_not_awaited()
+        return
+    assert marked.await_args.args[1:] == (str(conv.id), msgs[1].id)
+    assert me._queued_until == {}
+
+    # A later job covers the messages of an earlier one that is still running.
+    release.clear()
+    marked.reset_mock()
+    await turn()
+    shown = msgs
+    await turn()
+    assert len(jobs) == 3
+    tasks = list(background._running_jobs)
+    release.set()
+    await asyncio.wait(tasks)
+    marked.assert_awaited_once()
+    assert marked.await_args.args[2] == msgs[3].id
+
+
+@pytest.mark.asyncio
+async def test_a_failed_mark_does_not_hold_messages_back(monkeypatch):
+    message = Message(id=uuid.uuid4())
+    monkeypatch.setattr(me, "_queued_until", {"chat": message})
+
+    def no_database():
+        raise RuntimeError("no database")
+
+    monkeypatch.setattr(me, "async_session_factory", no_database)
+    await me._finish_messages("chat", message)
+    assert me._queued_until == {}
