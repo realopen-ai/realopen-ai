@@ -63,8 +63,11 @@ from app.db.models import Document, DocumentChunk
 from app.db.session import async_session_factory
 from app.services.documents.file_check import (
     DAMAGED,
+    NEEDS_LIBREOFFICE,
     OLD_FORMAT,
     OLD_OFFICE,
+    OPEN_DOCUMENT,
+    READ_AS,
     UnreadableFile,
     check_file,
 )
@@ -356,7 +359,21 @@ def _extract_xlsx(buf: bytes) -> ExtractionResult:
     )
 
 
-def _extract_docx(buf: bytes) -> ExtractionResult:
+def _extract_docm(buf: bytes) -> ExtractionResult:
+    """Word document with macros, which python-docx refuses only for its type."""
+    from docx.opc.part import PartFactory
+    from docx.package import Package
+    from docx.parts.document import DocumentPart
+
+    macro_type = "application/vnd.ms-word.document.macroEnabled.main+xml"
+    PartFactory.part_type_for[macro_type] = DocumentPart
+    part = Package.open(io.BytesIO(buf)).main_document_part
+    if not isinstance(part, DocumentPart):
+        raise ValueError(f"not a Word document: {part.content_type}")
+    return _extract_docx(buf, part.document)
+
+
+def _extract_docx(buf: bytes, document=None) -> ExtractionResult:
     """DOCX — text + embedded images.
 
     python-docx exposes paragraph runs and inline shapes. We concatenate
@@ -368,7 +385,7 @@ def _extract_docx(buf: bytes) -> ExtractionResult:
     # requires a `part` arg and breaks on instantiation.
     from docx import Document as _DocxDocument
 
-    doc = _DocxDocument(io.BytesIO(buf))
+    doc = document or _DocxDocument(io.BytesIO(buf))
 
     # One page: DOCX has no native page concept. Malformed XML can hold NUL bytes.
     full_text = _sanitize_text_for_pg(word_text(doc))
@@ -564,17 +581,18 @@ _EXTRACTORS = {
     "tsv": _extract_csv,
     "xlsx": _extract_xlsx,
     "xls": _extract_xlsx,
+    "xlsm": _extract_xlsx,
     "docx": _extract_docx,
+    "docm": _extract_docm,
     "pdf": _extract_pdf,
     "pptx": _extract_pptx,
+    "pptm": _extract_pptx,
 }
 
-# Legacy binary formats that must be converted to a modern format by
-# LibreOffice before the Python extractors can read them.
+# Formats that must be converted to a modern format by LibreOffice before
+# the Python extractors can read them.
 _LEGACY_CONVERSIONS = {
-    "doc": "docx",
-    "xls": "xlsx",
-    "ppt": "pptx",
+    ext: READ_AS[ext] for ext in ("doc", "xls", "ppt", "odt", "ods", "odp", "rtf")
 }
 
 
@@ -605,7 +623,7 @@ async def extract_content_async(buf: bytes, filename: str) -> ExtractionResult:
     requests. Legacy binary formats (.doc/.xls/.ppt — no Python reader)
     are first converted to their modern equivalent by LibreOffice when
     it is available; without LibreOffice the user is told what to do. Files
-    that only have such a name (RTF, HTML) are read as text.
+    that only have such a name (HTML) are read as text.
     """
     await asyncio.to_thread(check_file, buf, filename)
     ext = get_file_extension(filename)
@@ -620,6 +638,10 @@ async def extract_content_async(buf: bytes, filename: str) -> ExtractionResult:
             from app.services.documents import libreoffice
 
             raise UnreadableFile(DAMAGED if libreoffice.is_available() else OLD_FORMAT)
+        elif ext in OPEN_DOCUMENT or buf.lstrip().startswith(b"{\\rtf"):
+            from app.services.documents import libreoffice
+
+            raise UnreadableFile(DAMAGED if libreoffice.is_available() else NEEDS_LIBREOFFICE)
         else:
             _log(
                 "legacy .%s could not be converted (LibreOffice missing or "

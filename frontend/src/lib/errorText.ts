@@ -240,6 +240,8 @@ const SERVER_MESSAGES = new Map(
       "errors.fileLocked",
     "This is an old Office format. Save it as docx, xlsx or pptx, or install LibreOffice in Settings, then add it again.":
       "errors.fileOldFormat",
+    "This type of file needs LibreOffice. Install it in Settings, or save the file as docx, xlsx or pptx, then add it again.":
+      "errors.fileNeedsLibreOffice",
     "This file is damaged or has the wrong type. Save a new copy, then add it again.":
       "errors.fileDamaged",
     "Document processing failed. Check server logs.": "errors.documentFailed",

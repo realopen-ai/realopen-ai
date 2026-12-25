@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import zipfile
 from io import BytesIO
 
 from PIL import Image, UnidentifiedImageError
@@ -11,6 +12,22 @@ LOCKED = "This file is protected by a password. Remove the password, then add it
 DAMAGED = "This file is damaged or has the wrong type. Save a new copy, then add it again."
 IMAGE = "This image could not be read. Choose a valid image file."
 OLD_FORMAT = "This is an old Office format. Save it as docx, xlsx or pptx, or install LibreOffice in Settings, then add it again."
+NEEDS_LIBREOFFICE = "This type of file needs LibreOffice. Install it in Settings, or save the file as docx, xlsx or pptx, then add it again."
+
+# Files that are read like one of the current Office formats.
+READ_AS = {
+    "doc": "docx",
+    "docm": "docx",
+    "odt": "docx",
+    "rtf": "docx",
+    "xls": "xlsx",
+    "xlsm": "xlsx",
+    "ods": "xlsx",
+    "ppt": "pptx",
+    "pptm": "pptx",
+    "odp": "pptx",
+}
+OPEN_DOCUMENT = {"odt", "ods", "odp"}
 
 # Office files with a password are stored in the container of the old formats.
 OLD_OFFICE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
@@ -32,13 +49,24 @@ def check_image(buf: bytes) -> None:
         return  # a known format: the model decides
 
 
+def _is_locked_open_document(buf: bytes) -> bool:
+    try:
+        with zipfile.ZipFile(BytesIO(buf)) as archive:
+            with archive.open("META-INF/manifest.xml") as manifest:
+                return b"encryption-data" in manifest.read(5_000_000)
+    except Exception:
+        return False  # damaged files are explained when they are read
+
+
 def check_file(buf: bytes, filename: str) -> None:
     """Raise UnreadableFile for empty and locked files, before reading them."""
     if not buf:
         raise UnreadableFile(EMPTY)
     extension = filename.lower().rpartition(".")[2]
-    if extension in {"docx", "xlsx", "pptx"} and buf.startswith(OLD_OFFICE):
+    if extension in {"docx", "xlsx", "pptx", "docm", "xlsm", "pptm"} and buf.startswith(OLD_OFFICE):
         raise UnreadableFile(LOCKED if _ENCRYPTED in buf else DAMAGED)
+    if extension in OPEN_DOCUMENT and _is_locked_open_document(buf):
+        raise UnreadableFile(LOCKED)
     if extension == "pdf":
         import pymupdf
 

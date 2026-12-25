@@ -2,7 +2,7 @@ import type { AttachedFile } from "@/lib/chatDrafts";
 
 /** The documents that the server can read, as a file picker wants them. */
 export const DOCUMENT_TYPES =
-  ".pdf,.txt,.md,.markdown,.csv,.tsv,.doc,.docx,.xls,.xlsx,.ppt,.pptx";
+  ".pdf,.txt,.md,.markdown,.csv,.tsv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.docm,.xlsm,.pptm,.odt,.ods,.odp,.rtf";
 
 const EXTENSIONS = DOCUMENT_TYPES.split(",");
 

@@ -510,6 +510,7 @@
   "errors.fileEmpty": "This file is empty.",
   "errors.fileLocked": "This file is protected by a password. Remove the password, then add it again.",
   "errors.fileOldFormat": "This is an old Office format. Save it as docx, xlsx or pptx, or install LibreOffice in Settings, then add it again.",
+  "errors.fileNeedsLibreOffice": "This type of file needs LibreOffice. Install it in Settings, or save the file as docx, xlsx or pptx, then add it again.",
   "errors.fileDamaged": "This file is damaged or has the wrong type. Save a new copy, then add it again.",
   "errors.documentFailed": "This document could not be processed. Try again.",
   "errors.documentInterrupted": "Processing was interrupted. Re-index this document to finish.",

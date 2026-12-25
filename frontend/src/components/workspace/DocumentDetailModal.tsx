@@ -50,13 +50,13 @@ function TypeIcon({ name }: { name: string }) {
   const ext = fileExt(name);
   if (ext === "pdf")
     return <FileText className="h-5 w-5 text-red-600 dark:text-red-400" />;
-  if (["docx", "doc"].includes(ext))
+  if (["docx", "doc", "docm", "odt", "rtf"].includes(ext))
     return <FileText className="h-5 w-5 text-blue-600 dark:text-blue-400" />;
-  if (["xlsx", "xls"].includes(ext))
+  if (["xlsx", "xls", "xlsm", "ods"].includes(ext))
     return (
       <FileSpreadsheet className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
     );
-  if (["pptx", "ppt"].includes(ext))
+  if (["pptx", "ppt", "pptm", "odp"].includes(ext))
     return (
       <Presentation className="h-5 w-5 text-amber-600 dark:text-amber-400" />
     );

@@ -9,7 +9,7 @@ import uuid
 import time
 from pathlib import Path
 from app.services.documents import ocr
-from app.services.documents.file_check import DAMAGED, UnreadableFile, check_file
+from app.services.documents.file_check import DAMAGED, READ_AS, UnreadableFile, check_file
 from app.services.retrieval.rag import MAX_PICTURE_PAGES, extract_content_async
 from app.services.artifacts.sources import sections_for
 import fitz
@@ -163,6 +163,7 @@ async def extract(
         image for image in result.images if not (image.fills_page and image.page_number in read)
     ]
     ext = Path(filename).suffix.lower()
+    ext = f".{READ_AS[ext[1:]]}" if ext[1:] in READ_AS else ext
     sections = []
     for page in result.pages:
         title = f"Page {page.page_number}"
