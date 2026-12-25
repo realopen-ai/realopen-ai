@@ -416,7 +416,7 @@
   "globalSearch.documents": "Documents",
   "globalSearch.artifacts": "Artefacts",
   "globalSearch.notes": "Notes",
-  "globalSearch.prompt": "Recherchez par titre, nom de fichier ou message.",
+  "globalSearch.prompt": "Recherchez par titre, nom de fichier, message ou texte de note.",
   "globalSearch.loading": "Recherche en cours…",
   "globalSearch.empty": "Aucun résultat correspondant.",
   "globalSearch.error": "La recherche a échoué. Réessayez.",

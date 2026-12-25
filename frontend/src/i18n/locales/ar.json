@@ -416,7 +416,7 @@
   "globalSearch.documents": "الوثائق",
   "globalSearch.artifacts": "المخرجات",
   "globalSearch.notes": "الملاحظات",
-  "globalSearch.prompt": "ابحث بالعنوان أو اسم الملف أو نص رسالة.",
+  "globalSearch.prompt": "ابحث بالعنوان أو اسم الملف أو نص رسالة أو ملاحظة.",
   "globalSearch.loading": "جارٍ البحث…",
   "globalSearch.empty": "لا توجد نتائج مطابقة.",
   "globalSearch.error": "تعذّر البحث. حاول مرة أخرى.",
