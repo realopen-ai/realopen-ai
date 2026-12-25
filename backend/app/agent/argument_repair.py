@@ -224,6 +224,23 @@ _ITEMS_ASKED_RE = re.compile(
 )
 
 
+_SEVERAL_RE = re.compile(
+    r"(?<!\w)(?:quizz?es|decks|tests|sets|both|each|two|three|several|another|deux|trois|chaque"
+    r"|plusieurs|autre|كل|عدة|آخر|[ابلو]{0,3}(?:اختبارات|اختبارين|مجموعات|مجموعتين))(?!\w)",
+    re.IGNORECASE,
+)
+_SET_RE = re.compile(r"quiz|flash ?cards?|اختبار|بطاقات", re.IGNORECASE)
+
+
+def asks_for_one_set(request):
+    """Whether the request is clearly about a single quiz or deck."""
+    return (
+        not _SEVERAL_RE.search(request)
+        and len(_ITEMS_ASKED_RE.findall(request)) <= 1
+        and len(_SET_RE.findall(request)) <= 1
+    )
+
+
 def add_requested_count(tool, arguments, request):
     """Fill in the count that the model left out, when the request says it once."""
     if not tool.counted_items or arguments.get("requested_count") is not None:

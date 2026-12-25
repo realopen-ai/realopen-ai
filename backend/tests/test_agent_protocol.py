@@ -2150,3 +2150,33 @@ async def test_only_the_number_of_items_the_user_named_is_saved(agent, monkeypat
     await run([{"role": "user", "content": "Use the test tool for 1 item"}])
     assert agent.executed[0]["items"] == [{"name": "a"}]
     assert "were saved" not in str(captured[-1]["messages"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("request_text", "saves"),
+    [("Use the test tool: a quiz", 1), ("Use the test tool: two quizzes", 2)],
+)
+async def test_no_second_set_is_saved_for_missing_items(agent, monkeypatch, request_text, saves):
+    items = {"type": "array", "items": {"type": "object"}}
+    monkeypatch.setattr(
+        agent,
+        "get_parameters",
+        lambda: {"requested_count": {"type": "integer"}, "items": items},
+    )
+    monkeypatch.setattr(agent, "get_required_params", lambda: ["items"])
+    monkeypatch.setattr(agent, "counted_items", ("items", "name"))
+    first = {"requested_count": 3, "items": [{"name": "a"}, {"name": "b"}]}
+    second = {"requested_count": 1, "items": [{"name": "c"}]}
+    captured = script(
+        monkeypatch,
+        [
+            [{"tool_calls": [call(first, id="one")], "done": True}],
+            [{"tool_calls": [call(first, id="two")], "done": True}],
+            [{"tool_calls": [call(second, id="three")], "done": True}],
+            [{"content": "Done", "done": True}],
+        ],
+    )
+    await run([{"role": "user", "content": request_text}])
+    assert len(agent.executed) == saves
+    assert ("already saved, with fewer" in str(captured[-1]["messages"])) is (saves == 1)
