@@ -93,6 +93,12 @@ class _Translator:
 
         return _SHEET_REF_RE.sub(sheet, _STRING_RE.sub(literal, text))
 
+    def file_month(self, start: str):
+        # Full names after short ones ("Dec"), so that the full ones are kept.
+        names = sorted(MONTHS, key=len)
+        months = {name[:3].lower(): MONTHS[name][self.index] for name in names}
+        return lambda match: f"{start}_{months[match[1]]}"
+
     def month(self, text: str) -> str:
         month = _MONTH_RE.fullmatch(text)
         return f"{MONTHS[month[1]][self.index]} {month[2]}" if month else text
@@ -135,9 +141,9 @@ class _Translator:
                 return value
             name = FILENAMES.get(value) or re.sub(r"^invoice_", "facture_", value)
             name = re.sub(r"^leave_tracker_", "suivi_des_conges_", name)
-            name = re.sub(r"^habit_tracker_[a-z]+_", "suivi_des_habitudes_", name)
+            name = re.sub(r"^habit_tracker_([a-z]{3})", self.file_month("suivi_des_habitudes"), name)
             name = re.sub(r"^meal_planner_", "menu_de_la_semaine_", name)
-            name = re.sub(r"^content_calendar_[a-z]+_", "calendrier_editorial_", name)
+            name = re.sub(r"^content_calendar_([a-z]{3})", self.file_month("calendrier_editorial"), name)
             name = re.sub(r"^(.+)_gradebook\.xlsx$", r"notes_\1.xlsx", name)
             name = re.sub(r"^(.+)_survey_results\.xlsx$", r"resultats_\1.xlsx", name)
             name = re.sub(r"^(.+)_trip\.xlsx$", r"voyage_\1.xlsx", name)

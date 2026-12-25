@@ -2658,7 +2658,7 @@ FILENAMES: Dict[str, str] = {  # French only: Arabic keeps the English file name
     "class_gradebook.xlsx": "carnet_de_notes.xlsx",
     "equipment_maintenance.xlsx": "plan_d_entretien.xlsx",
     "investment_portfolio.xlsx": "portefeuille.xlsx",
-    "survey_survey_results.xlsx": "resultats_du_sondage.xlsx",
+    "survey_results.xlsx": "resultats_du_sondage.xlsx",
     "workout_log.xlsx": "carnet_d_entrainement.xlsx",
     "inventory_tracker.xlsx": "inventaire.xlsx",
     "shift_schedule.xlsx": "planning_des_equipes.xlsx",
