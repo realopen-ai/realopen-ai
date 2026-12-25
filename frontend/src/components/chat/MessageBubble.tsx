@@ -1,4 +1,4 @@
-import { retryPlan } from "@/lib/chatRegeneration";
+import { filesNeverArrived, retryPlan } from "@/lib/chatRegeneration";
 import { errorText } from "@/lib/errorText";
 import { digestText } from "@/lib/digestProgress";
 import { textDirection } from "@/lib/textDirection";
@@ -2148,7 +2148,10 @@ export const MessageBubble = memo(function MessageBubble({
           ),
         }));
       setRetryError("");
-      if (conversationId.startsWith("local-")) {
+      if (
+        conversationId.startsWith("local-") ||
+        (conv.temporary && filesNeverArrived(conv, index))
+      ) {
         // Never reached the server: only this page knows the question.
         setMessages(shown.filter((m) => m !== question && m.id !== message.id));
       } else if (!(await store.loadMessages(conversationId))) {
@@ -2161,7 +2164,11 @@ export const MessageBubble = memo(function MessageBubble({
           .getState()
           .conversations.find((c) => c.id === conversationId)?.messages ?? [];
       const plan = retryPlan(shown, saved, index);
-      if (plan === "send" && question.hasDocument) {
+      if (
+        plan === "send" &&
+        question.hasDocument &&
+        !question.localDocumentFiles
+      ) {
         // The files are gone from the page: keep the question to copy it.
         setMessages(shown);
         setRetryError("message.resendFiles");
@@ -2173,7 +2180,12 @@ export const MessageBubble = memo(function MessageBubble({
           detail: {
             content: userMsg.content,
             conversationId,
-            ...(plan === "send" ? { images: question.localImageFiles } : plan),
+            ...(plan === "send"
+              ? {
+                  images: question.localImageFiles,
+                  documents: question.localDocumentFiles,
+                }
+              : plan),
             selectedSourceIds: userMsg.selectedSourceIds,
             pinnedArtifact: userMsg.pinnedArtifact,
             selectedSourceTitles: userMsg.selectedSourceTitles,

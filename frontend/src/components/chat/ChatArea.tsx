@@ -844,6 +844,7 @@ export function ChatArea({
               ),
               imageCount: options?.images?.length ?? 0,
               localImageFiles: options?.images,
+              localDocumentFiles: options?.documents,
               documentCount: options?.documents?.length ?? 0,
               selectedSourceIds: options?.selectedSourceIds,
               pinnedArtifact: options?.pinnedArtifact,
@@ -1136,6 +1137,7 @@ export function ChatArea({
         regenerateMessageId,
         reuseUserMessageId,
         images,
+        documents,
       } = (e as CustomEvent).detail;
       // Only the copy on screen answers, or the question would be sent twice.
       if (conversationId !== effectiveConvId || !drawMessages) return;
@@ -1144,6 +1146,7 @@ export function ChatArea({
         reuseUserMessageId,
         regenerateMessageId,
         images,
+        documents,
         modelOverride: command?.modelOverride,
         shrug: command?.shrug,
         selectedSourceIds,

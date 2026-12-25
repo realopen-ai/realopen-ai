@@ -169,6 +169,7 @@ export interface Message {
   imageCount?: number;
   imageAttachments?: MessageDTO["imageAttachments"];
   localImageFiles?: File[];
+  localDocumentFiles?: File[];
   documentCount?: number;
   selectedSourceIds?: string[];
   pinnedArtifact?: PinnedArtifact;
