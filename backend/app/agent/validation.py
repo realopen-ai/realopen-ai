@@ -22,7 +22,7 @@ def split_malformed_items(text, schema):
     keys = "|".join(map(re.escape, fields))
     # Quotes inside JSON strings are escaped, so this matches real item starts.
     boundary = re.compile(r',\s*(?=\{\s*"(?:' + keys + r')"\s*:)')
-    decoder = json.JSONDecoder()
+    decoder = json.JSONDecoder(strict=False)
     items, position, end = [], 1, len(text) - 1
     while True:
         while position < end and text[position].isspace():
@@ -51,14 +51,22 @@ def restore_list_brackets(text, schema):
     Several strings after one key and a "]" are never valid JSON, and can only
     be a list. Only keys that hold a list of strings are looked at.
     """
+    fields = schema.get("items", schema).get("properties") or {}
     keys = "|".join(
         re.escape(key)
-        for key, field in (schema.get("items", schema).get("properties") or {}).items()
+        for key, field in fields.items()
         if field.get("type") == "array" and field.get("items", {}).get("type") == "string"
     )
     if not keys:
         return text
     string = r'"(?:[^"\\]|\\.)*"'
+    # The closing one: "options": ["A", "B", "answer": ...
+    text = re.sub(
+        rf'(?<!\\)("(?:{keys})"\s*:\s*\[\s*{string}(?:\s*,\s*{string})*?)'
+        rf'(?=\s*,\s*"(?:{"|".join(map(re.escape, fields))})"\s*:)',
+        r"\1]",
+        text,
+    )
     return re.sub(
         rf'(?<!\\)("(?:{keys})"\s*:\s*)(?={string}(?:\s*,\s*{string})+\s*\])', r"\1[", text
     )
@@ -78,7 +86,8 @@ def normalize_structured_arguments(value, schema):
         except ValueError:
             repaired = restore_list_brackets(value, schema)
             try:
-                decoded = json.loads(repaired)
+                # Line breaks inside texts are common, and harmless.
+                decoded = json.loads(repaired, strict=False)
             except ValueError:
                 decoded = None
                 if schema["type"] == "array":

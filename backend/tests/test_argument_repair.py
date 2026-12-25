@@ -9,6 +9,7 @@ import pytest
 from app.agent.argument_repair import (
     apply_corrections,
     correction_token_limit,
+    add_requested_count,
     drop_extra_items,
     native_rebuild,
     parse_rebuild,
@@ -868,3 +869,59 @@ def test_text_that_looks_like_a_missing_bracket_is_kept():
         question,
         {"prompt": "p", "options": ["a", "b"]},
     ]
+
+
+def test_a_forgotten_closing_bracket_is_put_back():
+    text = _quiz_text(r'["[6, 7]", "a \"b\", c"')
+    (question,) = normalize_structured_arguments(text, QUESTIONS_SCHEMA)
+    assert question["options"] == ["[6, 7]", 'a "b", c']
+    assert question["correct_option"] == 0
+
+
+def test_line_breaks_inside_a_text_are_accepted():
+    text = _quiz_text('["a", "b"]').replace("Say", "Say\n")
+    (question,) = normalize_structured_arguments(text, QUESTIONS_SCHEMA)
+    assert question["prompt"] == 'Say\n "hi", [ok]?'
+
+
+@pytest.mark.parametrize(
+    ("options", "correct", "result"),
+    [
+        (["a view\n a copy\n\nnothing"], 2, ["a view", "a copy", "nothing"]),
+        (["a view\na copy"], 2, None),  # the marked answer does not exist
+        (["1. a view\n2. a copy"], 1, None),  # counted from 0 or from 1?
+        (["```\na\n```"], 0, None),
+        (["one"], 0, None),
+        (["a\nb", "c"], 0, None),
+    ],
+)
+def test_options_joined_into_one_are_split(options, correct, result):
+    question = {"type": "multiple_choice", "options": options, "correct_option": correct}
+    (found,) = CreateQuizTool().normalize_arguments({"questions": [question]})["questions"]
+    assert found["options"] == (result or options)
+
+
+@pytest.mark.parametrize(
+    ("request_text", "count"),
+    [
+        ("i wanna be tested in advanced `numpy` knowledge, give me a quiz with 10 questions", 10),
+        ("Create a quiz with 3 multiple-choice questions about the water cycle.", 3),
+        ("a 5-question quiz", 5),
+        ("Make 8 flashcards about mitosis", 8),
+        ("Fais un quiz de 12 questions difficiles", 12),
+        ("أنشئ اختبارا من ١٠ أسئلة", 10),
+        ("a quiz about chapter 3", None),
+        ("a quiz about the 1920 questions of law", None),
+        ("5 easy questions and 3 hard questions", None),
+        ("a quiz with 100 questions", None),
+        ("level 2.5 questions", None),
+    ],
+)
+def test_the_count_is_read_from_the_request(request_text, count):
+    arguments = add_requested_count(CreateQuizTool(), {"questions": []}, request_text)
+    assert arguments.get("requested_count") == count
+
+
+def test_the_count_of_the_model_is_kept():
+    arguments = {"requested_count": 4, "questions": []}
+    assert add_requested_count(CreateQuizTool(), arguments, "10 questions") is arguments

@@ -12,7 +12,7 @@ from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
 from app.services.artifacts.refs import drop_invalid_sources
 from app.db.session import async_session_factory
 from app.services.chat.temporary import stage_learning_result
-from app.learn.quizzes import QuizInput, QUESTION_SCHEMA, save_quiz
+from app.learn.quizzes import QuizInput, QUESTION_SCHEMA, save_quiz, split_joined_options
 from app.learn.quiz_sources import (
     drop_remembered_links,
     validate_web_sources,
@@ -71,6 +71,7 @@ class CreateQuizTool(BaseTool):
             questions = []
             for question in values["questions"]:
                 if isinstance(question, dict):
+                    question = split_joined_options(question)
                     document = question.get("source_document_id")
                     question = drop_invalid_sources(question)
                     if document and not question["source_document_id"]:

@@ -334,13 +334,22 @@ QUIZ_CASE = {
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("count", "status"), [(2, "passed"), (3, "failed")])
-async def test_runner_scores_a_real_quiz_call(monkeypatch, tmp_path, count, status):
+@pytest.mark.parametrize(
+    ("message", "count", "status"),
+    [
+        (QUIZ_CASE["message"], 2, "passed"),
+        # One too many is left out when the request says how many.
+        (QUIZ_CASE["message"], 3, "passed"),
+        ("Create a short quiz about rain", 3, "failed"),
+    ],
+)
+async def test_runner_scores_a_real_quiz_call(monkeypatch, tmp_path, message, count, status):
     save = quizzes.save_quiz
     requests = script(
         monkeypatch, ("create_quiz", {"title": "Rain", "questions": questions(count)}), "Saved."
     )
-    runs = await run_suite([case(**QUIZ_CASE)], "qwen3:4b", tmp_path, seed=7)
+    quiz_case = case(**{**QUIZ_CASE, "message": message})
+    runs = await run_suite([quiz_case], "qwen3:4b", tmp_path, seed=7)
     assert runs[0]["status"] == status, runs[0]
     assert runs[0]["tool_calls"] == ["create_quiz:completed"]
     assert {request["options"]["seed"] for request in requests} == {7}
