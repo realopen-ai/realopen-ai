@@ -46,6 +46,9 @@ export interface ConverterSource {
   /** Only for PDF files. */
   pages?: number;
   details?: MediaDetail[];
+  /** Only the first sound track, and no subtitles, are converted. */
+  audio_tracks?: number;
+  subtitle_tracks?: number;
 }
 export interface ConvertOptions {
   format: OutputFormat;
@@ -136,6 +139,8 @@ export function parseSource(value: unknown): ConverterSource {
     !finite(v.duration) ||
     typeof v.audio !== "boolean" ||
     (v.kind === "document" && !(finite(v.pages) && v.pages >= 1)) ||
+    (v.audio_tracks !== undefined && !finite(v.audio_tracks)) ||
+    (v.subtitle_tracks !== undefined && !finite(v.subtitle_tracks)) ||
     (v.details !== undefined &&
       !(
         Array.isArray(v.details) &&

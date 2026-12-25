@@ -337,6 +337,10 @@ async def probe(source, *, oriented=False):
             else "video"
         )
     result = {"kind": kind, "width": width, "height": height, "duration": duration, "audio": audio}
+    if not oriented:
+        # Converted files hold one sound track and no subtitles: say so before converting.
+        types = [s.get("codec_type") for s in streams]
+        result.update(audio_tracks=types.count("audio"), subtitle_tracks=types.count("subtitle"))
     if oriented:
         result["media_type"] = (
             "video/webm"

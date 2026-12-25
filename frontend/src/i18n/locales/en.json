@@ -1989,6 +1989,8 @@
   "studio.convert.details.software": "Software",
   "studio.convert.details.comment": "Comment",
   "studio.convert.detailsHint": "It is not copied to the converted file.",
+  "studio.convert.audioTracks": "This file has {count} sound tracks. Only the first one is converted.",
+  "studio.convert.subtitleTracks": "The subtitles inside this file are not converted.",
   "studio.convert.metadata": "Metadata is removed.",
   "studio.convert.action": "Convert file",
   "studio.convert.result": "Converted file",

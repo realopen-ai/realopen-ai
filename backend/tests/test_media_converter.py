@@ -586,3 +586,19 @@ def test_too_many_frames_are_refused_and_images_ignore_the_interval(client, tmp_
     assert event["event"] == "error" and "too many images" in event["message"]
     result, _ = convert(client, upload(client, png()), "jpeg", frame_every=1)
     assert result["filename"].endswith(".jpg")
+
+
+@real
+def test_tracks_that_are_left_out_are_counted(client, tmp_path):
+    (tmp_path / "a.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nHello\n")
+    source = tmp_path / "film.mkv"
+    command = [shutil.which("ffmpeg"), "-v", "error"]
+    command += ["-f", "lavfi", "-i", "color=size=64x48:rate=8:duration=1"]
+    command += ["-f", "lavfi", "-i", "sine=duration=1", "-i", str(tmp_path / "a.srt")]
+    command += ["-map", "0", "-map", "1", "-map", "1", "-map", "2", "-c:v", "libx264"]
+    subprocess.run([*command, "-c:a", "aac", "-c:s", "srt", str(source)], check=True)
+    info = upload(client, source.read_bytes(), "film.mkv")
+    assert (info["audio_tracks"], info["subtitle_tracks"]) == (2, 1)
+    _, data = convert(client, info, "mp4")
+    again = upload(client, data, "film.mp4")
+    assert (again["audio_tracks"], again["subtitle_tracks"]) == (1, 0)
