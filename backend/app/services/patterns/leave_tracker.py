@@ -80,7 +80,7 @@ PATTERN_KEYWORDS = (
     "carried over",
 )
 
-MAX_EMPLOYEES = 30
+MAX_EMPLOYEES = 100
 MAX_LOG_ROWS = 200
 MIN_LOG_ROWS = 10  # blank filler rows so a fresh log is ready for input
 MIN_EMPLOYEE_ROWS = 8  # blank Balances rows in template mode
