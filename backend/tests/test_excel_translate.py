@@ -33,6 +33,11 @@ TRIP = [
 ]
 # "~" marks the user's own words, which must stay as they are.
 CASES = [
+    ("content_calendar", {}),
+    ("content_calendar", {"month_start": "2030-01-01", "posts": [{"date": "2030-01-05", "title": "~a", "platform": "~p", "status": "Published", "topic": "~t"}, {"date": "2030-01-06", "title": "~b", "platform": "~q"}], "notes": "~n"}),
+    ("workout_log", {}),
+    ("workout_log", {"log_name": "~l", "sessions": [{"date": "2030-01-05", "exercise": "~a", "sets": 3, "reps": 8, "weight": 50}, {"date": "2030-01-07", "exercise": "~a", "sets": 3, "reps": 8, "weight": 55}, {"date": "2030-01-07", "exercise": "~b", "sets": 3, "reps": 8, "weight": 20}], "notes": "~n"}),
+    ("workout_log", {"sessions": [{"date": "2030-01-05", "exercise": "~a", "sets": 3, "reps": 8, "weight": 50}]}),
     ("amortization", LOAN),
     ("break_even", UNIT),
     ("break_even", {**UNIT, "product_name": "~p", "target_profit": 500}),
@@ -479,9 +484,11 @@ def test_choices_change_in_cells_lists_and_formulas_together():
 
 @pytest.mark.asyncio
 @pytest.mark.skipif(not libreoffice.is_available(), reason="needs LibreOffice")
-@pytest.mark.parametrize("pattern", ["habit_tracker", "meal_planner"])
+@pytest.mark.parametrize(
+    "pattern", ["habit_tracker", "meal_planner", "content_calendar", "workout_log"]
+)
 @pytest.mark.parametrize("language", ["fr", "ar"])
-async def test_habits_and_meals_give_the_same_numbers(
+async def test_translated_plans_give_the_same_numbers(
     tmp_path, monkeypatch, excel_calculation, pattern, language
 ):
     monkeypatch.setattr(excel_recalc, "convert_legacy_document", excel_calculation)
@@ -491,6 +498,18 @@ async def test_habits_and_meals_give_the_same_numbers(
         "meal_planner": {
             "meals": [{"day": "Friday", "meal": "Lunch", "dish": "~a"}],
             "shopping_list": [{"item": "~b", "quantity": 3, "unit": "pcs", "have_at_home": 1}],
+        },
+        "content_calendar": {
+            "posts": [
+                {"date": today.isoformat(), "title": "~a", "platform": "~p", "status": "Published"},
+                {"date": today.isoformat(), "title": "~b", "platform": "~p", "status": "Drafting"},
+            ]
+        },
+        "workout_log": {
+            "sessions": [
+                {"date": "2030-01-05", "exercise": "~a", "sets": 3, "reps": 8, "weight": 50},
+                {"date": "2030-01-07", "exercise": "~a", "sets": 2, "reps": 5, "weight": 60},
+            ]
         },
     }[pattern]
     english = spec_of(pattern, params)
@@ -541,6 +560,18 @@ async def test_each_french_deal_is_counted_once(
     assert counts == {"Piste": 1, "Gagné": 1, "Perdu": 1}
     assert results["Étapes", f"B{rows['Total']}"] == 4
     assert results["Étapes", "B3"] == 11 and results["Étapes", "B4"] == 111
+
+
+@pytest.mark.parametrize(
+    "word,expected",
+    [("publié", "Publié"), ("Programmée", "Programmé"), ("منشور", "Publié"), ("idée", "Idée")],
+)
+def test_post_statuses_match_the_dropdown(word, expected):
+    params = english_choices({"posts": [{"title": "~a", "platform": "~p", "status": word}]})
+    spec = translate_template(spec_of("content_calendar", params), "content_calendar", "fr", params)
+    assert spec["sheets"][0]["tables"][0]["rows"][0][4] == expected
+    formulas = " ".join(text for _, text in texts(spec) if is_formula(text))
+    assert '"Publié"' in formulas and '"Published"' not in formulas
 
 
 def test_a_word_is_only_a_stage_in_the_pipeline():
@@ -594,6 +625,10 @@ def test_request_language(text, language):
         ("Fais un plan de projet avec 5 tâches", "project_plan"),
         ("Suivi des ventes de ma boutique", "sales_tracker"),
         ("Un suivi de mes habitudes quotidiennes", "habit_tracker"),
+        ("Un calendrier éditorial pour mes réseaux sociaux", "content_calendar"),
+        ("جدول لخطة المحتوى على إنستغرام", "content_calendar"),
+        ("Un carnet pour suivre ma musculation", "workout_log"),
+        ("جدول لتسجيل تماريني في النادي", "workout_log"),
         ("جدول لمتابعة عاداتي اليومية", "habit_tracker"),
         ("Planifie mes repas de la semaine", "meal_planner"),
         ("جدول وجبات الأسبوع مع قائمة التسوق", "meal_planner"),

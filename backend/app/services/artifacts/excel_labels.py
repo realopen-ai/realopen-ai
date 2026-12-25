@@ -37,11 +37,37 @@ TRANSLATED_PATTERNS = frozenset(
         "inventory",
         "habit_tracker",
         "meal_planner",
+        "content_calendar",
+        "workout_log",
     }
 )
 
 # Words that route a request to a template. The English ones are in each pattern.
 KEYWORDS: Dict[str, Tuple[str, ...]] = {
+    "content_calendar": (
+        "calendrier éditorial",
+        "calendrier de contenu",
+        "calendrier de publication",
+        "planning éditorial",
+        "réseaux sociaux",
+        "تقويم المحتوى",
+        "خطة محتوى",
+        "خطة المحتوى",
+        "جدول المنشورات",
+        "منشوراتي",
+    ),
+    "workout_log": (
+        "musculation",
+        "entraînement",
+        "entraînements",
+        "séances de sport",
+        "développé couché",
+        "تمرين",
+        "تمارين",
+        "تماريني",
+        "التمارين",
+        "تدريباتي",
+    ),
     "habit_tracker": (
         "habitude",
         "habitudes",
@@ -231,6 +257,8 @@ KEYWORDS: Dict[str, Tuple[str, ...]] = {
 }
 
 SHEETS: Dict[str, Pair] = {
+    "Posts": ("Publications", "المنشورات"),
+    "Log": ("Séances", "التمارين"),
     "Tracker": ("Suivi", "المتابعة"),
     "Habits": ("Habitudes", "العادات"),
     "Shopping List": ("Liste de courses", "قائمة التسوق"),
@@ -392,6 +420,10 @@ CHOICE_WORDS: Dict[Tuple[str, ...], Dict[str, Tuple[str, ...]]] = {
         "completed": ("termine", "terminee", "fini", "finie", "fait", "مكتمل", "مكتملة", "منجز"),
         "blocked": ("bloque", "bloquee", "متوقف"),
         "on hold": ("en pause", "en attente", "معلق", "قيد الانتظار"),
+        "idea": ("idee", "فكرة"),
+        "drafting": ("brouillon", "en redaction", "a rediger", "مسودة", "قيد الكتابة"),
+        "scheduled": ("programme", "programmee", "مجدول", "مجدولة"),
+        "published": ("publie", "publiee", "en ligne", "منشور", "منشورة", "تم النشر"),
     },
     ("condition",): {
         "New": ("neuf", "neuve", "nouveau", "جديد", "جديدة"),
@@ -477,6 +509,12 @@ CHOICES: Dict[str, Pair] = {
 
 # Choices whose words mean something else in the other templates.
 PATTERN_CHOICES: Dict[str, Dict[str, Pair]] = {
+    "content_calendar": {
+        "Idea": ("Idée", "فكرة"),
+        "Drafting": ("Brouillon", "مسودة"),
+        "Scheduled": ("Programmé", "مجدول"),
+        "Published": ("Publié", "منشور"),
+    },
     "habit_tracker": {
         "Daily": ("Chaque jour", "كل يوم"),
         "Weekdays": ("En semaine", "أيام العمل"),
@@ -576,6 +614,38 @@ FORMULA_TEXTS: Dict[str, Pair] = {
 }
 
 LABELS: Dict[str, Pair] = {
+    # Content calendar and workout log
+    "Pipeline status": ("État de la publication", "حالة المنشور"),
+    "Idea · Drafting · Scheduled · Published": ("Idée · Brouillon · Programmé · Publié", "فكرة · مسودة · مجدول · منشور"),
+    "Pick one of the four pipeline statuses.": ("Choisissez l’un des quatre états.", "اختر إحدى الحالات الأربع."),
+    "Title": ("Titre", "العنوان"),
+    "Platform": ("Plateforme", "المنصة"),
+    "Topic": ("Sujet", "الموضوع"),
+    "Content Calendar": ("Calendrier éditorial", "تقويم المحتوى"),
+    "Posts by Status": ("Publications par état", "المنشورات حسب الحالة"),
+    "Posts by Platform": ("Publications par plateforme", "المنشورات حسب المنصة"),
+    "Total Posts": ("Total des publications", "إجمالي المنشورات"),
+    "Posts in Next 7 Days": ("Publications des 7 prochains jours", "منشورات الأيام السبعة القادمة"),
+    "Pick the channel this post goes out on.": ("Choisissez la plateforme de cette publication.", "اختر منصة هذا المنشور."),
+    "Exercise": ("Exercice", "التمرين"),
+    "Sets": ("Séries", "جولات"),
+    "Reps": ("Rép.", "تكرار"),
+    "Weight": ("Poids", "الوزن"),
+    "Volume": ("Volume soulevé", "الحجم"),
+    "Est. 1RM": ("1RM estimé", "1RM التقديري"),
+    "Workout Log": ("Carnet d’entraînement", "سجل التمارين"),
+    "Blank training log — type your sets, reps and weight into the rows below; Volume and the estimated 1RM compute as you go.": ("Notez vos séries, répétitions et poids ci-dessous : le volume et le 1RM estimé se calculent seuls.", "سجّل المجموعات والتكرارات والوزن أدناه، ويُحسب الحجم و1RM التقديري تلقائيًا."),
+    "One row per exercise performed — Volume and the estimated 1RM compute automatically; your best-ever sets are highlighted green.": ("Une ligne par exercice : le volume et le 1RM estimé se calculent seuls, vos records sont en vert.", "صف لكل تمرين: يُحسب الحجم و1RM التقديري تلقائيًا وتظهر أرقامك القياسية بالأخضر."),
+    "Sessions": ("Séances", "الحصص"),
+    "Total Sets": ("Total des séries", "إجمالي المجموعات"),
+    "Total Volume": ("Volume total", "إجمالي الحجم"),
+    "Best e1RM": ("Meilleur 1RM estimé", "أفضل 1RM تقديري"),
+    "Avg Weight / Set": ("Poids moyen par série", "متوسط الوزن لكل مجموعة"),
+    "Per-Exercise Summary": ("Résumé par exercice", "ملخص حسب التمرين"),
+    "Total Volume by Date": ("Volume total par date", "إجمالي الحجم حسب التاريخ"),
+    "Type the exercises you want to track in the blank rows below — their totals update live from the Log sheet as you fill it in.": ("Écrivez ci-dessous les exercices à suivre : leurs totaux viennent de la feuille Séances.", "اكتب أدناه التمارين التي تريد متابعتها، وتأتي مجاميعها من ورقة التمارين."),
+    "Per-exercise totals and personal records — everything updates live from the Log sheet.": ("Totaux et records par exercice, calculés à partir de la feuille Séances.", "المجاميع والأرقام القياسية لكل تمرين، محسوبة من ورقة التمارين."),
+    "Total volume by session date — chart helper": ("Volume total par date, pour le graphique", "إجمالي الحجم حسب التاريخ، للرسم البياني"),
     # Habit tracker
     "Habit mark": ("Marque", "العلامة"),
     "✓ = done · x = missed · blank = pending": ("✓ = fait · x = manqué · vide = à venir", "✓ = تم · x = لم يتم · فارغ = قيد الانتظار"),
@@ -1530,6 +1600,25 @@ MONTHS: Dict[str, Pair] = {
 }
 
 VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
+    (
+        r"Blank content plan for (.+) — type your posts into the rows below .+",
+        (
+            r"Plan de \1 : écrivez vos publications ci-dessous et choisissez leur état, le résumé se calcule seul.",
+            r"خطة \1: اكتب منشوراتك أدناه واختر حالتها، ويُحسب الملخص تلقائيًا.",
+        ),
+    ),
+    (
+        r"Content plan for (.+) — pick a Status for each post; .+",
+        (
+            r"Plan de \1 : choisissez l’état de chaque publication, le résumé se calcule seul.",
+            r"خطة \1: اختر حالة كل منشور، ويُحسب الملخص تلقائيًا.",
+        ),
+    ),
+    (
+        r"Live counts for (.+) — they update as the Posts sheet changes\.",
+        (r"Chiffres de \1, calculés à partir de vos publications.", r"أرقام \1 محسوبة من منشوراتك."),
+    ),
+    (r"Posts in (\w+ \d{4})", (r"Publications de \1", r"منشورات \1")),
     (r"Habit (\d+)", (r"Habitude \1", r"عادة \1")),
     (r"Habit Tracker — (.+) \+ (.+)", (r"Suivi d’habitudes — \1 et \2", r"متابعة العادات — \1 و\2")),
     (r"Completion Rate by Habit — (.+)", (r"Réussite par habitude — \1", r"الإنجاز حسب العادة — \1")),
@@ -1622,6 +1711,70 @@ VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
 
 # Explanations under the tables, found by their first and last words.
 NOTES: Tuple[Tuple[str, str, Pair], ...] = (
+    (
+        "One row per planned post.",
+        "keeps covering them.",
+        (
+            "Une ligne par publication. Les publications en ligne sont en vert, les programmées en jaune et celles en retard en rouge. Ajoutez vos lignes au-dessus de la dernière pour qu’elles soient comptées.",
+            "صف لكل منشور. المنشور بالأخضر والمجدول بالأصفر والمتأخر بالأحمر. أضف الصفوف فوق الصف الأخير لتُحسب.",
+        ),
+    ),
+    (
+        "All counts are live formulas over the Posts sheet.",
+        "once the plan carries posts.",
+        (
+            "Les chiffres viennent de la feuille Publications : par plateforme, par état, pour le mois et pour les 7 prochains jours.",
+            "تأتي الأرقام من ورقة المنشورات: حسب المنصة والحالة، وللشهر وللأيام السبعة القادمة.",
+        ),
+    ),
+    (
+        "All counts are live formulas over the Posts sheet.",
+        "reads the platform table.",
+        (
+            "Les chiffres viennent de la feuille Publications : par plateforme, par état, pour le mois et pour les 7 prochains jours.",
+            "تأتي الأرقام من ورقة المنشورات: حسب المنصة والحالة، وللشهر وللأيام السبعة القادمة.",
+        ),
+    ),
+    (
+        "Blank training log — log each exercise",
+        "update live from this sheet.",
+        (
+            "Volume = séries × répétitions × poids. Le 1RM estimé suit la formule d’Epley : poids × (1 + répétitions/30). Vos meilleures séries sont en vert. Dans la feuille Résumé, écrivez les exercices à suivre.",
+            "الحجم = المجموعات × التكرارات × الوزن. يُحسب 1RM التقديري بصيغة Epley: الوزن × (1 + التكرارات/30). تظهر أفضل مجموعاتك بالأخضر. اكتب التمارين التي تريد متابعتها في ورقة الملخص.",
+        ),
+    ),
+    (
+        "Log each exercise you perform",
+        "plots total volume by date.",
+        (
+            "Volume = séries × répétitions × poids. Le 1RM estimé suit la formule d’Epley : poids × (1 + répétitions/30). Vos meilleures séries sont en vert. Un exercice sans date reçoit celle du jour.",
+            "الحجم = المجموعات × التكرارات × الوزن. يُحسب 1RM التقديري بصيغة Epley: الوزن × (1 + التكرارات/30). تظهر أفضل مجموعاتك بالأخضر، والتمرين دون تاريخ يأخذ تاريخ اليوم.",
+        ),
+    ),
+    (
+        "Blank per-exercise summary",
+        "rebuild with logged sessions.",
+        (
+            "Écrivez un exercice dans la première colonne : ses séances, séries, volume et record sont calculés à partir de la feuille Séances. Les lignes restent vides tant que rien n’est noté.",
+            "اكتب تمرينًا في العمود الأول لتُحسب حصصه ومجموعاته وحجمه ورقمه القياسي من ورقة التمارين. تبقى الصفوف فارغة ما لم تسجل شيئًا.",
+        ),
+    ),
+    (
+        "Sessions, Total Sets and Total Volume are",
+        "on the hidden Calc sheet).",
+        (
+            "Séances, séries et volume sont additionnés à partir de la feuille Séances. Le poids moyen par série tient compte du nombre de séries. Le graphique montre le volume total de chaque date.",
+            "تُجمع الحصص والمجموعات والحجم من ورقة التمارين. يراعي متوسط الوزن عدد المجموعات. يعرض الرسم إجمالي الحجم لكل تاريخ.",
+        ),
+    ),
+    (
+        "Hidden calculation sheet: one row per distinct session date",
+        "Unhide to inspect it.",
+        (
+            "Feuille de calcul masquée : elle additionne le volume de chaque date pour le graphique.",
+            "ورقة حساب مخفية تجمع الحجم لكل تاريخ من أجل الرسم البياني.",
+        ),
+    ),
     (
         "Mark habits with ✓ (done)",
         "columns are editable.",
@@ -2167,6 +2320,7 @@ NOTES: Tuple[Tuple[str, str, Pair], ...] = (
 )
 
 FILENAMES: Dict[str, str] = {  # French only: Arabic keeps the English file names.
+    "workout_log.xlsx": "carnet_d_entrainement.xlsx",
     "inventory_tracker.xlsx": "inventaire.xlsx",
     "shift_schedule.xlsx": "planning_des_equipes.xlsx",
     "travel_planner.xlsx": "plan_de_voyage.xlsx",
