@@ -83,6 +83,21 @@ def _find_soffice() -> Optional[str]:
     return next((str(path) for path in dict.fromkeys(candidates) if _usable_soffice(path)), None)
 
 
+# Uploaded files come from anywhere: LibreOffice must never run their macros.
+_NO_MACROS = """<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop></item>
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop></item>
+</oor:items>
+"""
+
+
+def _write_profile(profile_dir: str) -> None:
+    user = Path(profile_dir) / "user"
+    user.mkdir()
+    (user / "registrymodifications.xcu").write_text(_NO_MACROS, encoding="utf-8")
+
+
 async def _run_soffice(
     args: list[str],
     timeout: int = _SOFFICE_TIMEOUT,
@@ -100,6 +115,7 @@ async def _run_soffice(
     profile_dir = tempfile.mkdtemp(prefix="lo_profile_")
 
     try:
+        _write_profile(profile_dir)
         cmd = [
             soffice,
             "--headless",

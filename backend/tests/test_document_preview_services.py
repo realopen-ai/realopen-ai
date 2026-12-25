@@ -2,7 +2,9 @@
 
 import asyncio
 import io
+import sys
 from pathlib import Path
+from xml.etree import ElementTree
 
 import pytest
 from PIL import Image
@@ -54,3 +56,19 @@ async def test_conversion_and_thumbnail_share_one_serialization_lock(tmp_path, m
     assert len(output_directories) == 2
     assert not lock.locked()
     assert not next(path for path in output_directories if path != tmp_path).exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(sys.platform == "win32", reason="uses a shell script")
+async def test_libreoffice_starts_with_macros_switched_off(tmp_path, monkeypatch):
+    fake = tmp_path / "soffice"
+    fake.write_text('#!/bin/sh\ncat "$HOME/user/registrymodifications.xcu"\n')
+    fake.chmod(0o755)
+    monkeypatch.setattr(libreoffice, "_find_soffice", lambda: str(fake))
+    code, profile, _ = await libreoffice._run_soffice(["--convert-to", "pdf"])
+    values = {
+        prop.get("{http://openoffice.org/2001/registry}name"): prop.findtext("value")
+        for prop in ElementTree.fromstring(profile.encode()).iter("prop")
+    }
+    assert code == 0
+    assert values == {"DisableMacrosExecution": "true", "MacroSecurityLevel": "3"}
