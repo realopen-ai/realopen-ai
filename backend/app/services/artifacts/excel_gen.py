@@ -4850,7 +4850,13 @@ def _reads_right_to_left(sheet: dict) -> bool:
         for header in table.get("headers") or []
         if isinstance(header, str) and header.strip()
     ]
-    return bool(headers) and sum(map(is_arabic, headers)) * 2 > len(headers)
+    # A sheet without a table is read from its titles and labels.
+    texts = headers or [
+        text
+        for block in sheet.get("text_blocks") or []
+        if isinstance(text := block.get("text"), str) and text.strip() and not text.startswith("=")
+    ]
+    return bool(texts) and sum(map(is_arabic, texts)) * 2 > len(texts)
 
 
 def _build_xlsx(spec: dict, output_path: Path) -> None:
