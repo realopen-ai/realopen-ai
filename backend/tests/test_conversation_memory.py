@@ -578,3 +578,24 @@ async def test_build_context_converts_conversation_id_to_uuid():
         await build_cross_session_context(db, "hello", conversation_id=conv_id)
     _, kwargs = rel.call_args
     assert kwargs["exclude_conversation_id"] == conv_id
+
+
+@pytest.mark.asyncio
+async def test_the_summary_sees_the_whole_conversation_in_order():
+    conv = make_conversation()
+    db = _GetDB(
+        get_map={(Conversation, conv.id): conv}, select_results=[_messages(conv.id, 40)]
+    )
+    asked = []
+    execute = db.execute
+
+    async def recorded(statement, *args, **kwargs):
+        asked.append(str(statement))
+        return await execute(statement, *args, **kwargs)
+
+    db.execute = recorded
+    summarize = AsyncMock(return_value=None)
+    with patch.object(cm, "summarize_conversation", new=summarize):
+        await maybe_summarize_conversation(db, conv.id, "model")
+    assert "ORDER BY messages.created_at" in asked[0] and "LIMIT" not in asked[0]
+    assert len(summarize.call_args.args[0]) == 40

@@ -88,7 +88,9 @@ async def propose(body: CardRewrite):
             },
             {
                 "role": "user",
-                "content": json.dumps({"front": body.card.front, "back": body.card.back}),
+                "content": json.dumps(
+                    {"front": body.card.front, "back": body.card.back}, ensure_ascii=False
+                ),
             },
         ]
         for attempt in range(2):

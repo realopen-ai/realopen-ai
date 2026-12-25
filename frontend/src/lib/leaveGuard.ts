@@ -1,12 +1,14 @@
 import { useEffect } from "react";
 import { audioQueue, isAudioPending } from "./audioQueue";
 import { isPending, studioQueue } from "./imageQueue";
+import { hasUnsavedWork } from "./unsavedWork";
 
-/** Image and audio queues live in this tab: ask before a reload drops them. */
+/** Queues and unsaved edits live in this tab: ask before a reload drops them. */
 export function useLeaveGuard() {
   useEffect(() => {
     const listener = (event: BeforeUnloadEvent) => {
       if (
+        !hasUnsavedWork() &&
         !studioQueue.snapshot().some(isPending) &&
         !audioQueue.snapshot().some(isAudioPending)
       )

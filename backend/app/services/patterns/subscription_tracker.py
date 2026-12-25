@@ -111,6 +111,26 @@ _CYCLE_ALIASES = {
     "per week": "weekly",
 }
 
+# Less common cycles: (words, months in a cycle, cycles in a year). They are only
+# offered in a workbook that uses them.
+_OTHER_CYCLES = {
+    "every 6 months": (
+        ("6 months", "semi-annual", "semi-annually", "semiannual", "half-yearly", "biannual"),
+        "1/6",
+        "2",
+    ),
+    "every 2 months": (("2 months", "every two months", "every other month"), "1/2", "6"),
+    "every 2 weeks": (
+        ("2 weeks", "biweekly", "bi-weekly", "fortnightly", "every two weeks"),
+        "26/12",
+        "26",
+    ),
+    "daily": (("day", "per day"), "365/12", "365"),
+}
+_CYCLE_ALIASES |= {
+    word: cycle for cycle, (words, _, _) in _OTHER_CYCLES.items() for word in (cycle, *words)
+}
+
 # Status palette (Excel classic) — shared visual identity.
 CF_GREEN_FILL = "C6EFCE"
 CF_GREEN_TEXT = "1E4620"
@@ -255,6 +275,14 @@ def build_subscription_tracker_spec(params: dict) -> dict:
     last = first + n_rows - 1
     total_row = last + 1
 
+    used = {sub["cycle"] for sub in subs}
+    cycles = [*CYCLES, *(cycle for cycle in _OTHER_CYCLES if cycle in used)]
+
+    def other_cycles(r: int, part: int, default: str) -> str:
+        for cycle in reversed(cycles[len(CYCLES) :]):
+            default = f'IF($D{r}="{cycle}",{_OTHER_CYCLES[cycle][part]},{default})'
+        return default
+
     rows: List[List[Any]] = []
     for i in range(n_rows):
         r = first + i
@@ -274,13 +302,13 @@ def build_subscription_tracker_spec(params: dict) -> dict:
                     f'=IF(OR($C{r}="",$D{r}=""),"",'
                     f'$C{r}*IF($D{r}="yearly",1/12,'
                     f'IF($D{r}="quarterly",1/3,'
-                    f'IF($D{r}="weekly",52/12,1))))'
+                    f'IF($D{r}="weekly",52/12,{other_cycles(r, 1, "1")}))))'
                 ),
                 (
                     f'=IF(OR($C{r}="",$D{r}=""),"",'
                     f'$C{r}*IF($D{r}="yearly",1,'
                     f'IF($D{r}="quarterly",4,'
-                    f'IF($D{r}="weekly",52,12))))'
+                    f'IF($D{r}="weekly",52,{other_cycles(r, 2, "12")}))))'
                 ),
                 ("Active" if sub["active"] else "Cancelled") if sub else None,
             ]
@@ -421,7 +449,7 @@ def build_subscription_tracker_spec(params: dict) -> dict:
         "data_validation": [
             {
                 "range": f"D{first}:D{last}",
-                "values": list(CYCLES),
+                "values": cycles,
                 "allow_blank": True,  # scaffold rows start empty
                 "prompt_title": "Billing cycle",
                 "prompt": "monthly / quarterly / yearly / weekly.",

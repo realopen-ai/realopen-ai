@@ -19,6 +19,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/primitives";
 import { errorText } from "@/lib/errorText";
+import { unsavedEdits } from "@/lib/unsavedWork";
 import { useSandboxStore, type FileNode } from "@/store/sandboxStore";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
@@ -274,9 +275,6 @@ export function FileExplorer() {
     </div>
   );
 }
-
-/** Edits that are not saved yet, by workspace and file. */
-const unsavedEdits = new Map<string, string>();
 
 export function FileEditorPane() {
   const t = useT();

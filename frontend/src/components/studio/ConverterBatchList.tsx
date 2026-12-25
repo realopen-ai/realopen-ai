@@ -139,7 +139,7 @@ export function ConverterBatchList({
             )}
             {job.state === "failed" && job.error && (
               <p role="alert" className="mt-2 break-words text-xs text-danger">
-                {job.error}
+                {errorText(job.error)}
               </p>
             )}
             {job.state === "ready" &&

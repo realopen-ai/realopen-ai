@@ -24,7 +24,7 @@ const documentsClient = await import("../src/api/documentsClient.ts");
 
 // ── setupClient ─────────────────────────────────────────────────────────
 
-test("setup status/hardware/profiles/modules endpoints unwrap or default", async () => {
+test("setup status/hardware/profiles/modules endpoints unwrap or reject", async () => {
   let scenario = "status";
   const mock = installFetch((url) => {
     switch (scenario) {
@@ -53,11 +53,8 @@ test("setup status/hardware/profiles/modules endpoints unwrap or default", async
     });
 
     scenario = "status-fail";
-    // Failure degrades to "not set up" instead of throwing.
-    assert.deepEqual(await setupClient.fetchSetupStatus(), {
-      setup_complete: false,
-      profile: null,
-    });
+    // "No answer" must never read as "not set up".
+    await assert.rejects(setupClient.fetchSetupStatus());
 
     scenario = "hardware";
     assert.equal(
@@ -82,13 +79,10 @@ test("setup status/hardware/profiles/modules endpoints unwrap or default", async
     throw new TypeError("fetch failed");
   });
   try {
-    assert.deepEqual(await setupClient.fetchSetupStatus(), {
-      setup_complete: false,
-      profile: null,
-    });
-    assert.equal(await setupClient.fetchHardwareInfo(), null);
-    assert.equal(await setupClient.fetchSetupProfiles(), null);
-    assert.equal(await setupClient.fetchSetupModules(), null);
+    await assert.rejects(setupClient.fetchSetupStatus());
+    await assert.rejects(setupClient.fetchHardwareInfo());
+    await assert.rejects(setupClient.fetchSetupProfiles());
+    await assert.rejects(setupClient.fetchSetupModules());
   } finally {
     failing.restore();
   }

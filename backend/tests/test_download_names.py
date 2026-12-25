@@ -8,7 +8,7 @@ import pytest
 from fastapi.responses import Response
 
 from app.api import reports
-from app.services.download_names import attachment, download_name
+from app.services.download_names import attachment, download_name, media_stem
 
 
 @pytest.mark.parametrize(
@@ -69,3 +69,21 @@ async def test_a_file_downloads_without_its_title(tmp_path, monkeypatch):
     (tmp_path / "reports" / f"{identifier}.pdf").write_bytes(b"x")
     response = await reports.download_report(str(identifier))
     assert 'filename="report.pdf"' in response.headers["content-disposition"]
+
+
+@pytest.mark.parametrize(
+    "name,stem",
+    [
+        ("Holiday_2024 (final)", "holiday-2024-final"),
+        ("Été à Fès", "été-à-fès"),
+        # As written by a Mac: letters and accents apart.
+        ("E\u0301te\u0301", "été"),
+        ("رحلة إلى فاس", "رحلة-إلى-فاس"),
+        ("مَرْحَبًا", "مرحبا"),
+        ('../a"\r\nb', "a-b"),
+        ("???", ""),
+        ("x" * 80, "x" * 60),
+    ],
+)
+def test_media_names_keep_every_language(name, stem):
+    assert media_stem(name) == stem

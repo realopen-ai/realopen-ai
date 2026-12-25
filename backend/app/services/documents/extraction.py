@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import uuid
 import time
@@ -13,8 +14,47 @@ from app.services.retrieval.rag import extract_content_async
 from app.services.artifacts.sources import sections_for
 import fitz
 
+logger = logging.getLogger(__name__)
 
-async def extract(buf: bytes, filename: str, language=None):
+# A long scanned book takes minutes to read. Two pages are read at a time.
+OCR_SECONDS = 20 * 60
+_FEW_CHARACTERS = 30
+_CAPTION_CHARACTERS = 400
+UNREAD = "[This scanned page could not be read.]"
+
+
+def _letters(text: str) -> str:
+    return "".join(char for char in text.casefold() if char.isalnum())
+
+
+def _is_picture(page) -> bool:
+    """True when images cover most of the page, as in a scan."""
+    covered = sum(abs(fitz.Rect(image["bbox"]) & page.rect) for image in page.get_image_info())
+    return covered >= abs(page.rect) / 2
+
+
+def _with_recognized(text: str, recognized: ocr.OCRResult) -> str | None:
+    """The page with what OCR read, or None when that adds nothing."""
+    if not recognized.text.strip():
+        return None
+    written, read = _letters(text), _letters(recognized.text)
+    if len(text.strip()) >= _FEW_CHARACTERS:
+        # Patterns in a photo behind the text are read as unsure, short words.
+        found = [
+            word
+            for item in recognized.words
+            if item["confidence"] >= 60 and (word := _letters(item["text"])) not in written
+        ]
+        if len("".join(found)) < _FEW_CHARACTERS:
+            return None
+    rest = [line for line in text.splitlines() if (key := _letters(line)) and key not in read]
+    return "\n".join([recognized.text, *rest])
+
+
+async def extract(
+    buf: bytes, filename: str, language=None, progress=None, ocr_seconds: float | None = None
+):
+    """Read a file. *progress* receives "3/40" for each scanned page."""
     language = (
         language
         or os.environ.get("REALOPEN_OCR_LANGUAGE")
@@ -38,12 +78,19 @@ async def extract(buf: bytes, filename: str, language=None):
     if len(buf) > 50 * 1024 * 1024:
         raise ValueError("Artifact extraction supports files up to 50 MB")
     await asyncio.to_thread(check_file, buf, filename)
+    pictures: set[int] = set()
     if filename.lower().endswith(".pdf"):
 
         def check_pages():
             with fitz.open(stream=buf, filetype="pdf") as pdf:
                 if pdf.page_count > 500:
                     raise ValueError("PDF exceeds 500-page extraction limit")
+                for number, page in enumerate(pdf, 1):
+                    try:
+                        if _is_picture(page):
+                            pictures.add(number)
+                    except Exception as error:
+                        logger.warning("images of PDF page %d skipped: %s", number, error)
 
         try:
             await asyncio.to_thread(check_pages)
@@ -61,26 +108,55 @@ async def extract(buf: bytes, filename: str, language=None):
                 scale = min(2, (20_000_000 / max(1, page.rect.width * page.rect.height)) ** 0.5)
                 return page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False).tobytes("png")
 
-        deadline = time.monotonic() + 180
-        for page in result.pages:
-            methods[page.page_number] = "native"
-            if len(page.text.strip()) < 30:
+        deadline = time.monotonic() + (OCR_SECONDS if ocr_seconds is None else ocr_seconds)
+        methods = {page.page_number: "native" for page in result.pages}
+        scanned = [
+            page
+            for page in result.pages
+            if len(page.text.strip())
+            < (_CAPTION_CHARACTERS if page.page_number in pictures else _FEW_CHARACTERS)
+        ]
+        waiting = iter(scanned)
+        unread, done = [], 0
+
+        async def read_pages():
+            nonlocal done
+            for page in waiting:
+                number = page.page_number
                 if time.monotonic() >= deadline:
-                    warnings.append(f"Page {page.page_number}: OCR time budget exceeded")
+                    warnings.append(f"Page {number}: OCR time budget exceeded")
+                    unread.append(page)
                     continue
                 try:
                     recognized = await ocr.recognize(
-                        await asyncio.to_thread(render, page.page_number), language
+                        await asyncio.to_thread(render, number), language
                     )
-                    if recognized.text.strip():
-                        page.text = recognized.text
-                        methods[page.page_number] = "ocr"
-                        words[page.page_number] = recognized.words
+                    text = _with_recognized(page.text, recognized)
+                    if text:
+                        page.text = text
+                        methods[number] = "ocr"
+                        words[number] = recognized.words
                 except Exception as exc:
                     # An unavailable OCR engine must not destroy native extraction.
-                    warnings.append(
-                        f"Page {page.page_number}: OCR unavailable ({type(exc).__name__})"
-                    )
+                    warnings.append(f"Page {number}: OCR unavailable ({type(exc).__name__})")
+                    unread.append(page)
+                done += 1
+                if progress:
+                    progress(f"{done}/{len(scanned)}")
+
+        await asyncio.gather(read_pages(), read_pages())
+        if any(page.text.strip() for page in result.pages):
+            # Say what is missing, so that nobody takes the rest for the whole file.
+            for page in unread:
+                if page.page_number in pictures:
+                    page.text = f"{page.text}\n{UNREAD}".strip()
+    # A page that gave its text needs no description of its scan or background.
+    read = {
+        page.page_number for page in result.pages if len(page.text.strip()) >= _CAPTION_CHARACTERS
+    }
+    result.images = [
+        image for image in result.images if not (image.fills_page and image.page_number in read)
+    ]
     ext = Path(filename).suffix.lower()
     sections = []
     for page in result.pages:

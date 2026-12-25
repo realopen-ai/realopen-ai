@@ -1,3 +1,4 @@
+import { formatBytes } from "@/lib/format";
 import { errorText } from "@/lib/errorText";
 import {
   Fragment,
@@ -57,10 +58,6 @@ const initial: ConvertOptions = {
   trim_end: null,
   target_mb: null,
 };
-const bytes = (size: number) =>
-  size >= 1024 ** 2
-    ? `${(size / 1024 ** 2).toFixed(1)} MiB`
-    : `${Math.ceil(size / 1024)} KiB`;
 
 export function ConverterStudio({ active = true }: { active?: boolean }) {
   const t = useT();
@@ -466,6 +463,18 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   }
                   onFocus={() => setFocusedPreview("source")}
                 />
+                {(source.audio_tracks ?? 0) > 1 && (
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    {t("studio.convert.audioTracks", {
+                      count: source.audio_tracks ?? 0,
+                    })}
+                  </p>
+                )}
+                {!!source.subtitle_tracks && (
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    {t("studio.convert.subtitleTracks")}
+                  </p>
+                )}
                 {!!source.details?.length && (
                   <div className="mt-3 rounded-xl border border-border/70 p-3 text-xs">
                     <h4 className="font-medium">
@@ -931,7 +940,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                     {result.filename}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {resultLabel(result)} · {bytes(result.size)}
+                    {resultLabel(result)} · {formatBytes(result.size)}
                     {savedPercent(result) !== null && (
                       <span className="text-success">
                         {" "}

@@ -42,8 +42,8 @@ interface MemoryState {
     text: string,
     category?: string,
   ) => Promise<boolean>;
-  deleteMemory: (id: string) => Promise<void>;
-  pinMemory: (id: string, pinned: boolean) => Promise<void>;
+  deleteMemory: (id: string) => Promise<boolean>;
+  pinMemory: (id: string, pinned: boolean) => Promise<boolean>;
   searchMemories: (query: string, category?: string) => Promise<void>;
   setActiveCategory: (category: string) => void;
   clearSearch: () => void;
@@ -145,7 +145,7 @@ export const useMemoryStore = create<MemoryState>((set, get) => ({
           memories: restore(s.memories, memory),
           searchResults: restore(s.searchResults, result),
         }));
-        return;
+        return false;
       }
       // Refresh categories
       const categories = await apiFetchCategories();
@@ -153,6 +153,7 @@ export const useMemoryStore = create<MemoryState>((set, get) => ({
     } catch {
       /* ignore */
     }
+    return true;
   },
 
   pinMemory: async (id, pinned) => {
@@ -165,6 +166,7 @@ export const useMemoryStore = create<MemoryState>((set, get) => ({
     }));
     try {
       if (!(await apiPinMemory(id, pinned))) throw new Error("Not pinned");
+      return true;
     } catch {
       // Revert on error
       set((s) => ({
@@ -175,6 +177,7 @@ export const useMemoryStore = create<MemoryState>((set, get) => ({
           m.id === id ? { ...m, pinned: !pinned } : m,
         ),
       }));
+      return false;
     }
   },
 

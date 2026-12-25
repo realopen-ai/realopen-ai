@@ -46,12 +46,55 @@ async def test_search_empty_query_returns_empty(mock_db):
     mock_db.execute.assert_not_called()
 
 
+class _KeywordRow(tuple):
+    """A row of the keyword query: by position and by name."""
+
+    names = "id document_id text page_number line_start line_end chunk_type image_path doc_filename"
+
+    def __getattr__(self, name):
+        return self[self.names.split().index(name)]
+
+
 @pytest.mark.asyncio
-async def test_search_embedding_failure_returns_empty(mock_db):
-    """If the embedding call fails, return empty (graceful degradation)."""
-    with patch("app.services.retrieval.rag.get_embedding", new=AsyncMock(return_value=None)):
-        result = await rag.search_documents(mock_db, "test query")
-    assert result == []
+@pytest.mark.parametrize("embedding", [None, [0.1] * 768])
+async def test_words_still_find_passages_without_a_vector_match(mock_db, embedding):
+    """The embedding model is off, or the documents were saved without embeddings."""
+    row = _KeywordRow(
+        (uuid.uuid4(), uuid.uuid4(), "Rent: 950", 2, 1, 1, "text", None, "lease.pdf", 0.4)
+    )
+    vectors = MagicMock()
+    vectors.all.return_value = []
+    mock_db.execute.side_effect = [vectors, [row]] if embedding else [[row]]
+    with patch("app.services.retrieval.rag.get_embedding", new=AsyncMock(return_value=embedding)):
+        [found] = await rag.search_documents(mock_db, "What is the rent in the lease?")
+    assert (found.document_filename, found.page_number, found.text) == ("lease.pdf", 2, "Rent: 950")
+    params = mock_db.execute.call_args_list[-1].args[0].compile().params
+    assert "'rent'" in params["q"] and "'the'" not in params["q"] and "'in'" not in params["q"]
+
+
+@pytest.mark.asyncio
+async def test_a_perfect_match_scores_best(mock_db):
+    vectors = MagicMock()
+    vectors.all.return_value = [_make_row(distance=0.3), _make_row(distance=0.0)]
+    mock_db.execute.side_effect = [vectors, [], []]
+    with patch("app.services.retrieval.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
+        found = await rag.search_documents(mock_db, "answer", rerank=False)
+    assert [source.vector_sim for source in found] == [1.0, 0.7]
+
+
+@pytest.mark.asyncio
+async def test_reranking_shows_the_matching_row_of_a_table():
+    names = "Name," + ",".join(f"Column {n}" for n in range(60))
+    rows = [f"Person {n},{n}" for n in range(60)]
+    text = "\n".join([names, *rows, "Lina,45", *rows])
+    source = rag.RetrievedSource("d", "a.csv", "c", text, 1, 1, 9, "text", 1.0, 1.0, 1.0)
+    ask = AsyncMock(return_value={"message": {"content": "[2, 1]"}})
+    with (
+        patch.object(rag.model_prefs, "resolve_task_model", new=AsyncMock(return_value="m")),
+        patch.object(rag.providers, "chat_once", new=ask),
+    ):
+        await rag._rerank_with_llm("What is the age of Lina?", [source, source], 2)
+    assert "Lina,45" in ask.call_args.args[1][1]["content"]
 
 
 @pytest.mark.asyncio

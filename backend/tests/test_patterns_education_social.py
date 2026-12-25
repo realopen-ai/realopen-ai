@@ -667,7 +667,7 @@ class TestSurveyBuilder:
         table = calc["tables"][0]
         assert table["start_cell"] == "A5"  # header 5, data 6.. aligned
         assert table["headers"] == ["Q1 scale"]
-        assert [r[0] for r in table["rows"]] == [1.0, 2.0, 3.0, 4.0, 5.0]
+        assert [r[0] for r in table["rows"]] == [5.0, 4.0, 3.0, 2.0, 1.0]
 
     def test_built_workbook(self, tmp_path):
         out = tmp_path / "survey.xlsx"
@@ -688,23 +688,23 @@ class TestSurveyBuilder:
         assert len(sm._charts) == 1
         calc = wb["Calc"]
         assert [calc.cell(row=r, column=1).value for r in range(6, 11)] == [
-            1,
-            2,
-            3,
-            4,
             5,
+            4,
+            3,
+            2,
+            1,
         ]
 
     def test_rating_average_math(self):
         # independent Python check of the emitted average-rating formula
         counts = [12, 20, 5, 2, 0]
-        scale = [1, 2, 3, 4, 5]
+        scale = [5, 4, 3, 2, 1]
         total = sum(counts)
         avg = sum(c * s for c, s in zip(counts, scale)) / total
-        assert avg == pytest.approx(75 / 39)  # 1.92… — leaning agree
+        assert avg == pytest.approx(159 / 39)  # 4.08… — leaning agree
         # and the scale values the Calc sheet carries
         p = ep.coerce_survey_results_params(SURVEY_PARAMS)
-        assert p["questions"][0]["scales"] == [1.0, 2.0, 3.0, 4.0, 5.0]
+        assert p["questions"][0]["scales"] == [5.0, 4.0, 3.0, 2.0, 1.0]
         assert p["questions"][0]["total"] == 39
 
     def test_pagination_over_six_questions(self):
@@ -731,7 +731,63 @@ class TestSurveyBuilder:
         assert rows[7][2].startswith("=Survey2!$B$")
 
 
+def _question(kind, responses, options=None):
+    entry = {"question": "Q", "type": kind, "options": options, "responses": responses}
+    return ep.coerce_survey_results_params({"questions": [entry]})["questions"][0]
+
+
 class TestSurveyCoercion:
+    @pytest.mark.parametrize(
+        "kind,options,responses",
+        [
+            ("yesno", None, {"Oui": 3, "Non": 4, "No answer": 2}),
+            ("rating", None, {"Agree": 5, "Neutral": 2, "No opinion": 3}),
+            ("choice", ["A", "B"], {"A": 1, "C": 9}),
+            ("choice", ["Café", "Thé"], {"cafe": 6, "THÉ": 2}),
+            ("choice", None, {"Blue": 1, "blue": 2}),
+            ("choice", [f"o{i}" for i in range(12)], {"o1": 1, "Other": 9}),
+        ],
+    )
+    def test_no_answer_is_lost(self, kind, options, responses):
+        question = _question(kind, responses, options)
+        assert question["total"] == sum(responses.values())
+        assert len(question["options"]) == len({o.casefold() for o in question["options"]})
+
+    @pytest.mark.parametrize(
+        "options,scales",
+        [
+            (["Very satisfied", "Satisfied", "Dissatisfied"], [3, 2, 1]),
+            (["Dissatisfied", "Satisfied", "Very satisfied"], [1, 2, 3]),
+            (["Tout à fait d’accord", "D’accord", "Pas d’accord"], [3, 2, 1]),
+            (["Mauvais", "Moyen", "Bon"], [1, 2, 3]),
+            (["راضٍ جدا", "راضٍ", "غير راضٍ"], [3, 2, 1]),
+            (["أبدا", "أحيانا", "دائما"], [1, 2, 3]),
+            (["Excellent", "Good", "Poor", "No opinion"], [3, 2, 1, None]),
+            (["Bronze", "Silver", "Gold"], [1, 2, 3]),
+            (["5 stars", "4 stars", "1 star"], [5, 4, 1]),
+            (["1 - Poor", "2 - Fair", "3 - Good", "N/A"], [1, 2, 3, None]),
+        ],
+    )
+    def test_the_best_answer_has_the_highest_value(self, options, scales):
+        assert _question("rating", {o: 1 for o in options}, options)["scales"] == scales
+
+    def test_french_types(self):
+        assert _question("échelle", {"5": 1, "1": 1})["type"] == "rating"
+        assert _question("oui/non", {"oui": 1})["type"] == "yesno"
+
+    def test_answers_without_an_opinion_do_not_lower_the_average(self):
+        responses = {"Strongly Agree": 4, "No opinion": 4}
+        spec = ep.build_survey_results_spec(
+            {"questions": [{"question": "Q", "type": "rating", "responses": responses}]}
+        )
+        average = spec["sheets"][1]["tables"][0]["rows"][0][3]
+        assert average.count("SUMPRODUCT(--ISNUMBER(Calc!$A$6:$A$11),Survey!$B$6:$B$11)") == 2
+
+    def test_a_long_list_keeps_the_answers_that_were_given(self):
+        options = [f"o{i}" for i in range(12)]
+        question = _question("choice", {"o11": 1, "Other": 9}, options)
+        assert question["options"] == ["o11", "Other"] and question["counts"] == [1, 9]
+
     def test_defaults_per_type(self):
         p = ep.coerce_survey_results_params(
             {
@@ -1119,12 +1175,14 @@ class TestExpenseSplitCoercion:
                         "description": "Chalet",
                         "paid_by": "Alice",
                         "amount": 900,
-                        "shares": {"Alice": "2", "Bob": 1, "Nobody": 5},
+                        "shares": {"Alice": "2", "Bob": 1, "Dan": 5},
                     }
                 ],
             }
         )
-        assert p["expenses"][0]["shares"] == {"Alice": 2.0, "Bob": 1.0}
+        # Without Dan, Alice and Bob would owe a part that is not theirs.
+        assert p["expenses"][0]["shares"] == {"Alice": 2.0, "Bob": 1.0, "Dan": 5.0}
+        assert p["members"] == ["Alice", "Bob", "Claire", "Dan"]
 
     def test_unusable_shares_fall_back_to_equal(self):
         p = ep.coerce_expense_split_params(

@@ -107,6 +107,8 @@ def _template_to_dict(t: Template) -> dict:
         "tags": t.tags or [],
         "thumbnail": t.thumbnail,
         "path": t.path,
+        # Its name is how it is chosen, so it stays as it is.
+        "builtin": is_builtin_template(t.slug),
         "created_at": epoch_ms(t.created_at),
         "updated_at": epoch_ms(t.updated_at),
     }

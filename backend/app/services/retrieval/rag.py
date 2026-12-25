@@ -61,14 +61,24 @@ from app.core.times import epoch_ms
 from app.config import settings
 from app.db.models import Document, DocumentChunk
 from app.db.session import async_session_factory
-from app.services.documents.file_check import DAMAGED, UnreadableFile, check_file
+from app.services.documents.file_check import (
+    DAMAGED,
+    OLD_FORMAT,
+    OLD_OFFICE,
+    UnreadableFile,
+    check_file,
+)
 from app.services.documents.file_text import (
     decode_text,
     slide_text,
     word_text,
     workbook_pages,
 )
+from app.services.documents.pdf_images import pdf_pictures
 from app.services.documents.pdf_text import pdf_pages
+from app.services.chat.session_search import excerpt
+from app.services.memory.store import _CONTENT_STOPWORDS
+from app.services.retrieval.chunking import split_page
 from app.services.retrieval.embeddings import get_embedding, get_embeddings
 from app.services.inference import model_prefs
 from app.services.inference import providers
@@ -175,6 +185,7 @@ class ExtractedImage:
     # Original format hint ("PNG", "JPEG", etc.) — used to pick a filename
     # extension when persisting to disk.
     format_hint: str = "PNG"
+    fills_page: bool = False  # a scan or a background, only known for PDFs
 
 
 @dataclass
@@ -433,14 +444,12 @@ def _pdf_pages_fallback(buf: bytes) -> List[ExtractedPage]:
 
 def _extract_pdf(buf: bytes) -> ExtractionResult:
     """PDF — text page-by-page (so citations can point at a page number)
-    and embedded images via pypdf.
+    and embedded images.
 
     This function is SYNCHRONOUS and CPU-bound — it MUST be called via
     asyncio.to_thread() from the async digestion pipeline so it doesn't
     block the event loop.
     """
-    from pypdf import PdfReader
-
     pages: List[ExtractedPage] = []
     images: List[ExtractedImage] = []
 
@@ -458,8 +467,6 @@ def _extract_pdf(buf: bytes) -> ExtractionResult:
         _log("pdfium open failed: %s", e)
         pages = _pdf_pages_fallback(buf)
 
-    # Images — pypdf. Walk every page's /XObject resources looking for
-    # image XObjects, extract their streams.
     # Skip image extraction if the PDF is huge (>200 pages) to avoid
     # spending minutes on a document that's mostly text anyway. The
     # user can still get text-based citations; image citations are best
@@ -471,86 +478,18 @@ def _extract_pdf(buf: bytes) -> ExtractionResult:
         )
     else:
         try:
-            reader = PdfReader(io.BytesIO(buf))
-            for page_idx, page in enumerate(reader.pages, start=1):
-                try:
-                    resources = page.get("/Resources")
-                    if not resources:
-                        continue
-                    xobjects = resources.get("/XObject")
-                    if not xobjects:
-                        continue
-                    xobjects = xobjects.get_object()
-                    for name, ref in xobjects.items():
-                        try:
-                            obj = ref.get_object()
-                            if obj.get("/Subtype") != "/Image":
-                                continue
-                            width = int(obj.get("/Width", 0))
-                            height = int(obj.get("/Height", 0))
-                            color_space = obj.get("/ColorSpace", "/DeviceRGB")
-                            # bits = int(obj.get("/BitsPerComponent", 8))
-                            filters = obj.get("/Filter", "")
-                            if isinstance(filters, str):
-                                filters = [filters]
-                            else:
-                                filters = [f for f in filters]
-
-                            raw = obj.get_data()  # decoded bytes
-
-                            # Convert raw → PIL image based on filter
-                            from PIL import Image as PILImage
-
-                            if "/DCTDecode" in filters:
-                                # JPEG — raw bytes are already a JPEG stream
-                                img = PILImage.open(io.BytesIO(raw))
-                                fmt = "JPEG"
-                            elif "/FlateDecode" in filters:
-                                # Raw pixel data — need to reconstruct the image
-                                cs_str = str(color_space)
-                                if cs_str in ("/DeviceRGB", "/RGB"):
-                                    mode = "RGB"
-                                elif cs_str in ("/DeviceGray", "/G"):
-                                    mode = "L"
-                                elif cs_str in ("/DeviceCMYK", "/CMYK"):
-                                    mode = "CMYK"
-                                else:
-                                    # Skip exotic color spaces — they're rare
-                                    # in PDFs and PIL conversion gets hairy.
-                                    _log(
-                                        "pdf image skipped: colorspace=%s",
-                                        cs_str,
-                                    )
-                                    continue
-                                try:
-                                    img = PILImage.frombytes(mode, (width, height), raw)
-                                except Exception as inner:
-                                    _log("pdf image frombytes failed: %s", inner)
-                                    continue
-                                fmt = "PNG"
-                            else:
-                                _log("pdf image skipped: filter=%s", filters)
-                                continue
-
-                            # Save as PNG/JPEG bytes for downstream processing
-                            out_buf = io.BytesIO()
-                            img.save(out_buf, format=fmt)
-                            images.append(
-                                ExtractedImage(
-                                    page_number=page_idx,
-                                    image_bytes=out_buf.getvalue(),
-                                    format_hint=fmt,
-                                )
-                            )
-                        except Exception as inner:
-                            _log("pdf image extract one failed: %s", inner)
-                            continue
-                except Exception as inner:
-                    _log("pdf page resources walk failed: %s", inner)
-                    continue
+            for picture in pdf_pictures(buf):
+                images.append(
+                    ExtractedImage(
+                        page_number=picture.page_number,
+                        image_bytes=picture.data,
+                        format_hint=picture.format,
+                        fills_page=picture.fills_page,
+                    )
+                )
             _log("pdf extract: image walk got %d images", len(images))
         except Exception as e:
-            _log("pypdf image walk failed: %s", e)
+            _log("pdf image walk failed: %s", e)
 
     return ExtractionResult(pages=pages, images=images, mime_type="application/pdf")
 
@@ -575,6 +514,7 @@ def _extract_pptx(buf: bytes) -> ExtractionResult:
     prs = Presentation(io.BytesIO(buf))
     pages: List[ExtractedPage] = []
     images: List[ExtractedImage] = []
+    seen: set[bytes] = set()  # A logo is on every slide: keep it once
     for i, slide in enumerate(prs.slides, start=1):
         lines: List[str] = []
         try:
@@ -584,7 +524,10 @@ def _extract_pptx(buf: bytes) -> ExtractionResult:
         for picture in pictures(slide.shapes):
             try:
                 image = picture.image
+                if image.blob in seen:
+                    continue
                 if image.ext in {"png", "jpg", "jpeg", "gif", "bmp", "tiff", "webp"}:
+                    seen.add(image.blob)
                     images.append(
                         ExtractedImage(
                             page_number=i, image_bytes=image.blob, format_hint=image.ext
@@ -657,8 +600,8 @@ async def extract_content_async(buf: bytes, filename: str) -> ExtractionResult:
     asyncio.to_thread() so the FastAPI event loop keeps serving other
     requests. Legacy binary formats (.doc/.xls/.ppt — no Python reader)
     are first converted to their modern equivalent by LibreOffice when
-    it is available; without LibreOffice they fall back to the plain-text
-    path like any other unknown extension.
+    it is available; without LibreOffice the user is told what to do. Files
+    that only have such a name (RTF, HTML) are read as text.
     """
     await asyncio.to_thread(check_file, buf, filename)
     ext = get_file_extension(filename)
@@ -668,6 +611,11 @@ async def extract_content_async(buf: bytes, filename: str) -> ExtractionResult:
         if converted_buf is not None:
             _log("legacy .%s converted to .%s for extraction", ext, target)
             buf, filename = converted_buf, converted_name
+        elif buf.startswith(OLD_OFFICE):
+            # Read as text, its binary content would be saved as gibberish.
+            from app.services.documents import libreoffice
+
+            raise UnreadableFile(DAMAGED if libreoffice.is_available() else OLD_FORMAT)
         else:
             _log(
                 "legacy .%s could not be converted (LibreOffice missing or "
@@ -734,36 +682,16 @@ def _pick_chunk_size(total_chars: int) -> int:
     return settings.RAG_CHUNK_SIZE_LARGE
 
 
-_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n{2,}")
-
-
-def _split_into_sentences(text: str) -> List[str]:
-    """Sentence-boundary-aware splitter.
-
-    Splits on:
-      - sentence-ending punctuation followed by whitespace
-      - two or more consecutive newlines (paragraph breaks)
-
-    Single newlines are preserved inside sentences so list items and
-    short lines stay together.
-    """
-    if not text:
-        return []
-    parts = _SENTENCE_SPLIT_RE.split(text)
-    return [p.strip() for p in parts if p.strip()]
-
-
 def chunk_pages(
     pages: List[ExtractedPage],
     chunk_size: Optional[int] = None,
     overlap_ratio: Optional[float] = None,
 ) -> List[Chunk]:
-    """Adaptive sentence-boundary chunker.
+    """Split pages into chunks of about chunk_size characters.
 
-    Walks sentences and accumulates them into chunks of ~chunk_size chars.
-    When a chunk fills, the last few sentences (covering ~overlap_ratio *
-    chunk_size chars) carry over to seed the next chunk so context isn't
-    lost at the boundary.
+    The end of a chunk (up to overlap_ratio of it) is repeated in the next one,
+    so context isn't lost at the boundary. A chunk that starts inside a table
+    also gets its column names, on top of chunk_size.
 
     Each chunk records its source page_number and the line_start/line_end
     of the original page text, for citation.
@@ -782,115 +710,17 @@ def chunk_pages(
     overlap_chars = int(chunk_size * overlap_ratio)
 
     chunks: List[Chunk] = []
-    chunk_idx = 0
-
     for page in pages:
-        sentences = _split_into_sentences(page.text)
-        if not sentences:
-            continue
-
-        current_sentences: List[str] = []
-        current_len = 0
-        # Track the line offset of each sentence within the page so we can
-        # compute line_start/line_end for the citation.
-        sentence_line_ranges: List[Tuple[int, int]] = []
-        line_cursor = 1  # 1-indexed lines within the page
-
-        for sent in sentences:
-            sent_line_count = sent.count("\n") + 1
-            sent_len = len(sent)
-
-            # If a single sentence is larger than chunk_size, hard-split it
-            if sent_len > chunk_size:
-                # Flush current chunk first
-                if current_sentences:
-                    text = " ".join(current_sentences)
-                    ls, le = sentence_line_ranges[0][0], sentence_line_ranges[-1][1]
-                    chunks.append(
-                        Chunk(
-                            text=text,
-                            chunk_index=chunk_idx,
-                            page_number=page.page_number,
-                            line_start=ls,
-                            line_end=le,
-                        )
-                    )
-                    chunk_idx += 1
-                    current_sentences = []
-                    current_len = 0
-                    sentence_line_ranges = []
-
-                # Hard-split the long sentence
-                for start in range(0, sent_len, chunk_size - overlap_chars):
-                    piece = sent[start : start + chunk_size]
-                    if not piece.strip():
-                        continue
-                    piece_lines = piece.count("\n") + 1
-                    chunks.append(
-                        Chunk(
-                            text=piece,
-                            chunk_index=chunk_idx,
-                            page_number=page.page_number,
-                            line_start=line_cursor,
-                            line_end=line_cursor + piece_lines - 1,
-                        )
-                    )
-                    chunk_idx += 1
-                    line_cursor += piece_lines
-                continue
-
-            # Normal accumulation
-            if current_len + sent_len + 1 > chunk_size and current_sentences:
-                # Flush
-                text = " ".join(current_sentences)
-                ls, le = sentence_line_ranges[0][0], sentence_line_ranges[-1][1]
-                chunks.append(
-                    Chunk(
-                        text=text,
-                        chunk_index=chunk_idx,
-                        page_number=page.page_number,
-                        line_start=ls,
-                        line_end=le,
-                    )
-                )
-                chunk_idx += 1
-
-                # Carry overlap sentences forward
-                overlap_sentences: List[str] = []
-                overlap_ranges: List[Tuple[int, int]] = []
-                overlap_len = 0
-                for s, r in zip(reversed(current_sentences), reversed(sentence_line_ranges)):
-                    if overlap_len + len(s) > overlap_chars:
-                        break
-                    overlap_sentences.insert(0, s)
-                    overlap_ranges.insert(0, r)
-                    overlap_len += len(s) + 1
-                current_sentences = overlap_sentences
-                sentence_line_ranges = overlap_ranges
-                current_len = sum(len(s) for s in current_sentences) + max(
-                    0, len(current_sentences) - 1
-                )
-
-            current_sentences.append(sent)
-            sentence_line_ranges.append((line_cursor, line_cursor + sent_line_count - 1))
-            current_len += sent_len + (1 if current_len > 0 else 0)
-            line_cursor += sent_line_count
-
-        # Flush remaining
-        if current_sentences:
-            text = " ".join(current_sentences)
-            ls, le = sentence_line_ranges[0][0], sentence_line_ranges[-1][1]
+        for passage in split_page(page.text, chunk_size, overlap_chars):
             chunks.append(
                 Chunk(
-                    text=text,
-                    chunk_index=chunk_idx,
+                    text=passage.text,
+                    chunk_index=len(chunks),
                     page_number=page.page_number,
-                    line_start=ls,
-                    line_end=le,
+                    line_start=passage.line_start,
+                    line_end=passage.line_end,
                 )
             )
-            chunk_idx += 1
-
     return chunks
 
 
@@ -1106,6 +936,33 @@ async def recover_interrupted_documents() -> None:
         await db.commit()
 
 
+async def flag_unsearchable_documents() -> None:
+    """Mark documents saved without their embeddings before this was recorded.
+
+    They look indexed, but search cannot find them. The limit is the one that
+    `digest_document` uses: more than a tenth of the chunks.
+    """
+    missing = func.count() - func.count(DocumentChunk.embedding)
+    incomplete = (
+        select(DocumentChunk.document_id)
+        .group_by(DocumentChunk.document_id)
+        .having(missing * 10 > func.count())
+    )
+    async with async_session_factory() as db:
+        await db.execute(
+            update(Document)
+            .where(
+                Document.digestion_status == "ready",
+                Document.digestion_error.is_(None),
+                Document.id.in_(incomplete),
+            )
+            # Nothing changed for the user: keep the date.
+            .values(digestion_error=NOT_SEARCHABLE, updated_at=Document.updated_at)
+            .execution_options(synchronize_session=False)
+        )
+        await db.commit()
+
+
 async def digest_document(
     db: AsyncSession,
     *,
@@ -1166,6 +1023,7 @@ async def digest_document(
     # re-digestion and return the existing document. This prevents
     # re-embedding a 200-page PDF that was already uploaded.
     content_hash = _sha256(file_bytes)
+    unsearchable = None
     if reuse_doc_id is None:
         try:
             dedup_stmt = select(Document).where(Document.content_hash == content_hash)
@@ -1178,7 +1036,13 @@ async def digest_document(
                 dedup_stmt = dedup_stmt.where(Document.scope == safe_scope)
             dedup_result = await db.execute(dedup_stmt)
             existing_doc = dedup_result.scalar_one_or_none()
-            if existing_doc and existing_doc.digestion_status == "ready":
+            if (
+                existing_doc
+                and existing_doc.digestion_status == "ready"
+                and existing_doc.digestion_error == NOT_SEARCHABLE
+            ):
+                unsearchable = existing_doc
+            elif existing_doc and existing_doc.digestion_status == "ready":
                 _log(
                     "digest: SKIP — content_hash %s already digested as doc %s",
                     content_hash[:12],
@@ -1197,6 +1061,18 @@ async def digest_document(
                 return existing_doc
         except Exception as e:
             _log("digest: dedup check failed (non-fatal): %s", e)
+    if unsearchable is not None:
+        # Adding the file again is a request to finish it, not a duplicate.
+        _log("digest: finishing the index of doc %s", unsearchable.id)
+        return await digest_document(
+            db,
+            file_bytes=file_bytes,
+            filename=unsearchable.filename,
+            scope=safe_scope,
+            conversation_id=conversation_id,
+            progress=progress,
+            reuse_doc_id=unsearchable.id,
+        )
 
     _log(
         "digest_document START  filename=%s  size=%d  scope=%s  conv=%s  doc_id=%s",
@@ -1307,7 +1183,17 @@ async def digest_document(
         # Keep this import lazy to avoid a circular module initialization.
         from app.services.documents.extraction import extract, save_snapshot
 
-        extraction, snapshot = await extract(file_bytes, filename)
+        extraction, snapshot = await extract(
+            file_bytes,
+            filename,
+            progress=lambda count: progress(
+                DigestProgress(
+                    stage="extracting_text",
+                    percent=10,
+                    details=f"Reading scanned page {count}",
+                )
+            ),
+        )
         try:
             await asyncio.to_thread(
                 save_snapshot, get_document_dir(doc_id) / "extraction.json", snapshot
@@ -1623,6 +1509,12 @@ async def digest_document(
 # ---------------------------------------------------------------------------
 
 
+def _search_words(query: str) -> List[str]:
+    """The words worth searching: "the" and "in" say nothing about a passage."""
+    words = {word for word in re.findall(r"\w+", query.lower()) if len(word) >= 2}
+    return sorted(words - _CONTENT_STOPWORDS or words)
+
+
 async def search_documents(
     db: AsyncSession,
     query: str,
@@ -1671,73 +1563,68 @@ async def search_documents(
     # Embed the (expanded) query
     q_emb = await get_embedding(expanded_query)
     if not q_emb:
-        _log("query embedding failed, returning no results")
-        return []
+        _log("query embedding failed, searching by words only")
+        rerank = False  # the models do not answer
 
     # ── Step 1: pgvector cosine search — larger candidate pool ──────────
     fetch_k = max(settings.RAG_CANDIDATE_POOL, k_total * 3)
-    distance_expr = DocumentChunk.embedding.cosine_distance(q_emb)
-
-    stmt = (
-        select(
-            DocumentChunk.id,
-            DocumentChunk.document_id,
-            DocumentChunk.text,
-            DocumentChunk.page_number,
-            DocumentChunk.line_start,
-            DocumentChunk.line_end,
-            DocumentChunk.chunk_type,
-            DocumentChunk.image_path,
-            Document.filename.label("doc_filename"),
-            DocumentChunk.embedding.cosine_distance(q_emb).label("distance"),
-        )
-        .join(Document, Document.id == DocumentChunk.document_id)
-        .where(Document.digestion_status == "ready")
-        .where(DocumentChunk.embedding.isnot(None))
-        .order_by(distance_expr)
-        .limit(fetch_k)
-    )
-
-    # Apply scope filter
-    if document_ids is not None:
-        stmt = stmt.where(Document.id.in_(document_ids))
-    elif conversation_id:
-        stmt = stmt.where(
-            or_(
-                Document.scope == "public",
-                and_(
-                    Document.scope == "private",
-                    Document.conversation_id == conversation_id,
-                ),
+    vector_rows = []
+    if q_emb:
+        distance = DocumentChunk.embedding.cosine_distance(q_emb)
+        stmt = (
+            select(
+                DocumentChunk.id,
+                DocumentChunk.document_id,
+                DocumentChunk.text,
+                DocumentChunk.page_number,
+                DocumentChunk.line_start,
+                DocumentChunk.line_end,
+                DocumentChunk.chunk_type,
+                DocumentChunk.image_path,
+                Document.filename.label("doc_filename"),
+                distance.label("distance"),
             )
+            .join(Document, Document.id == DocumentChunk.document_id)
+            .where(Document.digestion_status == "ready")
+            .where(DocumentChunk.embedding.isnot(None))
+            .order_by(distance)
+            .limit(fetch_k)
         )
-    else:
-        stmt = stmt.where(Document.scope == "public")
 
-    try:
-        result = await db.execute(stmt)
-        vector_rows = result.all()
-    except Exception as e:
-        _log("vector search query failed: %s", e)
-        return []
+        # Apply scope filter
+        if document_ids is not None:
+            stmt = stmt.where(Document.id.in_(document_ids))
+        elif conversation_id:
+            stmt = stmt.where(
+                or_(
+                    Document.scope == "public",
+                    and_(
+                        Document.scope == "private",
+                        Document.conversation_id == conversation_id,
+                    ),
+                )
+            )
+        else:
+            stmt = stmt.where(Document.scope == "public")
 
-    if not vector_rows:
-        _log("no candidates found for query: %s", query[:80])
-        return []
+        try:
+            result = await db.execute(stmt)
+            vector_rows = result.all()
+        except Exception as e:
+            _log("vector search query failed: %s", e)
+            return []
 
     # ── Step 2: BM25 keyword search — catch keyword-only matches ────────
     # Previously BM25 was only scored on the vector candidates, so a chunk
     # with great keyword overlap but mediocre vector similarity never got
     # a chance. Now we run a separate tsvector query to fetch keyword-only
     # candidates and merge them with the vector candidates.
-    chunk_ids = [r.id for r in vector_rows]  # noqa
     bm25_scores: Dict[str, float] = {}
     keyword_only_rows: Dict[str, Any] = {}  # chunk_id_str -> row-like dict
 
     try:
         # Build a tsquery from query tokens — OR them so any match contributes.
-        tokens = re.findall(r"\w+", query.lower())
-        tokens = [t for t in tokens if len(t) >= 2]
+        tokens = _search_words(query)
         if tokens:
             tsquery = " | ".join(f"'{t}'" for t in tokens)
             # Fetch keyword matches that AREN'T already in the vector set
@@ -1812,7 +1699,7 @@ async def search_documents(
 
     # Vector candidates
     for r in vector_rows:
-        vec_sim = 1.0 - (r.distance or 1.0)
+        vec_sim = 1.0 - (1.0 if r.distance is None else r.distance)
         if vec_sim < cutoff and bm25_scores.get(str(r.id), 0.0) == 0:
             continue  # below cutoff AND no keyword match — skip
         bm25_raw = bm25_scores.get(str(r.id), 0.0)
@@ -1961,10 +1848,11 @@ async def _rerank_with_llm(
             return sources
 
         # Build the excerpts list (truncate each chunk to keep payload small)
+        words = " ".join(_search_words(query))
         excerpts_lines: List[str] = []
         for i, s in enumerate(sources[: settings.RAG_RERANK_TOP_N], start=1):
-            text = (s.text or "")[:300]
-            excerpts_lines.append(f"{i}. {text}")
+            # The start may only hold the column names of a table.
+            excerpts_lines.append(f"{i}. {excerpt(s.text, words, 300)}")
         excerpts = "\n".join(excerpts_lines)
 
         user_msg = (

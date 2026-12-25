@@ -4,7 +4,8 @@ import uuid
 from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select, or_
+from sqlalchemy import func, select, or_
+from sqlalchemy.orm import defer
 from app.db.models import StudyNote, DocumentChunk
 from app.learn.service import check_sources
 from app.services.artifacts.refs import ArtifactReference, validate_reference
@@ -47,7 +48,7 @@ async def get_note(db, note_id, lock=False):
     return note
 
 
-def note_dict(note, summary=False):
+def note_dict(note, excerpt=None):
     fields = (
         "id",
         "title",
@@ -61,7 +62,10 @@ def note_dict(note, summary=False):
         "updated_at",
     )
     result = {field: getattr(note, field) for field in fields}
-    result["excerpt" if summary else "content"] = note.content[:200] if summary else note.content
+    if excerpt is None:
+        result["content"] = note.content
+    else:
+        result["excerpt"] = excerpt
     return result
 
 
@@ -87,7 +91,10 @@ async def create_note(db, body):
 
 
 async def list_notes(db, search=""):
-    query = select(StudyNote)
+    # Only the start of each note is read, so that the list can hold them all.
+    query = select(StudyNote, func.substr(StudyNote.content, 1, 200)).options(
+        defer(StudyNote.content)
+    )
     if search.strip():
         # Bound, escaped LIKE values: user input never becomes SQL.
         query = query.where(
@@ -96,15 +103,7 @@ async def list_notes(db, search=""):
                 StudyNote.content.icontains(search.strip(), autoescape=True),
             )
         )
-    notes = (
-        (
-            await db.execute(
-                query.order_by(
-                    StudyNote.pinned.desc(), StudyNote.updated_at.desc(), StudyNote.id
-                ).limit(200)
-            )
-        )
-        .scalars()
-        .all()
+    rows = await db.execute(
+        query.order_by(StudyNote.pinned.desc(), StudyNote.updated_at.desc(), StudyNote.id)
     )
-    return [note_dict(note, summary=True) for note in notes]
+    return [note_dict(note, excerpt) for note, excerpt in rows.all()]

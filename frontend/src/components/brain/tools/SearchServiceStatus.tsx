@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
 import { Info } from "lucide-react";
 import { useT } from "@/store/settingsStore";
@@ -92,7 +93,7 @@ export function SearchServiceStatus() {
               </div>
               {state.status === "failed" && state.error && (
                 <p className="mt-2 break-words leading-relaxed text-destructive">
-                  {state.error}
+                  {errorText(state.error)}
                 </p>
               )}
             </div>

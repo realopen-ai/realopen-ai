@@ -4,7 +4,6 @@ import asyncio
 import json
 import logging
 import math
-import re
 import shutil
 import tempfile
 import time
@@ -17,6 +16,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import Literal
 from app.config import settings
+from app.services.download_names import media_stem
 from app.services.media import ffmpeg as media_ffmpeg
 from app.services.media import image_metadata
 from app.services.media import media_details
@@ -337,6 +337,10 @@ async def probe(source, *, oriented=False):
             else "video"
         )
     result = {"kind": kind, "width": width, "height": height, "duration": duration, "audio": audio}
+    if not oriented:
+        # Converted files hold one sound track and no subtitles: say so before converting.
+        types = [s.get("codec_type") for s in streams]
+        result.update(audio_tracks=types.count("audio"), subtitle_tracks=types.count("subtitle"))
     if oriented:
         result["media_type"] = (
             "video/webm"
@@ -807,10 +811,7 @@ async def convert(ident, options, progress):
                     "The converted file is too large or empty. Choose a smaller size or quality."
                 )
             temporary.replace(target / "output")
-            title = (
-                re.sub(r"[^a-z0-9]+", "-", Path(info["name"]).stem.lower()).strip("-")[:60]
-                or "converted-media"
-            )
+            title = media_stem(Path(info["name"]).stem) or "converted-media"
             # PDF pages and video frames become a ZIP with one image each.
             zipped = takes_frames(info, options) or (
                 info.get("pages", 1) > 1 and options.format != "pdf"

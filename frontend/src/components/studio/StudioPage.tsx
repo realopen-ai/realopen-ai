@@ -1431,7 +1431,7 @@ function CreateImages({
                       role="status"
                       className="text-[11px] leading-relaxed text-muted-foreground"
                     >
-                      {model.unavailable_reason}
+                      {errorText(model.unavailable_reason)}
                     </p>
                   )}
                   {config && !config.models.length && (

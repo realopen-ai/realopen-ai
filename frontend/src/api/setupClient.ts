@@ -155,62 +155,29 @@ export interface PullModelEvent {
 
 // ─── API Functions ────────────────────────────────────────────────
 
-export async function fetchSetupStatus(): Promise<SetupStatus> {
-  log("➡️  fetchSetupStatus  url=/api/setup/status");
-  try {
-    const res = await fetch("/api/setup/status");
-    log(`   response  status=${res.status}  ok=${res.ok}`);
-    if (res.ok) return await res.json();
-    dbgError(`   ❌ fetchSetupStatus NOT OK  status=${res.status}`);
-  } catch (err) {
-    dbgError(`   ❌ fetchSetupStatus error: ${err}`);
-  }
-  return { setup_complete: false, profile: null };
+/** Rejects on failure: "no answer" must not be read as "not set up". */
+async function getJson<T>(url: string): Promise<T> {
+  log(`➡️  GET ${url}`);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
 }
 
-export async function fetchHardwareInfo(): Promise<HardwareInfo | null> {
-  log("➡️  fetchHardwareInfo  url=/api/setup/hardware");
-  try {
-    const res = await fetch("/api/setup/hardware");
-    log(`   response  status=${res.status}  ok=${res.ok}`);
-    if (res.ok) return await res.json();
-    dbgError(`   ❌ fetchHardwareInfo NOT OK  status=${res.status}`);
-  } catch (err) {
-    dbgError(`   ❌ fetchHardwareInfo error: ${err}`);
-  }
-  return null;
+export function fetchSetupStatus(): Promise<SetupStatus> {
+  return getJson("/api/setup/status");
 }
 
-export async function fetchSetupProfiles(): Promise<Record<
-  string,
-  SetupProfile
-> | null> {
-  log("➡️  fetchSetupProfiles  url=/api/setup/profiles");
-  try {
-    const res = await fetch("/api/setup/profiles");
-    log(`   response  status=${res.status}  ok=${res.ok}`);
-    if (res.ok) return await res.json();
-    dbgError(`   ❌ fetchSetupProfiles NOT OK  status=${res.status}`);
-  } catch (err) {
-    dbgError(`   ❌ fetchSetupProfiles error: ${err}`);
-  }
-  return null;
+export function fetchHardwareInfo(): Promise<HardwareInfo> {
+  return getJson("/api/setup/hardware");
 }
 
-export async function fetchSetupModules(): Promise<SetupModule[] | null> {
-  log("➡️  fetchSetupModules  url=/api/setup/modules");
-  try {
-    const res = await fetch("/api/setup/modules");
-    log(`   response  status=${res.status}  ok=${res.ok}`);
-    if (res.ok) {
-      const data = await res.json();
-      return data.modules ?? [];
-    }
-    dbgError(`   ❌ fetchSetupModules NOT OK  status=${res.status}`);
-  } catch (err) {
-    dbgError(`   ❌ fetchSetupModules error: ${err}`);
-  }
-  return null;
+export function fetchSetupProfiles(): Promise<Record<string, SetupProfile>> {
+  return getJson("/api/setup/profiles");
+}
+
+export async function fetchSetupModules(): Promise<SetupModule[]> {
+  const data = await getJson<{ modules?: SetupModule[] }>("/api/setup/modules");
+  return data.modules ?? [];
 }
 
 export async function applySetup(

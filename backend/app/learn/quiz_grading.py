@@ -11,8 +11,27 @@ from app.services.inference import model_prefs, providers
 logger = logging.getLogger(__name__)
 
 
+# Arabic digits and marks, as typed on an Arabic keyboard.
+_ARABIC = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٬٪", "01234567890123456789.,%")
+_ARABIC_VOWELS = re.compile("[\u064b-\u0652\u0640]")
+
+
 def normalized(value):
-    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+    """The answer without differences of writing that never change its meaning.
+
+    Signs, accents and "2" against "2.0" stay different: they can matter in
+    code, language or maths questions. The model compares those.
+    """
+    text = unicodedata.normalize("NFKC", value).casefold().replace("’", "'")
+    text = " ".join(_ARABIC_VOWELS.sub("", text.translate(_ARABIC)).split())
+    for mark in ("**", "`"):
+        inner = text[len(mark) : -len(mark)]
+        if text.startswith(mark) and text.endswith(mark) and inner and mark not in inner:
+            text = inner.strip()
+    text = re.sub(r"(?<=\w)\.$", "", text)
+    if re.fullmatch(r"-?\d{1,3}(?:([ ,])\d{3})(?:\1\d{3})*(?:\.\d+)?", text):
+        return re.sub("[ ,]", "", text)  # 1,000 and 1 000
+    return re.sub(r"^(-?\d+),(\d{1,2})$", r"\1.\2", text)  # 0,5
 
 
 async def grade(questions, answers):

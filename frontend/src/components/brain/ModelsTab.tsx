@@ -15,11 +15,7 @@ import {
   type InstalledModel,
   type ModelInventory,
 } from "@/api/modelManagerClient";
-import {
-  activeModelJob,
-  modelBytes,
-  modelJobProgress,
-} from "@/lib/modelManager";
+import { activeModelJob, modelJobProgress } from "@/lib/modelManager";
 import { useModelManagerStore } from "@/store/modelManagerStore";
 import {
   Dialog,
@@ -27,7 +23,6 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { fetchModels } from "@/api/client";
 import { useChatStore } from "@/store/chatStore";
 import { useAiStore } from "@/store/aiStore";
 import { useT } from "@/store/settingsStore";
@@ -39,7 +34,7 @@ import {
 import { LocalModelImport } from "@/components/brain/LocalModelImport";
 import { SectionHeader } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, modelBytes } from "@/lib/format";
 import { jobText } from "@/lib/jobText";
 
 const input =
@@ -77,8 +72,7 @@ export function ModelsTab() {
         : (listing.catalogs[0]?.id ?? ""),
     );
     await useAiStore.getState().load();
-    const models = await fetchModels();
-    useChatStore.getState().setModels(models.models);
+    await useChatStore.getState().loadModels();
   }, []);
 
   useEffect(() => {

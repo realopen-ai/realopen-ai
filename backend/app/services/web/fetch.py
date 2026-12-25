@@ -4,15 +4,22 @@ import asyncio
 from dataclasses import dataclass
 import logging
 import re
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup, Tag
+from bs4.dammit import EncodingDetector
 import httpx
 from markdownify import MarkdownConverter
 import trafilatura
 
+from app.services.documents.pdf_text import pdf_pages
+
 MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024
-TEXT_TYPES = {"text/html", "application/xhtml+xml", "text/plain", "text/markdown"}
+MAX_PDF_BYTES = 25 * 1024 * 1024
+# A person waits for the answer: long PDFs are better added as documents.
+MAX_PDF_PAGES = 100
+PLAIN_TYPES = {"text/plain", "text/markdown", "text/csv", "application/json"}
+HTML_TYPES = {"text/html", "application/xhtml+xml"}
 logger = logging.getLogger(__name__)
 
 
@@ -27,7 +34,7 @@ class FetchedPage:
     date: str = ""
 
     def render(self) -> str:
-        lines = [f"# {self.title}", "", f"Source: {self.url}"]
+        lines = [f"# {' '.join(self.title.split())}", "", f"Source: {self.url}"]
         if self.requested_url != self.url:
             lines.append(f"Requested URL: {self.requested_url}")
         if self.author:
@@ -36,6 +43,15 @@ class FetchedPage:
             lines.append(f"Page date (metadata): {self.date}")
         lines.extend([f"Extraction: {self.extractor}", "", self.content])
         return "\n".join(lines)
+
+
+_REQUESTED = re.compile(r"# [^\n]*\n\nSource: [^\n]+\nRequested URL: ([^\n]+)\n")
+
+
+def requested_url(rendered: str) -> str | None:
+    """The address asked for, when a page rendered by FetchedPage was redirected."""
+    match = _REQUESTED.match(rendered)
+    return match[1] if match else None
 
 
 def _language(element: Tag) -> str:
@@ -66,10 +82,19 @@ class _MarkdownConverter(MarkdownConverter):
 def _root(html: str, url: str) -> Tag:
     soup = BeautifulSoup(html, "html.parser")
     for node in soup.select(
-        "script, style, noscript, nav, footer, aside, form, [hidden], [aria-hidden='true']"
+        "script, style, noscript, nav, footer, aside, [hidden], [aria-hidden='true']"
     ):
         node.decompose()
-    root = soup.select_one("main, [role='main'], article") or soup.body or soup
+    for form in soup.find_all("form"):
+        # Some sites put the whole page in a form.
+        if sum(len(p.get_text(strip=True)) for p in form.find_all("p")) > 200:
+            form.unwrap()
+        else:
+            form.decompose()
+    articles = soup.find_all("article")
+    # Several articles are a list, such as the front page of a newspaper.
+    article = articles[0] if len(articles) == 1 else None
+    root = soup.select_one("main, [role='main']") or article or soup.body or soup
     for anchor in root.find_all("a", href=True):
         try:
             target = urljoin(url, anchor["href"])
@@ -158,6 +183,38 @@ def extract(html: str, url: str, requested_url: str | None = None) -> FetchedPag
     )
 
 
+def _decode(body: bytes, content_type: str) -> str:
+    """The text in the encoding named by the server, else by the page itself."""
+    response = httpx.Response(200, content=body, headers={"content-type": content_type})
+    if response.charset_encoding is None:
+        declared = EncodingDetector.find_declared_encoding(body, is_html=True)
+        for encoding in ("utf-8-sig", declared):
+            try:
+                return body.decode(encoding)
+            except (LookupError, TypeError, UnicodeDecodeError):
+                continue
+    return response.text
+
+
+def _pdf_page(body: bytes, url: str, requested_url: str) -> FetchedPage:
+    try:
+        pages = pdf_pages(body, MAX_PDF_PAGES + 1)
+    except Exception as error:
+        raise ValueError("This PDF could not be read.") from error
+    parts = [
+        f"## Page {number}\n\n{text}"
+        for number, text in enumerate(pages[:MAX_PDF_PAGES], 1)
+        if text.strip()
+    ]
+    if not parts:
+        raise ValueError("This PDF holds only images. Upload it as a document to read it.")
+    if len(pages) > MAX_PDF_PAGES:
+        parts.append(f"[Only the first {MAX_PDF_PAGES} pages were read.]")
+    title = unquote(urlsplit(url).path.rsplit("/", 1)[-1])
+    title = " ".join(title.split()) or urlsplit(url).hostname or "PDF"
+    return FetchedPage(requested_url, url, title, "\n\n".join(parts), "text")
+
+
 async def fetch(url: str, timeout_s: int = 20) -> FetchedPage:
     async with asyncio.timeout(timeout_s):
         async with httpx.AsyncClient(
@@ -167,7 +224,8 @@ async def fetch(url: str, timeout_s: int = 20) -> FetchedPage:
                 "GET",
                 url,
                 headers={
-                    "Accept": "text/html,application/xhtml+xml,text/plain,text/markdown"
+                    "Accept": "text/html,application/xhtml+xml,text/plain,text/markdown,"
+                    "application/pdf;q=0.9,application/json;q=0.9,text/csv;q=0.9"
                 },
             ) as response:
                 response.raise_for_status()
@@ -177,26 +235,29 @@ async def fetch(url: str, timeout_s: int = 20) -> FetchedPage:
                     .lower()
                     .strip()
                 )
-                if kind and kind not in TEXT_TYPES:
+                path = response.url.path.lower()
+                is_pdf = kind == "application/pdf" or (
+                    kind in {"application/octet-stream", "binary/octet-stream"}
+                    and path.endswith(".pdf")
+                )
+                if kind and not is_pdf and kind not in PLAIN_TYPES | HTML_TYPES:
                     raise ValueError(
-                        f"Unsupported page content type: {kind}. Web Fetch reads HTML and text; upload documents for document extraction."
+                        f"Unsupported page content type: {kind}. Web Fetch reads HTML, text and PDF; upload documents for document extraction."
                     )
+                limit = MAX_PDF_BYTES if is_pdf else MAX_DOWNLOAD_BYTES
                 chunks, size = [], 0
                 async for chunk in response.aiter_bytes():
                     size += len(chunk)
-                    if size > MAX_DOWNLOAD_BYTES:
+                    if size > limit:
                         raise ValueError(
-                            "Page exceeds the 5 MiB Web Fetch download limit."
+                            f"Page exceeds the {limit // 1024**2} MiB Web Fetch download limit."
                         )
                     chunks.append(chunk)
-                # Decode using httpx's declared charset handling after bounded streaming.
-                decoded = httpx.Response(
-                    200,
-                    content=b"".join(chunks),
-                    headers={"content-type": response.headers.get("content-type", "")},
-                )
-                text, final_url = decoded.text, str(response.url)
-        if kind in {"text/plain", "text/markdown"}:
+                body, final_url = b"".join(chunks), str(response.url)
+        if is_pdf:
+            return await asyncio.to_thread(_pdf_page, body, final_url, url)
+        text = _decode(body, response.headers.get("content-type", ""))
+        if kind in PLAIN_TYPES:
             if not text.strip():
                 raise ValueError("The page contained no readable content.")
             return FetchedPage(

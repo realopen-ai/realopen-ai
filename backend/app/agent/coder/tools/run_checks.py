@@ -36,7 +36,7 @@ async def execute(sandbox, args: dict, progress=None) -> tuple[str, dict | None]
         checks.append({**event, "output": output})
         if progress:
             progress({"stage": "check_completed", "index": index, "check": checks[-1]})
-    return json.dumps({"checks": checks}), {
+    return json.dumps({"checks": checks}, ensure_ascii=False), {
         "checks": checks,
         "command": "\n".join(args["commands"]),
         "exit_code": (0 if all(check.get("exit_code") == 0 for check in checks) else 1),

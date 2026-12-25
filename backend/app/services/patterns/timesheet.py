@@ -51,6 +51,7 @@ from app.services.patterns.utils import (
     _pick,
     to_iso_date,
     to_number,
+    without_accents,
 )
 
 # Registry key — must match the pattern stanza in
@@ -82,18 +83,18 @@ PATTERN_KEYWORDS = (
     "time log",
 )
 
-MAX_PROJECTS = 30
+MAX_PROJECTS = 100
 MIN_PROJECT_ROWS = 8  # blank scaffold rows in template mode
 
 # day-key aliases → index 0..6 (Monday..Sunday)
 _DAY_KEYS = (
-    ("mon", "monday"),
-    ("tue", "tuesday", "tues"),
-    ("wed", "wednesday"),
-    ("thu", "thursday", "thur", "thurs"),
-    ("fri", "friday"),
-    ("sat", "saturday"),
-    ("sun", "sunday"),
+    ("mon", "monday", "lundi", "الاثنين"),
+    ("tue", "tuesday", "tues", "mardi", "الثلاثاء"),
+    ("wed", "wednesday", "mercredi", "الاربعاء"),
+    ("thu", "thursday", "thur", "thurs", "jeudi", "الخميس"),
+    ("fri", "friday", "vendredi", "الجمعة"),
+    ("sat", "saturday", "samedi", "السبت"),
+    ("sun", "sunday", "dimanche", "الاحد"),
 )
 
 _DOW = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -144,16 +145,28 @@ def _clean_text(value: Any, cap: int) -> Optional[str]:
     return s[:cap] if s else None
 
 
+_HOURS_RE = re.compile(r"(\d{1,2})\s*(?:h|:|hrs?|hours?|heures?)\s*(?:(\d{1,2})\s*(?:m|min|mins)?)?")
+
+
+def _to_hours(value: Any) -> Optional[float]:
+    """Hours as a number, also from "3h30", "2:30" or "4 h"."""
+    match = _HOURS_RE.fullmatch(value.strip().lower()) if isinstance(value, str) else None
+    if match:
+        return int(match[1]) + int(match[2] or 0) / 60
+    return to_number(value)
+
+
 def _day_hours(entry: dict) -> List[Optional[float]]:
     """One entries row → 7 day values (None = day not worked)."""
     out: List[Optional[float]] = []
+    entry = {without_accents(str(key)): value for key, value in entry.items()}
     for aliases in _DAY_KEYS:
         value = None
         for key in aliases:
             if key in entry and entry[key] is not None:
                 value = entry[key]
                 break
-        hours = to_number(value)
+        hours = _to_hours(value)
         if hours is None:
             hours = None  # day not worked → blank cell (SUM-friendly)
         else:

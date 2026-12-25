@@ -140,6 +140,94 @@ const SERVER_MESSAGES = new Map(
       "errors.modelService",
     "Model runtime unavailable. Check host runtime logs.":
       "errors.modelService",
+    "Deck not found": "errors.itemMissing",
+    "Card not found": "errors.itemMissing",
+    "Quiz not found": "errors.itemMissing",
+    "Note not found": "errors.itemMissing",
+    "Notebook not found": "errors.itemMissing",
+    "Sandbox not found": "errors.itemMissing",
+    "Automation not found.": "errors.itemMissing",
+    "Artifact not found": "errors.itemMissing",
+    "Attempt not found": "errors.itemMissing",
+    "Source document not found": "errors.itemMissing",
+    "Notebook item not found": "errors.itemMissing",
+    "Uploaded file not found": "errors.itemMissing",
+    "This job is unavailable.": "errors.itemMissing",
+    "Quiz changed; reload before editing": "errors.changedElsewhere",
+    "Artifact changed; read the latest version before editing":
+      "errors.changedElsewhere",
+    "Artifact changed; retry against the latest version":
+      "errors.changedElsewhere",
+    "Card was reviewed elsewhere. Reload the study session.":
+      "errors.changedElsewhere",
+    "The selected conversation branch has changed": "errors.changedElsewhere",
+    "The local model is unavailable. Nothing was changed.":
+      "errors.modelUnavailable",
+    "Card editing is unavailable. Nothing was changed.":
+      "errors.modelUnavailable",
+    "Local quiz generation unavailable. Nothing was saved.":
+      "errors.modelUnavailable",
+    "The local chat model could not enhance this prompt. Please try again.":
+      "errors.modelUnavailable",
+    "The model returned an invalid proposal. Nothing was changed.":
+      "errors.modelInvalid",
+    "The model returned an invalid quiz. Nothing was saved.":
+      "errors.modelInvalid",
+    "The model returned an invalid card proposal. Nothing was changed.":
+      "errors.modelInvalid",
+    "Configure a local chat model to generate quizzes":
+      "errors.chooseChatModel",
+    "Write some note content first": "errors.noteEmpty",
+    "A deck can contain at most 100 cards": "errors.deckFull",
+    "Attempt already submitted": "errors.quizSubmitted",
+    "A message cannot be empty": "errors.messageEmpty",
+    "The message has not changed": "errors.messageSame",
+    "Too many temporary chats": "errors.tooManyTemporary",
+    "Too many temporary chat attachments": "errors.temporaryFull",
+    "Temporary chat attachments exceed 64 MiB": "errors.temporaryFull",
+    "Temporary chat staging is no longer available": "errors.temporaryExpired",
+    "Wait for the active run to finish before deleting this automation.":
+      "errors.waitForRun",
+    "Host sandbox runtime failed. Check server logs.": "errors.workspaceFailed",
+    "Sandbox deletion failed. Check server logs.": "errors.workspaceFailed",
+    "Media inspection is unavailable. Run runtime setup to install FFmpeg, then retry.":
+      "errors.ffmpegMissing",
+    "Audio enhancement could not finish. Check the FFmpeg installation and retry.":
+      "errors.ffmpegMissing",
+    "Thumbnail unavailable — LibreOffice is not installed.":
+      "errors.libreOfficeMissing",
+    "PDF view unavailable — LibreOffice is not installed.":
+      "errors.libreOfficeMissing",
+    "PDF export requires LibreOffice": "errors.libreOfficeMissing",
+    "Speech unavailable": "errors.voiceFailed",
+    "Could not prepare voice. Check server logs.": "errors.voiceFailed",
+    "Could not import voice. Check server logs.": "errors.voiceFailed",
+    "This voice could not be prepared. Check your connection and Hugging Face access, then retry.":
+      "errors.voiceFailed",
+    "The custom voice could not be updated. Please retry.":
+      "errors.voiceFailed",
+    "The converted file has expired. Convert the source again.":
+      "errors.resultExpired",
+    "A result is unavailable or expired. Upload and convert it again before downloading the ZIP.":
+      "errors.resultExpired",
+    "An image is unavailable or expired. Upload it again before combining.":
+      "errors.resultExpired",
+    "This image could not be read. Choose a valid image file.":
+      "errors.imageUnreadable",
+    "The image could not be read for text extraction.":
+      "errors.imageUnreadable",
+    "Paste a Hugging Face access token starting with hf_.":
+      "errors.tokenInvalid",
+    "This token is invalid or expired. Create a new read token and try again.":
+      "errors.tokenInvalid",
+    "Hugging Face is temporarily unavailable. Please try again shortly.":
+      "errors.huggingFaceOffline",
+    "Could not reach Hugging Face. Check your connection and try again.":
+      "errors.huggingFaceOffline",
+    "Failed to apply setup. Check server logs.": "errors.settingsFailed",
+    "Could not save search provider preferences": "errors.settingsFailed",
+    "Could not store the credential": "errors.settingsFailed",
+    "Could not save the configuration": "errors.settingsFailed",
     "Voice is disabled": "errors.voiceOff",
     "Enable Voice before preparing a voice.": "errors.voiceOff",
     "Enable Image Generation to create images.": "errors.imagesOff",
@@ -150,6 +238,8 @@ const SERVER_MESSAGES = new Map(
     "This file is empty.": "errors.fileEmpty",
     "This file is protected by a password. Remove the password, then add it again.":
       "errors.fileLocked",
+    "This is an old Office format. Save it as docx, xlsx or pptx, or install LibreOffice in Settings, then add it again.":
+      "errors.fileOldFormat",
     "This file is damaged or has the wrong type. Save a new copy, then add it again.":
       "errors.fileDamaged",
     "Document processing failed. Check server logs.": "errors.documentFailed",
@@ -184,8 +274,183 @@ const SERVER_MESSAGES = new Map(
       "errors.indexDocumentFirst",
     "PDF conversion failed.": "errors.pdfFailed",
     "Image enhancement failed. Please try again.": "errors.enhanceFailed",
+    "Response generation failed. Check server logs.": "errors.responseFailed",
+    "This temporary chat is busy.": "errors.waitForResponse",
+    "This automation timed out.": "automations.errors.timed_out",
+    "This automation could not complete.":
+      "automations.errors.generation_failed",
+    "This check could not verify its findings. See the tool activity for details.":
+      "automations.errors.verification_failed",
+    "The trim range is outside this file or exceeds the 30-second GIF limit. Adjust the start/end times and retry.":
+      "errors.trimRange",
+    "This would export too many images. Choose a longer interval, a shorter segment, or smaller dimensions.":
+      "errors.tooManyFrames",
+    "This file cannot be made that small. Choose a larger target size, smaller dimensions, or a shorter segment.":
+      "errors.targetSize",
+    "Conversion could not finish. Try another format, a smaller size, or upload the file again.":
+      "errors.conversionFailed",
+    "Model preparation failed. Please try again.": "errors.modelPreparation",
+    "Image generation failed. Please try again.": "errors.imageFailed",
+    "Video runtime failed. Please retry.": "errors.videoFailed",
+    "Subtitle alignment setup failed. Check the native runtime log and retry.":
+      "errors.alignmentFailed",
+    "Subtitle alignment failed. Check the native runtime log.":
+      "errors.alignmentFailed",
+    "The download timed out. Retry to resume the saved download.":
+      "errors.downloadStopped",
+    "The connection was interrupted. Retry to resume the saved download.":
+      "errors.downloadStopped",
+    "There was a problem saving the model. Check free disk space and retry.":
+      "errors.modelSave",
+    "Choose one audio file or saved clip.": "errors.audioRequirements",
+    "Choose a readable audio file under 100 MiB and 30 minutes, or an available saved clip.":
+      "errors.audioRequirements",
+    "Choose an available clip with audio, enable speech recognition, and install the selected subtitle timing model with a supported language.":
+      "errors.transcribeRequirements",
+    "Choose audio or video with sound under 100 MiB and 30 minutes. Enable speech recognition and prepare the selected subtitle timing method.":
+      "errors.transcribeRequirements",
+    "This file could not be read. Use a supported media file under 100 MiB, up to 30 minutes and 8192 pixels per side, or an unprotected PDF of up to 200 pages.":
+      "errors.mediaUnreadable",
+    "The selected results exceed 512 MiB. Download them individually.":
+      "errors.resultsTooLarge",
+    "These images could not be combined into a PDF. Remove any damaged file and retry.":
+      "errors.imagesToPdf",
+    "Choose a supported video under 100 MiB, up to 30 minutes and 8192 pixels per side.":
+      "errors.videoRequirements",
+    "Choose valid UTF-8 or UTF-16 SRT/VTT subtitles under 1 MiB, with ordered cues within 30 minutes.":
+      "errors.subtitleFile",
+    "Choose a valid starting image and leave room in the video queue.":
+      "errors.videoStart",
+    "Choose an available video with at least 17 frames and leave room in the queue. Extended videos must fit within 30 seconds.":
+      "errors.videoExtend",
+    "Choose an available video and leave room in the queue.":
+      "errors.videoQueue",
+    "This job cannot be resumed. Check its saved inputs and available queue space.":
+      "errors.videoResume",
+    "Choose a frame inside an available video.": "errors.videoFrame",
+    "The generation was removed from history, but its files could not be deleted. Retry deleting this generation.":
+      "errors.imageFiles",
+    "This Ollama backend supports text-to-image only. Choose an editing-capable model for source images or masks.":
+      "errors.imageTextOnly",
+    "Choose the supported Klein MLX model.": "errors.imageKlein",
+    "Choose Klein MLX to combine numbered reference images.":
+      "errors.imageKlein",
+    "Use Klein's numbered references for image editing.": "errors.imageKlein",
+    "Use numbered references or a source with an edit mask, not both.":
+      "errors.imageReferenceOrMask",
+    "Choose one image for each numbered reference.": "errors.imageReferences",
+    "A reference image is no longer available.": "errors.imageMissing",
+    "A saved reference is no longer available.": "errors.imageMissing",
+    "The original image attachment is no longer available":
+      "errors.imageMissing",
+    "Enable local image generation in Brain → Tools → Image Generation.":
+      "errors.imagesOff",
+    "Use the original image, up to 2048 pixels per side and 4 megapixels.":
+      "errors.imageSize",
+    "SigLIP2 could not read the image. Check the model installation.":
+      "errors.imageSearch",
+    "Text extraction is unavailable. Check Tesseract in Settings → Dependencies.":
+      "errors.textExtraction",
+    "Memory text cannot be empty": "errors.memoryEmpty",
+    "Model upload disconnected. Check the host runtime and retry.":
+      "errors.modelService",
+    "Wait for the notebook response to finish before changing its sources":
+      "errors.waitForResponse",
+    "Choose a shared document from Workspace.": "errors.sharedDocument",
+    "Select a section of at most 12000 characters": "errors.selectionSize",
+    "Select a nonempty section of at most 12000 characters":
+      "errors.selectionSize",
+    "Selection no longer belongs to the saved note": "errors.selectionChanged",
+    "Duplicate card question": "errors.cardExists",
+    "Delete the notebook instead of its conversation": "errors.deleteNotebook",
+    "Dictation exceeds 5 minutes": "errors.dictationLength",
+    "Voice details are unavailable. Check that the native runtime is running, then retry.":
+      "errors.voiceFailed",
+    "Invalid custom voice.": "errors.customVoice",
+    "Custom voices require the native voice runtime.": "errors.customVoice",
+    "Custom voice not found, or the native runtime needs a restart after updating.":
+      "errors.customVoice",
+    "Conversation search failed. Check server logs.": "errors.searchFailed",
+    "Page rendering failed. Please try again or download the file.":
+      "errors.previewFailed",
+    "Artifact version not found": "errors.itemMissing",
+    "Artifact output not found": "errors.itemMissing",
   }),
 );
+
+/** Server messages that contain a name, a number or a file type. */
+const SERVER_PATTERNS: [RegExp, string][] = [
+  [/^The download server returned HTTP \d+\./, "errors.modelDownload"],
+  [/^Installation could not finish \(/, "errors.modelDownload"],
+  [/^Unsupported file type: /, "errors.fileType"],
+  [/^Digestion failed: /, "errors.documentFailed"],
+  [/^No preview available for /, "errors.previewFailed"],
+  [/^Document preview unavailable — LibreOffice /, "errors.libreOfficeMissing"],
+  [/^PDF preview unavailable — /, "errors.previewFailed"],
+  [/^Audio export could not finish\./, "errors.ffmpegMissing"],
+  [/^Choose a non-empty file under /, "errors.fileTooLarge"],
+  [/^A batch can contain up to 12 files\./, "errors.batchFull"],
+  [/^Host runtime unavailable or outdated\./, "errors.searchService"],
+  [/^Saved provider preferences are unavailable\./, "errors.searchSettings"],
+  [
+    /^The (generation|video) runtime could not be reached\./,
+    "errors.modelService",
+  ],
+  [/ is not installed or not on PATH\./, "errors.installerMissing"],
+  [/ removal failed \(exit code -?\d+\)\./, "errors.removeAdmin"],
+  [
+    / failed \(exit code -?\d+\)\. If administrator access/,
+    "errors.installAdmin",
+  ],
+  [/ finished, but .* is not detectable\./, "errors.installNotFound"],
+  [/ was not installed by this native runtime\./, "errors.removeElsewhere"],
+  [/ to free memory and retry\.$/, "job.lowMemory"],
+  [/^Could not free the chat model's (GPU )?memory/, "job.lowMemory"],
+  [/^Free more GPU memory/, "job.lowMemory"],
+  [
+    /^(Image (generation|processing)|Klein|Ollama image generation) timed out\./,
+    "errors.imageTimeout",
+  ],
+  [
+    /^(Install (or repair )?(the|this) (selected )?image model|Set up the Apple Silicon image runtime|Prepare the local Klein model)/,
+    "errors.imageModelMissing",
+  ],
+  [/^The object boundary model /, "errors.imageModelMissing"],
+  [/^The selected area was unchanged\./, "errors.imageUnchanged"],
+  [/^The image runtime /, "errors.imageRestart"],
+  [
+    /^(Klein (exited|preparation)|The image worker returned no image)/,
+    "errors.imageFailed",
+  ],
+  [/^Paint an edit area first\./, "errors.imageArea"],
+  [/^This resolution exceeds /, "errors.imageResolution"],
+  [/^Cannot reach Ollama\./, "errors.ollamaOffline"],
+  [
+    /^(Ollama \S+ is not supported for image generation|This Ollama build's image API|Select a local Ollama image model|Ollama could not generate this image)/,
+    "errors.ollamaImages",
+  ],
+  [/^Ollama('s)? (image|returned|finished) /, "errors.imageFailed"],
+  [
+    /^(Long videos require|Install the LTX-Video 2B MLX)/,
+    "errors.videoLongModel",
+  ],
+  [/^Enable Video Generation /, "errors.videoOff"],
+  [/^Lens is busy indexing\./, "errors.imageSearchBusy"],
+  [/^Lens model files are offloaded /, "errors.modelInCloud"],
+  [/^(Lens encod|Install the profile's SigLIP2)/, "errors.imageSearch"],
+  [
+    /^(This export format is unavailable\.|FFmpeg is unavailable\.)/,
+    "errors.ffmpegMissing",
+  ],
+  [/^Cancel the active installation before /, "errors.cancelInstallFirst"],
+  [/^The target model name is now installed\./, "errors.modelName"],
+  [/^No installable tags found\./, "errors.modelCatalog"],
+  [
+    /^(Too many redirects|The model download redirected|Ollama ended the installation)/,
+    "errors.modelDownload",
+  ],
+  [/^Skill '.*' already exists$/, "errors.skillExists"],
+];
 
 const OFFLINE =
   /^(failed to fetch|load failed|fetch failed|networkerror\b.*|network error|cannot reach the server)\.?$/i;
@@ -220,6 +485,8 @@ export function errorText(error: unknown, fallback = ""): string {
   if (status === 404) return fallback || t("errors.notFound");
   if (!message || status || UNREADABLE.test(message))
     return fallback || t("errors.unexpected");
-  const key = SERVER_MESSAGES.get(message);
+  const key =
+    SERVER_MESSAGES.get(message) ??
+    SERVER_PATTERNS.find(([pattern]) => pattern.test(message))?.[1];
   return key ? t(key) : message;
 }

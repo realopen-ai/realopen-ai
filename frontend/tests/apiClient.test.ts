@@ -21,23 +21,20 @@ import {
 
 const client = await import("../src/api/client.ts");
 
-test("fetchModels() returns the backend list and falls back when unreachable", async () => {
-  const mock = installFetch((url, init) => {
-    assert.equal(url, "/api/profile/models");
-    assert.equal(init, undefined);
-    throw new TypeError("fetch failed");
-  });
-  try {
-    // Both a network error and a non-OK response fall back to the curated
-    // offline list instead of throwing.
-    const fallback = await client.fetchModels();
-    assert.equal(fallback.profile, "cpu_small");
-    assert.deepEqual(
-      fallback.models.map((m) => m.id),
-      ["qwen3:4b", "moondream:1.8b", "nomic-embed-text:v1.5"],
-    );
-  } finally {
-    mock.restore();
+test("fetchModels() returns the backend list and rejects when unreachable", async () => {
+  // Never a made-up list: the picker would offer models that do not exist.
+  for (const reply of [
+    () => {
+      throw new TypeError("fetch failed");
+    },
+    () => jsonResponse({}, 503),
+  ]) {
+    const mock = installFetch(reply);
+    try {
+      await assert.rejects(client.fetchModels());
+    } finally {
+      mock.restore();
+    }
   }
 
   const mock2 = installFetch(() =>
@@ -67,10 +64,10 @@ test("fetchModels() returns the backend list and falls back when unreachable", a
   }
 });
 
-test("fetchAvailableModels() resolves null instead of throwing on failure", async () => {
+test("fetchAvailableModels() rejects on failure", async () => {
   const mock = installFetch(() => jsonResponse({}, 500));
   try {
-    assert.equal(await client.fetchAvailableModels(), null);
+    await assert.rejects(client.fetchAvailableModels());
   } finally {
     mock.restore();
   }
@@ -236,7 +233,7 @@ test("provider endpoints unwrap, validate, and never throw", async () => {
     assert.equal(await client.disconnectGroqProvider(), true);
 
     scenario = "throw";
-    assert.deepEqual(await client.fetchProviders(), []);
+    await assert.rejects(client.fetchProviders());
     assert.deepEqual(await client.connectGroqProvider("x"), {
       ok: false,
       error: "Cannot reach the server",
@@ -288,7 +285,7 @@ test("module endpoints unwrap lists and toggle with POST bodies", async () => {
     assert.equal(await client.toggleModule("vision", true), null);
 
     scenario = "throw";
-    assert.deepEqual(await client.fetchModules(), []);
+    await assert.rejects(client.fetchModules());
     assert.equal(await client.toggleModule("vision", true), null);
 
     scenario = "empty";
@@ -446,7 +443,8 @@ test("conversation CRUD helpers use the right verbs and unwrapping", async () =>
       await client.updateConversationFlags("c9", { pinned: true }),
       false,
     );
-    assert.equal(await client.fetchConversationDetail("c9"), null);
+    // Not "missing": the user would be sent away from an existing chat.
+    await assert.rejects(client.fetchConversationDetail("c9"));
   } finally {
     mock.restore();
   }

@@ -7,48 +7,20 @@ const log = createDebugLogger("client");
 
 // ─── Models ──────────────────────────────────────────────────────
 
-export async function fetchModels(): Promise<{
+/** The reply of a list endpoint. Rejects, so a failure is not an empty list. */
+async function getList<T>(url: string): Promise<T> {
+  log(`➡️  GET ${url}`);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+export function fetchModels(): Promise<{
   models: ModelOption[];
   profile: string;
   label: string;
 }> {
-  log("➡️  fetchModels  url=/api/profile/models");
-  try {
-    const res = await fetch("/api/profile/models");
-    log(`   response  status=${res.status}  ok=${res.ok}`);
-    if (res.ok) return await res.json();
-    dbgError(`   ❌ fetchModels NOT OK  status=${res.status}`);
-  } catch (err) {
-    dbgError(`   ❌ fetchModels error: ${err}`);
-  }
-  log("   ⚠️  using fallback models");
-  return {
-    profile: "cpu_small",
-    label: "CPU · Small (≤8 GB RAM)",
-    models: [
-      {
-        id: "qwen3:4b",
-        type: "chat",
-        role: "default",
-        description: "Qwen3 4B (Default)",
-        size: "2.5 GB",
-      },
-      {
-        id: "moondream:1.8b",
-        type: "vision",
-        role: "default_vision",
-        description: "Moondream 1.8B (Vision)",
-        size: "1.7 GB",
-      },
-      {
-        id: "nomic-embed-text:v1.5",
-        type: "embedding",
-        role: "default_embedding",
-        description: "Nomic Embed Text (Embedding)",
-        size: "274 MB",
-      },
-    ],
-  };
+  return getList("/api/profile/models");
 }
 
 // ─── AI settings: models + providers ─────────────────────────────
@@ -83,16 +55,8 @@ export interface AvailableModelsResponse {
   ollama_connected: boolean;
 }
 
-export async function fetchAvailableModels(): Promise<AvailableModelsResponse | null> {
-  log("➡️  fetchAvailableModels  url=/api/models/available");
-  try {
-    const res = await fetch("/api/models/available");
-    if (res.ok) return await res.json();
-    dbgError(`   ❌ fetchAvailableModels NOT OK  status=${res.status}`);
-  } catch (err) {
-    dbgError(`   ❌ fetchAvailableModels error: ${err}`);
-  }
-  return null;
+export function fetchAvailableModels(): Promise<AvailableModelsResponse> {
+  return getList("/api/models/available");
 }
 
 export async function setModelPreference(
@@ -186,18 +150,8 @@ export interface ProviderInfo {
 }
 
 export async function fetchProviders(): Promise<ProviderInfo[]> {
-  log("➡️  fetchProviders  url=/api/providers");
-  try {
-    const res = await fetch("/api/providers");
-    if (res.ok) {
-      const data = await res.json();
-      return data.providers ?? [];
-    }
-    dbgError(`   ❌ fetchProviders NOT OK  status=${res.status}`);
-  } catch (err) {
-    dbgError(`   ❌ fetchProviders error: ${err}`);
-  }
-  return [];
+  const data = await getList<{ providers?: ProviderInfo[] }>("/api/providers");
+  return data.providers ?? [];
 }
 
 /**
@@ -258,19 +212,8 @@ export interface ModuleInfo {
 }
 
 export async function fetchModules(): Promise<ModuleInfo[]> {
-  log("➡️  fetchModules  url=/api/modules");
-  try {
-    const res = await fetch("/api/modules");
-    log(`   response  status=${res.status}  ok=${res.ok}`);
-    if (res.ok) {
-      const data = await res.json();
-      return data.modules ?? [];
-    }
-    dbgError(`   ❌ fetchModules NOT OK  status=${res.status}`);
-  } catch (err) {
-    dbgError(`   ❌ fetchModules error: ${err}`);
-  }
-  return [];
+  const data = await getList<{ modules?: ModuleInfo[] }>("/api/modules");
+  return data.modules ?? [];
 }
 
 export async function toggleModule(
@@ -556,15 +499,13 @@ export async function fetchConversations(
     if (query) params.set("q", query);
     const res = await fetch(`/api/conversations?${params.toString()}`);
     log(`   response  status=${res.status}  ok=${res.ok}`);
-    if (res.ok) {
-      const data = await res.json();
-      return data.conversations ?? [];
-    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return data.conversations ?? [];
   } catch (err) {
     dbgError(`   ❌ fetchConversations error: ${err}`);
     throw err;
   }
-  throw new Error("Conversations could not be loaded");
 }
 
 export async function createConversation(
@@ -702,30 +643,20 @@ export async function updateConversationFlags(
 
 /**
  * Fetch a conversation's full detail (metadata + messages) by ID.
- * Returns null if the conversation doesn't exist (404) or on error.
+ * Returns null if the conversation doesn't exist and rejects on failure.
  */
 export async function fetchConversationDetail(
   conversationId: string,
+  signal?: AbortSignal,
 ): Promise<{ conversation: ConversationDTO; messages: MessageDTO[] } | null> {
   log(`➡️  fetchConversationDetail  convId=${conversationId}`);
-  try {
-    const res = await fetch(`/api/conversations/${conversationId}`);
-    log(`   response  status=${res.status}  ok=${res.ok}`);
-    if (res.ok) {
-      const data = await res.json();
-      return {
-        conversation: data.conversation,
-        messages: data.messages ?? [],
-      };
-    }
-    if (res.status === 404) {
-      log("   conversation not found (404)");
-      return null;
-    }
-  } catch (err) {
-    dbgError(`   ❌ fetchConversationDetail error: ${err}`);
-  }
-  return null;
+  const res = await fetch(`/api/conversations/${conversationId}`, { signal });
+  log(`   response  status=${res.status}  ok=${res.ok}`);
+  // 400: the address holds something that is not an ID.
+  if (res.status === 404 || res.status === 400) return null;
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  return { conversation: data.conversation, messages: data.messages ?? [] };
 }
 
 // ─── Past-conversation search ────────────────────────────────────

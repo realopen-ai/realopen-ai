@@ -18,7 +18,7 @@ export function VideoQueuePanel({
       <h3 className="text-sm font-medium">{t("studio.video")}</h3>
       {(error || videoQueue.error()) && (
         <p role="alert" className="text-xs text-danger">
-          {error || videoQueue.error()}
+          {error || errorText(videoQueue.error())}
         </p>
       )}
       {!jobs.length && (

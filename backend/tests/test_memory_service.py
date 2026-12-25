@@ -9,7 +9,7 @@ What is tested:
   - MemoryManager CRUD: add/get/update/delete/pin memories.
   - Hybrid retrieval: _hybrid_scored (empty query → pinned only, gate,
     cutoff, pinned bypass, BM25-only degraded mode), get_relevant_memories
-    (top_k trim + pinned re-add), search_memories.
+    (pinned first, room for matches), search_memories.
   - Dedup lookups: find_duplicates (exact + Jaccard + vector tiers),
     find_similar_by_vector (guard rejection, missing candidates).
   - increment_uses, get_categories_with_counts, singleton wrapper.
@@ -843,43 +843,40 @@ async def test_hybrid_scored_empty_query_returns_all_pinned():
     assert all(score == 1.0 for score, _ in scored)
 
 
-@pytest.mark.asyncio
-async def test_get_relevant_memories_trims_to_top_k(no_embeddings):
-    mems = [make_memory(pinned=True, text=f"pinned {i}") for i in range(5)]
-    db = FakeDB(select_results=[mems])
-    result = await MemoryManager().get_relevant_memories(db, "", top_k=3)
-    assert len(result) == 3
-    assert all(m.pinned for m in result)
-
-
-@pytest.mark.asyncio
-async def test_get_relevant_memories_readds_pinned_below_cutoff():
-    # Query with no vector hits returns nothing scored; the pinned re-add
-    # pass then pulls pinned memories back in up to top_k.
-    pinned = make_memory(pinned=True, text="User's name is Sam")
-    db = FakeDB(
-        select_results=[[], [pinned]],  # candidates query, then pinned re-add
-        text_rows=route_text_rows([]),
+def matching_db(pinned, matching):
+    rows = [(str(m.id), 2.0) for m in matching]
+    return FakeDB(
+        select_results=[[*pinned, *matching]],
+        text_rows=route_text_rows([("ts_rank_cd", rows)]),
     )
-    with patch.object(
-        memory_service, "get_embedding", new=AsyncMock(return_value=[0.3])
-    ):
-        result = await MemoryManager().get_relevant_memories(db, "anything", top_k=5)
-    assert result == [pinned]
 
 
 @pytest.mark.asyncio
-async def test_get_relevant_memories_pinned_readd_stops_at_top_k():
-    # No scored candidates → the pinned re-add loop fills up to top_k and
-    # breaks instead of appending every pinned memory.
-    pinned = [make_memory(pinned=True, text=f"pinned {i}") for i in range(3)]
-    db = FakeDB(select_results=[[], pinned])
-    with patch.object(
-        memory_service, "get_embedding", new=AsyncMock(return_value=[0.3])
-    ):
-        result = await MemoryManager().get_relevant_memories(db, "query", top_k=1)
-    assert len(result) == 1
-    assert result[0].pinned is True
+@pytest.mark.parametrize("pinned,expected", [(0, 5), (2, 3), (5, 3), (12, 3)])
+async def test_pinned_memories_leave_room_for_matching_ones(no_embeddings, pinned, expected):
+    fixed = [make_memory(pinned=True, text=f"pinned {i}") for i in range(pinned)]
+    hits = [make_memory(text=f"User trains for race {i}") for i in range(8)]
+    result = await MemoryManager().get_relevant_memories(
+        matching_db(fixed, hits), "race", top_k=5
+    )
+    assert result[:pinned] == fixed
+    assert len(result) == pinned + expected
+    assert not any(m.pinned for m in result[pinned:])
+
+
+@pytest.mark.asyncio
+async def test_pinned_memories_are_bounded(no_embeddings):
+    fixed = [make_memory(pinned=True, text=f"pinned {i}") for i in range(30)]
+    result = await MemoryManager().get_relevant_memories(matching_db(fixed, []), "", top_k=5)
+    assert len(result) == memory_service.MAX_PINNED
+
+
+@pytest.mark.asyncio
+async def test_a_search_leaves_out_pinned_memories_that_do_not_match(no_embeddings):
+    other = make_memory(pinned=True, text="User's name is Sam")
+    hit = make_memory(pinned=True, text="User trains for a race")
+    db = matching_db([other], [hit])
+    assert await MemoryManager().search_memories(db, "race") == [hit]
 
 
 @pytest.mark.asyncio
@@ -919,13 +916,13 @@ async def test_find_duplicates_exact_match_tier(no_embeddings):
 
 @pytest.mark.asyncio
 async def test_find_duplicates_jaccard_tier(no_embeddings):
-    dup = make_memory(text="User likes pizza with extra cheese")
+    dup = make_memory(text="User likes pizza with extra cheese and olives")
     db = FakeDB(select_results=[[dup]])
     with patch.object(
         memory_service, "get_embedding", new=AsyncMock(return_value=None)
     ):
         result = await MemoryManager().find_duplicates(
-            db, "User likes pizza with extra cheese and olives"
+            db, "The user likes pizza with extra cheese"
         )
     assert result == [dup]
 

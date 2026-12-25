@@ -134,7 +134,8 @@ def _coerce_flow_lines(
         if not label or amount is None:
             continue
         if amount < 0:
-            amount = 0.0
+            # A cost is often written with a minus sign.
+            amount = abs(amount) if "expenses" in aliases else 0.0
         if amount > MAX_ABS_MONEY:
             amount = MAX_ABS_MONEY
         lines.append((label, amount))
@@ -151,7 +152,17 @@ def _normalize_direction(value: Any) -> str:
     return "out"
 
 
-def _coerce_extra_items(params: dict, months: int) -> List[Tuple[int, str, float, str]]:
+def _month_index(value: Any, start: Tuple[int, int]) -> Optional[int]:
+    """1 for the first projected month, from a number or a date such as "2027-03"."""
+    if isinstance(value, str) and re.match(r"\s*\d{4}\s*-", value):
+        named = _coerce_start_month(value)
+        return (named[0] - start[0]) * 12 + named[1] - start[1] + 1 if named else None
+    return to_int(value)
+
+
+def _coerce_extra_items(
+    params: dict, start: Tuple[int, int]
+) -> List[Tuple[int, str, float, str]]:
     """One-off items -> [(month_1based, label, amount, direction)]."""
     raw = _pick(params, "extra_items", "one_off_items", "one_offs", "extra")
     if not isinstance(raw, list):
@@ -159,14 +170,16 @@ def _coerce_extra_items(params: dict, months: int) -> List[Tuple[int, str, float
     items: List[Tuple[int, str, float, str]] = []
     for entry in raw[:MAX_EXTRA_ITEMS]:
         if isinstance(entry, dict):
-            month = to_int(_pick(entry, "month", "month_number", "month_index"))
+            month = _month_index(
+                _pick(entry, "month", "month_number", "month_index"), start
+            )
             label = _clean_text(
                 _pick(entry, "description", "desc", "item", "name", "label"), 120
             )
             amount = to_number(_pick(entry, "amount", "value", "cost"))
             direction = _pick(entry, "direction", "type", "flow")
         elif isinstance(entry, list) and len(entry) >= 3:
-            month = to_int(entry[0])
+            month = _month_index(entry[0], start)
             label = _clean_text(entry[1], 120)
             amount = to_number(entry[2])
             direction = entry[3] if len(entry) >= 4 else None
@@ -176,7 +189,7 @@ def _coerce_extra_items(params: dict, months: int) -> List[Tuple[int, str, float
             continue  # nothing to book — drop rather than invent
         if month is None:
             month = 1  # unspecified month -> first projected month
-        month = max(1, min(months, month))
+        month = max(1, min(MAX_FORECAST_MONTHS, month))
         if not label:
             label = "One-off item"
         amount = abs(amount)
@@ -220,9 +233,12 @@ def coerce_cashflow_forecast_params(params: dict) -> dict:
     months = to_int(
         _pick(params, "months", "horizon", "horizon_months", "num_months", "duration")
     )
+    extras = _coerce_extra_items(params, start)
     if months is None:
-        months = 12  # stanza: months null -> 12
+        # stanza: months null -> 12, or more to show every one-off item
+        months = max([12, *(item[0] for item in extras)])
     months = max(1, min(months, MAX_FORECAST_MONTHS))
+    extras = [(min(month, months), *item) for month, *item in extras]
 
     income = _coerce_flow_lines(
         params,
@@ -234,7 +250,6 @@ def coerce_cashflow_forecast_params(params: dict) -> dict:
         ("monthly_expenses", "expenses", "expense_categories", "costs"),
         ("category", "name", "label", "type"),
     )
-    extras = _coerce_extra_items(params, months)
 
     if not income and not expenses and not extras:
         raise ValueError("no monthly income, expense or one-off lines")

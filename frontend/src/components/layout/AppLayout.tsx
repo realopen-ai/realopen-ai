@@ -68,6 +68,17 @@ function TerminalLoader() {
 
 export function AppLayout() {
   useEffect(connectModelManagerEvents, []);
+  const chatListFailed = useChatStore((s) => s.conversationsError !== null);
+  useEffect(() => {
+    if (!chatListFailed) return;
+    const timer = setInterval(() => {
+      const { isLoadingConversations, loadConversations } =
+        useChatStore.getState();
+      // A newer load would replace one that is only slow.
+      if (!isLoadingConversations) void loadConversations();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [chatListFailed]);
   useEffect(() => {
     const controller = new AbortController();
     const events = new EventSource("/api/automations/events");
@@ -180,13 +191,7 @@ export function AppLayout() {
   useEffect(() => {
     fetchFileTree();
     // Load models from backend
-    import("@/api/client").then(({ fetchModels: fm }) => {
-      fm().then(({ models, profile, label }) => {
-        useChatStore.getState().setModels(models);
-        useChatStore.getState().setProfileName(profile);
-        useChatStore.getState().setProfileLabel(label);
-      });
-    });
+    useChatStore.getState().loadModels();
     // Load module info from backend
     useChatStore.getState().loadModules();
     // Load conversations from backend

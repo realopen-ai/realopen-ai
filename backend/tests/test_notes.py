@@ -522,3 +522,40 @@ async def test_agent_does_not_ignore_reference_infrastructure_failure(monkeypatc
     assert not result.success
     save.assert_not_awaited()
     db.commit.assert_not_awaited()
+
+
+def test_every_note_is_listed_with_a_short_excerpt(client, database):
+    with Session(database) as db:
+        db.add_all(
+            [StudyNote(title=f"Note {number}", content="é" * 500) for number in range(230)]
+        )
+        db.commit()
+    listed = client.get("/api/learn/notes").json()
+    assert len(listed) == 230
+    assert {note["excerpt"] for note in listed} == {"é" * 200}
+
+
+@pytest.mark.asyncio
+async def test_arabic_and_accents_reach_the_model_as_written(monkeypatch):
+    from app.learn import editing
+    from app.learn.schemas import CardRewrite
+
+    sent = []
+
+    async def resolve(*args):
+        return "local"
+
+    async def chat(model, messages, **kwargs):
+        sent.append(messages[1]["content"])
+        content = {"content": "ok", "cards": [{"front": "سؤال", "back": "جواب"}]}
+        return {"message": {"content": json.dumps(content)}}
+
+    monkeypatch.setattr(note_actions.model_prefs, "resolve_task_model", resolve)
+    monkeypatch.setattr(note_actions.providers, "chat_once", chat)
+    note = SimpleNamespace(title="شبكات", content="élève")
+    await note_actions.propose_note(note, notes.NoteAction(action="clearer"))
+    await editing.propose(
+        CardRewrite(card={"front": "ما الشبكة؟", "back": "أجهزة"}, action="shorter")
+    )
+    assert "شبكات" in sent[0] and "élève" in sent[0]
+    assert "ما الشبكة؟" in sent[1]

@@ -85,6 +85,8 @@ _CURRENCY_NAMES = {
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٬٪", "01234567890123456789.,%")
 _NUMBER_RE = re.compile(r"-?\d+(?:[.,'’]\d+|\s\d{3}(?!\d))*|-?[.,]\d+")
 _THOUSAND_RE = re.compile(r"\s*k(?![a-z])", re.IGNORECASE)
+_MILLION_RE = re.compile(r"\s*(?:M(?![A-Za-z])|(?i:millions?|mn)(?![A-Za-z])|مليون|ملايين)")
+_BILLION_RE = re.compile(r"\s*(?:(?i:billions?|bn|milliards?)(?![A-Za-z])|مليار)")
 _ISO_DATE_RE = re.compile(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:T[\d:.Z+-]*)?$")
 _NUMERIC_DATE_RE = re.compile(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$")
 _NAMED_DATE_RE = re.compile(
@@ -154,6 +156,10 @@ def to_number(value: Any) -> Optional[float]:
         number = _parse_number(found[0][0])
         if number is not None and _THOUSAND_RE.match(text, found[0].end()):
             number *= 1000
+        elif number is not None and _MILLION_RE.match(text, found[0].end()):
+            number *= 1_000_000
+        elif number is not None and _BILLION_RE.match(text, found[0].end()):
+            number *= 1_000_000_000
         # "-$50": the sign stands before the currency.
         if number and number > 0 and re.match(r"-\s*\D", text):
             number = -number

@@ -1,3 +1,4 @@
+import { chatDrafts } from "../lib/chatDrafts.ts";
 import type { PinnedArtifact } from "@/api/artifactsClient";
 import { create } from "zustand";
 import {
@@ -17,6 +18,7 @@ import {
   fetchConversationMessages,
   importTemporaryConversation,
   fetchConversationDetail,
+  fetchModels as apiFetchModels,
   fetchModules as apiFetchModules,
   toggleModule as apiToggleModule,
   type ConversationDTO,
@@ -265,13 +267,21 @@ interface ChatState {
   selectedModel: string;
   profileName: string;
   profileLabel: string;
+  modelsError: string | null;
   isStreaming: boolean;
   isChangingBranch: boolean;
   isLoadingConversations: boolean;
+  /** False until the server has answered once: an empty list is only a guess. */
+  conversationsLoaded: boolean;
+  conversationsError: string | null;
+  /** The chat whose last change was undone because it could not be saved. */
+  failedChange: { title: string; deleting: boolean } | null;
+  dismissFailedChange: () => void;
 
   // Module state
   modules: ModuleInfo[];
   isLoadingModules: boolean;
+  modulesError: string | null;
 
   // Actions
   loadConversations: () => Promise<void>;
@@ -300,7 +310,7 @@ interface ChatState {
   loadMessages: (conversationId: string) => Promise<boolean>;
   /** Save a chat started while the server was unreachable. Returns its new id. */
   saveLocalConversation: (id: string) => Promise<string>;
-  loadConversationById: (id: string) => Promise<boolean>;
+  loadConversationById: (id: string, signal?: AbortSignal) => Promise<boolean>;
   addMessage: (
     conversationId: string,
     message: Omit<Message, "id" | "createdAt" | "isStreaming"> & {
@@ -327,9 +337,8 @@ interface ChatState {
   togglePinConversation: (id: string) => Promise<void>;
   toggleArchiveConversation: (id: string) => Promise<void>;
   setConversationTitle: (conversationId: string, title: string) => void;
-  setModels: (models: ModelOption[]) => void;
-  setProfileName: (name: string) => void;
-  setProfileLabel: (label: string) => void;
+  /** Loads the model list and hardware profile. Keeps the last ones on failure. */
+  loadModels: () => Promise<void>;
   setSelectedModel: (model: string) => void;
 
   // ── Block-based actions (replace the old toolCalls/thinking actions) ──
@@ -575,11 +584,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
   selectedModel: "default",
   profileName: "",
   profileLabel: "",
+  modelsError: null,
   isStreaming: false,
   isChangingBranch: false,
   isLoadingConversations: false,
+  conversationsLoaded: false,
+  conversationsError: null,
+  failedChange: null,
+  dismissFailedChange: () => set({ failedChange: null }),
   modules: [],
   isLoadingModules: false,
+  modulesError: null,
 
   conversationLimits: { active: 50, archived: 100 },
   hasMoreConversations: { active: false, archived: false },
@@ -635,10 +650,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
           archived: archivedDtos.length >= limits.archived,
         },
         isLoadingConversations: false,
+        conversationsLoaded: true,
+        conversationsError: null,
       }));
-    } catch {
+    } catch (error) {
       if (version === conversationLoadVersion)
-        set({ isLoadingConversations: false });
+        set({
+          isLoadingConversations: false,
+          conversationsError: (error as Error).message,
+        });
     }
   },
 
@@ -790,8 +810,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
   deleteConversation: async (id) => {
     const conv = get().conversations.find((c) => c.id === id);
     if (conv?.saving) return;
+    // The message box carries the text of an open unsaved chat to a new one.
+    const carried =
+      id.startsWith("local-") && get().activeConversationId === id;
     // Optimistically remove from local state
     set((s) => ({
+      failedChange: null,
       conversations: s.conversations.filter((c) => c.id !== id),
       // Always clear active when deleting the active conversation.
       // The Sidebar's handleDelete will navigate to "/" to match.
@@ -806,11 +830,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
     } else if (!(await apiDeleteConversation(id)) && conv) {
       // Still on the server: show it again instead of hiding it.
       set((s) => ({
+        failedChange: { title: conv.title, deleting: true },
         conversations: s.conversations.some((c) => c.id === id)
           ? s.conversations
           : [...s.conversations, conv],
       }));
+      return;
     }
+    if (!carried) chatDrafts.delete(id);
   },
 
   setActiveConversation: (id) => {
@@ -947,43 +974,42 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   /**
    * Load a conversation by ID from the backend (for direct URL access).
-   * Returns true if the conversation was found, false if not (404).
+   * Returns true if the conversation was found, false if it does not exist.
+   * Rejects when that could not be checked.
    */
-  loadConversationById: async (id: string) => {
-    try {
-      const detail = await fetchConversationDetail(id);
-      if (!detail) return false;
+  loadConversationById: async (id, signal) => {
+    const detail = await fetchConversationDetail(id, signal);
+    // The user has moved on: do not make this one active.
+    signal?.throwIfAborted();
+    if (!detail) return false;
 
-      const conv: Conversation = {
-        ...dtoToConversation(detail.conversation),
-        messages: detail.messages.map(dtoToMessage),
-      };
+    const conv: Conversation = {
+      ...dtoToConversation(detail.conversation),
+      messages: detail.messages.map(dtoToMessage),
+    };
 
-      set((s) => {
-        const exists = s.conversations.find((c) => c.id === conv.id);
-        if (exists) {
-          // Update messages on existing conversation (preserve if already loaded)
-          return {
-            conversations: s.conversations.map((c) =>
-              c.id === conv.id
-                ? c.messages.length > 0
-                  ? c // Keep existing messages if already loaded
-                  : { ...c, messages: conv.messages }
-                : c,
-            ),
-            activeConversationId: conv.id,
-          };
-        }
-        // Add new conversation to the list
+    set((s) => {
+      const exists = s.conversations.find((c) => c.id === conv.id);
+      if (exists) {
+        // Update messages on existing conversation (preserve if already loaded)
         return {
-          conversations: [conv, ...s.conversations],
+          conversations: s.conversations.map((c) =>
+            c.id === conv.id
+              ? c.messages.length > 0
+                ? c // Keep existing messages if already loaded
+                : { ...c, messages: conv.messages }
+              : c,
+          ),
           activeConversationId: conv.id,
         };
-      });
-      return true;
-    } catch {
-      return false;
-    }
+      }
+      // Add new conversation to the list
+      return {
+        conversations: [conv, ...s.conversations],
+        activeConversationId: conv.id,
+      };
+    });
+    return true;
   },
 
   addMessage: (conversationId, message) => {
@@ -1038,6 +1064,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!conv || conv.saving || conv.title === clean) return;
     // Optimistic local update
     set((s) => ({
+      failedChange: null,
       conversations: s.conversations.map((c) =>
         c.id === id ? { ...c, title: clean } : c,
       ),
@@ -1047,6 +1074,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!ok) {
       // Revert on failure
       set((s) => ({
+        failedChange: { title: conv.title, deleting: false },
         conversations: s.conversations.map((c) =>
           c.id === id ? { ...c, title: conv.title } : c,
         ),
@@ -1066,6 +1094,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     };
     // Optimistic local update (pin implies unarchive — mirrors the backend)
     set((s) => ({
+      failedChange: null,
       conversations: s.conversations.map((c) =>
         c.id === id
           ? {
@@ -1082,6 +1111,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!ok) {
       // Revert on failure
       set((s) => ({
+        failedChange: { title: conv.title, deleting: false },
         conversations: s.conversations.map((c) =>
           c.id === id ? { ...c, ...prev } : c,
         ),
@@ -1101,6 +1131,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     };
     // Optimistic local update (archive implies unpin — mirrors the backend)
     set((s) => ({
+      failedChange: null,
       conversations: s.conversations.map((c) =>
         c.id === id
           ? {
@@ -1117,6 +1148,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!ok) {
       // Revert on failure
       set((s) => ({
+        failedChange: { title: conv.title, deleting: false },
         conversations: s.conversations.map((c) =>
           c.id === id ? { ...c, ...prev } : c,
         ),
@@ -1446,9 +1478,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }));
   },
 
-  setModels: (models) => set({ models }),
-  setProfileName: (name) => set({ profileName: name }),
-  setProfileLabel: (label) => set({ profileLabel: label }),
+  loadModels: async () => {
+    try {
+      const { models, profile, label } = await apiFetchModels();
+      set({
+        models,
+        profileName: profile,
+        profileLabel: label,
+        modelsError: null,
+      });
+    } catch (error) {
+      set({ modelsError: (error as Error).message });
+    }
+  },
   setSelectedModel: (model) => set({ selectedModel: model }),
 
   /**
@@ -1527,9 +1569,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({ isLoadingModules: true });
     try {
       const modules = await apiFetchModules();
-      set({ modules, isLoadingModules: false });
-    } catch {
-      set({ isLoadingModules: false });
+      set({ modules, isLoadingModules: false, modulesError: null });
+    } catch (error) {
+      set({ isLoadingModules: false, modulesError: (error as Error).message });
     }
   },
   toggleModule: async (moduleName: string, enabled: boolean) => {
@@ -1548,9 +1590,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         ),
       }));
       // Also reload models to include/exclude module models
-      const { fetchModels: fm } = await import("@/api/client");
-      const { models } = await fm();
-      set({ models });
+      await get().loadModels();
       return true;
     }
     return false;

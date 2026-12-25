@@ -13,4 +13,4 @@ async def execute(sandbox, args: dict, progress=None) -> tuple[str, dict | None]
     result = await sandbox_host.call(
         "files", sandbox, {"path": args.get("path", "/workspace")}
     )
-    return json.dumps(result)[:40_000], None
+    return json.dumps(result, ensure_ascii=False)[:40_000], None

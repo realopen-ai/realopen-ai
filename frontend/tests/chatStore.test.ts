@@ -376,6 +376,26 @@ test("createConversation() prefers the backend and falls back to a local id", as
   }
 });
 
+test("a deleted chat takes its unsent message with it, unless deleting fails", async () => {
+  const { chatDrafts } = await import("../src/lib/chatDrafts.ts");
+  let works = false;
+  const mock = installFetch(() => jsonResponse({}, works ? 200 : 500));
+  try {
+    reset({ conversations: [conversation("a"), conversation("b")] });
+    chatDrafts.set("a", { input: "unsent", attachments: [] });
+    chatDrafts.set("b", { input: "other", attachments: [] });
+    await useChatStore.getState().deleteConversation("a");
+    assert.equal(chatDrafts.get("a")?.input, "unsent");
+    works = true;
+    await useChatStore.getState().deleteConversation("a");
+    assert.equal(chatDrafts.get("a"), undefined);
+    assert.equal(chatDrafts.get("b")?.input, "other");
+  } finally {
+    chatDrafts.delete("b");
+    mock.restore();
+  }
+});
+
 test("deleteConversation() removes optimistically and clears the active id", async () => {
   reset({
     conversations: [conversation("a"), conversation("b")],
@@ -501,6 +521,25 @@ test("setActiveConversation() lazily loads messages once", async () => {
     useChatStore.getState().setActiveConversation("c1");
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(fetches, 1);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("loadConversationById() rejects when the server fails or the user left", async () => {
+  reset({ conversations: [] });
+  let status = 503;
+  const mock = installFetch(() => jsonResponse({}, status));
+  const load = useChatStore.getState().loadConversationById;
+  try {
+    await assert.rejects(load("a"), /HTTP 503/);
+    status = 400;
+    assert.equal(await load("not-an-id"), false);
+    status = 404;
+    const left = new AbortController();
+    left.abort();
+    await assert.rejects(load("a", left.signal));
+    assert.equal(useChatStore.getState().conversations.length, 0);
   } finally {
     mock.restore();
   }
@@ -1519,6 +1558,64 @@ test("discarding a temporary chat drops its in-memory branches without importing
     assert.equal(useChatStore.getState().conversations.length, 0);
     assert.equal(useChatStore.getState().activeConversationId, null);
     assert.deepEqual(calls, ["/api/chat/temporary/temp/discard"]);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("a failed chat list is reported, keeps the chats and recovers", async () => {
+  const chat = { id: "kept", title: "Kept", messages: [], updatedAt: 1 };
+  useChatStore.setState({
+    conversations: [chat] as never,
+    conversationsLoaded: false,
+    conversationsError: null,
+  });
+  let down = true;
+  const mock = installFetch(() =>
+    down ? jsonResponse({}, 503) : jsonResponse({ conversations: [] }),
+  );
+  try {
+    await useChatStore.getState().loadConversations();
+    let state = useChatStore.getState();
+    assert.equal(state.conversationsError, "HTTP 503");
+    assert.equal(state.conversationsLoaded, false);
+    assert.equal(state.isLoadingConversations, false);
+    assert.equal(state.conversations.length, 1);
+
+    down = false;
+    await useChatStore.getState().loadConversations();
+    state = useChatStore.getState();
+    assert.equal(state.conversationsError, null);
+    assert.equal(state.conversationsLoaded, true);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("a chat change that could not be saved is undone and reported", async () => {
+  const store = useChatStore.getState();
+  let status = 503;
+  const mock = installFetch(() => jsonResponse({}, status));
+  try {
+    for (const [change, deleting] of [
+      [() => store.renameConversation("a", "New"), false],
+      [() => store.togglePinConversation("a"), false],
+      [() => store.toggleArchiveConversation("a"), false],
+      [() => store.deleteConversation("a"), true],
+    ] as const) {
+      reset({ conversations: [conversation("a", { title: "Tea" })] });
+      status = 503;
+      await change();
+      const { conversations, failedChange } = useChatStore.getState();
+      assert.deepEqual(failedChange, { title: "Tea", deleting });
+      assert.equal(conversations[0].title, "Tea");
+      assert.equal(conversations[0].pinned, false);
+      assert.equal(conversations[0].archived, false);
+
+      status = 200;
+      await change();
+      assert.equal(useChatStore.getState().failedChange, null);
+    }
   } finally {
     mock.restore();
   }

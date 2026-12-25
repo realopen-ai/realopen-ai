@@ -127,9 +127,12 @@ export const audioClient = {
       `/api/studio/audio/${encodeURIComponent(id)}/export?format=${format}`,
       { signal },
     );
-    const suggested = /filename="([a-z0-9.-]+)"/.exec(
-      response.headers.get("Content-Disposition") || "",
-    )?.[1];
+    // Names with other letters than a-z are sent encoded.
+    const [, plain, encoded] =
+      /filename(?:="([a-z0-9.-]+)"|\*=UTF-8''([\w.%-]+)$)/.exec(
+        response.headers.get("Content-Disposition") || "",
+      ) ?? [];
+    const suggested = encoded ? decodeURIComponent(encoded) : plain;
     return {
       blob: await response.blob(),
       filename: suggested || `speech.${format}`,

@@ -53,6 +53,7 @@ from app.services.patterns.utils import (
     _pick,
     fmt_num,
     to_number,
+    without_accents,
 )
 
 # Registry key — must match the pattern stanza in
@@ -115,11 +116,11 @@ def _clean_name(value: Any, limit: int) -> str:
 
 
 def _match_member(members: List[str], name: str) -> Optional[str]:
-    target = str(name or "").strip().lower()
+    target = without_accents(str(name or ""))
     if not target:
         return None
     for m in members:
-        if m.lower() == target:
+        if without_accents(m) == target:
             return m
     return None
 
@@ -163,8 +164,13 @@ def _normalize_expense(entry: Any, members: List[str]) -> Optional[dict]:
         for key, value in raw_shares.items():
             member = _match_member(members, str(key))
             n = to_number(value)
-            if member is None or n is None or n <= 0:
+            if n is None or n <= 0:
                 continue
+            if member is None:  # someone who shares the cost takes part
+                member = _clean_name(key, 40)
+                if not member or len(members) >= MAX_MEMBERS:
+                    continue
+                members.append(member)
             shares[member] = n
     if not shares:
         shares = {}

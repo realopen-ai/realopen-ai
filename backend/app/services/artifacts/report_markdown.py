@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from typing import Iterator, List, Optional
 
 from markdown_it import MarkdownIt
+from markdown_it.rules_block.table import escapedSplit
 from markdown_it.token import Token
 from markdown_it.tree import SyntaxTreeNode
 
@@ -22,6 +23,7 @@ _TASK_RE = re.compile(r"^\[([ xX])\]\s+")
 # Bold marks without their other half, but not the power in "2 ** 3".
 _UNCLOSED_RE = re.compile(r"\*\*(?=\S)|(?<=\S)\*\*")
 _REFERENCE_RE = re.compile(r"^\[\d+\]")
+_ADDRESS_RE = re.compile(r"""\bhttps?://[^\s<>"“”«»|\\^`{}]+""", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -66,6 +68,50 @@ def _clean_inline(children: List[Token]) -> List[Token]:
     return cleaned
 
 
+def _address_end(address: str) -> int:
+    """Length of an address without the punctuation of its sentence."""
+    end = len(address)
+    while end:
+        last = address[end - 1]
+        if last in ".,;:!?'’*_…،؛؟":
+            end -= 1
+        elif last in ")]" and address.count(last, 0, end) > address.count(
+            "(" if last == ")" else "[", 0, end
+        ):
+            end -= 1
+        else:
+            break
+    return end
+
+
+def _link_addresses(children: List[Token]) -> List[Token]:
+    """Make the web addresses typed as plain text clickable."""
+    linked: List[Token] = []
+    inside = 0
+    for token in children:
+        inside += {"link_open": 1, "link_close": -1}.get(token.type, 0)
+        if token.type != "text" or inside:
+            linked.append(token)
+            continue
+        text, start = token.content, 0
+        for match in _ADDRESS_RE.finditer(text):
+            address = match[0][: _address_end(match[0])]
+            if not address.partition("://")[2]:
+                continue
+            if match.start() > start:
+                linked.append(Token("text", "", 0, content=text[start : match.start()]))
+            href = {"href": _PARSER.normalizeLink(address)}
+            linked += [
+                Token("link_open", "a", 1, attrs=href),
+                Token("text", "", 0, content=address),
+                Token("link_close", "a", -1),
+            ]
+            start = match.start() + len(address)
+        if start < len(text):
+            linked.append(Token("text", "", 0, content=text[start:]) if start else token)
+    return linked
+
+
 def _slug(text: str, used: set) -> str:
     base = re.sub(r"[^\w]+", "-", text.casefold()).strip("-") or "section"
     slug, number = base, 1
@@ -76,10 +122,55 @@ def _slug(text: str, used: set) -> str:
     return slug
 
 
+def _cells(line: str) -> List[str]:
+    cells = escapedSplit(re.sub(r"^[\s>]*\|?", "", line).rstrip().removesuffix("|"))
+    while cells and not cells[-1].strip():
+        cells.pop()
+    return cells
+
+
+def _keep_all_cells(markdown: str) -> str:
+    """Widen tables whose rows have more cells than the header.
+
+    Markdown drops the extra cells. It also ends a cell at a "|" in `code`.
+    """
+    lines = markdown.split("\n")
+    tokens = _PARSER.parse(markdown)
+    for start, token in enumerate(tokens):
+        if token.type != "table_open" or not token.map:
+            continue
+        columns = 0
+        for cell in tokens[start:]:
+            if cell.type == "thead_close":
+                break
+            columns += cell.type == "th_open"
+        first, end = token.map
+        widest = columns
+        for number in range(first + 2, end):
+            width = len(_cells(lines[number]))
+            if width > columns:
+                escaped = re.sub(
+                    r"`[^`]+`",
+                    lambda code: re.sub(r"(?<!\\)\|", r"\\|", code[0]),
+                    lines[number],
+                )
+                if len(_cells(escaped)) <= columns:
+                    lines[number] = escaped
+                    continue
+            widest = max(widest, width)
+        if widest > columns:
+            for number, cell in ((first, " |"), (first + 1, "---|")):
+                line = lines[number].rstrip()
+                lines[number] = line + ("" if line.endswith("|") else "|") + cell * (
+                    widest - columns
+                )
+    return "\n".join(lines)
+
+
 def _tokens(markdown: str) -> List[Token]:
     tokens: List[Token] = []
     used: set = set()
-    for token in _PARSER.parse(markdown):
+    for token in _PARSER.parse(_keep_all_cells(markdown)):
         if token.type == "html_block":
             text = html.unescape(_TAG_RE.sub("", _BREAK_RE.sub("\n", token.content))).strip()
             if not text:
@@ -106,6 +197,7 @@ def _tokens(markdown: str) -> List[Token]:
                 if first.type == "text" and task:
                     box = "☐" if task[1] == " " else "☑"
                     first.content = f"{box} {first.content[task.end() :]}"
+            token.children = _link_addresses(token.children)
         tokens.append(token)
     return tokens
 

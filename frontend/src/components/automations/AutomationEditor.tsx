@@ -9,6 +9,8 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { formDraft, unsavedForms } from "@/lib/unsavedWork";
+import { useKeepDraft } from "@/lib/useKeepDraft";
 import { useT } from "@/store/settingsStore";
 
 const input =
@@ -33,6 +35,9 @@ function initialSettings(): AutomationSettings {
   };
 }
 
+export const automationDraftKey = (id?: string) => `automation:${id ?? "new"}`;
+
+/** Closing it by accident keeps what was typed; "Cancel" discards it. */
 export function AutomationEditor({
   automation,
   projects,
@@ -49,7 +54,7 @@ export function AutomationEditor({
   onSave: (settings: AutomationSettings) => void;
 }) {
   const t = useT();
-  const [draft, setDraft] = useState<AutomationSettings>(() =>
+  const [original] = useState<AutomationSettings>(() =>
     automation
       ? {
           name: automation.name,
@@ -61,6 +66,18 @@ export function AutomationEditor({
           timezone: automation.timezone,
         }
       : initialSettings(),
+  );
+  const key = automationDraftKey(automation?.id);
+  // The suggested date of a new automation moves: it is not a version.
+  const base = automation ? JSON.stringify(original) : "";
+  const [draft, setDraft] = useState<AutomationSettings>(
+    () => formDraft(key, base) ?? original,
+  );
+  useKeepDraft(
+    key,
+    base,
+    draft,
+    JSON.stringify(draft) !== JSON.stringify(original),
   );
   const missingProject =
     draft.project_id &&
@@ -205,7 +222,10 @@ export function AutomationEditor({
             type="button"
             variant="outline"
             disabled={busy}
-            onClick={onClose}
+            onClick={() => {
+              unsavedForms.delete(key);
+              onClose();
+            }}
           >
             {t("common.cancel")}
           </Button>

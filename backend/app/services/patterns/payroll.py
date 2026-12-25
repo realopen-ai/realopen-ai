@@ -156,7 +156,10 @@ def coerce_payroll_params(params: dict) -> dict:
         hours = to_number(
             _pick(entry, "hours", "hours_worked", "regular_hours", "work_hours")
         )
-        basis = _normalize_basis(_pick(entry, "pay_basis", "basis", "pay_type", "type"))
+        basis_word = str(_pick(entry, "pay_basis", "basis", "pay_type", "type") or "").lower()
+        basis = _normalize_basis(basis_word)
+        if basis is None and re.search(r"da(?:y|ily)|week|jour|semaine|hebdo|يوم|اسبوع|أسبوع", basis_word):
+            raise ValueError("pay per day or week does not fit this template")
         if basis is None:
             basis = "hourly" if hours is not None else "monthly"
         if basis == "hourly" and hours is None:

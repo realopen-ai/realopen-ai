@@ -17,6 +17,7 @@
  * makes it appear here without any frontend change.
  */
 
+import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -41,7 +42,7 @@ import {
 import { LoadError } from "@/components/ui/LoadError";
 import { useToolsStore } from "@/store/toolsStore";
 import { useAiStore } from "@/store/aiStore";
-import { useT } from "@/store/settingsStore";
+import { serverText, useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import type { ToolInfo } from "@/api/toolsClient";
 import { ModelSelect } from "@/components/settings/ModelSelect";
@@ -284,7 +285,7 @@ function ToolRow({ tool, onOpen }: { tool: ToolInfo; onOpen: () => void }) {
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2.5">
           <span className="truncate text-[13.5px] font-medium text-foreground">
-            {tool.display_name}
+            {serverText(`brain.tools.name.${tool.tool}`, tool.display_name)}
           </span>
           <StatusDot
             tone={tool.config.enabled ? "success" : "neutral"}
@@ -296,7 +297,7 @@ function ToolRow({ tool, onOpen }: { tool: ToolInfo; onOpen: () => void }) {
           />
         </span>
         <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-          {tool.description}
+          {serverText(`brain.tools.about.${tool.tool}`, tool.description)}
         </span>
       </span>
       <ChevronRight className="rtl:rotate-180 h-4 w-4 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-foreground" />
@@ -335,10 +336,10 @@ function ToolDetail({ tool, onBack }: { tool: ToolInfo; onBack: () => void }) {
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-foreground">
-              {tool.display_name}
+              {serverText(`brain.tools.name.${tool.tool}`, tool.display_name)}
             </h2>
             <p className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
-              {tool.description}
+              {serverText(`brain.tools.about.${tool.tool}`, tool.description)}
             </p>
           </div>
           {isSaving && (
@@ -351,7 +352,7 @@ function ToolDetail({ tool, onBack }: { tool: ToolInfo; onBack: () => void }) {
       <div className="space-y-9">
         {saveError && (
           <div className="rounded-lg bg-danger/10 px-3 py-2.5 text-[12.5px] text-danger">
-            {saveError}
+            {errorText(saveError)}
           </div>
         )}
 

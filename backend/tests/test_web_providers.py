@@ -47,7 +47,8 @@ async def test_provider_modules_run_concurrently_and_keep_interleaving(monkeypat
             if len(started) == len(order):
                 all_started.set()
             await asyncio.wait_for(all_started.wait(), 2)
-            return _name, [{"title": _name + str(i), "url": "https://example.org"} for i in (1, 2)]
+            titles = [_name + str(i) for i in (1, 2)]
+            return _name, [{"title": t, "url": f"https://example.org/{t}"} for t in titles]
 
         monkeypatch.setattr(getattr(search, name), "search_" + name, provider)
     monkeypatch.setattr(search, "_max_total_results", lambda: 8)

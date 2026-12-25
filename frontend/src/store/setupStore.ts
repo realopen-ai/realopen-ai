@@ -101,6 +101,8 @@ interface SetupState {
 
   // Error state
   error: string | null;
+  /** Why the status, hardware, profiles or modules could not be loaded. */
+  loadError: string | null;
 
   // Actions
   checkSetupStatus: () => Promise<boolean>;
@@ -164,34 +166,34 @@ export const useSetupStore = create<SetupState>((set, get) => ({
   isPulling: false,
   pullProgress: { ...initialPullProgress },
   error: null,
+  loadError: null,
 
   checkSetupStatus: async () => {
-    set({ isChecking: true });
+    set({ isChecking: true, loadError: null });
     try {
       const status = await fetchSetupStatus();
       set({ setupComplete: status.setup_complete, isChecking: false });
       return status.setup_complete;
-    } catch {
-      set({ isChecking: false });
+    } catch (error) {
+      set({ isChecking: false, loadError: (error as Error).message });
       return false;
     }
   },
 
   loadHardwareInfo: async () => {
-    set({ isLoadingHardware: true });
+    set({ isLoadingHardware: true, loadError: null });
     try {
       const info = await fetchHardwareInfo();
-      if (info) {
-        set({
-          hardwareInfo: info,
-          selectedProfile: info.recommended_profile,
-          isLoadingHardware: false,
-        });
-      } else {
-        set({ isLoadingHardware: false });
-      }
-    } catch {
-      set({ isLoadingHardware: false });
+      set((s) => ({
+        hardwareInfo: info,
+        // Checking again keeps the profile the user picked.
+        selectedProfile: s.hardwareInfo
+          ? s.selectedProfile
+          : info.recommended_profile,
+        isLoadingHardware: false,
+      }));
+    } catch (error) {
+      set({ isLoadingHardware: false, loadError: (error as Error).message });
     }
   },
 
@@ -199,13 +201,9 @@ export const useSetupStore = create<SetupState>((set, get) => ({
     set({ isLoadingProfiles: true });
     try {
       const profiles = await fetchSetupProfiles();
-      if (profiles) {
-        set({ profiles, isLoadingProfiles: false });
-      } else {
-        set({ isLoadingProfiles: false });
-      }
-    } catch {
-      set({ isLoadingProfiles: false });
+      set({ profiles, isLoadingProfiles: false });
+    } catch (error) {
+      set({ isLoadingProfiles: false, loadError: (error as Error).message });
     }
   },
 
@@ -213,15 +211,11 @@ export const useSetupStore = create<SetupState>((set, get) => ({
     set({ isLoadingModules: true });
     try {
       const modules = await fetchSetupModules();
-      if (modules) {
-        // Auto-enable required modules
-        const enabled = modules.filter((m) => m.required).map((m) => m.name);
-        set({ modules, enabledModules: enabled, isLoadingModules: false });
-      } else {
-        set({ isLoadingModules: false });
-      }
-    } catch {
-      set({ isLoadingModules: false });
+      // Auto-enable required modules
+      const enabled = modules.filter((m) => m.required).map((m) => m.name);
+      set({ modules, enabledModules: enabled, isLoadingModules: false });
+    } catch (error) {
+      set({ isLoadingModules: false, loadError: (error as Error).message });
     }
   },
 

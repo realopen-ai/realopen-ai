@@ -18,8 +18,10 @@ import {
   Sparkles,
   SquarePen,
   type LucideIcon,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LoadError } from "@/components/ui/LoadError";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
@@ -144,6 +146,11 @@ export function Sidebar() {
   const conversations = useChatStore((s) => s.conversations);
   const hasMore = useChatStore((s) => s.hasMoreConversations);
   const loadingConversations = useChatStore((s) => s.isLoadingConversations);
+  const conversationsLoaded = useChatStore((s) => s.conversationsLoaded);
+  const conversationsError = useChatStore((s) => s.conversationsError);
+  const loadConversations = useChatStore((s) => s.loadConversations);
+  const failedChange = useChatStore((s) => s.failedChange);
+  const dismissFailedChange = useChatStore((s) => s.dismissFailedChange);
   const loadMoreConversations = useChatStore((s) => s.loadMoreConversations);
   const deleteConversation = useChatStore((s) => s.deleteConversation);
   const profileLabel = useChatStore((s) => s.profileLabel);
@@ -497,7 +504,36 @@ export function Sidebar() {
         {/* Conversation list */}
         <ScrollArea className="min-h-0 flex-1 px-2">
           <div className="space-y-0.5 py-1 pb-2">
-            {activeConversations.length === 0 && (
+            {conversationsError && (
+              <LoadError
+                error={conversationsError}
+                onRetry={loadConversations}
+              />
+            )}
+            {failedChange && (
+              <div
+                role="alert"
+                className="my-2 flex items-start gap-2 rounded-xl border border-danger/25 bg-danger/5 px-3 py-2.5 text-[12.5px] text-danger"
+              >
+                <span className="min-w-0 flex-1 break-words">
+                  {t(
+                    failedChange.deleting
+                      ? "sidebar.deleteFailed"
+                      : "sidebar.changeFailed",
+                    { title: failedChange.title },
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={dismissFailedChange}
+                  aria-label={t("sidebar.dismiss")}
+                  className="shrink-0 rounded-md p-0.5 hover:bg-danger/10"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            )}
+            {conversationsLoaded && activeConversations.length === 0 && (
               <div className="flex flex-col items-center justify-center py-12 text-center">
                 <MessageSquare className="mb-2 size-5 text-muted-foreground/70" />
                 <p className="text-[12.5px] text-muted-foreground/70">
