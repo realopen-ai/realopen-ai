@@ -99,3 +99,26 @@ def test_srt_and_webvtt_escape_markup_and_use_correct_timestamps():
     with pytest.raises(ValueError):
         service.export([], 5, "srt")
     assert service.timestamp(3600.001, ",") == "01:00:00,001"
+
+
+def test_srt_keeps_the_text_as_it_is_and_can_be_imported_again():
+    from app.services.video import captions
+
+    text = "Q&A: 3 < 4, 5 > 2, <b> & </b>"
+    srt = service.export([cue(0, 2, text)], 2, "srt")
+    assert "Q&A: 3 < 4, 5 > 2," in srt and "&amp;" not in srt
+    # Players would hide "<b>" as a style.
+    assert "<b>" not in srt and "</b>" not in srt
+    assert captions.import_cues(srt.encode())[0]["text"] == text
+    vtt = service.export([cue(0, 2, text)], 2, "vtt")
+    assert captions.import_cues(vtt.encode())[0]["text"] == text
+
+
+def test_an_arabic_question_ends_a_subtitle():
+    words = [
+        {"start": 0, "end": 0.4, "text": "كيف"},
+        {"start": 0.4, "end": 0.8, "text": "الحال"},
+        {"start": 0.9, "end": 1.4, "text": "بخير"},
+    ]
+    cues = service.aligned_cues(words, "كيف الحال؟ بخير", 0, 2)
+    assert [item["text"] for item in cues] == ["كيف الحال؟", "بخير"]

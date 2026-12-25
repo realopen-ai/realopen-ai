@@ -8,6 +8,7 @@ import tempfile
 from functools import lru_cache
 from pathlib import Path
 
+from app.services.download_names import media_stem
 from app.services.media import studio_audio, ffmpeg as media_ffmpeg
 
 FORMATS = {
@@ -76,9 +77,7 @@ def capabilities():
 
 
 def filename(text, ident, format):
-    # ASCII attachment names avoid header injection and platform-specific paths.
-    title = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:60].rstrip("-")
-    return f"{title or 'speech'}-{str(ident)[:8]}.{format}"
+    return f"{media_stem(text) or 'speech'}-{str(ident)[:8]}.{format}"
 
 
 async def export(ident, format):
