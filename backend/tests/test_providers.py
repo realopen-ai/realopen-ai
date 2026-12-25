@@ -149,6 +149,15 @@ async def test_groq_key_validation_rejected(ollama_up, tmp_state):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("status, accepted", [(429, True), (503, False)])
+async def test_a_busy_groq_does_not_blame_the_key(monkeypatch, status, accepted):
+    _install_transport(monkeypatch, lambda request: httpx.Response(status, json={}))
+    ok, detail = await providers.test_groq_key("gsk_validkey123456789")
+    assert ok is accepted
+    assert accepted or detail.startswith("Cannot reach Groq")
+
+
+@pytest.mark.asyncio
 async def test_groq_key_validation_empty():
     ok, _ = await providers.test_groq_key("")
     assert not ok
