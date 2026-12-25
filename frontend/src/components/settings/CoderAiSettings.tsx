@@ -93,7 +93,6 @@ export function CoderAiSettings() {
               <span className="flex items-center gap-2 font-medium">
                 <input
                   type="checkbox"
-                  className="accent-primary"
                   checked={draft.thinking}
                   onChange={(e) => {
                     setDraft({ ...draft, thinking: e.target.checked });

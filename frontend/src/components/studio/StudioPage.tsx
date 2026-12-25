@@ -1224,7 +1224,6 @@ function CreateImages({
                     {sourceUrl && (
                       <label className="flex items-center gap-2 text-xs text-foreground">
                         <input
-                          className="accent-primary"
                           type="checkbox"
                           checked={draft.inpaint}
                           disabled={!model?.inpainting}
@@ -1511,7 +1510,6 @@ function CreateImages({
                   </label>
                   <label className="flex items-center gap-2 text-[11px] text-foreground">
                     <input
-                      className="accent-primary"
                       type="checkbox"
                       checked={draft.random}
                       onChange={(event) =>

@@ -104,7 +104,6 @@ export function ConversationPicker({
               <input
                 type="radio"
                 name="document-conversation"
-                className="accent-primary"
                 checked={chat.id === value}
                 disabled={disabled}
                 onChange={() => onChange(chat.id)}

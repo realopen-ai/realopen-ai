@@ -163,7 +163,7 @@ export function AdvancedAiSettings() {
                   onChange={(e) =>
                     update("history_compaction", e.target.checked)
                   }
-                  className="mt-0.5 h-4 w-4 accent-primary"
+                  className="mt-0.5 h-4 w-4"
                 />
                 <span>
                   <span className="block font-medium text-foreground">

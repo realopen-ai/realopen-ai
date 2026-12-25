@@ -397,7 +397,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
             >
               <input
                 type="checkbox"
-                className="mt-1 accent-primary"
+                className="mt-0.5"
                 aria-label={t("notebooks.selectSource", {
                   title: source.title,
                 })}

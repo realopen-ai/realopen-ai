@@ -161,7 +161,7 @@ export function TrimControls({
         {t("studio.trim.title")}
         <input
           id={id}
-          className="ms-auto accent-primary"
+          className="ms-auto"
           type="checkbox"
           checked={enabled}
           onChange={(event) => {
