@@ -19,7 +19,7 @@ import {
 } from "@/lib/audioQueue";
 import { AudioQueuePanel } from "./AudioQueuePanel";
 import { Button } from "@/components/ui/button";
-import { SegmentedControl } from "@/components/ui/primitives";
+import { SegmentedControl, StatusDot } from "@/components/ui/primitives";
 import {
   studioColumns,
   StudioEmpty,
@@ -33,6 +33,16 @@ import {
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
+
+function SpeechStatus({ ready }: { ready: boolean }) {
+  const t = useT();
+  return (
+    <StatusDot
+      tone={ready ? "success" : "neutral"}
+      label={t(ready ? "studio.audioReady" : "studio.audioUnavailable")}
+    />
+  );
+}
 
 function SpeechStudio({
   active: pageActive = true,
@@ -193,7 +203,7 @@ function SpeechStudio({
         label={t("studio.view")}
         value={mobileView}
         onChange={setMobileView}
-        aside={t(ready ? "studio.audioReady" : "studio.audioUnavailable")}
+        aside={<SpeechStatus ready={ready} />}
         options={(["create", "results"] as const).map((value) => ({
           value,
           label: t(`studio.${value}`),
@@ -505,11 +515,7 @@ export function AudioStudio({ active = true }: { active?: boolean }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <StudioToolbar
-        aside={
-          !transcribing &&
-          !enhancing &&
-          t(ready ? "studio.audioReady" : "studio.audioUnavailable")
-        }
+        aside={!transcribing && !enhancing && <SpeechStatus ready={ready} />}
       >
         <SegmentedControl
           className="scrollbar-none overflow-x-auto"
