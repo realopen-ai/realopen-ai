@@ -367,3 +367,42 @@ def test_long_lists_and_tables_continue_beside_themselves(tmp_path):
     assert [*cells[0][1:], *cells[1][1:]] == [f"Row {n}" for n in range(30)]
     for shape in tables:
         assert shape.top + sum(row.height for row in shape.table.rows) <= Inches(6.95)
+
+
+def test_footnotes_are_raised_and_shown_on_their_slide(tmp_path):
+    markdown = (
+        f"{COVER}# Costs\n- Seats cost 5 euros[^1][^b]\n- Second `[^1]`\n\n"
+        "[^1]: Company reports.\n[^b]: Our **own**\n    estimate.\n---\n"
+        "# Growth\n- Up[^late]\n- Not a note[^9]\n---\n# Thank you\n\n[^late]: Written last.\n"
+    )
+    _, costs, growth, end = _parse_slides(markdown)
+    assert costs.bullets == ["Seats cost 5 euros¹, ²", "Second [^1]"]
+    assert costs.footnotes == ["¹ Company reports.", "² Our own estimate."]
+    assert growth.bullets == ["Up³", "Not a note[^9]"]
+    assert growth.footnotes == ["³ Written last."]
+    assert not end.has_content and not end.footnotes
+
+    deck = draw(tmp_path, markdown)
+    assert "¹ Company reports.   ² Our own estimate." in texts(deck.slides[1])
+    assert "³ Written last." in texts(deck.slides[2])
+
+
+def test_footnotes_without_a_slide_of_their_own_stay_visible(tmp_path):
+    sources = _parse_slides("# A\n- Up[^1]\n---\n# Sources\n[^1]: Reports\n[^2]: Unused")
+    assert sources[0].footnotes == [] and sources[1].bullets == ["[1] Reports", "[2] Unused"]
+    (alone,) = _parse_slides("# A\n- Up\n\n[^1]: Nothing points here")
+    assert alone.footnotes == ["¹ Nothing points here"]
+    # Too long for the small line: whole in the speaker notes.
+    long = "many words " * 60
+    deck = draw(tmp_path, f"{COVER}# A\n- Up[^1]\n\n> Say this\n\n[^1]: {long}")
+    notes = deck.slides[1].notes_slide.notes_text_frame.text
+    assert notes.startswith("Say this") and long.strip() in notes
+    assert "…" in texts(deck.slides[1])
+
+
+@pytest.mark.parametrize("formula", ["$$x_i = 100$$", "$$\nx_i\n= 100\n$$", "\\[\nx_i = 100\n\\]"])
+def test_formulas_on_their_own_lines_are_text(formula):
+    (slide,) = _parse_slides(f"# A\n- One\n\n{formula}\n\n- Two")
+    assert slide.bullets == ["One", "xᵢ = 100", "Two"]
+    (code,) = _parse_slides(f"# A\n```\n{formula}\n[^1]: x\n```")
+    assert code.code == [f"{formula}\n[^1]: x"]

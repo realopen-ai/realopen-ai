@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from app.services.artifacts.report_markdown import inline_text
+from app.services.artifacts.report_math import script_text
 
 # ── Text sanitization — the LLM-output repair killer ─────────────────
 #
@@ -81,6 +82,8 @@ class Slide:
     columns: list[tuple[str, list[str]]] = field(default_factory=list)
     tables: list[list[list[str]]] = field(default_factory=list)
     code: list[str] = field(default_factory=list)
+    # "¹ Source" for the marks in the text above.
+    footnotes: list[str] = field(default_factory=list)
 
     @property
     def has_visuals(self) -> bool:
@@ -101,6 +104,7 @@ class Slide:
             *self.bullets,
             *(text for heading, items in self.columns for text in (heading, *items)),
             *(cell for table in self.tables for row in table for cell in row),
+            *self.footnotes,
             *self.code,
         ]
 
@@ -301,13 +305,141 @@ def split_slides(markdown: str) -> list[str]:
     return parts
 
 
+_NOTE_MARK_RE = re.compile(r"\[\^([^\]\s]+)\](?!:)")
+_NOTE_RE = re.compile(r"^(?:[-*+]\s+)?\[\^([^\]\s]+)\]:\s*(.*)$")
+_MATH_CLOSING = {"$$": "$$", r"\[": r"\]"}
+
+
+def _join_formula(lines: list[str], start: int) -> int:
+    """The last line of a formula that opens on line *start* and is closed further down."""
+    opening = lines[start].strip()[:2]
+    closing = _MATH_CLOSING.get(opening)
+    if not closing or closing in lines[start].strip()[2:]:
+        return start
+    for number in range(start + 1, len(lines)):
+        if not lines[number].strip():
+            break
+        if closing in lines[number]:
+            return number
+    return start
+
+
+def _read_lines(raw: str) -> tuple[list[tuple[str, bool]], list[tuple[str, str]]]:
+    """The (line, is code) of a slide and its (label, text) footnotes, taken apart."""
+    source = raw.split("\n")
+    lines: list[tuple[str, bool]] = []
+    notes: list[tuple[str, str]] = []
+    fence, in_note, number = "", False, 0
+    while number < len(source):
+        line = source[number]
+        text = line.strip()
+        number += 1
+        if text.startswith(fence or ("```", "~~~")):
+            fence = "" if fence else text[:3]
+            lines.append((line, True))
+            in_note = False
+        elif fence:
+            lines.append((line, True))
+        elif note := _NOTE_RE.match(text):
+            notes.append((note[1], note[2]))
+            in_note = True
+        elif in_note and text and line[0].isspace() and not _MARKER_RE.match(text):
+            notes[-1] = (notes[-1][0], f"{notes[-1][1]} {text}".strip())
+        else:
+            in_note = False
+            end = _join_formula(source, number - 1)
+            if end >= number:
+                line = " ".join([line.rstrip(), *map(str.strip, source[number : end + 1])])
+                number = end + 1
+            lines.append((line, False))
+    return lines, notes
+
+
+def _place_footnotes(raw_slides: list[str]) -> list[tuple[str, list[str]]]:
+    """Each slide with raised numbers for its footnote marks, and the notes to show on it."""
+    read = [_read_lines(raw) for raw in raw_slides]
+    found = [(label, text, home) for home, (_, notes) in enumerate(read) for label, text in notes]
+    labels = list(dict.fromkeys(label for label, _, _ in found))
+    numbers = {label: int(label) for label in labels if re.fullmatch(r"[0-9]{1,3}", label)}
+    for label in labels:
+        if label not in numbers:
+            numbers[label] = max(numbers.values(), default=0) + 1
+
+    def raise_marks(line: str) -> str:
+        parts = re.split(r"(`[^`]+`)", line)
+        for position in range(0, len(parts), 2):
+            # "[^1][^2]" is not note 12, and "$x^2$[^1]" is not a power of 21.
+            part = re.sub(r"(?<=\])(?=\[\^[^\]\s]+\])", ", ", parts[position])
+            part = re.sub(r"(?<=\$)(?=\[\^)", " ", part)
+            if any(mark in numbers for mark in _NOTE_MARK_RE.findall(part)):
+                parts[position] = _NOTE_MARK_RE.sub(
+                    lambda mark: script_text(str(numbers[mark[1]]), "sup")
+                    if mark[1] in numbers
+                    else mark[0],
+                    part,
+                )
+        return "".join(parts)
+
+    marked = [
+        list(
+            dict.fromkeys(
+                label
+                for line, is_code in lines
+                if not is_code
+                for label in _NOTE_MARK_RE.findall(re.sub(r"`[^`]+`", "", line))
+                if label in numbers
+            )
+        )
+        for lines, _ in read
+    ]
+    # Notes under "Sources", or with nothing else on their slide, are its list.
+    listed = set()
+    for home, (lines, _) in enumerate(read):
+        texts = [line.strip() for line, _ in lines if line.strip()]
+        title = _plain(texts[0].lstrip("# ")) if texts else ""
+        if not texts or _SOURCES_RE.match(title):
+            listed.add(home)
+
+    shown: list[list[tuple[str, str]]] = [[] for _ in read]
+    used = set()
+    for index, wanted in enumerate(marked):
+        for label in wanted:
+            # Slides may each start again at 1: take the note on this slide, or the next.
+            same = [note for note in found if note[0] == label]
+            note = next((note for note in same if note[2] >= index), same[-1])
+            used.add(note)
+            if note[2] not in listed:
+                shown[index].append(note[:2])
+    result = []
+    for index, (lines, notes) in enumerate(read):
+        body = [line if is_code else raise_marks(line) for line, is_code in lines]
+        # Nothing points to these, but they are not lost.
+        rest = [note for note in notes if (*note, index) not in used]
+        if index in listed:
+            body += [f"- [{numbers[label]}] {text}" for label, text in notes]
+        elif all(is_code is False and (not line.strip() or line.lstrip().startswith("#")) for line, is_code in lines):
+            body += [f"- [{numbers[label]}] {text}" for label, text in rest]
+        else:
+            shown[index] += [note for note in rest if note not in shown[index]]
+        footnotes = [
+            f"{script_text(str(numbers[label]), 'sup')} {_plain(raise_marks(text))}"
+            for label, text in shown[index]
+        ]
+        result.append(("\n".join(body), footnotes))
+    return result
+
+
 # The longest single text that a cover shows below its title.
 COVER_TEXT = 320
 
 
 def _parse_slides(markdown_content: str) -> list[Slide]:
     raw_slides = split_slides(markdown_content)
-    slides = [_parse_slide(raw.strip()) for raw in raw_slides if raw.strip()]
+    slides = []
+    for raw, footnotes in _place_footnotes([raw.strip() for raw in raw_slides if raw.strip()]):
+        slide = _parse_slide(raw.strip())
+        slide.footnotes = footnotes
+        slides.append(slide)
     slides = [slide for slide in slides if slide.title or slide.has_content or slide.notes]
 
     # A paragraph is hard to read on a slide: show its sentences as a list.
@@ -348,7 +480,10 @@ def _is_sources_slide(slide: Slide) -> bool:
 
 def _deck_end(slides: list[Slide]) -> int:
     """Number of slides up to the closing one: a sources slide may follow it."""
-    return len(slides) - bool(slides and _is_sources_slide(slides[-1]))
+    end = len(slides)
+    while end and _is_sources_slide(slides[end - 1]):  # A long one takes several slides.
+        end -= 1
+    return end
 
 
 def _is_closing_slide(slide: Slide, index: int, total: int) -> bool:

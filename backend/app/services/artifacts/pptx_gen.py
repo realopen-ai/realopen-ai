@@ -1005,6 +1005,8 @@ async def _vary_plain_deck(parts: list[str], model: Optional[str]) -> list[str]:
             if 2 <= len(slides[index].bullets) <= 6
             # Cards and tables have no place for sub-points.
             and not slides[index].has_sub_points
+            # Their marks and notes would no longer match.
+            and not slides[index].footnotes
             # "Source: ..." would get a second label.
             and not any(re.match(r"[^:]{2,32}:\s", text) for text in slides[index].bullets)
         ),

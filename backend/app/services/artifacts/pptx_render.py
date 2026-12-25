@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Optional
 
@@ -1123,6 +1123,28 @@ def _draw_footer(slide, theme: ThemeSpec, topic: str, page: int, total: int) -> 
     )
 
 
+def _draw_footnotes(slide, sd: Slide, theme: ThemeSpec, x: float, width: float) -> str:
+    """Small notes above the footer. Returns them when they are too long to show whole."""
+    texts = [text for text in map(_sanitize_text, sd.footnotes) if text]
+    if not texts:
+        return ""
+    place = Area(x, 6.52, width, 0.4)
+    sizes = (10, 9, 8)
+    lines, whole = ["   ".join(texts)], ""
+    if _text_height(lines, sizes[-1], width) > place.h:
+        whole = "\n".join(texts)
+        room = int(2 * width / (0.6 * sizes[-1] / 72) / len(texts)) - 4
+        lines = [
+            "   ".join(text if len(text) <= room else f"{text[:room].rstrip()}…" for text in texts)
+        ]
+    size = _fit(lines, width, place.h, sizes)
+    _add_text(
+        slide, *place.emu(), lines[0], size=size, color=theme.muted, font=theme.body_font,
+        anchor="bottom",
+    )
+    return whole
+
+
 def _set_notes(slide, notes: str) -> None:
     """Speaker notes via the supported high-level API."""
     notes = _sanitize_text(notes)
@@ -1217,6 +1239,8 @@ def _render_deck(
     total = len(slides)
     end = _deck_end(slides)
     deck_name = _sanitize_text(slides[0].title) if slides else ""
+    if slides and slides[0].footnotes:
+        deck_name = deck_name.rstrip("⁰¹²³⁴⁵⁶⁷⁸⁹, ")
     right_to_left = _reads_right_to_left(slides)
     section_no = 0
     section = ""
@@ -1241,10 +1265,19 @@ def _render_deck(
             _draw_content_slide(slide, sd, theme, section=section, closing=closing)
             page_theme = theme.inverted() if closing and not sd.has_visuals else theme
             _draw_footer(slide, page_theme, deck_name or topic, i + 1, total)
+        # Beside the panel or the art of a slide that has one.
+        shapes = slide.shapes
+        panel = len(shapes) > 0 and shapes[0].left == 0 and shapes[0].width == Inches(4.7)
+        cover = i == 0 and short and not sd.has_visuals
+        x, width = (5.4, 7.1) if panel else (0.8, 7.0) if cover else (0.8, 11.73)
+        colors = theme.inverted() if cover or closing and not sd.has_visuals else theme
+        if sd.is_section and not sd.has_content:
+            colors = replace(theme, muted=_readable(theme.on_accent, theme.accent))
+        too_long = _draw_footnotes(slide, sd, colors, x, width)
         if right_to_left:
             _mirror(slide)
-        if sd.notes:
-            _set_notes(slide, sd.notes)
+        if sd.notes or too_long:
+            _set_notes(slide, "\n".join(filter(None, [sd.notes, too_long])))
 
     # Atomic-ish save: write to a sibling temp file, then move over.
     tmp = output_path.with_suffix(output_path.suffix + ".tmp")
