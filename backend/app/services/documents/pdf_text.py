@@ -201,8 +201,8 @@ def _find_tables(plumber_page: Any) -> List[_Table]:
     ]
 
 
-def pdf_pages(buf: bytes) -> List[str]:
-    """The text of each page. A page that cannot be read is empty."""
+def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
+    """The text of each page, or of the first *limit*. A page that cannot be read is empty."""
     import pdfplumber
     import pypdfium2
 
@@ -211,7 +211,7 @@ def pdf_pages(buf: bytes) -> List[str]:
         document = pypdfium2.PdfDocument(buf)
         try:
             contents = []
-            for number in range(len(document)):
+            for number in range(min(len(document), limit or len(document))):
                 try:
                     page = document[number]
                     text_page = page.get_textpage()
