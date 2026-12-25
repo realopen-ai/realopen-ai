@@ -1,12 +1,16 @@
 """Numbers of a request must reach the workbook as they were given."""
 
 import pytest
+from openpyxl import load_workbook
 
 from app.services.artifacts import excel_gen, excel_recalc
 from app.services.artifacts.excel_translate import english_choices, translate_template
 from app.services.documents import libreoffice
 from app.services.patterns import (
     PATTERN_BUILDERS,
+    budget,
+    cashflow_forecast,
+    expense_split,
     gradebook,
     invoice,
     net_worth,
@@ -17,6 +21,7 @@ from app.services.patterns import (
     timesheet,
     workout_log,
 )
+from app.services.patterns.utils import to_number
 
 
 def test_debts_with_a_minus_sign_are_still_owed():
@@ -136,6 +141,63 @@ def test_usual_cycles_keep_the_simple_formula():
     assert '"every' not in str(sheet["tables"])
 
 
+def test_costs_with_a_minus_sign_are_still_costs():
+    params = {
+        "monthly_income": [{"source": "Sales", "amount": 2000}],
+        "monthly_expenses": [{"category": "Rent", "amount": -800}, ["Food", "-1 200,50 €"]],
+    }
+    forecast = cashflow_forecast.coerce_cashflow_forecast_params(params)
+    assert forecast["monthly_expenses"] == [("Rent", 800), ("Food", 1200.5)]
+    spec = budget.build_budget_spec({"expenses": params["monthly_expenses"]})
+    rows = [row for table in spec["sheets"][0]["tables"] for row in table["rows"]]
+    assert [row[:2] for row in rows if row[0] in ("Rent", "Food")] == [
+        ["Rent", 800],
+        ["Food", 1200.5],
+    ]
+
+
+@pytest.mark.parametrize(
+    "month,index,months",
+    [(3, 3, 12), (15, 15, 15), ("2027-03", 3, 12), ("2028-02-10", 14, 14), (None, 1, 12)],
+)
+def test_one_off_items_stay_in_their_month(month, index, months):
+    params = {
+        "start_month": "2027-01",
+        "extra_items": [{"month": month, "description": "Van", "amount": 100}],
+    }
+    forecast = cashflow_forecast.coerce_cashflow_forecast_params(params)
+    assert forecast["extra_items"] == [(index, "Van", 100, "out")]
+    assert forecast["months"] == months
+
+
+def test_everyone_who_shares_a_cost_is_counted():
+    expense = {"description": "Taxi", "amount": 60, "paid_by": "zoe"}
+    params = {"members": ["Zoé", "Ali"], "expenses": [{**expense, "shares": {"Ali": 1, "Sam": 1}}]}
+    split = expense_split.coerce_expense_split_params(params)
+    assert split["members"] == ["Zoé", "Ali", "Sam"]
+    balances = expense_split.compute_balances(split["members"], split["expenses"])
+    assert balances == {"Zoé": 60, "Ali": -30, "Sam": -30}
+
+
+@pytest.mark.parametrize(
+    "text,number",
+    [
+        ("1.2M", 1_200_000),
+        ("1,2 M€", 1_200_000),
+        ("3 millions MAD", 3_000_000),
+        ("$2 billion", 2_000_000_000),
+        ("1,5 milliard", 1_500_000_000),
+        ("3 مليون درهم", 3_000_000),
+        ("200k", 200_000),
+        ("500 MAD", 500),
+        ("5 m", 5),
+        ("12 mois", 12),
+    ],
+)
+def test_large_numbers(text, number):
+    assert to_number(text) == number
+
+
 @pytest.mark.parametrize(
     "word,cycle,monthly,yearly",
     [
@@ -187,3 +249,14 @@ def test_invoice_discounts(discount, expected):
     percent, amount = expected
     blocks = str(sheet["text_blocks"])
     assert (f"{amount}" in blocks) and ("%" in blocks) is percent
+
+
+def test_arabic_sheets_without_a_table_open_from_the_right(tmp_path):
+    def sheet(name, title):
+        return {"name": name, "text_blocks": [{"cell": "A1", "text": title}], "tables": []}
+
+    sheets = [sheet("A", "محفظة استثمارية"), sheet("B", "Investment Portfolio")]
+    path = tmp_path / "book.xlsx"
+    excel_gen._build_xlsx(excel_gen._normalize_spec({"filename": "a.xlsx", "sheets": sheets}), path)
+    views = [bool(ws.sheet_view.rightToLeft) for ws in load_workbook(path).worksheets]
+    assert views == [True, False]
