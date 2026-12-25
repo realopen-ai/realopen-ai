@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import { useMemoryStore } from "@/store/memoryStore";
 import { serverText, useT } from "@/store/settingsStore";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -29,35 +28,6 @@ import { EmptyState, FilterChip } from "@/components/ui/primitives";
 import { LoadError } from "@/components/ui/LoadError";
 import { formatRelative } from "@/lib/format";
 import type { MemoryItem } from "@/api/memoryClient";
-
-// ─── Category Colors ────────────────────────────────────────────
-
-const categoryColors: Record<string, { bg: string; text: string }> = {
-  identity: {
-    bg: "bg-blue-500/10",
-    text: "text-blue-600 dark:text-blue-400",
-  },
-  preference: {
-    bg: "bg-purple-500/10",
-    text: "text-purple-600 dark:text-purple-400",
-  },
-  fact: {
-    bg: "bg-secondary",
-    text: "text-muted-foreground",
-  },
-  contact: {
-    bg: "bg-emerald-500/10",
-    text: "text-emerald-600 dark:text-emerald-400",
-  },
-  project: {
-    bg: "bg-amber-500/10",
-    text: "text-amber-700 dark:text-amber-400",
-  },
-  goal: {
-    bg: "bg-pink-500/10",
-    text: "text-pink-600 dark:text-pink-400",
-  },
-};
 
 const categoryList = [
   "identity",
@@ -119,15 +89,8 @@ function SourceIcon({
 // ─── Category Badge ──────────────────────────────────────────────
 
 function CategoryBadge({ category }: { category: string }) {
-  const colors = categoryColors[category] ?? categoryColors.fact;
   return (
-    <span
-      className={cn(
-        "inline-flex h-5 shrink-0 items-center rounded-md px-1.5 text-[11px] font-medium",
-        colors.bg,
-        colors.text,
-      )}
-    >
+    <span className="inline-flex h-5 shrink-0 items-center rounded-md px-1.5 text-[11px] font-medium bg-secondary text-muted-foreground">
       {categoryLabel(category)}
     </span>
   );

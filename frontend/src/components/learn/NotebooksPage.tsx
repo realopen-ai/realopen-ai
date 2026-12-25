@@ -51,10 +51,14 @@ export function NotebooksList({ recent = false }: { recent?: boolean }) {
   return (
     <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-medium">
+        <h2 className="text-[15px] font-medium">
           {t(recent ? "notebooks.recent" : "learn.notebooks")}
         </h2>
-        <Button size="sm" onClick={() => setCreating(true)}>
+        <Button
+          size="sm"
+          variant={recent ? "outline" : "default"}
+          onClick={() => setCreating(true)}
+        >
           <Plus className="size-4" />
           {t("notebooks.create")}
         </Button>

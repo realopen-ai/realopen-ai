@@ -8,7 +8,6 @@ import {
   Files,
   Package,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { PageContainer, PageHeader } from "@/components/ui/primitives";
 import { TemplatesSection } from "@/components/workspace/TemplatesSection";
@@ -32,56 +31,48 @@ const folders: {
   key: SectionView;
   labelKey: string;
   icon: typeof Box;
-  iconClass: string;
   descKey: string;
 }[] = [
   {
     key: "artifacts",
     labelKey: "artifacts.title",
     icon: Files,
-    iconClass: "text-blue-600 dark:text-blue-400",
     descKey: "artifacts.description",
   },
   {
     key: "sandboxes",
     labelKey: "workspace.sandboxes",
     icon: Box,
-    iconClass: "text-cyan-600 dark:text-cyan-400",
     descKey: "workspace.sandboxes.shortDescription",
   },
   {
     key: "images",
     labelKey: "lens.title",
     icon: FileImage,
-    iconClass: "text-violet-600 dark:text-violet-400",
     descKey: "images.description",
   },
   {
     key: "documents",
     labelKey: "workspace.documents",
     icon: Files,
-    iconClass: "text-emerald-600 dark:text-emerald-400",
     descKey: "workspace.documents.shortDescription",
   },
   {
     key: "templates",
     labelKey: "workspace.templates",
     icon: FileText,
-    iconClass: "text-amber-600 dark:text-amber-400",
     descKey: "workspace.templates.shortDescription",
   },
   {
     key: "generated",
     labelKey: "workspace.generated",
     icon: FileImage,
-    iconClass: "text-blue-600 dark:text-blue-400",
     descKey: "workspace.generated.shortDescription",
   },
   {
     key: "assets",
     labelKey: "workspace.assets",
     icon: Package,
-    iconClass: "text-purple-600 dark:text-purple-400",
     descKey: "workspace.assets.shortDescription",
   },
 ];
@@ -238,14 +229,9 @@ export function WorkspacePage() {
               <button
                 key={folder.key}
                 onClick={() => navigate(workspaceSectionPath(folder.key))}
-                className="group flex items-center gap-4 rounded-xl border border-border/60 bg-card p-5 text-start transition-all hover:border-border hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                className="group flex items-center gap-4 rounded-2xl border border-border/70 bg-card p-4 text-start transition-colors hover:border-border hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
               >
-                <div
-                  className={cn(
-                    "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-secondary [&_svg]:size-5",
-                    folder.iconClass,
-                  )}
-                >
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground transition-colors group-hover:text-foreground [&_svg]:size-5">
                   <Icon />
                 </div>
                 <div className="min-w-0 flex-1">

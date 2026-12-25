@@ -237,7 +237,7 @@ function DeckDetail({ id }: { id: string }) {
       <DeckCardStack key={id} count={deck.cards?.length ?? 0}>
         {deck.cards?.map((card, index) => (
           <article
-            className="rounded-xl border border-border/60 p-5 bg-card flashcard-deck-unfold"
+            className="rounded-2xl border border-border/70 bg-card p-4 flashcard-deck-unfold"
             style={{
               animationDelay: `${Math.min(index * 35, 280)}ms`,
               animationFillMode: "both",
@@ -401,7 +401,10 @@ function FlashcardsPage() {
               title={t(dashboard ? "learn.title" : "learn.flashcards")}
               description={t("learn.subtitle")}
               actions={
-                <Button onClick={() => setCreating(true)}>
+                <Button
+                  variant={dashboard ? "outline" : "default"}
+                  onClick={() => setCreating(true)}
+                >
                   <Plus className="size-4" />
                   {t("learn.create")}
                 </Button>
@@ -418,32 +421,32 @@ function FlashcardsPage() {
               <>
                 {dashboard && (
                   <div className="grid sm:grid-cols-2 gap-4 mb-8">
-                    <div className="rounded-xl border border-border/60 p-5 bg-card">
+                    <div className="rounded-2xl border border-border/70 bg-card p-4">
                       <p className="text-sm text-muted-foreground">
                         {t("learn.due")}
                       </p>
-                      <p className="text-3xl font-semibold mt-2">
+                      <p className="mt-1 text-[22px] font-semibold tabular-nums">
                         {decks.reduce((sum, deck) => sum + deck.due_count, 0)}
                       </p>
                       {decks.some((deck) => deck.due_count > 0) ? (
                         <Button
-                          className="mt-4"
+                          className="mt-3"
                           onClick={() => navigate("/learn/review")}
                         >
                           <Play className="size-4" />
                           {t("learn.reviewNow")}
                         </Button>
                       ) : (
-                        <p className="mt-4 text-sm text-primary">
+                        <p className="mt-3 text-[13px] text-muted-foreground">
                           {t("learn.noDue")}
                         </p>
                       )}
                     </div>
-                    <div className="rounded-xl border border-border/60 p-5 bg-card">
+                    <div className="rounded-2xl border border-border/70 bg-card p-4">
                       <p className="text-sm text-muted-foreground">
                         {t("learn.decks")}
                       </p>
-                      <p className="text-3xl font-semibold mt-2">
+                      <p className="mt-1 text-[22px] font-semibold tabular-nums">
                         {decks.length}
                       </p>
                     </div>
@@ -452,7 +455,9 @@ function FlashcardsPage() {
                 {!decks.length ? (
                   <div className="text-center py-16 flex flex-col items-center gap-3">
                     <BookOpen className="size-9 text-muted-foreground/50" />
-                    <h2 className="font-medium text-lg">{t("learn.empty")}</h2>
+                    <h2 className="text-[15px] font-medium">
+                      {t("learn.empty")}
+                    </h2>
                     <p className="text-sm text-muted-foreground max-w-sm">
                       {t("learn.emptyDescription")}
                     </p>
@@ -462,14 +467,14 @@ function FlashcardsPage() {
                   </div>
                 ) : (
                   <>
-                    <h2 className="font-medium mb-4">
+                    <h2 className="mb-4 text-[15px] font-medium">
                       {t(dashboard ? "learn.recent" : "learn.decks")}
                     </h2>
                     <div className="grid sm:grid-cols-2 gap-4">
                       {(dashboard ? decks.slice(0, 6) : decks).map((deck) => (
                         <article
                           key={deck.id}
-                          className="rounded-xl border border-border/60 bg-card p-5 hover:border-primary/30 transition-colors"
+                          className="rounded-2xl border border-border/70 bg-card p-4 hover:border-primary/30 transition-colors"
                         >
                           <Link
                             className="flex items-start gap-3"
@@ -493,7 +498,7 @@ function FlashcardsPage() {
                               · {t("learn.dueCount", { count: deck.due_count })}
                             </span>
                             <Button
-                              className="bg-primary text-primary-foreground hover:bg-primary/80 shadow-sm cursor-pointer"
+                              variant="secondary"
                               size="sm"
                               disabled={!deck.card_count}
                               onClick={() =>
