@@ -42,9 +42,12 @@ export const HighlightedCode = memo(function HighlightedCode({
     let current = true;
     setResult(null);
     const timer = window.setTimeout(() => {
-      void highlightCode({ code, language, filePath }).then((next) => {
-        if (current) setResult(next);
-      });
+      highlightCode({ code, language, filePath }).then(
+        (next) => {
+          if (current) setResult(next);
+        },
+        () => {}, // the code stays readable without colors
+      );
     }, 75);
     return () => {
       current = false;
