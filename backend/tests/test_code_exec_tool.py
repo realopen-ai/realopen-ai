@@ -40,6 +40,7 @@ from app.agent.tools.code_exec import (  # noqa: E402
     CODE_EXEC_CONFIG,
     CodeExecTool,
     _configured_timeout_s,
+    _show_last_value,
     _validate_code_exec_custom,
 )
 from app.agent.tools.config_base import config_registry  # noqa: E402
@@ -361,3 +362,38 @@ class TestCodeExecCustomValidator:
 
     def test_empty_custom_accepted(self):
         assert _validate_code_exec_custom({}) == {}
+
+
+# ── Scripts that print nothing ──────────────────────────────────────
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("code", "output"),
+    [
+        ("sum(range(5))", "10"),
+        ("total = 0\nfor n in range(5):\n    total += n\ntotal", "10"),
+        ("total = sum(range(5))", "10"),
+        ("n = 4\nn *= 2  # doubled", "8"),
+        ("1, 2", "(1, 2)"),
+        ("é = 'à'; é.upper()  # accents", "À"),
+        ("sorted(\n    [3, 1],  # a list\n    key=abs,\n)", "[1, 3]"),
+        ("print(3)\n5", "3"),
+        ("[].append(1)", "(nothing was printed: print the result to see it)"),
+        ("def f():\n    return 1", "(nothing was printed: print the result to see it)"),
+    ],
+)
+async def test_the_last_value_is_shown_when_nothing_is_printed(code, output):
+    with patch("app.agent.tools.code_exec.persist_general_code_command", new=AsyncMock()) as saved:
+        result = await CodeExecTool().execute(code=code)
+    assert result.output == f"Code execution output (exit code 0):\n{output}"
+    assert result.tool_call.code == code
+    assert saved.await_args.kwargs["command"] == code
+
+
+@pytest.mark.asyncio
+async def test_an_error_still_names_its_line():
+    with patch("app.agent.tools.code_exec.persist_general_code_command", new=AsyncMock()):
+        result = await CodeExecTool().execute(code="a = 0\n\n1 / a")
+    assert "line 3" in result.output and "ZeroDivisionError" in result.output
+    assert _show_last_value("import sys\nsys.stdout.write('a')").endswith("write('a')")

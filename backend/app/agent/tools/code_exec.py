@@ -58,6 +58,27 @@ def _private_paths() -> list[str]:
     return [str(path) for path in paths]
 
 
+def _show_last_value(code: str) -> str:
+    """Print the last value of a script that prints nothing, as a notebook does."""
+    body = ast.parse(code).body
+    if not body or re.search(r"\bprint\b|\bstdout\b", code):
+        return code
+    last = body[-1]
+    if isinstance(last, ast.Expr):
+        lines = code.encode().splitlines(keepends=True)
+        start = sum(map(len, lines[: last.lineno - 1])) + last.col_offset
+        end = sum(map(len, lines[: last.end_lineno - 1])) + last.end_col_offset
+        source = code.encode()
+        # The same line, so that errors still name the right one.
+        shown = b"(lambda _: _ is None or print(_))((" + source[start:end] + b"))"
+        return (source[:start] + shown + source[end:]).decode()
+    if isinstance(last, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
+        target = last.targets[0] if isinstance(last, ast.Assign) else last.target
+        if isinstance(target, ast.Name) and last.value is not None:
+            return f"{code}\nprint({target.id})"
+    return code
+
+
 async def _collect(stream: asyncio.StreamReader, kept: bytearray) -> None:
     while chunk := await stream.read(65536):
         kept.extend(chunk[: MAX_OUTPUT_BYTES - len(kept)])
@@ -163,7 +184,7 @@ class CodeExecTool(BaseTool):
         )
 
         try:
-            stdout, stderr, exit_code = await self._run_code(code, language)
+            stdout, stderr, exit_code = await self._run_code(_show_last_value(code), language)
             output = stdout
             if stderr:
                 output += f"\n[stderr]:\n{stderr}"
@@ -186,7 +207,8 @@ class CodeExecTool(BaseTool):
             except Exception as exc:
                 logger.warning("Could not persist code execution history: %s", exc)
 
-            result_text = f"Code execution output (exit code {exit_code}):\n{output}"
+            shown = output or "(nothing was printed: print the result to see it)"
+            result_text = f"Code execution output (exit code {exit_code}):\n{shown}"
             return ToolResult(
                 success=exit_code == 0, output=result_text, tool_call=tool_call
             )
