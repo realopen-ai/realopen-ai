@@ -148,6 +148,13 @@ async def extract(buf: bytes, filename: str, language=None, progress=None):
             for page in unread:
                 if page.page_number in pictures:
                     page.text = f"{page.text}\n{UNREAD}".strip()
+    # A page that gave its text needs no description of its scan or background.
+    read = {
+        page.page_number for page in result.pages if len(page.text.strip()) >= _CAPTION_CHARACTERS
+    }
+    result.images = [
+        image for image in result.images if not (image.fills_page and image.page_number in read)
+    ]
     ext = Path(filename).suffix.lower()
     sections = []
     for page in result.pages:

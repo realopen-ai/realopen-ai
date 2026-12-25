@@ -1,0 +1,99 @@
+"""Pictures of a PDF are read in any color format, once, and only when useful."""
+
+import io
+
+import fitz
+from PIL import Image, ImageCms, ImageDraw
+from pptx import Presentation
+import pytest
+
+from app.services.documents import extraction, ocr
+from app.services.documents.pdf_images import pdf_pictures
+from app.services.retrieval.rag import extract_content
+
+
+def picture(mode="RGB", kind="PNG", size=(200, 120), **options):
+    """Red on the left, white on the right (dark and light in gray)."""
+    image = Image.new("RGB", size, "white")
+    ImageDraw.Draw(image).rectangle((0, 0, size[0] // 2, size[1]), fill="red")
+    if mode == "RGBA":
+        image = image.convert("RGBA")
+        image.paste((0, 0, 0, 0), (size[0] // 2, 0, *size))
+    else:
+        image = image.convert(mode)
+    out = io.BytesIO()
+    image.save(out, kind, **options)
+    return out.getvalue()
+
+
+def pdf(*pages, text=""):
+    """Each page is a list of (picture, box)."""
+    with fitz.open() as document:
+        for items in pages:
+            page = document.new_page(width=600, height=800)
+            for data, box in items:
+                page.insert_image(fitz.Rect(box), stream=data)
+            if text:
+                page.insert_textbox(fitz.Rect(20, 20, 580, 780), text)
+        return document.tobytes()
+
+
+BOX = (100, 100, 300, 220)
+PROFILE = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        picture(),
+        picture(icc_profile=PROFILE),
+        picture("P"),
+        picture("RGBA"),
+        picture(kind="JPEG"),
+        picture("CMYK", "JPEG"),
+        picture("CMYK", "TIFF"),
+    ],
+    ids=["rgb", "icc", "palette", "transparent", "jpeg", "cmyk-jpeg", "cmyk"],
+)
+def test_every_color_format_is_read_with_its_colors(data):
+    (found,) = pdf_pictures(pdf([(data, BOX)]))
+    with Image.open(io.BytesIO(found.data)) as image:
+        left, right = (image.convert("RGB").getpixel((x, 60)) for x in (30, 170))
+    assert left[0] > 180 and left[1] < 90 and left[2] < 90
+    assert min(right) > 240
+    assert (found.page_number, found.fills_page) == (1, False)
+
+
+@pytest.mark.parametrize("mode", ["L", "1"])
+def test_gray_and_black_and_white(mode):
+    (found,) = pdf_pictures(pdf([(picture(mode), BOX)]))
+    with Image.open(io.BytesIO(found.data)) as image:
+        assert min(image.convert("RGB").getpixel((170, 60))) > 240
+
+
+def test_a_logo_is_read_once_and_icons_are_left_out():
+    logo, icon = picture(), picture("L", size=(64, 64))
+    pages = [[(logo, BOX), (icon, (10, 10, 30, 30))] for _ in range(5)]
+    assert [found.page_number for found in pdf_pictures(pdf(*pages))] == [1]
+
+
+def test_the_same_logo_on_every_slide_is_kept_once():
+    deck = Presentation()
+    for _ in range(3):
+        slide = deck.slides.add_slide(deck.slide_layouts[6])
+        slide.shapes.add_picture(io.BytesIO(picture()), 0, 0)
+    out = io.BytesIO()
+    deck.save(out)
+    assert len(extract_content(out.getvalue(), "deck.pptx").images) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text,kept", [("", 1), ("A page with its own words. " * 20, 0)])
+async def test_a_scan_is_kept_only_when_its_page_has_no_text(monkeypatch, text, kept):
+    async def nothing(*args):
+        return ocr.OCRResult("", "test", "eng")
+
+    monkeypatch.setattr(extraction.ocr, "recognize", nothing)
+    file = pdf([(picture(size=(600, 800)), (0, 0, 600, 800))], text=text)
+    result, snapshot = await extraction.extract(file, "scan.pdf", "eng")
+    assert len(result.images) == len(snapshot["images"]) == kept
