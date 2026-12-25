@@ -99,3 +99,16 @@ def test_dependency_planning_errors_stay_in_server_logs(monkeypatch, caplog, ope
     assert detail not in response.text
     assert "secret-token-value" not in response.text
     assert detail in caplog.text
+
+
+@pytest.mark.parametrize("path", ["/", "/index.html", "/some/chat"])
+def test_no_other_website_can_show_the_app_inside_its_page(frontend, path):
+    app, _, _ = frontend
+    with TestClient(app) as client:
+        page = client.get(path)
+        script = client.get("/assets/app.js")
+    assert page.text == "Application shell"
+    assert page.headers["content-security-policy"] == "frame-ancestors 'self'"
+    assert page.headers["x-frame-options"] == "SAMEORIGIN"
+    assert page.headers["cache-control"] == "no-cache"
+    assert "content-security-policy" not in script.headers

@@ -8,6 +8,15 @@ from fastapi.responses import FileResponse
 from app.services.safe_paths import confined_path
 
 
+# Always the current version, and never shown inside another website, which could
+# lead the user to click on the app without seeing it.
+PAGE_HEADERS = {
+    "Cache-Control": "no-cache",
+    "Content-Security-Policy": "frame-ancestors 'self'",
+    "X-Frame-Options": "SAMEORIGIN",
+}
+
+
 def install_frontend(app, directory):
     if not directory:
         return
@@ -24,7 +33,8 @@ def install_frontend(app, directory):
         except (ValueError, OSError):
             raise HTTPException(404) from None
         if target.is_file():
-            return FileResponse(target)
+            page = target.suffix == ".html"
+            return FileResponse(target, headers=PAGE_HEADERS if page else None)
         if path.startswith("assets/"):
             raise HTTPException(404)
-        return FileResponse(root / "index.html", headers={"Cache-Control": "no-cache"})
+        return FileResponse(root / "index.html", headers=PAGE_HEADERS)
