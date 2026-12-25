@@ -338,7 +338,7 @@ async def test_the_app_names_itself_only_to_wikipedia(monkeypatch, url, named):
 
     mock_http(monkeypatch, answer)
     await web_fetch.fetch(url)
-    assert ("RealOpen-AI" in seen[0] and "https://github.com/" in seen[0]) is named
+    assert (seen == [web_fetch.wikimedia.USER_AGENT]) is named
 
 
 def test_a_wiki_page_starts_with_its_introduction():
