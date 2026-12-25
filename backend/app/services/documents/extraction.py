@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from app.services.documents import ocr
 from app.services.documents.file_check import DAMAGED, READ_AS, UnreadableFile, check_file
-from app.services.documents.pdf_images import each_page
+from app.services.documents.pdf_images import each_page, shown_pictures
 from app.services.retrieval.rag import extract_content_async
 from app.services.artifacts.sources import sections_for
 import fitz
@@ -59,7 +59,7 @@ def _scanned_picture(pdf, page) -> bytes | None:
     """The scan as it is stored, when it shows the whole page and is upright."""
     shown = [
         image
-        for image in page.get_image_info(xrefs=True)
+        for image in shown_pictures(page, page.get_images(full=True))
         if abs(fitz.Rect(image["bbox"]) & page.rect) > 0.01 * abs(page.rect)
     ]
     if len(shown) != 1 or page.rotation or not shown[0]["xref"]:
@@ -160,12 +160,18 @@ async def extract(
     if filename.lower().endswith(".pdf"):
 
         def render(page_number):
-            with fitz.open(stream=buf, filetype="pdf") as pdf:
-                page = pdf[page_number - 1]
-                if page_number in scans and (picture := _scanned_picture(pdf, page)):
-                    return picture
-                scale = min(2, (20_000_000 / max(1, page.rect.width * page.rect.height)) ** 0.5)
-                return page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False).tobytes("png")
+            try:
+                with fitz.open(stream=buf, filetype="pdf") as pdf:
+                    page = pdf[page_number - 1]
+                    if page_number in scans and (picture := _scanned_picture(pdf, page)):
+                        return picture
+                    size = max(1, page.rect.width * page.rect.height)
+                    scale = min(2, (20_000_000 / size) ** 0.5)
+                    pixels = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+                    return pixels.tobytes("png")
+            finally:
+                # Pictures of the pages before would stay in memory.
+                fitz.TOOLS.store_shrink(100)
 
         deadline = time.monotonic() + (OCR_SECONDS if ocr_seconds is None else ocr_seconds)
         methods = {page.page_number: "native" for page in result.pages}

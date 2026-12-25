@@ -34,7 +34,7 @@ def each_page(buf: bytes) -> Iterator[fitz.Page]:
         start += _PAGES_AT_ONCE
 
 
-def _shown(page: fitz.Page, images: list) -> list[dict]:
+def shown_pictures(page: fitz.Page, images: list) -> list[dict]:
     """The pictures on a page with their places and numbers."""
     if len(images) == 1:
         # Asking for the numbers decodes every picture, which is slow for scans.
@@ -84,7 +84,7 @@ def pdf_pictures(buf: bytes) -> Iterator[Picture]:
         try:
             images = page.get_images(full=True)
             masks = {image[0]: image[1] for image in images}
-            shown = _shown(page, images) if images else []
+            shown = shown_pictures(page, images) if images else []
         except Exception as error:
             logger.warning("pictures of PDF page %d skipped: %s", page.number + 1, error)
             continue
