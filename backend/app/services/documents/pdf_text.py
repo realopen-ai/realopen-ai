@@ -9,8 +9,10 @@ import math
 import re
 import threading
 from collections import Counter
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Any, List, Optional, Tuple
+from typing import Any, Callable, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -262,6 +264,19 @@ def _open_for_tables(buf: bytes) -> Any:
         return None
 
 
+_on_pages: ContextVar[Optional[Callable[[int, int], None]]] = ContextVar("on_pages", default=None)
+
+
+@contextmanager
+def watch_pages(callback: Callable[[int, int], None]):
+    """Call *callback* with the pages read and their total, from the reading thread."""
+    token = _on_pages.set(callback)
+    try:
+        yield
+    finally:
+        _on_pages.reset(token)
+
+
 def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
     """The text of each page, or of the first *limit*. A page that cannot be read is empty."""
     import pypdfium2
@@ -270,6 +285,7 @@ def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
     searched = 0  # pages searched for tables since the file was opened
     document = None
     pages: List[str] = []
+    on_pages = _on_pages.get()
     try:
         with _PDFIUM_LOCK:
             document = pypdfium2.PdfDocument(buf)
@@ -308,6 +324,8 @@ def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
                 except Exception as error:
                     logger.warning("tables of PDF page %d skipped: %s", number + 1, error)
             pages.append(_page_text(chars, tables))
+            if on_pages is not None and len(pages) % 10 == 0:
+                on_pages(len(pages), count)
     finally:
         if document is not None:
             with _PDFIUM_LOCK:

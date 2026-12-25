@@ -40,13 +40,12 @@ test("images are counted and errors are explained", () => {
     digestText({ stage: "describing_images", details: "Image 2/5" }),
     "Analyse des images… 2/5",
   );
-  assert.match(
-    digestText({
-      stage: "extracting_text",
-      details: "Reading scanned page 3/40",
-    }),
-    / 3\/40$/,
-  );
+  for (const [stage, step] of [
+    ["extracting_text", "Reading page"],
+    ["extracting_text", "Reading scanned page"],
+    ["embedding", "Embedding"],
+  ])
+    assert.match(digestText({ stage, details: `${step} 3/40` }), / 3\/40$/);
   assert.doesNotMatch(
     digestText({
       stage: "extracting_text",

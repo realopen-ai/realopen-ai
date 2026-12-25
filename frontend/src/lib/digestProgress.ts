@@ -22,10 +22,11 @@ export function digestText(progress: {
   if (stage === "error")
     return errorText(details.replace(/^Digestion failed: /, ""));
   const text = t(STAGES[stage as keyof typeof STAGES] ?? STAGES.started);
-  // Images described and scanned pages read, but not numbers in a file name.
-  const count = /^(?:Image|Reading scanned page) (\d+\/\d+)$/.exec(
-    details,
-  )?.[1];
+  // Images described, pages read and passages done, but not numbers in a file name.
+  const count =
+    /^(?:Image|Embedding|Reading(?: scanned)? page) (\d+\/\d+)$/.exec(
+      details,
+    )?.[1];
   return count ? `${text} ${count}` : text;
 }
 

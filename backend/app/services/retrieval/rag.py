@@ -984,6 +984,8 @@ def resolve_document_path(relative_path: str) -> Path:
 NOT_SEARCHABLE = "embedding_unavailable"
 # With more pictures than this, a document is searchable before they are described.
 PICTURES_AT_ONCE = 10
+# The progress moves after this many passages.
+EMBEDDED_AT_ONCE = 50
 # So many candidate passages make a document long, and give it more places.
 LONG_DOCUMENT_CANDIDATES = 30
 LONG_DOCUMENT_EXTRA = 2
@@ -1297,19 +1299,31 @@ async def digest_document(
         # documents.extraction imports this module's extraction adapters.
         # Keep this import lazy to avoid a circular module initialization.
         from app.services.documents.extraction import extract, save_snapshot
+        from app.services.documents.pdf_text import watch_pages
 
-        extraction, snapshot = await extract(
-            file_bytes,
-            filename,
-            progress=lambda count: progress(
-                DigestProgress(
-                    stage="extracting_text",
-                    percent=10,
-                    details=f"Reading scanned page {count}",
-                )
-            ),
-            draft=reuse_doc_id is None,
-        )
+        loop = asyncio.get_running_loop()
+
+        def pages_read(count: int, total: int) -> None:
+            step = DigestProgress(
+                stage="extracting_text",
+                percent=10,
+                details=f"Reading page {count}/{total}",
+            )
+            loop.call_soon_threadsafe(progress, step)
+
+        with watch_pages(pages_read):
+            extraction, snapshot = await extract(
+                file_bytes,
+                filename,
+                progress=lambda count: progress(
+                    DigestProgress(
+                        stage="extracting_text",
+                        percent=10,
+                        details=f"Reading scanned page {count}",
+                    )
+                ),
+                draft=reuse_doc_id is None,
+            )
         try:
             await asyncio.to_thread(
                 save_snapshot, get_document_dir(doc_id) / "extraction.json", snapshot
@@ -1431,7 +1445,18 @@ async def digest_document(
         t1 = time.time()
         await reembedding.hold()
         held = True
-        embeddings = await get_embeddings([c.text for c in all_chunks])
+        embeddings: List[Optional[List[float]]] = []
+        for start in range(0, len(all_chunks), EMBEDDED_AT_ONCE):
+            if start:
+                progress(
+                    DigestProgress(
+                        stage="embedding",
+                        percent=75 + 15 * start // len(all_chunks),
+                        details=f"Embedding {start}/{len(all_chunks)}",
+                    )
+                )
+            part = all_chunks[start : start + EMBEDDED_AT_ONCE]
+            embeddings += await get_embeddings([c.text for c in part])
         _log("digest: embedded %d chunks in %.2fs", len(all_chunks), time.time() - t1)
         for chunk, emb in zip(all_chunks, embeddings):
             chunk._embedding = emb  # type: ignore[attr-defined]
