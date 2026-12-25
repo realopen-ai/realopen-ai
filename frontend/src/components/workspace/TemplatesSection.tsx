@@ -22,6 +22,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { errorText } from "@/lib/errorText";
 import { cn } from "@/lib/utils";
 import { t, useT } from "@/store/settingsStore";
 
@@ -33,6 +34,7 @@ interface Template {
   tags: string[];
   thumbnail: string | null;
   path: string;
+  builtin?: boolean;
   created_at: number;
   updated_at: number;
 }
@@ -49,17 +51,17 @@ export function TemplatesSection() {
   const [isLoading, setIsLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [formMode, setFormMode] = useState<FormMode>("view");
+  const [error, setError] = useState("");
 
   const loadTemplates = useCallback(async () => {
     setIsLoading(true);
     try {
       const res = await fetch("/api/workspace/templates");
-      if (res.ok) {
-        const data = await res.json();
-        setTemplates(data.templates ?? []);
-      }
-    } catch {
-      /* ignore */
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setTemplates((await res.json()).templates ?? []);
+      setError("");
+    } catch (cause) {
+      setError(errorText(cause, t("workspace.templates.loadFailed")));
     }
     setIsLoading(false);
   }, []);
@@ -85,14 +87,18 @@ export function TemplatesSection() {
 
   const handleDelete = async (id: string) => {
     try {
-      await fetch(`/api/workspace/templates/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/workspace/templates/${id}`, {
+        method: "DELETE",
+      });
+      // Already gone is what the person asked for.
+      if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
       if (selectedId === id) {
         setSelectedId(null);
         setFormMode("view");
       }
-      loadTemplates();
-    } catch {
-      /* ignore */
+      await loadTemplates();
+    } catch (cause) {
+      setError(errorText(cause, t("workspace.templates.deleteFailed")));
     }
   };
 
@@ -120,11 +126,27 @@ export function TemplatesSection() {
         </div>
         <ScrollArea className="min-h-0 flex-1">
           <div className="mx-auto w-full max-w-300 px-6 pb-16 pt-4 lg:px-10">
+            {error && (
+              <div
+                role="alert"
+                className="mb-4 flex items-center gap-3 text-[13px] text-destructive"
+              >
+                {error}
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={() => void loadTemplates()}
+                >
+                  {t("common.retry")}
+                </Button>
+              </div>
+            )}
             {isLoading ? (
               <div className="flex items-center justify-center py-16 text-muted-foreground">
                 <Loader2 className="h-5 w-5 animate-spin" />
               </div>
-            ) : templates.length === 0 ? (
+            ) : templates.length === 0 && error ? null : templates.length ===
+              0 ? (
               <EmptyState
                 icon={<FileText />}
                 title={t("workspace.templates.empty")}
@@ -143,7 +165,7 @@ export function TemplatesSection() {
                   <div
                     key={tpl.id}
                     className={cn(
-                      "group relative overflow-hidden rounded-xl border text-left transition-colors",
+                      "group relative overflow-hidden rounded-xl border text-start transition-colors",
                       selectedId === tpl.id
                         ? "border-primary/40 bg-primary/4"
                         : "border-border/60 bg-card hover:bg-surface-hover",
@@ -151,7 +173,7 @@ export function TemplatesSection() {
                   >
                     <button
                       onClick={() => handleSelect(tpl.id)}
-                      className="block w-full text-left focus-visible:outline-none"
+                      className="block w-full text-start focus-visible:outline-none"
                       aria-label={t("common.open", { name: tpl.display_name })}
                     >
                       <div className="aspect-video overflow-hidden bg-secondary">
@@ -179,7 +201,7 @@ export function TemplatesSection() {
                     </button>
 
                     {/* Hover actions */}
-                    <div className="absolute right-1.5 top-1.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                    <div className="absolute end-1.5 top-1.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
@@ -228,7 +250,7 @@ export function TemplatesSection() {
 
       {/* Right: split panel (view/edit/add) */}
       {(selectedTemplate || formMode === "add") && (
-        <div className="flex w-85 shrink-0 flex-col border-l border-border/60 bg-card">
+        <div className="flex w-85 shrink-0 flex-col border-s border-border/60 bg-card">
           {formMode === "add" ? (
             <TemplateForm
               mode="add"
@@ -245,6 +267,7 @@ export function TemplatesSection() {
           ) : selectedTemplate ? (
             formMode === "edit" ? (
               <TemplateForm
+                key={selectedTemplate.id}
                 mode="edit"
                 template={selectedTemplate}
                 onSaved={() => {
@@ -255,6 +278,7 @@ export function TemplatesSection() {
               />
             ) : (
               <TemplateDetail
+                key={selectedTemplate.id}
                 template={selectedTemplate}
                 onEdit={() => handleEdit(selectedTemplate.id)}
                 onDelete={() => handleDelete(selectedTemplate.id)}
@@ -466,12 +490,14 @@ function TemplateForm({
         if (data.valid) {
           setValidationState("valid");
           setValidationDetails(
-            `Valid: ${data.details?.layouts} layouts, ${data.details?.slide_width} × ${data.details?.slide_height}, ratio ${data.details?.aspect_ratio}`,
+            t("workspace.templates.ready", {
+              count: data.details?.layouts ?? 0,
+            }),
           );
         } else {
           setValidationState("invalid");
           setValidationError(
-            data.error || t("workspace.templates.validationFailed"),
+            errorText(data.error, t("workspace.templates.validationFailed")),
           );
         }
       } else if (mode === "edit") {
@@ -483,7 +509,7 @@ function TemplateForm({
     } catch (e) {
       setValidationState("invalid");
       setValidationError(
-        t("workspace.templates.networkError", { error: String(e) }),
+        errorText(e, t("workspace.templates.validationFailed")),
       );
     }
   };
@@ -530,9 +556,7 @@ function TemplateForm({
       onSaved();
     } catch (e) {
       setValidationState("invalid");
-      setValidationError(
-        t("workspace.templates.saveFailed", { error: String(e) }),
-      );
+      setValidationError(errorText(e, t("workspace.templates.saveError")));
     } finally {
       setIsSaving(false);
     }
@@ -592,24 +616,38 @@ function TemplateForm({
 
           {/* Display Name */}
           <div>
-            <label className={fieldLabelClass}>
+            <label htmlFor="template-displayName" className={fieldLabelClass}>
               {t("workspace.templates.displayName")}
             </label>
             <input
+              id="template-displayName"
               type="text"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder={t("workspace.templates.namePlaceholder")}
-              className={fieldInputClass}
+              disabled={template?.builtin}
+              aria-describedby={
+                template?.builtin ? "template-fixed" : undefined
+              }
+              className={cn(fieldInputClass, "disabled:opacity-60")}
             />
+            {template?.builtin && (
+              <p
+                id="template-fixed"
+                className="mt-1 text-[11px] text-muted-foreground"
+              >
+                {t("workspace.templates.nameFixed")}
+              </p>
+            )}
           </div>
 
           {/* Description */}
           <div>
-            <label className={fieldLabelClass}>
+            <label htmlFor="template-description" className={fieldLabelClass}>
               {t("workspace.templates.descriptionLabel")}
             </label>
             <input
+              id="template-description"
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -620,10 +658,11 @@ function TemplateForm({
 
           {/* Tags */}
           <div>
-            <label className={fieldLabelClass}>
+            <label htmlFor="template-tags" className={fieldLabelClass}>
               {t("workspace.templates.tagsOptional")}
             </label>
             <input
+              id="template-tags"
               type="text"
               value={tags}
               onChange={(e) => setTags(e.target.value)}

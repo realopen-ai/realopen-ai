@@ -11,6 +11,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from app.core.times import epoch_ms
 from app.db.session import async_session_factory
 from app.services.memory.store import MemoryManager
 from app.services.memory.extractor import audit_memories
@@ -60,8 +61,8 @@ def _memory_to_dict(m) -> dict:
         "pinned": m.pinned,
         "uses": m.uses,
         "conversation_id": str(m.conversation_id) if m.conversation_id else None,
-        "created_at": int(m.created_at.timestamp() * 1000) if m.created_at else 0,
-        "updated_at": int(m.updated_at.timestamp() * 1000) if m.updated_at else 0,
+        "created_at": epoch_ms(m.created_at),
+        "updated_at": epoch_ms(m.updated_at),
     }
 
 
@@ -72,7 +73,7 @@ def _memory_to_dict(m) -> dict:
 
 @router.get("/memory")
 async def list_memories(
-    category: Optional[str] = None, limit: int = 100, offset: int = 0
+    category: Optional[str] = None, limit: Optional[int] = None, offset: int = 0
 ):
     """List all memories with optional category filter."""
     async with async_session_factory() as db:

@@ -20,6 +20,7 @@ from fastapi import HTTPException
 
 from app.db.models import Artifact, ArtifactVersion, Document, DocumentChunk, Memory
 from app.services.artifacts.sources import sections_for
+from app.services.documents.file_check import UnreadableFile
 from app.services.lens.encoders import image_mime
 from app.services.memory.store import MemoryManager
 from app.services.retrieval import rag
@@ -188,9 +189,16 @@ class TemporaryChat:
             if size > MAX_ATTACHMENTS_BYTES:
                 raise HTTPException(413, "Temporary chat attachments exceed 64 MiB")
             filename = attachment_filename(upload.filename)
-            pages = (
-                [] if image else (await rag.extract_content_async(data, filename)).pages
-            )
+            try:
+                pages = (
+                    []
+                    if image
+                    else (await rag.extract_content_async(data, filename)).pages
+                )
+            except UnreadableFile as error:
+                problem = HTTPException(422, str(error))
+                problem.filename = filename  # only this file is at fault
+                raise problem from error
             chunks = await asyncio.to_thread(rag.chunk_pages, pages) if pages else []
             additions.append(
                 Attachment(

@@ -11,14 +11,18 @@ per-page image endpoints for the in-app document viewer
 import asyncio
 import logging
 import re
+import uuid
 from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse, Response
+from app.services.download_names import download_name
 from app.services.safe_paths import confined_path
 
 from app.config import settings
+from app.db.models import Artifact
+from app.db.session import async_session_factory
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +61,22 @@ _MIME_TYPES = {
 }
 
 
+async def _report_title(report_id: str) -> str | None:
+    """The name the file was given; its id on disk says nothing to the user."""
+    try:
+        identifier = uuid.UUID(report_id)
+    except ValueError:
+        return None
+    try:
+        async with async_session_factory() as db:
+            artifact = await db.get(Artifact, identifier)
+            return artifact.title if artifact else None
+    except Exception as exc:
+        # The file itself can still be downloaded.
+        logger.warning("[reports] name of %s unavailable: %s", report_id, exc)
+        return None
+
+
 @router.get("/reports/{report_id}/download")
 async def download_report(report_id: str):
     """Download a generated report file by its ID.
@@ -84,19 +104,14 @@ async def download_report(report_id: str):
         mime_type = _MIME_TYPES[ext]
         file_path = _report_path(reports_dir, f"{safe_id}.{ext}")
         if file_path.exists() and file_path.is_file():
-            # Build a user-friendly download filename
-            download_name = f"report.{ext}"
 
             logger.info("[reports] serving %s (%s)", file_path.name, mime_type)
 
             return FileResponse(
                 path=str(file_path),
                 media_type=mime_type,
-                filename=download_name,
-                headers={
-                    "Content-Disposition": f'attachment; filename="{download_name}"',
-                    "Cache-Control": "private, max-age=3600",
-                },
+                filename=download_name(await _report_title(safe_id), f".{ext}"),
+                headers={"Cache-Control": "private, max-age=3600"},
             )
 
     # No file found

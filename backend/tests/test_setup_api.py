@@ -26,7 +26,7 @@ OLLAMA_BASE_URL is never contacted (the fake client raises if it would be).
 import json
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
@@ -53,6 +53,8 @@ app.include_router(setup_api.router, prefix="/api")
 @pytest.fixture
 def data_dir(tmp_path, monkeypatch):
     """Redirect the setup data dir (marker + hardware.json) into tmp_path."""
+    monkeypatch.setattr(setup_api.providers, "ollama_reachable", AsyncMock(return_value=False))
+    monkeypatch.setattr(setup_api, "_in_container", lambda: False)
     d = tmp_path / "data"
     d.mkdir()
     monkeypatch.setattr(setup_api, "_get_data_dir", lambda: d)
@@ -266,7 +268,26 @@ async def test_hardware_info_from_file(client, data_dir):
     (data_dir / "hardware.json").write_text(json.dumps(hw), encoding="utf-8")
     r = await client.get("/api/setup/hardware")
     assert r.status_code == 200
-    assert r.json() == hw
+    assert r.json() == {**hw, "ollama_running": False}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("installed", [False, True])
+@pytest.mark.parametrize("running", [False, True])
+@pytest.mark.parametrize("container", [False, True])
+async def test_hardware_info_checks_what_was_started_since(
+    client, data_dir, monkeypatch, installed, running, container
+):
+    saved = {"ollama_installed": installed, "ollama_running": not running, "docker_available": False}
+    (data_dir / "hardware.json").write_text(json.dumps(saved), encoding="utf-8")
+    monkeypatch.setattr(setup_api.providers, "ollama_reachable", AsyncMock(return_value=running))
+    monkeypatch.setattr(setup_api, "_in_container", lambda: container)
+    body = (await client.get("/api/setup/hardware")).json()
+    assert body == {
+        "ollama_installed": installed or running,
+        "ollama_running": running,
+        "docker_available": container,
+    }
 
 
 @pytest.mark.asyncio

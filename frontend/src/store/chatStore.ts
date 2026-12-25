@@ -1,3 +1,4 @@
+import { chatDrafts } from "../lib/chatDrafts.ts";
 import type { PinnedArtifact } from "@/api/artifactsClient";
 import { create } from "zustand";
 import {
@@ -17,6 +18,7 @@ import {
   fetchConversationMessages,
   importTemporaryConversation,
   fetchConversationDetail,
+  fetchModels as apiFetchModels,
   fetchModules as apiFetchModules,
   toggleModule as apiToggleModule,
   type ConversationDTO,
@@ -265,16 +267,28 @@ interface ChatState {
   selectedModel: string;
   profileName: string;
   profileLabel: string;
+  modelsError: string | null;
   isStreaming: boolean;
   isChangingBranch: boolean;
   isLoadingConversations: boolean;
+  /** False until the server has answered once: an empty list is only a guess. */
+  conversationsLoaded: boolean;
+  conversationsError: string | null;
+  /** The chat whose last change was undone because it could not be saved. */
+  failedChange: { title: string; deleting: boolean } | null;
+  dismissFailedChange: () => void;
 
   // Module state
   modules: ModuleInfo[];
   isLoadingModules: boolean;
+  modulesError: string | null;
 
   // Actions
   loadConversations: () => Promise<void>;
+  /** How many conversations the sidebar asks for; "Show more" raises it. */
+  conversationLimits: { active: number; archived: number };
+  hasMoreConversations: { active: boolean; archived: boolean };
+  loadMoreConversations: (list: "active" | "archived") => Promise<void>;
   createConversation: (
     temporary?: boolean,
     projectId?: string,
@@ -292,8 +306,11 @@ interface ChatState {
     messageId: string,
     targetId: string,
   ) => Promise<void>;
-  loadMessages: (conversationId: string) => Promise<void>;
-  loadConversationById: (id: string) => Promise<boolean>;
+  /** False when the messages could not be read; those shown then stay. */
+  loadMessages: (conversationId: string) => Promise<boolean>;
+  /** Save a chat started while the server was unreachable. Returns its new id. */
+  saveLocalConversation: (id: string) => Promise<string>;
+  loadConversationById: (id: string, signal?: AbortSignal) => Promise<boolean>;
   addMessage: (
     conversationId: string,
     message: Omit<Message, "id" | "createdAt" | "isStreaming"> & {
@@ -320,9 +337,8 @@ interface ChatState {
   togglePinConversation: (id: string) => Promise<void>;
   toggleArchiveConversation: (id: string) => Promise<void>;
   setConversationTitle: (conversationId: string, title: string) => void;
-  setModels: (models: ModelOption[]) => void;
-  setProfileName: (name: string) => void;
-  setProfileLabel: (label: string) => void;
+  /** Loads the model list and hardware profile. Keeps the last ones on failure. */
+  loadModels: () => Promise<void>;
   setSelectedModel: (model: string) => void;
 
   // ── Block-based actions (replace the old toolCalls/thinking actions) ──
@@ -568,14 +584,30 @@ export const useChatStore = create<ChatState>((set, get) => ({
   selectedModel: "default",
   profileName: "",
   profileLabel: "",
+  modelsError: null,
   isStreaming: false,
   isChangingBranch: false,
   isLoadingConversations: false,
+  conversationsLoaded: false,
+  conversationsError: null,
+  failedChange: null,
+  dismissFailedChange: () => set({ failedChange: null }),
   modules: [],
   isLoadingModules: false,
+  modulesError: null,
+
+  conversationLimits: { active: 50, archived: 100 },
+  hasMoreConversations: { active: false, archived: false },
+
+  loadMoreConversations: async (list) => {
+    const before = get().conversationLimits;
+    set({ conversationLimits: { ...before, [list]: before[list] + 50 } });
+    await get().loadConversations();
+  },
 
   loadConversations: async () => {
     const version = ++conversationLoadVersion;
+    const limits = get().conversationLimits;
     const temporaryIds = new Set(
       get()
         .conversations.filter((c) => c.temporary)
@@ -587,8 +619,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       // shows active ones in the main list and archived ones under a
       // collapsible "Archived" section).
       const [activeDtos, archivedDtos] = await Promise.all([
-        fetchConversations(50, 0, false),
-        fetchConversations(100, 0, true),
+        fetchConversations(limits.active, 0, false),
+        fetchConversations(limits.archived, 0, true),
       ]);
       if (version !== conversationLoadVersion) return;
       const dtos = [...activeDtos, ...archivedDtos];
@@ -613,11 +645,20 @@ export const useChatStore = create<ChatState>((set, get) => ({
             return newConv;
           }),
         ],
+        hasMoreConversations: {
+          active: activeDtos.length >= limits.active,
+          archived: archivedDtos.length >= limits.archived,
+        },
         isLoadingConversations: false,
+        conversationsLoaded: true,
+        conversationsError: null,
       }));
-    } catch {
+    } catch (error) {
       if (version === conversationLoadVersion)
-        set({ isLoadingConversations: false });
+        set({
+          isLoadingConversations: false,
+          conversationsError: (error as Error).message,
+        });
     }
   },
 
@@ -662,6 +703,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
       activeConversationId: id,
     }));
     return id;
+  },
+
+  saveLocalConversation: async (id) => {
+    const dto = await apiCreateConversation("New Chat", get().selectedModel);
+    if (!dto) return id;
+    set((s) => ({
+      conversations: s.conversations.map((c) =>
+        c.id === id ? { ...c, id: dto.id } : c,
+      ),
+      activeConversationId:
+        s.activeConversationId === id ? dto.id : s.activeConversationId,
+    }));
+    return dto.id;
   },
 
   saveTemporaryConversation: async (id) => {
@@ -756,8 +810,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
   deleteConversation: async (id) => {
     const conv = get().conversations.find((c) => c.id === id);
     if (conv?.saving) return;
+    // The message box carries the text of an open unsaved chat to a new one.
+    const carried =
+      id.startsWith("local-") && get().activeConversationId === id;
     // Optimistically remove from local state
     set((s) => ({
+      failedChange: null,
       conversations: s.conversations.filter((c) => c.id !== id),
       // Always clear active when deleting the active conversation.
       // The Sidebar's handleDelete will navigate to "/" to match.
@@ -769,9 +827,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
       void fetch(`/api/chat/temporary/${id}/discard`, { method: "POST" }).catch(
         () => {},
       );
-    } else {
-      await apiDeleteConversation(id);
+    } else if (!(await apiDeleteConversation(id)) && conv) {
+      // Still on the server: show it again instead of hiding it.
+      set((s) => ({
+        failedChange: { title: conv.title, deleting: true },
+        conversations: s.conversations.some((c) => c.id === id)
+          ? s.conversations
+          : [...s.conversations, conv],
+      }));
+      return;
     }
+    if (!carried) chatDrafts.delete(id);
   },
 
   setActiveConversation: (id) => {
@@ -891,7 +957,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   loadMessages: async (conversationId) => {
     if (get().conversations.some((c) => c.id === conversationId && c.temporary))
-      return;
+      return true;
     try {
       const dtos = await fetchConversationMessages(conversationId);
       const messages = dtos.map(dtoToMessage);
@@ -900,50 +966,50 @@ export const useChatStore = create<ChatState>((set, get) => ({
           c.id === conversationId ? { ...c, messages } : c,
         ),
       }));
+      return true;
     } catch {
-      /* ignore - messages will stay empty */
+      return false;
     }
   },
 
   /**
    * Load a conversation by ID from the backend (for direct URL access).
-   * Returns true if the conversation was found, false if not (404).
+   * Returns true if the conversation was found, false if it does not exist.
+   * Rejects when that could not be checked.
    */
-  loadConversationById: async (id: string) => {
-    try {
-      const detail = await fetchConversationDetail(id);
-      if (!detail) return false;
+  loadConversationById: async (id, signal) => {
+    const detail = await fetchConversationDetail(id, signal);
+    // The user has moved on: do not make this one active.
+    signal?.throwIfAborted();
+    if (!detail) return false;
 
-      const conv: Conversation = {
-        ...dtoToConversation(detail.conversation),
-        messages: detail.messages.map(dtoToMessage),
-      };
+    const conv: Conversation = {
+      ...dtoToConversation(detail.conversation),
+      messages: detail.messages.map(dtoToMessage),
+    };
 
-      set((s) => {
-        const exists = s.conversations.find((c) => c.id === conv.id);
-        if (exists) {
-          // Update messages on existing conversation (preserve if already loaded)
-          return {
-            conversations: s.conversations.map((c) =>
-              c.id === conv.id
-                ? c.messages.length > 0
-                  ? c // Keep existing messages if already loaded
-                  : { ...c, messages: conv.messages }
-                : c,
-            ),
-            activeConversationId: conv.id,
-          };
-        }
-        // Add new conversation to the list
+    set((s) => {
+      const exists = s.conversations.find((c) => c.id === conv.id);
+      if (exists) {
+        // Update messages on existing conversation (preserve if already loaded)
         return {
-          conversations: [conv, ...s.conversations],
+          conversations: s.conversations.map((c) =>
+            c.id === conv.id
+              ? c.messages.length > 0
+                ? c // Keep existing messages if already loaded
+                : { ...c, messages: conv.messages }
+              : c,
+          ),
           activeConversationId: conv.id,
         };
-      });
-      return true;
-    } catch {
-      return false;
-    }
+      }
+      // Add new conversation to the list
+      return {
+        conversations: [conv, ...s.conversations],
+        activeConversationId: conv.id,
+      };
+    });
+    return true;
   },
 
   addMessage: (conversationId, message) => {
@@ -998,6 +1064,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!conv || conv.saving || conv.title === clean) return;
     // Optimistic local update
     set((s) => ({
+      failedChange: null,
       conversations: s.conversations.map((c) =>
         c.id === id ? { ...c, title: clean } : c,
       ),
@@ -1007,6 +1074,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!ok) {
       // Revert on failure
       set((s) => ({
+        failedChange: { title: conv.title, deleting: false },
         conversations: s.conversations.map((c) =>
           c.id === id ? { ...c, title: conv.title } : c,
         ),
@@ -1026,6 +1094,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     };
     // Optimistic local update (pin implies unarchive — mirrors the backend)
     set((s) => ({
+      failedChange: null,
       conversations: s.conversations.map((c) =>
         c.id === id
           ? {
@@ -1042,6 +1111,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!ok) {
       // Revert on failure
       set((s) => ({
+        failedChange: { title: conv.title, deleting: false },
         conversations: s.conversations.map((c) =>
           c.id === id ? { ...c, ...prev } : c,
         ),
@@ -1061,6 +1131,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     };
     // Optimistic local update (archive implies unpin — mirrors the backend)
     set((s) => ({
+      failedChange: null,
       conversations: s.conversations.map((c) =>
         c.id === id
           ? {
@@ -1077,6 +1148,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!ok) {
       // Revert on failure
       set((s) => ({
+        failedChange: { title: conv.title, deleting: false },
         conversations: s.conversations.map((c) =>
           c.id === id ? { ...c, ...prev } : c,
         ),
@@ -1406,9 +1478,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }));
   },
 
-  setModels: (models) => set({ models }),
-  setProfileName: (name) => set({ profileName: name }),
-  setProfileLabel: (label) => set({ profileLabel: label }),
+  loadModels: async () => {
+    try {
+      const { models, profile, label } = await apiFetchModels();
+      set({
+        models,
+        profileName: profile,
+        profileLabel: label,
+        modelsError: null,
+      });
+    } catch (error) {
+      set({ modelsError: (error as Error).message });
+    }
+  },
   setSelectedModel: (model) => set({ selectedModel: model }),
 
   /**
@@ -1487,9 +1569,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({ isLoadingModules: true });
     try {
       const modules = await apiFetchModules();
-      set({ modules, isLoadingModules: false });
-    } catch {
-      set({ isLoadingModules: false });
+      set({ modules, isLoadingModules: false, modulesError: null });
+    } catch (error) {
+      set({ isLoadingModules: false, modulesError: (error as Error).message });
     }
   },
   toggleModule: async (moduleName: string, enabled: boolean) => {
@@ -1508,9 +1590,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         ),
       }));
       // Also reload models to include/exclude module models
-      const { fetchModels: fm } = await import("@/api/client");
-      const { models } = await fm();
-      set({ models });
+      await get().loadModels();
       return true;
     }
     return false;

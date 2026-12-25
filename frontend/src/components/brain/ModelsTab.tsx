@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { GenerationModels } from "@/components/brain/GenerationModels";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -14,11 +15,7 @@ import {
   type InstalledModel,
   type ModelInventory,
 } from "@/api/modelManagerClient";
-import {
-  activeModelJob,
-  modelBytes,
-  modelJobProgress,
-} from "@/lib/modelManager";
+import { activeModelJob, modelJobProgress } from "@/lib/modelManager";
 import { useModelManagerStore } from "@/store/modelManagerStore";
 import {
   Dialog,
@@ -26,7 +23,6 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { fetchModels } from "@/api/client";
 import { useChatStore } from "@/store/chatStore";
 import { useAiStore } from "@/store/aiStore";
 import { useT } from "@/store/settingsStore";
@@ -38,6 +34,8 @@ import {
 import { LocalModelImport } from "@/components/brain/LocalModelImport";
 import { SectionHeader } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
+import { formatDateTime, modelBytes } from "@/lib/format";
+import { jobText } from "@/lib/jobText";
 
 const input =
   "h-10 rounded-xl border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50 min-w-0";
@@ -74,8 +72,7 @@ export function ModelsTab() {
         : (listing.catalogs[0]?.id ?? ""),
     );
     await useAiStore.getState().load();
-    const models = await fetchModels();
-    useChatStore.getState().setModels(models.models);
+    await useChatStore.getState().loadModels();
   }, []);
 
   useEffect(() => {
@@ -87,7 +84,7 @@ export function ModelsTab() {
       })
       .catch(() => {});
     void refresh().catch((e: Error) => {
-      if (mounted) setError(e.message);
+      if (mounted) setError(errorText(e));
     });
     return () => {
       mounted = false;
@@ -96,7 +93,7 @@ export function ModelsTab() {
   }, [refresh]);
 
   useEffect(() => {
-    if (revision) void refresh().catch((e: Error) => setError(e.message));
+    if (revision) void refresh().catch((e: Error) => setError(errorText(e)));
   }, [revision, refresh]);
 
   async function act(key: string, action: () => Promise<unknown>) {
@@ -106,7 +103,7 @@ export function ModelsTab() {
       await action();
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError"))
-        setError((e as Error).message);
+        setError(errorText(e));
     } finally {
       setBusy(null);
     }
@@ -188,7 +185,7 @@ export function ModelsTab() {
         <GenerationModels
           revision={revision + generationRevision}
           onInstalled={() =>
-            void refresh().catch((e: Error) => setError(e.message))
+            void refresh().catch((e: Error) => setError(errorText(e)))
           }
         />
       )}
@@ -335,7 +332,7 @@ export function ModelsTab() {
                   )}
                 </div>
                 <p className="mt-2 break-words text-xs text-muted-foreground">
-                  {job.message}
+                  {jobText(job.message)}
                 </p>
                 {active && (
                   <div className="mt-3">
@@ -379,7 +376,7 @@ export function ModelsTab() {
                         {t("models.revision")}: {job.request.revision}
                       </p>
                     )}
-                    <p>{new Date(job.created_at).toLocaleString()}</p>
+                    <p>{formatDateTime(job.created_at)}</p>
                     {job.source_url && (
                       <a
                         href={job.source_url}

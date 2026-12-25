@@ -2,8 +2,19 @@
 
 import pytest
 
+from app.services.patterns.meal_planner import (
+    MEALS,
+    build_meal_planner_spec,
+    coerce_meal_planner_params,
+)
 from app.services.patterns.subscription_tracker import coerce_subscription_tracker_params
-from app.services.patterns.utils import currency_fmt, to_iso_date, to_number, to_rate
+from app.services.patterns.utils import (
+    currency_fmt,
+    read_day_first,
+    to_iso_date,
+    to_number,
+    to_rate,
+)
 
 
 @pytest.mark.parametrize(
@@ -90,3 +101,57 @@ def test_a_price_written_in_french_keeps_its_value():
     params = coerce_subscription_tracker_params({"subscriptions": [entry], "currency": "€"})
     (row,) = params["subscriptions"]
     assert (row["amount"], row["next_renewal"]) == (13.49, "2027-01-05")
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("AED", '#,##0.00" AED"'),
+        ("tnd", '#,##0.000" TND"'),
+        ("FCFA", '#,##0" XOF"'),
+        ("ريال سعودي", '#,##0.00" SAR"'),
+        ("درهم", '#,##0.00" DH"'),
+        ("XYZ", None),
+    ],
+)
+def test_other_currencies_keep_their_name(text, expected):
+    assert currency_fmt(text) == expected
+
+
+def test_the_day_comes_first_in_french_and_arabic_dates():
+    params = {"tasks": [{"due": "05/03/2026"}, {"due": "٠٥/٠٣/٢٠٢٦"}], "notes": ["03/2026"]}
+    assert read_day_first(params) == {
+        "tasks": [{"due": "2026-03-05"}, {"due": "2026-03-05"}],
+        "notes": ["03/2026"],
+    }
+    # Already clear, or impossible.
+    assert read_day_first("2026-03-05") == "2026-03-05"
+    assert read_day_first("03/31/2026") == "03/31/2026"
+
+
+@pytest.mark.parametrize(
+    "day,meal,row,slot",
+    [
+        ("Lundi", "Petit déjeuner", 0, "Breakfast"),
+        ("mercredi", "déjeuner", 2, "Lunch"),
+        ("Dimanche", "Dîner", 6, "Dinner"),
+        ("الإثنين", "الفطور", 0, "Breakfast"),
+        ("الأحد", "العشاء", 6, "Dinner"),
+        ("Tue", "lunch", 1, "Lunch"),
+    ],
+)
+def test_french_and_arabic_meals_are_planned(day, meal, row, slot):
+    params = coerce_meal_planner_params({"meals": [{"day": day, "meal": meal, "dish": "Soup"}]})
+    assert params["grid"][row][MEALS.index(slot)] == "Soup"
+
+
+def test_units_are_not_replaced_by_pieces():
+    names = ["cups", "grammes", "pièces", "Kilo", "boîte", None]
+    spec = build_meal_planner_spec(
+        {"shopping_list": [{"item": f"Item {i}", "unit": name} for i, name in enumerate(names)]}
+    )
+    shopping = spec["sheets"][1]
+    rows = shopping["tables"][0]["rows"][: len(names)]
+    assert [row[2] for row in rows] == ["cups", "g", "pcs", "kg", "boîte", "pcs"]
+    (units,) = [rule["values"] for rule in shopping["data_validation"]]
+    assert {"cups", "boîte", "g"} <= set(units) and len(units) == len(set(units))

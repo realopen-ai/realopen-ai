@@ -49,6 +49,7 @@ from app.config import settings
 from app.services.chat.temporary import report_output_directory
 from app.services.inference import model_prefs
 from app.services.inference import providers
+from app.services.artifacts.file_details import set_file_details
 from app.services.artifacts.sources import (
     capture_source,
     sections_for,
@@ -69,6 +70,14 @@ from app.services.artifacts.report_language import (
     ReportLanguage,
     report_language,
     set_docx_right_to_left,
+)
+from app.services.artifacts.report_markdown import (
+    Segment,
+    block_text,
+    inline_segments,
+    inline_text,
+    markdown_blocks,
+    markdown_to_html,
 )
 from app.prompts import get_prompt, format_prompt
 from app.services.agent_runtime import settings as agent_settings
@@ -398,12 +407,8 @@ async def _revise_chapters(
 
 
 def _strip_md_inline(text: str) -> str:
-    """Remove inline markdown markers (**, *, `, __, _) from a plain string."""
-    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
-    text = re.sub(r"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)", r"\1", text)
-    text = re.sub(r"__(.+?)__", r"\1", text)
-    text = re.sub(r"_(.+?)_", r"\1", text)
-    return text.replace("`", "").strip()
+    """The text of a title, without Markdown marks or link addresses."""
+    return inline_text(text, addresses=False)
 
 
 def _parse_title(markdown_content: str, topic: Optional[str] = None):
@@ -764,19 +769,8 @@ img { max-width: 100%; }
 
 
 def _markdown_to_html(md: str) -> str:
-    """Convert Markdown to HTML using the `markdown` library.
-
-    The `toc` extension assigns stable ids to every heading (used for the
-    TOC hyperlinks). `nl2br` is deliberately NOT used — proper markdown
-    paragraph semantics produce cleaner justified text.
-    """
-    import markdown as md_lib
-
-    return md_lib.markdown(
-        md,
-        extensions=["tables", "fenced_code", "toc", "sane_lists"],
-        output_format="html5",
-    )
+    """HTML with an id on every heading, used by the table of contents."""
+    return markdown_to_html(md)
 
 
 _H2_H3_RE = re.compile(r"<(h2|h3)\b([^>]*)>(.*?)</\1>", re.IGNORECASE | re.DOTALL)
@@ -794,7 +788,7 @@ def _extract_toc_entries(body_html: str) -> list[tuple[str, str, str]]:
         id_match = re.search(r'id="([^"]+)"', attrs, re.IGNORECASE)
         if not id_match:
             continue
-        text = re.sub(r"<[^>]+>", "", m.group(3)).strip()
+        text = _html.unescape(re.sub(r"<[^>]+>", "", m.group(3))).strip()
         if text:
             entries.append((level, id_match.group(1), text))
     return entries
@@ -965,7 +959,7 @@ def _rgb(hex_color: str):
 
 
 def _setup_docx_styles(doc) -> None:
-    """Restyle Normal + Heading 1-3 with the report design system."""
+    """Restyle Normal + Heading 1-4 with the report design system."""
     from docx.shared import Pt
 
     normal = doc.styles["Normal"]
@@ -999,6 +993,15 @@ def _setup_docx_styles(doc) -> None:
     h3.font.color.rgb = _rgb(STEEL)
     h3.paragraph_format.space_before = Pt(12)
     h3.paragraph_format.space_after = Pt(4)
+
+    h4 = doc.styles["Heading 4"]
+    h4.font.name = "Cambria"
+    h4.font.size = Pt(11.5)
+    h4.font.bold = True
+    h4.font.italic = False
+    h4.font.color.rgb = _rgb(STEEL)
+    h4.paragraph_format.space_before = Pt(10)
+    h4.paragraph_format.space_after = Pt(3)
 
 
 # What follows borders and shading in a paragraph's settings.
@@ -1155,7 +1158,7 @@ def _add_docx_instr_run(paragraph, instr: str) -> None:
     r._r.append(instr_text)
 
 
-def _add_docx_toc(doc, body_md: str, language: ReportLanguage = ENGLISH) -> None:
+def _add_docx_toc(doc, blocks: list, language: ReportLanguage = ENGLISH) -> None:
     """Insert a real Word TOC field with a human-readable cached result.
 
     The cached content lists every h2/h3 section title (styled), so every
@@ -1174,14 +1177,11 @@ def _add_docx_toc(doc, body_md: str, language: ReportLanguage = ENGLISH) -> None
     heading.paragraph_format.space_after = Pt(10)
     _style_paragraph_border(heading, color=GOLD, size="12")
 
-    # Collect h2/h3 section titles from the body markdown.
-    entries: list[tuple[int, str]] = []
-    for line in body_md.split("\n"):
-        stripped = line.strip()
-        if stripped.startswith("### "):
-            entries.append((3, _strip_md_inline(stripped[4:])))
-        elif stripped.startswith("## "):
-            entries.append((2, _strip_md_inline(stripped[3:])))
+    entries = [
+        (int(block.tag[1]), block_text(block))
+        for block in blocks
+        if block.type == "heading" and block.tag in ("h2", "h3")
+    ]
 
     if not entries:
         p = doc.add_paragraph()
@@ -1278,71 +1278,84 @@ def _setup_docx_page(doc) -> None:
     section.right_margin = Cm(2.0)
 
 
-def _add_formatted_text(paragraph, text: str) -> None:
-    """Add text with inline **bold**, *italic* and `code` markdown."""
+def _add_link_run(paragraph, segment: Segment):
+    """A run inside a real Word link."""
+    from docx.opc.constants import RELATIONSHIP_TYPE
+    from docx.oxml.ns import qn
+    from docx.text.run import Run
+
+    links = paragraph._p.findall(qn("w:hyperlink"))
+    address = paragraph.part.relate_to(segment.link, RELATIONSHIP_TYPE.HYPERLINK, is_external=True)
+    link = links[-1] if links and links[-1] is paragraph._p[-1] else None
+    if link is None or link.get(qn("r:id")) != address:
+        link = _oxml("w:hyperlink")
+        link.set(qn("r:id"), address)
+        paragraph._p.append(link)
+    run = Run(_oxml("w:r"), paragraph)
+    link.append(run._r)
+    run.text = segment.text
+    run.underline = True
+    run.font.color.rgb = _rgb("2563A8")
+    return run
+
+
+def _add_segments(paragraph, node, *, size=None, color: Optional[str] = None, **style) -> None:
+    """Write the text of a block with its styles and links."""
     from docx.shared import Pt
 
-    pattern = re.compile(
-        r"(\*\*.+?\*\*|`[^`]+`|(?<!\*)\*(?!\*).+?(?<!\*)\*(?!\*))", re.DOTALL
-    )
-    for part in pattern.split(text):
-        if not part:
-            continue
-        if part.startswith("**") and part.endswith("**") and len(part) > 4:
-            run = paragraph.add_run(part[2:-2])
-            run.bold = True
-            run.font.color.rgb = _rgb(STEEL)
-        elif part.startswith("`") and part.endswith("`") and len(part) > 2:
-            run = paragraph.add_run(part[1:-1])
+    for segment in inline_segments(node):
+        external = re.match(r"(?:https?|mailto):", segment.link or "", re.IGNORECASE)
+        run = _add_link_run(paragraph, segment) if external else paragraph.add_run(segment.text)
+        if segment.code:
             run.font.name = "Consolas"
             run.font.size = Pt(10)
             run.font.color.rgb = _rgb("8A4B08")
-        elif (
-            part.startswith("*")
-            and part.endswith("*")
-            and len(part) > 2
-            and not part.startswith("**")
-        ):
-            run = paragraph.add_run(part[1:-1])
+        if segment.bold or style.get("bold"):
+            run.bold = True
+            if not external and not segment.code:
+                run.font.color.rgb = _rgb(STEEL)
+        if segment.italic or style.get("italic"):
             run.italic = True
-        else:
-            paragraph.add_run(part)
+        if segment.strike:
+            run.font.strike = True
+        if segment.position == "sub":
+            run.font.subscript = True
+        elif segment.position == "sup":
+            run.font.superscript = True
+        if size:
+            run.font.size = size
+        if color:
+            run.font.color.rgb = _rgb(color)
 
 
-def _flush_table(doc, rows: list[list[str]]) -> None:
+def _add_table(doc, node) -> None:
     """Add a styled table: navy header row, zebra striping, hairline borders."""
-    if not rows:
-        return
-
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.shared import Pt
 
-    n_cols = max(len(r) for r in rows)
-    table = doc.add_table(rows=len(rows), cols=n_cols)
+    rows = [row.children for part in node.children for row in part.children]
+    table = doc.add_table(rows=len(rows), cols=len(rows[0]))
     table.style = "Table Grid"
     _style_table_borders(table)
+    alignments = {"end": WD_ALIGN_PARAGRAPH.RIGHT, "center": WD_ALIGN_PARAGRAPH.CENTER}
 
     for r_idx, row in enumerate(rows):
-        for c_idx in range(n_cols):
-            cell_text = row[c_idx] if c_idx < len(row) else ""
+        for c_idx, content in enumerate(row):
             cell = table.cell(r_idx, c_idx)
             # Fresh cells contain a single empty paragraph — write into it
             # directly so runs[0] is always the styled content run.
             paragraph = cell.paragraphs[0]
             paragraph.paragraph_format.space_after = Pt(2)
-
+            aligned = re.search(r"text-align:\s*(\w+)", str(content.attrs.get("style", "")))
+            if aligned and aligned[1] in alignments:
+                paragraph.alignment = alignments[aligned[1]]
             if r_idx == 0:
-                # Header row — navy background, bold white text
                 _shade_cell(cell, NAVY)
-                run = paragraph.add_run(_strip_md_inline(cell_text))
-                run.bold = True
-                run.font.color.rgb = _rgb("FFFFFF")
-                run.font.size = Pt(10)
+                _add_segments(paragraph, content, size=Pt(10), color="FFFFFF", bold=True)
             else:
                 if r_idx % 2 == 0:
                     _shade_cell(cell, ZEBRA)
-                _add_formatted_text(paragraph, cell_text)
-                for run in paragraph.runs:
-                    run.font.size = Pt(10)
+                _add_segments(paragraph, content, size=Pt(10))
 
     # Spacer after the table
     spacer = doc.add_paragraph()
@@ -1368,8 +1381,8 @@ def _add_code_block(doc, code_lines: list[str]) -> None:
     spacer.paragraph_format.space_after = Pt(2)
 
 
-def _add_blockquote(doc, text: str) -> None:
-    """Render a blockquote as an indented, gold-accented callout."""
+def _add_quote_paragraph(doc, node) -> None:
+    """Render a quoted paragraph as an indented, gold-accented callout."""
     from docx.shared import Pt
 
     p = doc.add_paragraph()
@@ -1378,9 +1391,67 @@ def _add_blockquote(doc, text: str) -> None:
     p.paragraph_format.space_after = Pt(6)
     _style_paragraph_border(p, color=GOLD, size="16", position="left")
     _shade_paragraph(p, CALLOUT_BG)
-    run = p.add_run(text)
-    run.italic = True
-    run.font.color.rgb = _rgb("4A5462")
+    _add_segments(p, node, color="4A5462", italic=True)
+
+
+def _new_numbering(doc, style: str, start: int) -> int:
+    """A numbered list of its own, so that it does not continue the previous one."""
+    from docx.oxml.ns import qn
+
+    numbering = doc.part.numbering_part.element
+    used = doc.styles[style].element.pPr.numPr.numId.val
+    model = next(num for num in numbering.num_lst if num.numId == used)
+    number = numbering.add_num(model.abstractNumId.val)
+    override = _oxml("w:lvlOverride")
+    override.set(qn("w:ilvl"), "0")
+    first = _oxml("w:startOverride")
+    first.set(qn("w:val"), str(start))
+    override.append(first)
+    number.append(override)
+    return number.numId
+
+
+def _add_list(doc, node, level: int = 0) -> None:
+    from docx.shared import Pt
+
+    ordered = node.type == "ordered_list"
+    # Word has three levels of list styles.
+    suffix = f" {min(level, 2) + 1}" if level else ""
+    style = ("List Number" if ordered else "List Bullet") + suffix
+    numbering = _new_numbering(doc, style, int(node.attrs.get("start", 1))) if ordered else None
+    for item in node.children:
+        for position, block in enumerate(item.children):
+            if block.type != "paragraph":
+                _add_block(doc, block, level + 1)
+                continue
+            p = doc.add_paragraph(style=style if position == 0 else "List Continue" + suffix)
+            p.paragraph_format.space_after = Pt(3)
+            if position == 0 and numbering is not None:
+                properties = p._p.get_or_add_pPr().get_or_add_numPr()
+                properties.get_or_add_ilvl().val = 0
+                properties.get_or_add_numId().val = numbering
+            _add_segments(p, block)
+
+
+def _add_block(doc, node, level: int = 0) -> None:
+    if node.type == "heading":
+        doc.add_heading(block_text(node), level=min(int(node.tag[1]), 4))
+    elif node.type in ("bullet_list", "ordered_list"):
+        _add_list(doc, node, level)
+    elif node.type == "table":
+        _add_table(doc, node)
+    elif node.type in ("fence", "code_block"):
+        _add_code_block(doc, node.content.rstrip("\n").split("\n"))
+    elif node.type == "blockquote":
+        for block in node.children:
+            if block.type == "paragraph":
+                _add_quote_paragraph(doc, block)
+            else:
+                _add_block(doc, block, level)
+    elif node.type == "hr":
+        _style_paragraph_border(doc.add_paragraph(), color="DDE3EA", size="6")
+    else:
+        _add_segments(doc.add_paragraph(), node)
 
 
 def _generate_docx(
@@ -1388,10 +1459,8 @@ def _generate_docx(
     output_path: Path,
     topic: Optional[str] = None,
 ) -> None:
-    """Convert Markdown → a styled DOCX by parsing headings, lists, tables,
-    code blocks and paragraphs into a designed Word document."""
+    """Convert Markdown → a designed Word document."""
     from docx import Document
-    from docx.shared import Pt
 
     title, subtitle, body_md = _parse_title(markdown_content, topic)
     language = report_language(markdown_content)
@@ -1400,104 +1469,16 @@ def _generate_docx(
     _setup_docx_styles(doc)
     _setup_docx_page(doc)
     _add_docx_title_page(doc, title, subtitle, topic or "", language)
-    _add_docx_toc(doc, body_md, language)
+    blocks = markdown_blocks(body_md)
+    _add_docx_toc(doc, blocks, language)
 
-    lines = body_md.split("\n")
-    i = 0
-    in_table = False
-    table_rows: list[list[str]] = []
-    in_code = False
-    code_lines: list[str] = []
-
-    while i < len(lines):
-        line = lines[i]
-        stripped = line.strip()
-
-        # Fenced code blocks
-        if stripped.startswith("```"):
-            if in_code:
-                _add_code_block(doc, code_lines)
-                code_lines = []
-                in_code = False
-            else:
-                if in_table and table_rows:
-                    _flush_table(doc, table_rows)
-                    table_rows = []
-                    in_table = False
-                in_code = True
-            i += 1
-            continue
-        if in_code:
-            code_lines.append(line)
-            i += 1
-            continue
-
-        # Skip empty lines
-        if not stripped:
-            if in_table and table_rows:
-                _flush_table(doc, table_rows)
-                table_rows = []
-                in_table = False
-            i += 1
-            continue
-
-        # Table detection: line starts with |
-        if stripped.startswith("|"):
-            in_table = True
-            if re.match(r"^\|[\s\-:|]+\|?$", stripped):
-                i += 1
-                continue
-            cells = [c.strip() for c in stripped.strip("|").split("|")]
-            table_rows.append(cells)
-            i += 1
-            continue
-        elif in_table:
-            _flush_table(doc, table_rows)
-            table_rows = []
-            in_table = False
-
-        # Headings (strip any inline markdown from the heading text)
-        if stripped.startswith("### "):
-            doc.add_heading(_strip_md_inline(stripped[4:]), level=3)
-        elif stripped.startswith("## "):
-            doc.add_heading(_strip_md_inline(stripped[3:]), level=2)
-        elif stripped.startswith("# "):
-            doc.add_heading(_strip_md_inline(stripped[2:]), level=1)
-
-        # Bullet lists
-        elif stripped.startswith("- ") or stripped.startswith("* "):
-            p = doc.add_paragraph(style="List Bullet")
-            p.paragraph_format.space_after = Pt(3)
-            _add_formatted_text(p, stripped[2:])
-        # Numbered lists
-        elif re.match(r"^\d+\.\s", stripped):
-            text = re.sub(r"^\d+\.\s", "", stripped)
-            p = doc.add_paragraph(style="List Number")
-            p.paragraph_format.space_after = Pt(3)
-            _add_formatted_text(p, text)
-        # Blockquote
-        elif stripped.startswith("> "):
-            _add_blockquote(doc, stripped[2:])
-        # Horizontal rule
-        elif stripped in ("---", "***", "___"):
-            rule = doc.add_paragraph()
-            _style_paragraph_border(rule, color="DDE3EA", size="6")
-        # Regular paragraph
-        else:
-            p = doc.add_paragraph()
-            _add_formatted_text(p, stripped)
-
-        i += 1
-
-    # Flush any remaining blocks
-    if in_code and code_lines:
-        _add_code_block(doc, code_lines)
-    if in_table and table_rows:
-        _flush_table(doc, table_rows)
+    for block in blocks:
+        _add_block(doc, block)
 
     _add_docx_footer(doc, language)
     if language.right_to_left:
         set_docx_right_to_left(doc)
+    set_file_details(doc.core_properties, title)
     doc.save(str(output_path))
 
 

@@ -1,3 +1,4 @@
+import { plainMarkdown } from "@/lib/plainMarkdown";
 import { isAppActive } from "@/lib/appVisibility";
 import { t, useSettingsStore } from "@/store/settingsStore";
 import { useChatStore } from "@/store/chatStore";
@@ -17,9 +18,7 @@ export interface ResponseCompletion {
 }
 
 export function completionPreview(content: string, maxLength = 180): string {
-  const plain = content
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/[`*_>#\[\]]/g, "")
+  const plain = plainMarkdown(content.replace(/```[\s\S]*?```/g, " "))
     .replace(/\s+/g, " ")
     .trim();
   if (plain.length <= maxLength) return plain;

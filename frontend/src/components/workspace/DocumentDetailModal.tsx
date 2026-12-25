@@ -1,3 +1,5 @@
+import { digestText } from "@/lib/digestProgress";
+import { errorText } from "@/lib/errorText";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
@@ -23,34 +25,21 @@ import { Button } from "@/components/ui/button";
 import { artifactsApi, type ArtifactDetail } from "@/api/artifactsClient";
 import { ArtifactChatMenu } from "./ArtifactChatMenu";
 import { cn } from "@/lib/utils";
-import { t, useT } from "@/store/settingsStore";
+import { t, useDirection, useT } from "@/store/settingsStore";
 import {
   downloadDocument,
   deleteDocument,
   updateDocument,
   getDocumentPages,
   documentPageUrl,
+  getDocument,
+  isSearchable,
   reindexDocumentStream,
   removeDocumentKnowledge,
   type DocumentDTO,
   type DigestProgress,
 } from "@/api/documentsClient";
-
-function formatSize(bytes: number): string {
-  if (!Number.isFinite(bytes)) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function formatDate(ms: number): string {
-  if (!ms) return "—";
-  return new Date(ms).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
+import { formatBytes, formatDate } from "@/lib/format";
 
 function fileExt(name: string): string {
   return name.split(".").pop()?.toLowerCase() || "";
@@ -94,6 +83,7 @@ export function DocumentDetailModal({
   initialPage?: number;
 }) {
   useT();
+  const rightToLeft = useDirection() === "rtl";
   // ── Preview state ─────────────────────────────────────────────────
   const [pages, setPages] = useState<{
     count: number;
@@ -106,6 +96,7 @@ export function DocumentDetailModal({
   const [artifact, setArtifact] = useState<ArtifactDetail>();
   const [artifactLoading, setArtifactLoading] = useState(false);
   const [artifactError, setArtifactError] = useState(false);
+  const [reindexFailed, setReindexFailed] = useState(false);
   const loadArtifact = async () => {
     setArtifactLoading(true);
     setArtifactError(false);
@@ -136,6 +127,7 @@ export function DocumentDetailModal({
 
   // ── Deletion state ────────────────────────────────────────────────
   const [deleting, setDeleting] = useState(false);
+  const [changeError, setChangeError] = useState("");
 
   // Fetch the pages manifest when the modal opens (or after reindex)
   const loadPreview = useCallback(async () => {
@@ -167,18 +159,19 @@ export function DocumentDetailModal({
       )
         return;
       if (e.key === "Escape") onClose();
-      if (pages && e.key === "ArrowLeft")
+      if (pages && e.key === (rightToLeft ? "ArrowRight" : "ArrowLeft"))
         setCurrentPage((p) => Math.max(1, p - 1));
-      if (pages && e.key === "ArrowRight")
+      if (pages && e.key === (rightToLeft ? "ArrowLeft" : "ArrowRight"))
         setCurrentPage((p) => Math.min(pages.count, p + 1));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [pages, onClose]);
+  }, [pages, onClose, rightToLeft]);
 
   // ── Knowledge actions ─────────────────────────────────────────────
   const handleReindex = async () => {
     setAction("reindex");
+    setReindexFailed(false);
     setProgress(null);
     await reindexDocumentStream(doc.id, {
       onProgress: (p) => setProgress(p),
@@ -193,7 +186,9 @@ export function DocumentDetailModal({
       onError: () => {
         setAction(null);
         setProgress(null);
-        onChanged(null); // refresh the list to get the failed status
+        setReindexFailed(true);
+        // Show the current status; the window stays open for the message.
+        void getDocument(doc.id).then(onChanged);
       },
     });
   };
@@ -208,18 +203,26 @@ export function DocumentDetailModal({
     )
       return;
     setAction("remove");
+    setChangeError("");
     const updated = await removeDocumentKnowledge(doc.id);
     setAction(null);
     if (updated) onChanged(updated);
+    else setChangeError(t("errors.unexpected"));
   };
 
   // ── Collections handlers ──────────────────────────────────────────
   const persistCollections = async (next: string[]) => {
     setCollections(next);
     setCollectionsBusy(true);
-    const updated = await updateDocument(doc.id, { collections: next });
-    setCollectionsBusy(false);
-    if (updated) onChanged(updated);
+    setChangeError("");
+    try {
+      onChanged(await updateDocument(doc.id, { collections: next }));
+    } catch (reason) {
+      setCollections(collections);
+      setChangeError(errorText(reason));
+    } finally {
+      setCollectionsBusy(false);
+    }
   };
 
   const addCollection = () => {
@@ -242,8 +245,12 @@ export function DocumentDetailModal({
     const newName = renameValue.trim();
     setRenaming(false);
     if (!newName || newName === doc.filename) return;
-    const updated = await updateDocument(doc.id, { filename: newName });
-    if (updated) onChanged(updated);
+    setChangeError("");
+    try {
+      onChanged(await updateDocument(doc.id, { filename: newName }));
+    } catch (reason) {
+      setChangeError(errorText(reason));
+    }
   };
 
   const handleDelete = async () => {
@@ -254,9 +261,15 @@ export function DocumentDetailModal({
     )
       return;
     setDeleting(true);
-    const ok = await deleteDocument(doc.id);
-    setDeleting(false);
-    if (ok) onDeleted(doc.id);
+    setChangeError("");
+    try {
+      await deleteDocument(doc.id);
+      onDeleted(doc.id);
+    } catch (reason) {
+      setChangeError(errorText(reason));
+    } finally {
+      setDeleting(false);
+    }
   };
 
   // ── Derived knowledge UI state ────────────────────────────────────
@@ -289,7 +302,11 @@ export function DocumentDetailModal({
               onChange={(e) => setRenameValue(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") confirmRename();
-                if (e.key === "Escape") setRenaming(false);
+                if (e.key === "Escape") {
+                  // Leave the name as it was and keep the window open.
+                  e.preventDefault();
+                  setRenaming(false);
+                }
               }}
               onBlur={confirmRename}
               className="h-8 min-w-0 flex-1 rounded-lg border border-primary/50 bg-transparent px-2.5 text-[15px] font-semibold text-foreground outline-none"
@@ -327,11 +344,20 @@ export function DocumentDetailModal({
           </Button>
         </div>
 
+        {changeError && (
+          <p
+            role="alert"
+            className="shrink-0 border-b border-danger/25 bg-danger/5 px-5 py-2.5 text-[12.5px] text-danger"
+          >
+            {changeError}
+          </p>
+        )}
+
         {/* Body */}
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="grid md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             {/* ── Preview column ─────────────────────────────────── */}
-            <div className="border-b border-border/60 p-5 md:border-b-0 md:border-r">
+            <div className="border-b border-border/60 p-5 md:border-b-0 md:border-e">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className={sectionLabelClass}>
                   {t("workspace.documents.preview")}
@@ -397,20 +423,20 @@ export function DocumentDetailModal({
                             setCurrentPage((p) => Math.max(1, p - 1))
                           }
                           disabled={currentPage <= 1}
-                          className="absolute left-2 flex h-8 w-8 items-center justify-center rounded-full bg-background/80 text-foreground backdrop-blur-sm transition-colors hover:bg-background disabled:opacity-30"
+                          className="absolute start-2 flex h-8 w-8 items-center justify-center rounded-full bg-background/80 text-foreground backdrop-blur-sm transition-colors hover:bg-background disabled:opacity-30"
                           title={t("workspace.documents.previousPage")}
                         >
-                          <ChevronLeft className="h-4 w-4" />
+                          <ChevronLeft className="rtl:rotate-180 h-4 w-4" />
                         </button>
                         <button
                           onClick={() =>
                             setCurrentPage((p) => Math.min(pages.count, p + 1))
                           }
                           disabled={currentPage >= pages.count}
-                          className="absolute right-2 flex h-8 w-8 items-center justify-center rounded-full bg-background/80 text-foreground backdrop-blur-sm transition-colors hover:bg-background disabled:opacity-30"
+                          className="absolute end-2 flex h-8 w-8 items-center justify-center rounded-full bg-background/80 text-foreground backdrop-blur-sm transition-colors hover:bg-background disabled:opacity-30"
                           title={t("workspace.documents.nextPage")}
                         >
-                          <ChevronRight className="h-4 w-4" />
+                          <ChevronRight className="rtl:rotate-180 h-4 w-4" />
                         </button>
                       </>
                     )}
@@ -483,7 +509,7 @@ export function DocumentDetailModal({
                       {t("workspace.documents.infoSize")}
                     </dt>
                     <dd className="font-medium text-foreground">
-                      {formatSize(doc.file_size_bytes)}
+                      {formatBytes(doc.file_size_bytes)}
                     </dd>
                   </div>
                   <div className="flex justify-between gap-3">
@@ -536,12 +562,10 @@ export function DocumentDetailModal({
                     <div className="flex items-center gap-2 text-[13px] font-medium text-foreground">
                       <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
                       {progress
-                        ? progress.stage === "done"
-                          ? t("workspace.documents.done")
-                          : progress.stage.replace(/_/g, " ")
+                        ? digestText(progress)
                         : t("workspace.documents.digesting")}
                       {progress && (
-                        <span className="ml-auto text-xs text-muted-foreground">
+                        <span className="ms-auto text-xs text-muted-foreground">
                           {progress.percent}%
                         </span>
                       )}
@@ -554,11 +578,25 @@ export function DocumentDetailModal({
                         />
                       </div>
                     )}
-                    {progress?.details && (
-                      <p className="mt-1.5 text-[11px] text-muted-foreground">
-                        {progress.details}
-                      </p>
-                    )}
+                  </div>
+                ) : isReady && !isSearchable(doc) ? (
+                  <div className="space-y-2.5 rounded-lg border border-warning/25 bg-warning/5 px-3.5 py-3">
+                    <div className="flex items-center gap-1.5 text-[13px] font-medium text-warning">
+                      <AlertCircle className="h-4 w-4" />{" "}
+                      {t("workspace.documents.notSearchable")}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {t("workspace.documents.notSearchableDescription")}
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      onClick={handleReindex}
+                      disabled={action !== null}
+                    >
+                      <RefreshCw />
+                      {t("workspace.documents.reindex")}
+                    </Button>
                   </div>
                 ) : isReady ? (
                   <div className="space-y-2.5 rounded-lg border border-success/25 bg-success/5 px-3.5 py-3">
@@ -578,6 +616,11 @@ export function DocumentDetailModal({
                         ? t("workspace.documents.searchableAll")
                         : t("workspace.documents.searchableOne")}
                     </p>
+                    {reindexFailed && (
+                      <p role="alert" className="text-xs text-danger">
+                        {t("workspace.documents.reindexKept")}
+                      </p>
+                    )}
                     <div className="flex flex-wrap gap-2 pt-0.5">
                       <Button
                         variant="outline"
@@ -609,9 +652,9 @@ export function DocumentDetailModal({
                     {doc.digestion_error && (
                       <p
                         className="line-clamp-3 text-xs text-muted-foreground"
-                        title={doc.digestion_error}
+                        title={errorText(doc.digestion_error)}
                       >
-                        {doc.digestion_error}
+                        {errorText(doc.digestion_error)}
                       </p>
                     )}
                     <Button
@@ -659,7 +702,7 @@ export function DocumentDetailModal({
                   {collections.map((name) => (
                     <span
                       key={name}
-                      className="inline-flex items-center gap-1 rounded-full bg-primary/10 py-1 pl-2.5 pr-1 text-[11.5px] font-medium text-primary ring-1 ring-primary/20"
+                      className="inline-flex items-center gap-1 rounded-full bg-primary/10 py-1 ps-2.5 pe-1 text-[11.5px] font-medium text-primary ring-1 ring-primary/20"
                     >
                       {name}
                       <button

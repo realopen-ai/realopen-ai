@@ -1,0 +1,150 @@
+"""PDF pages are read in reading order, in every language, with their tables."""
+
+import pymupdf
+import pytest
+
+from app.services.documents import pdf_text
+from app.services.documents.pdf_text import (
+    _Char,
+    _order_arabic,
+    pdf_pages,
+)
+from app.services.retrieval.rag import extract_content
+
+STYLE = "td, th {border: 1px solid black; padding: 4px}"
+TABLE_LINES = [
+    "| City | Sales | Note |",
+    "| --- | --- | --- |",
+    "| Rabat | 1 200 | a\\|b |",
+    "| Fes |  | none |",
+]
+
+
+def _pdf(change=None, *pages: str) -> bytes:
+    with pymupdf.open() as document:
+        for html in pages:
+            page = document.new_page()
+            page.insert_htmlbox(pymupdf.Rect(60, 60, 540, 780), html, css=STYLE)
+        if change:
+            change(document)
+        return document.tobytes()
+
+
+def _ruled(document) -> None:
+    """Draw a table with lines, like office programs do."""
+    page = document[0]
+    for x in (60, 160, 260, 360):
+        page.draw_line((x, 60), (x, 120))
+    for y in (60, 80, 100, 120):
+        page.draw_line((60, y), (360, y))
+    rows = [("City", "Sales", "Note"), ("Rabat", "1 200", "a|b"), ("Fes", "", "none")]
+    for row, texts in enumerate(rows):
+        for column, text in enumerate(texts):
+            page.insert_text((64 + column * 100, 74 + row * 20), text)
+    page.insert_text((60, 150), "After")
+
+
+def test_arabic_is_in_reading_order():
+    text = pdf_pages(_pdf(None, '<p dir="rtl">هذا نص عربي 1250 مع English في نص</p>'))[0]
+    assert " ".join(text.split()) == "هذا نص عربي 1250 مع English في نص"
+
+
+def _letters(text: str, *places: int) -> list:
+    return [_Char(letter, (x, 0, x + 5, 10)) for letter, x in zip(text, places)]
+
+
+@pytest.mark.parametrize(
+    "stored,places,word",
+    [
+        ("سلام", (40, 30, 20, 10), "سلام"),
+        ("ملاس", (10, 20, 20, 40), "سلام"),  # last letter first, with "لا" as one shape
+        ("سالم", (40, 20, 20, 10), "سلام"),  # "لا" as one shape, stored in reverse
+        ("سلام", (40, 20, 20, 10), "سلام"),  # "لا" as one shape, stored in order
+        ("اهلل", (40, 10, 10, 10), "الله"),
+        ("للها", (10, 10, 10, 40), "الله"),
+        ("abc", (10, 20, 30), "abc"),
+    ],
+)
+def test_arabic_letters_follow_their_place(stored, places, word):
+    chars = _order_arabic(_letters(stored, *places))
+    assert "".join(char.text for char in chars) == word
+
+
+def test_columns_are_read_one_after_the_other():
+    def columns(document):
+        for x, name in ((60, "left"), (320, "right")):
+            for line in range(6):
+                document[0].insert_text((x, 80 + line * 16), f"{name} column line {line}")
+
+    lines = pdf_pages(_pdf(columns, ""))[0].split("\n")
+    assert lines == [f"{name} column line {i}" for name in ("left", "right") for i in range(6)]
+
+
+def test_an_empty_table_cell_keeps_its_place():
+    lines = pdf_pages(_pdf(_ruled, ""))[0].split("\n")
+    assert [line for line in lines if line] == [*TABLE_LINES, "After"]
+    assert lines[-2] == ""  # the text after a table is not one more row
+
+
+def test_a_table_on_a_cropped_page():
+    def cropped(document):
+        _ruled(document)
+        document[0].set_cropbox(pymupdf.Rect(30, 40, 500, 700))
+
+    assert "| Fes |  | none |" in pdf_pages(_pdf(cropped, ""))[0]
+
+
+def test_a_table_on_a_page_that_starts_elsewhere():
+    def moved(document):
+        _ruled(document)
+        document[0].set_mediabox(pymupdf.Rect(-20, -30, 600, 860))
+
+    assert "| Fes |  | none |" in pdf_pages(_pdf(moved, ""))[0]
+
+
+def test_a_turned_page_keeps_its_words():
+    def turned(document):
+        _ruled(document)
+        document[0].set_rotation(90)
+
+    words = pdf_pages(_pdf(turned, ""))[0].split()
+    assert {"City", "Rabat", "none", "After"} <= set(words)
+
+
+def test_a_box_around_text_is_not_a_table():
+    def boxed(document):
+        page = document[0]
+        for rect in ((60, 60, 300, 300), (300, 60, 540, 300), (60, 300, 540, 500)):
+            page.draw_rect(pymupdf.Rect(*rect))
+        page.insert_textbox(pymupdf.Rect(65, 65, 295, 295), "word " * 150, fontsize=8)
+        page.insert_text((310, 80), "Side")
+        page.insert_text((70, 320), "Under")
+
+    text = pdf_pages(_pdf(boxed, ""))[0]
+    assert "|" not in text
+    assert text.split().count("word") == 150 and "Side" in text and "Under" in text
+
+
+def test_page_numbers_stay_right_after_an_empty_page():
+    assert pdf_pages(_pdf(None, "<p>One</p>", "", "<p>Three</p>")) == ["One", "", "Three"]
+
+
+def test_text_is_kept_when_tables_cannot_be_read(monkeypatch):
+    def broken(page):
+        raise ValueError("damaged")
+
+    monkeypatch.setattr(pdf_text, "_find_tables", broken)
+    assert pdf_pages(_pdf(None, "<p>Kept</p>")) == ["Kept"]
+
+
+def test_the_older_readers_take_over(monkeypatch):
+    def broken(buf):
+        raise ValueError("cannot open")
+
+    monkeypatch.setattr("app.services.retrieval.rag.pdf_pages", broken)
+    assert extract_content(_pdf(None, "<p>Kept</p>"), "a.pdf").pages[0].text.strip() == "Kept"
+
+
+def test_a_broken_file_is_an_error():
+    with pytest.raises(Exception):
+        extract_content(b"not a pdf", "a.pdf")

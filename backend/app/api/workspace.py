@@ -29,6 +29,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, delete, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.times import epoch, epoch_ms
 from app.db.models import Template
 from app.db.session import get_db
 from app.services.artifacts.pptx_gen import get_custom_templates_dir, is_builtin_template
@@ -106,8 +107,10 @@ def _template_to_dict(t: Template) -> dict:
         "tags": t.tags or [],
         "thumbnail": t.thumbnail,
         "path": t.path,
-        "created_at": int(t.created_at.timestamp() * 1000) if t.created_at else 0,
-        "updated_at": int(t.updated_at.timestamp() * 1000) if t.updated_at else 0,
+        # Its name is how it is chosen, so it stays as it is.
+        "builtin": is_builtin_template(t.slug),
+        "created_at": epoch_ms(t.created_at),
+        "updated_at": epoch_ms(t.updated_at),
     }
 
 
@@ -151,7 +154,7 @@ async def create_template(
     # Check for slug collision
     existing = await db.execute(select(Template).where(Template.slug == slug))
     if existing.scalar_one_or_none():
-        raise HTTPException(409, f"Template with slug '{slug}' already exists")
+        raise HTTPException(409, "A template with this name already exists.")
 
     # Save the file
     templates_dir = _get_templates_dir()
@@ -162,18 +165,13 @@ async def create_template(
 
     # Auto-generate a schematic thumbnail if none was uploaded
     final_thumbnail = thumbnail
-    print(f"Thumbnail provided: {final_thumbnail}")
     if not final_thumbnail:
         try:
             from app.services.artifacts.pptx_thumbnails import generate_schematic_thumbnail
 
-            print("generating thumbnail...")
             final_thumbnail = generate_schematic_thumbnail(file_path, display_name)
-            print(final_thumbnail)
         except Exception as e:
             logger.warning("Auto-thumbnail generation failed: %s", e)
-            print("Auto-thumb gen failed:")
-            print(e)
 
     # Parse tags
     tag_list = [t.strip() for t in tags.split(",") if t.strip()] if tags else []
@@ -226,7 +224,7 @@ async def update_template(
                 select(Template).where(Template.slug == new_slug, Template.id != tid)
             )
             if collision.scalar_one_or_none():
-                raise HTTPException(409, f"Slug '{new_slug}' already in use")
+                raise HTTPException(409, "A template with this name already exists.")
 
             # Rename file on disk
             old_path = templates_dir / t.path
@@ -303,7 +301,7 @@ async def validate_template(file: UploadFile = File(...)):
 
         content = await file.read()
         if not content:
-            return {"valid": False, "error": "Empty file upload"}
+            return {"valid": False, "error": "This file is empty."}
 
         # Load from bytes
         prs = Presentation(io.BytesIO(content))
@@ -312,7 +310,7 @@ async def validate_template(file: UploadFile = File(...)):
         if len(prs.slide_layouts) < 3:
             return {
                 "valid": False,
-                "error": f"Template has only {len(prs.slide_layouts)} slide layouts (need at least 3)",
+                "error": "This template needs at least 3 slide layouts.",
             }
 
         # Check 2: Scan ALL layouts for a title placeholder (idx=0)
@@ -345,12 +343,12 @@ async def validate_template(file: UploadFile = File(...)):
         if not has_title_layout:
             return {
                 "valid": False,
-                "error": "No layout has a title placeholder (idx=0). The template needs at least one layout with a title text placeholder.",
+                "error": "This template needs a slide layout with a title.",
             }
         if not has_content_layout:
             return {
                 "valid": False,
-                "error": "No layout has both a title (idx=0) and content/body (idx=1) placeholder. The template needs at least one content layout.",
+                "error": "This template needs a slide layout with a title and a text area.",
             }
 
         # Check 3: Slide dimensions are 16:9 (w/h ≈ 1.778)
@@ -358,7 +356,7 @@ async def validate_template(file: UploadFile = File(...)):
         if abs(aspect - 16 / 9) > 0.15:
             return {
                 "valid": False,
-                "error": f'Slide aspect ratio is {aspect:.3f} (expected 16:9 ≈ 1.778). Got {prs.slide_width/914400:.1f}" x {prs.slide_height/914400:.1f}"',
+                "error": "Only widescreen (16:9) templates are supported.",
             }
 
         # Check 4: Can add a slide using the content layout without error
@@ -373,7 +371,7 @@ async def validate_template(file: UploadFile = File(...)):
             logger.exception("PPTX layout validation failed")
             return {
                 "valid": False,
-                "error": f"Failed to add a test slide (layout {content_layout_idx}).",
+                "error": "This template could not be used to make a slide.",
             }
 
         # All checks passed
@@ -404,7 +402,7 @@ async def validate_template(file: UploadFile = File(...)):
         return {"valid": False, "error": "python-pptx is not installed"}
     except Exception:
         logger.exception("PPTX validation failed")
-        return {"valid": False, "error": "Failed to open PPTX file. Check the file format."}
+        return {"valid": False, "error": "This file is damaged or has the wrong type. Save a new copy, then add it again."}
 
 
 # ─── Generated Files ─────────────────────────────────────────────────
@@ -507,7 +505,7 @@ async def list_generated_files(
                 "created_at": (
                     int(row[5])
                     if row[5]
-                    else (int(row[10].timestamp()) if row[10] else 0)
+                    else epoch(row[10])
                 ),
                 "message_id": row[6],
                 "conversation_id": row[7],

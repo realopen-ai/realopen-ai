@@ -28,7 +28,7 @@ const DialogContent = React.forwardRef<
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className="absolute right-4 top-4 rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+      <DialogPrimitive.Close className="absolute end-4 top-4 rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
         <X className="h-4 w-4" />
         <CloseLabel />
       </DialogPrimitive.Close>
@@ -38,7 +38,7 @@ const DialogContent = React.forwardRef<
 DialogContent.displayName = "DialogContent";
 
 const DialogHeader = (props: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className="space-y-1.5 pr-7" {...props} />
+  <div className="space-y-1.5 pe-7" {...props} />
 );
 const DialogFooter = (props: React.HTMLAttributes<HTMLDivElement>) => (
   <div className="mt-5 flex justify-end gap-2" {...props} />

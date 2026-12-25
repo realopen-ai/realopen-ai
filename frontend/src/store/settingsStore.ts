@@ -180,6 +180,11 @@ export function serverText(key: string, fallback: string): string {
   return text === key ? fallback : text;
 }
 
+/** The reading direction of the interface, for components that set their own. */
+export function useDirection(): "ltr" | "rtl" {
+  return useSettingsStore((s) => s.language) === "ar" ? "rtl" : "ltr";
+}
+
 export function useT() {
   const language = useSettingsStore((s) => s.language) as Language;
   return (key: string, params?: Record<string, string | number>) => {

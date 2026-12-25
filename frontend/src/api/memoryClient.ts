@@ -23,23 +23,17 @@ export interface CategoryCount {
 
 // ─── API Functions ──────────────────────────────────────────────
 
+/** Fails when the server does not answer, so that is not taken for "none". */
 export async function fetchMemories(category?: string): Promise<MemoryItem[]> {
   const url = category
     ? `/api/memory?category=${encodeURIComponent(category)}`
     : "/api/memory";
   log(`➡️  fetchMemories  url=${url}`);
-  try {
-    const res = await fetch(url);
-    log(`   response  status=${res.status}  ok=${res.ok}`);
-    if (res.ok) {
-      const data = await res.json();
-      return data.memories ?? data ?? [];
-    }
-    dbgError(`   ❌ fetchMemories NOT OK  status=${res.status}`);
-  } catch (err) {
-    dbgError(`   ❌ fetchMemories error: ${err}`);
-  }
-  return [];
+  const res = await fetch(url);
+  log(`   response  status=${res.status}  ok=${res.ok}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  return data.memories ?? data ?? [];
 }
 
 export async function fetchMemoryCategories(): Promise<CategoryCount[]> {
@@ -58,11 +52,12 @@ export async function fetchMemoryCategories(): Promise<CategoryCount[]> {
   return [];
 }
 
+/** The new memory, or "duplicate" when it is already known. */
 export async function addMemory(
   text: string,
   category: string,
   source?: string,
-): Promise<MemoryItem | null> {
+): Promise<MemoryItem | "duplicate" | null> {
   log(`➡️  addMemory  category=${category}`);
   try {
     const body: Record<string, string> = { text, category };
@@ -73,7 +68,10 @@ export async function addMemory(
       body: JSON.stringify(body),
     });
     log(`   response  status=${res.status}  ok=${res.ok}`);
-    if (res.ok) return await res.json();
+    if (res.ok) {
+      const data = await res.json();
+      return data.duplicate_of ? "duplicate" : (data.memory ?? null);
+    }
     dbgError(`   ❌ addMemory NOT OK  status=${res.status}`);
   } catch (err) {
     dbgError(`   ❌ addMemory error: ${err}`);
@@ -110,7 +108,8 @@ export async function deleteMemory(id: string): Promise<boolean> {
       method: "DELETE",
     });
     log(`   response  status=${res.status}  ok=${res.ok}`);
-    return res.ok;
+    // Already gone counts as deleted.
+    return res.ok || res.status === 404;
   } catch (err) {
     dbgError(`   ❌ deleteMemory error: ${err}`);
   }
@@ -133,32 +132,28 @@ export async function pinMemory(id: string, pinned: boolean): Promise<boolean> {
   return false;
 }
 
+/** Fails when the server does not answer, so that is not taken for "none". */
 export async function searchMemories(
   query: string,
   category?: string,
 ): Promise<MemoryItem[]> {
   log(`➡️  searchMemories  query=${query}`);
-  try {
-    const body: Record<string, string> = { query };
-    if (category) body.category = category;
-    const res = await fetch("/api/memory/search", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    log(`   response  status=${res.status}  ok=${res.ok}`);
-    if (res.ok) {
-      const data = await res.json();
-      return data.memories ?? data ?? [];
-    }
-    dbgError(`   ❌ searchMemories NOT OK  status=${res.status}`);
-  } catch (err) {
-    dbgError(`   ❌ searchMemories error: ${err}`);
-  }
-  return [];
+  const body: Record<string, string> = { query };
+  if (category) body.category = category;
+  const res = await fetch("/api/memory/search", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  log(`   response  status=${res.status}  ok=${res.ok}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  return data.memories ?? data ?? [];
 }
 
 export async function auditMemories(): Promise<{
+  /** False when the check stopped and nothing was removed. */
+  ok?: boolean;
   before: number;
   after: number;
   removed: number;

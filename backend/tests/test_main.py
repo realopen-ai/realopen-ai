@@ -325,6 +325,9 @@ def mocked_lifespan_deps(main, monkeypatch):
     monkeypatch.setattr(main.automation_worker, "monitor", mock.AsyncMock())
     upgrade = mock.Mock()
     monkeypatch.setattr("alembic.command.upgrade", upgrade)
+    recover_documents = mock.AsyncMock()
+    monkeypatch.setattr(main, "recover_interrupted_documents", recover_documents)
+    monkeypatch.setattr(main, "flag_unsearchable_documents", mock.AsyncMock())
     seed_templates = mock.AsyncMock()
     monkeypatch.setattr(main, "_seed_default_templates", seed_templates)
     seed_and_load = mock.AsyncMock(return_value={"seeded": 2, "loaded": 5})
@@ -335,6 +338,7 @@ def mocked_lifespan_deps(main, monkeypatch):
     monkeypatch.setattr(main, "_apply_module_config", apply_config)
     return SimpleNamespace(
         upgrade=upgrade,
+        recover_documents=recover_documents,
         seed_templates=seed_templates,
         seed_and_load=seed_and_load,
         verify_deps=verify_deps,
@@ -372,6 +376,7 @@ async def test_lifespan_setup_mode_skips_module_config(main, monkeypatch, mocked
 
     mocked_lifespan_deps.apply_config.assert_not_called()
     # Everything else still runs in setup mode
+    mocked_lifespan_deps.recover_documents.assert_awaited_once()
     mocked_lifespan_deps.upgrade.assert_called_once()
     mocked_lifespan_deps.seed_templates.assert_awaited_once()
     mocked_lifespan_deps.seed_and_load.assert_awaited_once()

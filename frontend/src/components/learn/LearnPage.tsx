@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams, Link } from "react-router-dom";
@@ -35,6 +36,7 @@ import { DeckCardStack } from "./DeckCardStack";
 import { LearnNav, NotesList, NotesPage } from "./NotesPage";
 import { QuizzesPage, QuizzesList } from "./QuizzesPage";
 import { NotebooksPage, NotebooksList } from "./NotebooksPage";
+import { formatDateTime } from "@/lib/format";
 
 function DeckEditor({
   deck,
@@ -104,9 +106,7 @@ function DeckEditor({
                 onSaved(saved);
                 onClose();
               } catch (error) {
-                setError(
-                  error instanceof Error ? error.message : t("learn.error"),
-                );
+                setError(errorText(error, t("learn.error")));
               } finally {
                 setBusy(false);
               }
@@ -134,7 +134,7 @@ function DeckDetail({ id }: { id: string }) {
       .get(id, controller.signal)
       .then(setDeck)
       .catch((error) => {
-        if (!controller.signal.aborted) setError(error.message);
+        if (!controller.signal.aborted) setError(errorText(error));
       });
     return () => controller.abort();
   }, [id]);
@@ -158,7 +158,7 @@ function DeckDetail({ id }: { id: string }) {
         size="sm"
         onClick={() => navigate("/learn/flashcards")}
       >
-        <ArrowLeft className="size-4" />
+        <ArrowLeft className="rtl:rotate-180 size-4" />
         {t("learn.flashcards")}
       </Button>
       <PageHeader
@@ -373,7 +373,7 @@ function FlashcardsPage() {
       .list(controller.signal)
       .then(setDecks)
       .catch((error) => {
-        if (!controller.signal.aborted) setError(error.message);
+        if (!controller.signal.aborted) setError(errorText(error));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -506,7 +506,7 @@ function FlashcardsPage() {
                           <p className="mt-2 text-xs text-muted-foreground">
                             {t("learn.lastStudied")}:{" "}
                             {deck.last_studied_at
-                              ? new Date(deck.last_studied_at).toLocaleString()
+                              ? formatDateTime(deck.last_studied_at)
                               : t("learn.notStudied")}
                           </p>
                         </article>

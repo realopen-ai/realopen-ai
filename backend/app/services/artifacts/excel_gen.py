@@ -263,10 +263,11 @@ from app.services.artifacts.excel_translate import (
     translate_categories,
     translate_template,
 )
+from app.services.artifacts.file_details import set_file_details
 from app.services.artifacts.report_evidence import fit_evidence
 from app.services.artifacts.sources import capture_source, workbook_json
 from app.services.patterns import PATTERN_BUILDERS, PATTERN_FILLABLE, PATTERN_KEYWORDS
-from app.services.patterns.utils import to_iso_date
+from app.services.patterns.utils import read_day_first, to_iso_date
 from app.prompts import get_prompt
 
 logger = logging.getLogger(__name__)
@@ -3927,6 +3928,8 @@ async def _try_pattern_spec(
     if not isinstance(params, dict):
         params = {}
 
+    if language != "en":
+        params = read_day_first(params)
     if pattern in TRANSLATED_PATTERNS:
         params = english_choices(params)
 
@@ -4888,6 +4891,8 @@ def _build_xlsx(spec: dict, output_path: Path) -> None:
 
     if wb.sheetnames:
         wb.active = 0
+    name = re.sub(r"\.xlsx$", "", spec.get("filename") or "", flags=re.IGNORECASE)
+    set_file_details(wb.properties, name.replace("_", " ") or wb.sheetnames[0])
     wb.save(str(output_path))
 
     # Round-trip sanity check — a file openpyxl can't re-read would be

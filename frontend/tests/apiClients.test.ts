@@ -42,7 +42,7 @@ test("toolsClient fetches the tool list and unwraps data.tools", async () => {
 
   const failing = installFetch(() => jsonResponse({}, 500));
   try {
-    assert.deepEqual(await toolsClient.fetchTools(), []);
+    await assert.rejects(toolsClient.fetchTools(), /HTTP 500/);
   } finally {
     failing.restore();
   }
@@ -146,7 +146,7 @@ test("memoryClient CRUD helpers use the right verbs and bodies", async () => {
           category: "preference",
           source: "user",
         });
-        return jsonResponse({ id: "m1" });
+        return jsonResponse({ ok: true, memory: { id: "m1" } });
       case "update":
         assert.equal(url, "/api/memory/m1");
         assert.equal(init?.method, "PUT");
@@ -216,13 +216,13 @@ test("memoryClient CRUD helpers use the right verbs and bodies", async () => {
     ]);
 
     scenario = "throw";
-    assert.deepEqual(await memoryClient.fetchMemories(), []);
+    await assert.rejects(memoryClient.fetchMemories());
     assert.deepEqual(await memoryClient.fetchMemoryCategories(), []);
     assert.equal(await memoryClient.addMemory("x", "y"), null);
     assert.equal(await memoryClient.updateMemory("m1", "x"), false);
     assert.equal(await memoryClient.deleteMemory("m1"), false);
     assert.equal(await memoryClient.pinMemory("m1", true), false);
-    assert.deepEqual(await memoryClient.searchMemories("x"), []);
+    await assert.rejects(memoryClient.searchMemories("x"));
     assert.equal(await memoryClient.auditMemories(), null);
   } finally {
     mock.restore();
@@ -341,7 +341,7 @@ test("skillsClient create/update/remove/import send the right payloads", async (
 
 // ── depsClient ──────────────────────────────────────────────────────────
 
-test("depsClient.fetchDependencies() unwraps and swallows failures", async () => {
+test("depsClient.fetchDependencies() unwraps and reports failures", async () => {
   const mock = installFetch((url) => {
     assert.equal(url, "/api/deps");
     return jsonResponse({ dependencies: [{ name: "libreoffice" }] });
@@ -358,7 +358,7 @@ test("depsClient.fetchDependencies() unwraps and swallows failures", async () =>
     throw new TypeError("fetch failed");
   });
   try {
-    assert.deepEqual(await depsClient.fetchDependencies(), []);
+    await assert.rejects(depsClient.fetchDependencies());
   } finally {
     failing.restore();
   }
@@ -390,6 +390,29 @@ test("depsClient caches the LibreOffice probe until reset", async () => {
     assert.equal(negative.calls.length, 1);
   } finally {
     negative.restore();
+  }
+});
+
+test("a failed LibreOffice probe is asked again and changes are announced", async () => {
+  depsClient.resetLibreOfficeCache();
+  let down = true;
+  const mock = installFetch(() =>
+    down ? jsonResponse({}, 503) : jsonResponse({ installed: true }),
+  );
+  let changes = 0;
+  const stop = depsClient.onLibreOfficeChange(() => (changes += 1));
+  try {
+    assert.equal(await depsClient.isLibreOfficeInstalled(), false);
+    down = false;
+    assert.equal(await depsClient.isLibreOfficeInstalled(), true);
+    depsClient.resetLibreOfficeCache();
+    assert.equal(changes, 1);
+    stop();
+    depsClient.resetLibreOfficeCache();
+    assert.equal(changes, 1);
+  } finally {
+    stop();
+    mock.restore();
   }
 });
 

@@ -6,6 +6,7 @@ import { markdownCodeComponents } from "./MarkdownCodeBlock";
 import { webFetchPreview } from "@/lib/webFetchPreview";
 import { useT } from "@/store/settingsStore";
 import type { ToolCallResult } from "@/store/chatStore";
+import { formatNumber } from "@/lib/format";
 
 const PREVIEW_STEP = 12_000;
 
@@ -64,8 +65,8 @@ export function WebFetchDetail({ tc }: { tc: ToolCallResult }) {
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-muted-foreground">
                 {t("tool.webfetch.previewLimit", {
-                  shown: visible.toLocaleString(),
-                  total: page.content.length.toLocaleString(),
+                  shown: formatNumber(visible),
+                  total: formatNumber(page.content.length),
                 })}
               </span>
               <button

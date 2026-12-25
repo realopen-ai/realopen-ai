@@ -3,6 +3,7 @@ import {
   Archive,
   ArchiveRestore,
   Clock,
+  Download,
   Loader2,
   MessageSquare,
   MoreHorizontal,
@@ -26,6 +27,7 @@ import {
 import { useChatStore, type Conversation } from "@/store/chatStore";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
+import { exportConversation } from "@/lib/conversationExport";
 import { isConversationStreaming } from "@/lib/conversationActivity";
 
 interface ConversationItemProps {
@@ -65,6 +67,8 @@ export function ConversationItem({
   const [renaming, setRenaming] = useState(false);
   const [draftTitle, setDraftTitle] = useState(conv.title);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const isStreaming = isConversationStreaming(conv);
 
@@ -134,7 +138,7 @@ export function ConversationItem({
             )}
           >
             {active && (
-              <span className="absolute left-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
+              <span className="absolute start-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
             )}
             {leadIcon}
           </div>
@@ -205,9 +209,12 @@ export function ConversationItem({
             />
           ) : (
             <DropdownMenu
+              open={menuOpen}
               onOpenChange={(open) => {
+                setMenuOpen(open);
                 // Reset the two-step delete confirm when the menu closes
                 if (!open) setConfirmDelete(false);
+                if (open) setExportFailed(false);
               }}
             >
               <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
@@ -249,6 +256,25 @@ export function ConversationItem({
                     </DropdownMenuItem>
                   </>
                 )}
+
+                <DropdownMenuItem
+                  onSelect={(e) => {
+                    // Close once saved: a failure is shown in the menu.
+                    e.preventDefault();
+                    setExportFailed(false);
+                    exportConversation(conv).then(
+                      () => setMenuOpen(false),
+                      () => setExportFailed(true),
+                    );
+                  }}
+                >
+                  <Download />
+                  {t(
+                    exportFailed
+                      ? "sidebar.exportFailed"
+                      : "sidebar.exportChat",
+                  )}
+                </DropdownMenuItem>
 
                 <DropdownMenuSeparator />
 

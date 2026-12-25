@@ -29,7 +29,7 @@ What is mocked:
 
 import sys
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -150,8 +150,8 @@ async def test_list_memories_maps_fields(api):
     assert entry["uses"] == 3
     assert entry["conversation_id"] is None
     # datetimes serialized as epoch millis
-    assert entry["created_at"] == int(datetime(2024, 5, 1, 12).timestamp() * 1000)
-    assert entry["updated_at"] == int(datetime(2024, 5, 2, 12).timestamp() * 1000)
+    assert entry["created_at"] == int(datetime(2024, 5, 1, 12, tzinfo=timezone.utc).timestamp() * 1000)
+    assert entry["updated_at"] == int(datetime(2024, 5, 2, 12, tzinfo=timezone.utc).timestamp() * 1000)
 
 
 @pytest.mark.asyncio
@@ -479,3 +479,10 @@ async def test_audit_hard_error_502(api):
         r = await http.post("/api/memory/audit")
     assert r.status_code == 502
     assert "no_model" in r.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_every_memory_is_listed_unless_a_limit_is_asked(api):
+    http, mgr, _ = api
+    await http.get("/api/memory")
+    assert mgr.get_all_memories.call_args.kwargs["limit"] is None

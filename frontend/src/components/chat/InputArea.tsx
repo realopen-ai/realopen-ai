@@ -1,3 +1,5 @@
+import { formatBytes } from "@/lib/format";
+import { chatModelGroups } from "@/lib/chatModels";
 import { textDirection } from "@/lib/textDirection";
 import type { ArtifactChatDraft, PinnedArtifact } from "@/api/artifactsClient";
 import {
@@ -47,6 +49,12 @@ import {
 import { useChatStore } from "@/store/chatStore";
 import { t, useT } from "@/store/settingsStore";
 import { useVoiceStore } from "@/voice/voiceStore";
+import { LoadError } from "@/components/ui/LoadError";
+import {
+  chatDrafts as drafts,
+  type AttachedFile,
+  type SourceSelection,
+} from "@/lib/chatDrafts";
 import { cn } from "@/lib/utils";
 import { DictationRecorder, appendDictation } from "@/voice/dictation";
 import { DictationWaveform, WAVEFORM_BARS } from "./DictationWaveform";
@@ -182,13 +190,13 @@ function SlashCommandMenu({
   }, [commands, selectedIndex]);
 
   return (
-    <div className="absolute bottom-full left-0 right-0 mb-2 max-w-3xl mx-auto z-40">
+    <div className="absolute bottom-full start-0 end-0 mb-2 max-w-3xl mx-auto z-40">
       <div className="bg-popover border border-border rounded-xl shadow-2xl overflow-hidden">
         <div className="px-3 py-2 border-b border-border/50">
           <div className="flex items-center gap-1.5 text-muted-foreground">
             <Slash className="w-3.5 h-3.5" />
             <span className="text-[12px] font-medium">{t("input.slash")}</span>
-            <span className="ml-auto flex items-center gap-1 text-[11px] text-muted-foreground/70">
+            <span className="ms-auto flex items-center gap-1 text-[11px] text-muted-foreground/70">
               <kbd className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-secondary border border-border/50 text-[10.5px] font-mono leading-none">
                 ↹
               </kbd>
@@ -209,7 +217,7 @@ function SlashCommandMenu({
                 onClick={() => onSelect(cmd)}
                 disabled={!!cmd.disabledReasonKey}
                 className={cn(
-                  "w-full flex items-center gap-3 px-3 py-2.5 text-left transition-colors",
+                  "w-full flex items-center gap-3 px-3 py-2.5 text-start transition-colors",
                   i === selectedIndex && "bg-accent",
                   cmd.disabledReasonKey
                     ? "cursor-not-allowed text-muted-foreground"
@@ -248,12 +256,6 @@ function SlashCommandMenu({
 
 // ─── File Attachment Preview ──────────────────────────────────────
 
-interface AttachedFile {
-  file: File;
-  type: "image" | "document";
-  previewUrl?: string;
-}
-
 function AttachmentPreview({
   attachment,
   onRemove,
@@ -285,12 +287,12 @@ function AttachmentPreview({
           {attachment.file.name}
         </p>
         <p className="text-[11px] text-muted-foreground/80">
-          {(attachment.file.size / 1024).toFixed(0)} KB
+          {formatBytes(attachment.file.size)}
         </p>
       </div>
       <button
         onClick={onRemove}
-        className="absolute -top-1.5 -right-1.5 w-4.5 h-4.5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+        className="absolute -top-1.5 -end-1.5 w-4.5 h-4.5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
       >
         <X className="w-3 h-3" />
       </button>
@@ -371,15 +373,12 @@ export function InputArea({
   const artifactDraft = (
     location.state as { artifactChatDraft?: ArtifactChatDraft } | null
   )?.artifactChatDraft;
-  const [input, setInput] = useState("");
+  const draftKey = conversationId ?? "";
+  const [input, setInput] = useState(() => drafts.get(draftKey)?.input ?? "");
   const isChangingBranch = useChatStore((state) => state.isChangingBranch);
-  const [sourceSelection, setSourceSelection] = useState<{
-    conversationId: string | null;
-    pinnedArtifact?: PinnedArtifact;
-    command: string;
-    ids: string[];
-    titles: Record<string, string>;
-  }>();
+  const [sourceSelection, setSourceSelection] = useState<
+    SourceSelection | undefined
+  >(() => drafts.get(draftKey)?.sourceSelection);
   const dictationConversation = useChatStore((s) => s.activeConversationId);
   const [dictation, setDictation] = useState<
     "idle" | "starting" | "recording" | "transcribing"
@@ -461,7 +460,9 @@ export function InputArea({
   };
   const [showSlashMenu, setShowSlashMenu] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [attachments, setAttachments] = useState<AttachedFile[]>([]);
+  const [attachments, setAttachments] = useState<AttachedFile[]>(
+    () => drafts.get(draftKey)?.attachments ?? [],
+  );
 
   // ── Voice state (global store — one session per ChatArea) ──
   const voiceState = useVoiceStore((s) => s.voiceState);
@@ -474,6 +475,8 @@ export function InputArea({
       : t("voice.button.setupRequired")
     : null;
   const models = useChatStore((s) => s.models);
+  const modelsError = useChatStore((s) => s.modelsError);
+  const loadModels = useChatStore((s) => s.loadModels);
   const selectedModel = useChatStore((s) => s.selectedModel);
   const setSelectedModel = useChatStore((s) => s.setSelectedModel);
   const [showModelMenu, setShowModelMenu] = useState(false);
@@ -520,6 +523,13 @@ export function InputArea({
       return;
     consumedDraft.current = location.key;
     const { command, source, title } = artifactDraft;
+    // The page was reloaded after more was written: keep that text.
+    const draft = drafts.get(artifactDraft.conversationId ?? "");
+    if (
+      draft?.input.startsWith(`/${command} `) &&
+      draft.sourceSelection?.pinnedArtifact?.artifact_id === source.artifact_id
+    )
+      return;
     setInput(`/${command} `);
     setSourceSelection({
       conversationId: artifactDraft.conversationId,
@@ -530,6 +540,38 @@ export function InputArea({
     });
     textareaRef.current?.focus();
   }, [artifactDraft, conversationId, location.key, sourceGrounded, temporary]);
+
+  // ── One draft per conversation ──
+  // Runs after the effect above, which clears a prefilled text on leaving.
+  const draftKeyRef = useRef(draftKey);
+  useEffect(() => {
+    const previous = draftKeyRef.current;
+    if (previous === draftKey) return;
+    draftKeyRef.current = draftKey;
+    // The same conversation, now saved under its real ID.
+    if (
+      previous.startsWith("local-") &&
+      !useChatStore.getState().conversations.some((c) => c.id === previous)
+    ) {
+      drafts.move(previous, draftKey);
+      return;
+    }
+    if (artifactDraft && consumedDraft.current === location.key) return;
+    const draft = drafts.get(draftKey);
+    setInput(draft?.input ?? "");
+    setAttachments(draft?.attachments ?? []);
+    setSourceSelection(draft?.sourceSelection);
+  }, [draftKey, artifactDraft, location.key]);
+  // The copy of the composer that the screen size hides never changes its
+  // text, so it does not write over the draft of the visible one.
+  useEffect(() => {
+    drafts.set(draftKeyRef.current, {
+      input,
+      attachments,
+      sourceSelection,
+      temporary,
+    });
+  }, [input, attachments, sourceSelection, temporary]);
   const sourcePickerRef = useRef<{ openFromComposer: () => void }>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -778,16 +820,12 @@ export function InputArea({
     // Concise collapsed label — the name only (e.g. "Qwen3.5 4B MLX").
     // Full description / id / size live inside the dropdown.
     if (desc) return desc.split("—")[0].split("(")[0].trim();
-    return selectedModel === "default" ? "Default" : selectedModel;
+    return selectedModel === "default"
+      ? t("input.defaultModel")
+      : selectedModel;
   };
 
-  const modelGroups = models.reduce<Record<string, typeof models>>((acc, m) => {
-    if (m.id.startsWith("diffusers:") || m.type === "image") return acc;
-    const type = m.type || "other";
-    if (!acc[type]) acc[type] = [];
-    acc[type].push(m);
-    return acc;
-  }, {});
+  const modelGroups = chatModelGroups(models);
 
   const hasImages = canAttach && attachments.some((a) => a.type === "image");
 
@@ -958,7 +996,10 @@ export function InputArea({
             {/* Model selector — concise name + chevron, details in dropdown */}
             <div className="relative min-w-0 shrink" ref={menuRef}>
               <button
-                onClick={() => setShowModelMenu(!showModelMenu)}
+                onClick={() => {
+                  if (!showModelMenu && modelsError) void loadModels();
+                  setShowModelMenu(!showModelMenu);
+                }}
                 className="flex items-center gap-1.5 h-7 rounded-md px-2 text-[12px] text-muted-foreground hover:text-foreground hover:bg-surface-hover/60 transition-colors max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50 disabled:pointer-events-none"
                 disabled={isStreaming}
                 aria-label={t("input.selectModel")}
@@ -976,11 +1017,16 @@ export function InputArea({
                 <ChevronDown className="w-3 h-3 shrink-0" />
               </button>
               {showModelMenu && (
-                <div className="absolute bottom-full mb-2 left-0 w-64 rounded-xl border border-border/60 bg-popover shadow-2xl z-50 max-h-70 overflow-y-auto py-1">
-                  {Object.entries(modelGroups).map(([type, groupModels]) => (
-                    <div key={type}>
+                <div className="absolute bottom-full mb-2 start-0 w-64 rounded-xl border border-border/60 bg-popover shadow-2xl z-50 max-h-70 overflow-y-auto py-1">
+                  {modelsError && models.length === 0 && (
+                    <div className="px-2">
+                      <LoadError error={modelsError} onRetry={loadModels} />
+                    </div>
+                  )}
+                  {modelGroups.map(([group, groupModels]) => (
+                    <div key={group}>
                       <div className="px-3 pt-1.5 pb-1 text-[11px] font-semibold text-muted-foreground/80 uppercase tracking-wider">
-                        {type}
+                        {t(`input.models.${group}`)}
                       </div>
                       {groupModels.map((m) => {
                         const isSelected = selectedModel === (m.role || m.id);
@@ -997,7 +1043,7 @@ export function InputArea({
                               setShowModelMenu(false);
                             }}
                             className={cn(
-                              "w-full text-left px-3 py-1.5 transition-colors",
+                              "w-full text-start px-3 py-1.5 transition-colors",
                               isSelected
                                 ? "bg-primary/10"
                                 : "hover:bg-surface-hover/60",
@@ -1020,7 +1066,7 @@ export function InputArea({
                               />
                               <span className="truncate">{name}</span>
                             </div>
-                            <div className="text-[10.5px] text-muted-foreground/70 truncate pl-4.5">
+                            <div className="text-[10.5px] text-muted-foreground/70 truncate ps-4.5">
                               {m.id} · {m.size}
                             </div>
                           </button>

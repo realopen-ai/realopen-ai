@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { quizzesApi } from "@/api/quizzesClient";
@@ -115,7 +116,7 @@ export function QuizGenerateDialog({
               navigate(`/learn/quizzes/${quiz.id}`);
               onClose();
             } catch (e) {
-              setError((e as Error).message);
+              setError(errorText(e));
             } finally {
               setBusy(false);
             }

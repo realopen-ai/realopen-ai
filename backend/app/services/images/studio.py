@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 from PIL import Image
 
+from app.core.times import iso
 from app.config import settings
 from app.db.models import ImageGeneration, LensImage
 from app.db.session import async_session_factory
@@ -47,7 +48,7 @@ def item(row):
         "width": row.width,
         "height": row.height,
         "elapsed_seconds": row.elapsed_seconds,
-        "created_at": row.created_at.isoformat(),
+        "created_at": iso(row.created_at),
         "image_url": f"/api/images/generations/{ident}/image",
         "original_url": f"/api/images/generations/{ident}/image?variant=original",
         "source_url": f"/api/images/generations/{ident}/image?variant=source"

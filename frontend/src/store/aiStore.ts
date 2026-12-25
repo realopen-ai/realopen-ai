@@ -22,10 +22,12 @@ interface AiState {
   groqConnected: boolean;
   ollamaConnected: boolean;
   isLoadingModels: boolean;
+  modelsError: string | null;
 
   // Provider data
   providers: ProviderInfo[];
   isLoadingProviders: boolean;
+  providersError: string | null;
 
   // Groq connect flow
   isConnectingGroq: boolean;
@@ -39,7 +41,8 @@ interface AiState {
   loadProviders: () => Promise<void>;
   selectModel: (task: string, model: string | null) => Promise<void>;
   connectGroq: (apiKey: string) => Promise<boolean>;
-  disconnectGroq: () => Promise<void>;
+  /** False when the key could not be removed. */
+  disconnectGroq: () => Promise<boolean>;
 }
 
 export const useAiStore = create<AiState>((set, get) => ({
@@ -48,9 +51,11 @@ export const useAiStore = create<AiState>((set, get) => ({
   groqConnected: false,
   ollamaConnected: false,
   isLoadingModels: false,
+  modelsError: null,
 
   providers: [],
   isLoadingProviders: false,
+  providersError: null,
 
   isConnectingGroq: false,
   groqError: null,
@@ -59,17 +64,18 @@ export const useAiStore = create<AiState>((set, get) => ({
 
   load: async () => {
     set({ isLoadingModels: true });
-    const data = await fetchAvailableModels();
-    if (data) {
+    try {
+      const data = await fetchAvailableModels();
       set({
         models: data.models,
         tasks: data.tasks,
         groqConnected: data.groq_connected,
         ollamaConnected: data.ollama_connected,
         isLoadingModels: false,
+        modelsError: null,
       });
-    } else {
-      set({ isLoadingModels: false });
+    } catch (error) {
+      set({ isLoadingModels: false, modelsError: (error as Error).message });
     }
     // Providers and models overlap (groq_connected) — refresh both for
     // a consistent view.
@@ -78,8 +84,15 @@ export const useAiStore = create<AiState>((set, get) => ({
 
   loadProviders: async () => {
     set({ isLoadingProviders: true });
-    const providers = await fetchProviders();
-    set({ providers, isLoadingProviders: false });
+    try {
+      const providers = await fetchProviders();
+      set({ providers, isLoadingProviders: false, providersError: null });
+    } catch (error) {
+      set({
+        isLoadingProviders: false,
+        providersError: (error as Error).message,
+      });
+    }
   },
 
   selectModel: async (task, model) => {
@@ -138,6 +151,6 @@ export const useAiStore = create<AiState>((set, get) => ({
     if (ok) {
       await get().load();
     }
-    return;
+    return ok;
   },
 }));

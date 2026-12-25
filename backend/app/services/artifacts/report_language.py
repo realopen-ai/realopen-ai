@@ -156,7 +156,7 @@ def set_docx_right_to_left(doc) -> None:
         paragraph for table in doc.tables for cell in table._cells for paragraph in cell.paragraphs
     ]
     for paragraph in paragraphs:
-        runs = paragraph.runs
+        runs = paragraph.runs + [run for link in paragraph.hyperlinks for run in link.runs]
         if (
             runs
             and all(run.font.name == "Consolas" for run in runs)

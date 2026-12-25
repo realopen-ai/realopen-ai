@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Pencil, Shuffle, Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -14,6 +15,7 @@ import { useT } from "@/store/settingsStore";
 import { studyQueue, shuffled, ratingForKey } from "@/lib/flashcardStudy";
 import { CardSpeaker } from "./CardSpeaker";
 import { SourceAction } from "./SourceAction";
+import { formatDateTime } from "@/lib/format";
 
 export function StudySession({
   deckId,
@@ -74,7 +76,7 @@ export function StudySession({
         );
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setError(error.message);
+        if (!controller.signal.aborted) setError(errorText(error));
       });
     return () => controller.abort();
   }, [load, daily]);
@@ -112,7 +114,7 @@ export function StudySession({
         setRevealed(false);
         reviewKey.current = null;
       } catch (error) {
-        setError(error instanceof Error ? error.message : t("learn.error"));
+        setError(errorText(error, t("learn.error")));
       } finally {
         inFlight.current = false;
         setBusy(false);
@@ -186,9 +188,9 @@ export function StudySession({
             </div>
             <p className="text-sm text-muted-foreground">
               {t("learn.nextReview")}:{" "}
-              {new Date(
+              {formatDateTime(
                 Math.min(...results.map((item) => Date.parse(item.due))),
-              ).toLocaleString()}
+              )}
             </p>
           </>
         )}
@@ -228,7 +230,7 @@ export function StudySession({
     <div className="flex h-full flex-col overflow-y-auto bg-background p-5 sm:p-7">
       <header className="flex items-center justify-between gap-2 mb-5">
         <Button variant="ghost" size="sm" onClick={close}>
-          <ArrowLeft className="size-4" />
+          <ArrowLeft className="rtl:rotate-180 size-4" />
           {t("learn.return")}
         </Button>
         <span className="text-xs tabular-nums text-muted-foreground">

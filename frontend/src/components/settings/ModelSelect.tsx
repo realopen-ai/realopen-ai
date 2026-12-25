@@ -1,3 +1,5 @@
+import { errorText } from "@/lib/errorText";
+import { isEmbeddingModel } from "@/lib/chatModels";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search, Sparkles } from "lucide-react";
 
@@ -44,7 +46,7 @@ function ModelRow({
       onClick={() => !disabled && onSelect(model.id)}
       disabled={disabled}
       className={cn(
-        "flex w-full items-center gap-2.5 px-3 py-2 text-left transition-colors",
+        "flex w-full items-center gap-2.5 px-3 py-2 text-start transition-colors",
         selected ? "bg-surface-selected" : "hover:bg-surface-hover",
         disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
       )}
@@ -71,7 +73,7 @@ function ModelRow({
         </span>
         {model.unavailable_reason && (
           <span className="block text-[11px] text-muted-foreground whitespace-normal">
-            {model.unavailable_reason}
+            {errorText(model.unavailable_reason)}
           </span>
         )}
       </span>
@@ -146,7 +148,9 @@ export function ModelSelect({
     const matches = (m: AvailableModel) =>
       (task === "image"
         ? m.type === "image" || ["diffusers", "mflux"].includes(m.provider)
-        : m.type !== "image" && !["diffusers", "mflux"].includes(m.provider)) &&
+        : m.type !== "image" &&
+          !isEmbeddingModel(m) &&
+          !["diffusers", "mflux"].includes(m.provider)) &&
       (!q ||
         m.description.toLowerCase().includes(q) ||
         m.id.toLowerCase().includes(q));
@@ -164,7 +168,7 @@ export function ModelSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         className={cn(
-          "flex h-9 w-full items-center gap-2 rounded-lg border px-3 text-left transition-colors md:w-64",
+          "flex h-9 w-full items-center gap-2 rounded-lg border px-3 text-start transition-colors md:w-64",
           open
             ? "border-primary/50 bg-secondary/60"
             : "border-border/60 bg-transparent hover:bg-surface-hover",
@@ -197,7 +201,7 @@ export function ModelSelect({
 
       {/* Dropdown panel */}
       {open && (
-        <div className="absolute left-0 right-0 z-50 mt-1.5 overflow-hidden rounded-lg border border-border/70 bg-popover shadow-[0_12px_32px_-8px_var(--color-shadow-strong)] md:left-auto md:w-80">
+        <div className="absolute start-0 end-0 z-50 mt-1.5 overflow-hidden rounded-lg border border-border/70 bg-popover shadow-[0_12px_32px_-8px_var(--color-shadow-strong)] md:start-auto md:w-80">
           {/* Search */}
           <div className="flex h-9 items-center gap-2 border-b border-border/60 px-3">
             <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -218,7 +222,7 @@ export function ModelSelect({
                   onSelect(task, null);
                   setOpen(false);
                 }}
-                className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left transition-colors hover:bg-surface-hover"
+                className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-start transition-colors hover:bg-surface-hover"
               >
                 <Sparkles className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate text-[13px] text-foreground">

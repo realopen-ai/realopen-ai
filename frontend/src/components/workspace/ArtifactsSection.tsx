@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -24,6 +25,7 @@ import {
 } from "@/components/chat/FileViewerModal";
 import { useT } from "@/store/settingsStore";
 import { ArtifactChatMenu } from "./ArtifactChatMenu";
+import { formatDate } from "@/lib/format";
 
 export function ArtifactsSection() {
   const { artifactId } = useParams();
@@ -49,7 +51,7 @@ function ArtifactList() {
       );
       setNext(result.next_offset);
     } catch (e) {
-      if (!signal?.aborted) setError(String(e));
+      if (!signal?.aborted) setError(errorText(e));
     } finally {
       if (!signal?.aborted) setBusy(false);
     }
@@ -137,7 +139,7 @@ function ArtifactEditor({ id }: { id: string }) {
         setDetail(result);
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(String(e));
+        if (!controller.signal.aborted) setError(errorText(e));
       })
       .finally(() => {
         if (!controller.signal.aborted) setBusy(false);
@@ -172,7 +174,7 @@ function ArtifactEditor({ id }: { id: string }) {
       }
     })()
       .catch((e) => {
-        if (!controller.signal.aborted) setError(String(e));
+        if (!controller.signal.aborted) setError(errorText(e));
       })
       .finally(() => {
         if (!controller.signal.aborted) setBusy(false);
@@ -204,7 +206,7 @@ function ArtifactEditor({ id }: { id: string }) {
       setDetail(result);
       select({ version: result.selected_version });
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -233,7 +235,7 @@ function ArtifactEditor({ id }: { id: string }) {
             if (await canLeave()) navigate("/workspace/artifacts");
           }}
         >
-          <ArrowLeft />
+          <ArrowLeft className="rtl:rotate-180" />
         </Button>
         <h2 className="min-w-0 flex-1 truncate text-xl font-semibold">
           {detail.title}
@@ -255,7 +257,7 @@ function ArtifactEditor({ id }: { id: string }) {
             {detail.versions.map((v) => (
               <option key={v.number} value={v.number}>
                 {t("artifacts.version", { number: v.number })} ·{" "}
-                {new Date(v.created_at).toLocaleDateString()}
+                {formatDate(v.created_at)}
               </option>
             ))}
           </select>

@@ -1,3 +1,5 @@
+import { modelBytes } from "@/lib/format";
+import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
 import { FolderOpen, Loader2, Upload } from "lucide-react";
 import {
@@ -8,7 +10,7 @@ import {
   type ModelJob,
 } from "@/api/modelManagerClient";
 import { localModelFiles } from "@/lib/localModels";
-import { modelBytes, modelJobProgress } from "@/lib/modelManager";
+import { modelJobProgress } from "@/lib/modelManager";
 import { ModelDetails } from "@/components/brain/ModelDetails";
 import { useT } from "@/store/settingsStore";
 import { Button } from "@/components/ui/button";
@@ -108,7 +110,7 @@ export function LocalModelImport({
       }
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError"))
-        setError((e as Error).message);
+        setError(errorText(e));
       if (staged) await modelManager.discardLocalUpload(staged).catch(() => {});
     } finally {
       setBusy(false);
@@ -123,7 +125,7 @@ export function LocalModelImport({
         setUploadId(null);
         setDetail(null);
       } catch (e) {
-        setError((e as Error).message);
+        setError(errorText(e));
       } finally {
         setBusy(false);
       }

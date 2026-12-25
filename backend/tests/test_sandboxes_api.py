@@ -199,7 +199,7 @@ async def test_list_sandboxes_serializes_rows(env):
     assert len(body) == 1
     assert body[0]["id"] == str(sb.id)
     assert body[0]["name"] == "dev"
-    assert body[0]["created_at"] == "2024-01-01T12:00:00"
+    assert body[0]["created_at"] == "2024-01-01T12:00:00+00:00"
     assert body[0]["last_active_at"] is None
 
 
@@ -628,7 +628,7 @@ async def test_command_history_returns_oldest_first(env):
     entry = commands[0]
     assert entry["cwd"] == "/workspace"
     assert entry["exit_code"] == 0
-    assert entry["started_at"] == "2024-01-01T12:00:00"
+    assert entry["started_at"] == "2024-01-01T12:00:00+00:00"
     assert entry["task_id"] is None
 
 
@@ -1041,7 +1041,7 @@ async def test_tasks_listing(env):
     assert tasks[0]["status"] == "completed"
     assert tasks[0]["request"] == "build the thing"
     assert tasks[0]["worklog"] == [{"step": 1}]
-    assert tasks[0]["created_at"] == "2024-01-01T12:00:00"
+    assert tasks[0]["created_at"] == "2024-01-01T12:00:00+00:00"
 
 
 @pytest.mark.asyncio

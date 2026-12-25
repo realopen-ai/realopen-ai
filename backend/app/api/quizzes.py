@@ -75,9 +75,17 @@ def validate_answers(attempt, body):
             raise HTTPException(422, "Invalid answer")
 
 
+# The quizzes page and the notebook picker ask for the next page after a full one.
+PAGE_SIZE = 100
+
+
 @router.get("")
-async def list_quizzes(q: str = Query(default="", max_length=200), db=Depends(get_db)):
-    query = select(Quiz).order_by(Quiz.updated_at.desc()).limit(200)
+async def list_quizzes(
+    q: str = Query(default="", max_length=200),
+    offset: int = Query(default=0, ge=0),
+    db=Depends(get_db),
+):
+    query = select(Quiz).order_by(Quiz.updated_at.desc(), Quiz.id).offset(offset).limit(PAGE_SIZE)
     if q.strip():
         query = query.where(Quiz.title.icontains(q.strip(), autoescape=True))
     return [quizzes.quiz_dict(row) for row in (await db.execute(query)).scalars()]

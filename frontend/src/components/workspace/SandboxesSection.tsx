@@ -26,33 +26,21 @@ import {
   DeleteSandboxDialog,
 } from "@/components/workspace/SandboxDialogs";
 import { useT } from "@/store/settingsStore";
+import { formatRelative, formatBytes } from "@/lib/format";
 
 function formatBytesShort(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "—";
-  if (bytes < 1073741824)
-    return `${Math.max(1, Math.round(bytes / 1048576))} MB`;
-  return `${(bytes / 1073741824).toFixed(1)} GB`;
+  return formatBytes(Math.max(bytes, 1048576));
 }
 
 function formatRam(memoryMb: number): string {
-  if (!Number.isFinite(memoryMb) || memoryMb <= 0) return "—";
-  if (memoryMb < 1024) return `${memoryMb} MB`;
-  const gb = memoryMb / 1024;
-  return `${Number.isInteger(gb) ? gb : gb.toFixed(1)} GB`;
+  return formatBytesShort(memoryMb * 1048576);
 }
 
 function relativeActivity(iso: string | null | undefined): string | null {
   if (!iso) return null;
-  const time = Date.parse(iso);
-  if (!Number.isFinite(time)) return null;
-  const diff = Date.now() - time;
-  if (diff < 60e3) return "just now";
-  const minutes = Math.floor(diff / 60e3);
-  if (minutes < 60) return `${minutes} min${minutes !== 1 ? "s" : ""} ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours !== 1 ? "s" : ""} ago`;
-  const days = Math.floor(hours / 24);
-  return `${days} day${days !== 1 ? "s" : ""} ago`;
+  // The server sends UTC without naming the zone.
+  return formatRelative(/(Z|[+-]\d\d:?\d\d)$/.test(iso) ? iso : `${iso}Z`);
 }
 
 export function SandboxesSection() {
@@ -133,9 +121,7 @@ export function SandboxesSection() {
                     (item.usage_bytes / item.workspace_quota_bytes) * 100,
                   )
                 : 0;
-              const lastActive = relativeActivity(
-                (item as Sandbox & { last_active?: string | null }).last_active,
-              );
+              const lastActive = relativeActivity(item.last_active_at);
               return (
                 <div
                   key={item.id}

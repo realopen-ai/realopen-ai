@@ -1,5 +1,7 @@
+import { errorText } from "@/lib/errorText";
 import { useSyncExternalStore, useState } from "react";
 import { videoQueue, videoPending } from "@/lib/videoQueue";
+import { jobText } from "@/lib/jobText";
 import { videoClient, type VideoAsset } from "@/api/videoClient";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/store/settingsStore";
@@ -16,7 +18,7 @@ export function VideoQueuePanel({
       <h3 className="text-sm font-medium">{t("studio.video")}</h3>
       {(error || videoQueue.error()) && (
         <p role="alert" className="text-xs text-danger">
-          {error || videoQueue.error()}
+          {error || errorText(videoQueue.error())}
         </p>
       )}
       {!jobs.length && (
@@ -50,7 +52,7 @@ export function VideoQueuePanel({
               job.state === "failed" ? "text-danger" : "text-muted-foreground"
             }
           >
-            {job.message}
+            {jobText(job.message)}
           </p>
           {videoPending(job) && (
             <Button
@@ -60,7 +62,7 @@ export function VideoQueuePanel({
                 void videoClient
                   .cancel(job.id)
                   .then(() => videoQueue.refresh())
-                  .catch((e) => setError(e.message));
+                  .catch((e) => setError(errorText(e)));
               }}
             >
               {t("common.cancel")}
@@ -74,7 +76,7 @@ export function VideoQueuePanel({
                 void videoClient
                   .retry(job.id)
                   .then(() => videoQueue.refresh())
-                  .catch((e) => setError(e.message));
+                  .catch((e) => setError(errorText(e)));
               }}
             >
               {t("studio.video.resume")}

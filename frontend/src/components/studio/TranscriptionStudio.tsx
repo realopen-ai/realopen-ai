@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { SubtitleEditor } from "./SubtitleEditor";
 import { useSearchParams } from "react-router-dom";
@@ -16,7 +17,13 @@ import { AudioPlayer } from "@/components/ui/AudioPlayer";
 import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { Button } from "@/components/ui/button";
 import { confirmDialog } from "@/lib/appDialogs";
+import { transcriptDraft, unsavedTranscripts } from "@/lib/unsavedWork";
+import { jobText } from "@/lib/jobText";
 import { useT } from "@/store/settingsStore";
+
+/** The text of a transcript, with the changes left without saving. */
+const shownText = (detail: Transcript) =>
+  transcriptDraft(detail.id, detail.text ?? "")?.text ?? detail.text ?? "";
 
 export function TranscriptionStudio({ active }: { active: boolean }) {
   const t = useT();
@@ -56,6 +63,13 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
   const dirty =
     subtitleDirty ||
     (selected?.state === "completed" && text !== selected.text);
+  useEffect(() => {
+    // Subtitles keep their own changes.
+    if (selected?.state !== "completed" || selected.subtitles) return;
+    const base = selected.text ?? "";
+    if (text !== base) unsavedTranscripts.set(selected.id, { base, text });
+    else unsavedTranscripts.delete(selected.id);
+  }, [selected, text]);
   const pending = jobs.filter(transcriptionPending);
   async function sources(reset = false) {
     const [a, v] = await Promise.all([
@@ -74,10 +88,10 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
       .config(controller.signal)
       .then(setConfig)
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
+        if (!controller.signal.aborted) setError(errorText(e));
       });
     void sources(true).catch((e) => {
-      if (!controller.signal.aborted) setError(e.message);
+      if (!controller.signal.aborted) setError(errorText(e));
     });
     async function poll() {
       try {
@@ -87,7 +101,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
           if (!controller.signal.aborted && selection.current === id) {
             if (detail.state === "completed" && completed.current !== id) {
               completed.current = id;
-              setText(detail.text || "");
+              setText(shownText(detail));
             } else if (detail.state !== "completed") setText(detail.text || "");
             setSelected((current) =>
               current?.state === "completed" ? current : detail,
@@ -95,7 +109,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
           }
         }
       } catch (e) {
-        if (!controller.signal.aborted) setError((e as Error).message);
+        if (!controller.signal.aborted) setError(errorText(e));
       } finally {
         if (!controller.signal.aborted)
           timer = setTimeout(() => void poll(), 1500);
@@ -122,19 +136,22 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
     try {
       await fn();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
   }
   async function choose(job: Transcript) {
+    if (job.id === selected?.id) return;
     if (dirty && !(await confirmDialog(t("transcribe.discard")))) return;
+    const left = selected?.id;
     selection.current = job.id;
     const detail = await client.get(job.id);
     if (selection.current !== job.id) return;
     completed.current = detail.state === "completed" ? detail.id : null;
+    if (left) unsavedTranscripts.delete(left);
     setSelected(detail);
-    setText(detail.text || "");
+    setText(shownText(detail));
     const next = new URLSearchParams(params);
     next.set("transcript", job.id);
     setParams(next, { replace: true });
@@ -151,10 +168,10 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
           return;
         completed.current = detail.state === "completed" ? detail.id : null;
         setSelected(detail);
-        setText(detail.text || "");
+        setText(shownText(detail));
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
+        if (!controller.signal.aborted) setError(errorText(e));
       });
     return () => controller.abort();
   }, [active, transcriptId]);
@@ -449,6 +466,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                                 ...subtitleOptions,
                               },
                         );
+                    if (selected) unsavedTranscripts.delete(selected.id);
                     selection.current = job.id;
                     completed.current = null;
                     setSelected(job);
@@ -506,7 +524,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
               {selected
                 ? transcriptionPending(selected)
                   ? t("transcribe.processing")
-                  : selected.message
+                  : jobText(selected.message)
                 : t("transcribe.empty")}
             </p>
             {selected && transcriptionPending(selected) && (
@@ -538,6 +556,8 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                 active={active}
                 onDirty={setSubtitleDirty}
                 onSaved={(value) => {
+                  // Another transcript may have been opened during the save.
+                  if (selection.current !== value.id) return;
                   setSelected(value);
                   setText(value.text ?? "");
                   setSubtitleDirty(false);
@@ -615,6 +635,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
               >
                 <button
                   className="min-w-0 flex-1 text-start text-xs"
+                  disabled={busy}
                   onClick={() => void action(() => choose(job))}
                 >
                   <p className="truncate">{job.name}</p>
@@ -639,6 +660,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                         )
                           return;
                         await client.delete(job.id);
+                        unsavedTranscripts.delete(job.id);
                         await transcriptionQueue.refresh();
                         if (selection.current === job.id) {
                           selection.current = null;

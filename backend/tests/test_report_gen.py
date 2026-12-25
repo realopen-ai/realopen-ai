@@ -129,7 +129,7 @@ def test_strip_md_inline():
 
 def _markdown_available() -> bool:
     try:
-        import markdown  # noqa: F401
+        import markdown_it  # noqa: F401
 
         return True
     except ImportError:
@@ -211,7 +211,7 @@ def re_fullmatch_hex(value: str) -> bool:
 
 def _pdf_stack_available() -> bool:
     try:
-        import markdown  # noqa: F401
+        import markdown_it  # noqa: F401
         import weasyprint  # noqa: F401
 
         return True

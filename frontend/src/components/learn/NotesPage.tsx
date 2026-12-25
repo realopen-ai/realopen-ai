@@ -1,3 +1,5 @@
+import { errorText } from "@/lib/errorText";
+import { unsavedNotes } from "@/lib/unsavedWork";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -35,6 +37,7 @@ import {
   selectedNoteSection,
   type NoteSelection,
 } from "@/lib/studyNotes";
+import { formatDateTime } from "@/lib/format";
 
 export function LearnNav({
   active,
@@ -81,7 +84,7 @@ export function NotesList({ recent = false }: { recent?: boolean }) {
           .list(search, controller.signal)
           .then(setNotes)
           .catch((e) => {
-            if (!controller.signal.aborted) setError(e.message);
+            if (!controller.signal.aborted) setError(errorText(e));
           })
           .finally(() => {
             if (!controller.signal.aborted) setLoading(false);
@@ -100,7 +103,7 @@ export function NotesList({ recent = false }: { recent?: boolean }) {
       const note = await notesApi.create(t("learn.untitledNote"));
       navigate(`/learn/notes/${note.id}`);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -182,7 +185,7 @@ export function NotesList({ recent = false }: { recent?: boolean }) {
                         {note.excerpt}
                       </p>
                       <p className="text-xs text-muted-foreground mt-4">
-                        {new Date(note.updated_at).toLocaleString()}
+                        {formatDateTime(note.updated_at)}
                       </p>
                     </Link>
                   ))}
@@ -242,16 +245,22 @@ function NoteDetail({ id }: { id: string }) {
       .get(id, controller.signal)
       .then((n) => {
         setNote(n);
-        setTitle(n.title);
-        setContent(n.content);
-        setPreview(!!n.content);
+        const unsaved = unsavedNotes.get(id);
+        setTitle(unsaved?.title ?? n.title);
+        setContent(unsaved?.content ?? n.content);
+        setPreview(!unsaved && !!n.content);
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
+        if (!controller.signal.aborted) setError(errorText(e));
       });
     return () => controller.abort();
   }, [id]);
   const dirty = !!note && (title !== note.title || content !== note.content);
+  useEffect(() => {
+    if (!note) return;
+    if (dirty) unsavedNotes.set(id, { title, content });
+    else unsavedNotes.delete(id);
+  }, [id, note, dirty, title, content]);
   useEffect(() => {
     if (!dirty) return;
     const listener = (e: BeforeUnloadEvent) => {
@@ -269,7 +278,7 @@ function NoteDetail({ id }: { id: string }) {
     try {
       await task();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -317,7 +326,7 @@ function NoteDetail({ id }: { id: string }) {
           else navigate("/learn/notes");
         }}
       >
-        <ArrowLeft />
+        <ArrowLeft className="rtl:rotate-180" />
         {t("learn.notes")}
       </Button>
       <div className="my-4">
@@ -605,6 +614,7 @@ function NoteDetail({ id }: { id: string }) {
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
             await notesApi.delete(id);
+            unsavedNotes.delete(id);
             navigate("/learn/notes");
           }}
         />
@@ -624,7 +634,10 @@ function NoteDetail({ id }: { id: string }) {
               </Button>
               <Button
                 variant="destructive"
-                onClick={() => navigate("/learn/notes")}
+                onClick={() => {
+                  unsavedNotes.delete(id);
+                  navigate("/learn/notes");
+                }}
               >
                 {t("learn.discard")}
               </Button>

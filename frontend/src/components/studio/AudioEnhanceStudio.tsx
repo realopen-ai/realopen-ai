@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Upload, WandSparkles } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
@@ -194,7 +195,7 @@ export function AudioEnhanceStudio() {
       setClips((previous) => [clip, ...previous]);
     } catch (error) {
       if (!controller.signal.aborted)
-        setError(error instanceof Error ? error.message : t("enhance.error"));
+        setError(errorText(error, t("enhance.error")));
     } finally {
       if (task.current === controller) {
         task.current = null;

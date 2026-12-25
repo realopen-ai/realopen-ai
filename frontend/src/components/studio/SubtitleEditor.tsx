@@ -1,3 +1,5 @@
+import { transcriptDraft, unsavedTranscripts } from "@/lib/unsavedWork";
+import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { useEffect, useState } from "react";
 import { Play, Plus, Trash2, Download, Save } from "lucide-react";
@@ -27,7 +29,11 @@ export function SubtitleEditor({
   onSaved: (value: Transcript) => void;
 }) {
   const t = useT();
-  const [cues, setCues] = useState<SubtitleCue[]>(() => transcript.cues ?? []);
+  const [cues, setCues] = useState<SubtitleCue[]>(() => {
+    const original = transcript.cues ?? [];
+    const draft = transcriptDraft(transcript.id, JSON.stringify(original));
+    return draft?.cues ?? original;
+  });
   const [saved, setSaved] = useState(() =>
     JSON.stringify(transcript.cues ?? []),
   );
@@ -41,6 +47,10 @@ export function SubtitleEditor({
   useEffect(() => {
     onDirty(dirty);
   }, [dirty, onDirty]);
+  useEffect(() => {
+    if (dirty) unsavedTranscripts.set(transcript.id, { base: saved, cues });
+    else unsavedTranscripts.delete(transcript.id);
+  }, [transcript.id, dirty, saved, cues]);
   useEffect(() => () => onDirty(false), [onDirty]);
   const seek = (seconds: number) => {
     if (Number.isFinite(seconds)) {
@@ -64,7 +74,7 @@ export function SubtitleEditor({
       setSaved(JSON.stringify(value.cues ?? []));
       onSaved(value);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }

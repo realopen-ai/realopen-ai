@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import {
   useCallback,
   useEffect,
@@ -167,7 +168,7 @@ export function FileViewerModal({
       })
       .catch((e: Error) => {
         if (cancelled) return;
-        setError(e.message || t("viewer.failed"));
+        setError(errorText(e, t("viewer.failed")));
         setLoading(false);
       });
 
@@ -546,7 +547,7 @@ export function FileViewerModal({
               </p>
             </div>
             <div
-              className="max-h-24 sm:max-h-32 overflow-y-auto pr-1 text-[13px] leading-relaxed text-foreground/90 whitespace-pre-wrap"
+              className="max-h-24 sm:max-h-32 overflow-y-auto pe-1 text-[13px] leading-relaxed text-foreground/90 whitespace-pre-wrap"
               style={{ scrollbarWidth: "thin" }}
             >
               {currentNotes ? (
@@ -594,14 +595,14 @@ export function FileViewerModal({
                   />
                   {(s.notes ?? "").trim().length > 0 && (
                     <span
-                      className="absolute top-0.5 left-0.5 p-0.5 rounded bg-black/70 text-warning"
+                      className="absolute top-0.5 start-0.5 p-0.5 rounded bg-black/70 text-warning"
                       title={t("viewer.hasNotes")}
                       aria-hidden="true"
                     >
                       <StickyNote className="w-2.5 h-2.5" />
                     </span>
                   )}
-                  <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/70 text-[10.5px] font-medium tabular-nums text-white">
+                  <span className="absolute bottom-0.5 end-0.5 px-1 rounded bg-black/70 text-[10.5px] font-medium tabular-nums text-white">
                     {s.index}
                   </span>
                 </button>

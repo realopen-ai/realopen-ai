@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -54,7 +55,7 @@ export function VideoCaptionControls({
         ),
       )
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
+        if (!controller.signal.aborted) setError(errorText(e));
       });
     return () => controller.abort();
   }, [value?.mode]);
@@ -70,7 +71,7 @@ export function VideoCaptionControls({
         setName(label);
       }
     } catch (e) {
-      if (!request.current.signal.aborted) setError((e as Error).message);
+      if (!request.current.signal.aborted) setError(errorText(e));
     } finally {
       if (!request.current.signal.aborted) {
         setLoading(false);

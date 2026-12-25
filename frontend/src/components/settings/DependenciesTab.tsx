@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useState, useCallback, useEffect, useRef } from "react";
 import {
   Download,
@@ -11,17 +12,20 @@ import {
   fetchDependencies,
   installDependency,
   uninstallDependency,
+  resetLibreOfficeCache,
   type DependencyInfo,
   type InstallEvent,
 } from "@/api/depsClient";
 import { cn } from "@/lib/utils";
+import { LoadError } from "@/components/ui/LoadError";
 import { EmptyState, StatusDot } from "@/components/ui/primitives";
-import { t, useT } from "@/store/settingsStore";
+import { serverText, t, useT } from "@/store/settingsStore";
 
 export function DependenciesTab() {
   useT();
   const [deps, setDeps] = useState<DependencyInfo[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null); // name of dep being installed/uninstalled
   const [busyAction, setBusyAction] = useState<"install" | "uninstall" | null>(
     null,
@@ -33,9 +37,14 @@ export function DependenciesTab() {
 
   const loadDeps = useCallback(async () => {
     setIsLoading(true);
-    const result = await fetchDependencies();
-    setDeps(result);
-    setIsLoading(false);
+    setLoadError(null);
+    try {
+      setDeps(await fetchDependencies());
+    } catch (error) {
+      setLoadError(errorText(error));
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -57,7 +66,7 @@ export function DependenciesTab() {
           }
           if (event.stage === "error") {
             setInstallError(
-              (event.error || t("settings.dependencies.installFailed")) +
+              errorText(event.error, t("settings.dependencies.installFailed")) +
                 (event.manual_command
                   ? `\n\n${t("settings.dependencies.manualCommand")}:\n${event.manual_command}`
                   : ""),
@@ -66,13 +75,12 @@ export function DependenciesTab() {
         });
       } catch (error) {
         setInstallError(
-          error instanceof Error
-            ? error.message
-            : t("settings.dependencies.installFailed"),
+          errorText(error, t("settings.dependencies.installFailed")),
         );
       } finally {
         setBusy(null);
         setBusyAction(null);
+        if (name === "libreoffice") resetLibreOfficeCache();
         await loadDeps();
       }
     },
@@ -95,7 +103,10 @@ export function DependenciesTab() {
           }
           if (event.stage === "error") {
             setInstallError(
-              (event.error || t("settings.dependencies.uninstallFailed")) +
+              errorText(
+                event.error,
+                t("settings.dependencies.uninstallFailed"),
+              ) +
                 (event.manual_command
                   ? `\n\n${t("settings.dependencies.manualCommand")}:\n${event.manual_command}`
                   : ""),
@@ -104,13 +115,12 @@ export function DependenciesTab() {
         });
       } catch (error) {
         setInstallError(
-          error instanceof Error
-            ? error.message
-            : t("settings.dependencies.uninstallFailed"),
+          errorText(error, t("settings.dependencies.uninstallFailed")),
         );
       } finally {
         setBusy(null);
         setBusyAction(null);
+        if (name === "libreoffice") resetLibreOfficeCache();
         await loadDeps();
       }
     },
@@ -125,6 +135,9 @@ export function DependenciesTab() {
     );
   }
 
+  if (loadError && deps.length === 0)
+    return <LoadError error={loadError} onRetry={loadDeps} />;
+
   if (deps.length === 0) {
     return (
       <EmptyState
@@ -137,6 +150,7 @@ export function DependenciesTab() {
 
   return (
     <div className="space-y-3">
+      {loadError && <LoadError error={loadError} onRetry={loadDeps} />}
       <p className="text-xs leading-relaxed text-muted-foreground">
         {t("settings.dependencies.description")}
       </p>
@@ -218,7 +232,10 @@ function DependencyRow({
               ? t(
                   `settings.ocr.${dep.name.endsWith("fra") ? "fra" : "ara"}.description`,
                 )
-              : dep.description}
+              : serverText(
+                  `settings.dependencies.about.${dep.name}`,
+                  dep.description,
+                )}
           </p>
 
           {/* Status */}
@@ -262,7 +279,7 @@ function DependencyRow({
           {/* Features enabled */}
           {dep.enables.length > 0 && (
             <div className="mt-1.5 space-y-0.5">
-              {dep.enables.map((feature) => (
+              {dep.enables.map((feature, index) => (
                 <div key={feature} className="flex items-center gap-1.5">
                   <span
                     className={cn(
@@ -271,7 +288,10 @@ function DependencyRow({
                     )}
                   />
                   <span className="text-[11px] text-muted-foreground">
-                    {feature}
+                    {serverText(
+                      `settings.dependencies.feature.${dep.name}.${index}`,
+                      feature,
+                    )}
                   </span>
                 </div>
               ))}

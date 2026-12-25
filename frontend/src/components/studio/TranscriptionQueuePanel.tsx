@@ -1,8 +1,10 @@
+import { errorText } from "@/lib/errorText";
 import { useState, useSyncExternalStore } from "react";
 import {
   transcriptionQueue,
   transcriptPending,
 } from "@/lib/transcriptionQueue";
+import { jobText } from "@/lib/jobText";
 import { transcriptionClient } from "@/api/transcriptionClient";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/store/settingsStore";
@@ -22,7 +24,7 @@ export function TranscriptionQueuePanel({
       <h3 className="text-sm font-medium">{t("transcribe.title")}</h3>
       {(error || transcriptionQueue.error()) && (
         <p role="alert" className="text-xs text-danger">
-          {error || transcriptionQueue.error()}
+          {error || errorText(transcriptionQueue.error())}
         </p>
       )}
       {jobs.map((job) => (
@@ -39,7 +41,7 @@ export function TranscriptionQueuePanel({
               job.state === "failed" ? "text-danger" : "text-muted-foreground"
             }
           >
-            {job.message}
+            {jobText(job.message)}
           </p>
           <Button size="xs" variant="ghost" onClick={() => onOpen(job.id)}>
             {t("transcribe.open")}
@@ -53,7 +55,7 @@ export function TranscriptionQueuePanel({
                 void transcriptionClient
                   .cancel(job.id)
                   .then(() => transcriptionQueue.refresh())
-                  .catch((e) => setError(e.message))
+                  .catch((e) => setError(errorText(e)))
               }
             >
               {t("common.cancel")}

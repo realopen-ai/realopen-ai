@@ -1,0 +1,224 @@
+"""Read the Markdown of a report once, for both the PDF and the Word file."""
+
+from __future__ import annotations
+
+import html
+import re
+from dataclasses import dataclass, replace
+from typing import Iterator, List, Optional
+
+from markdown_it import MarkdownIt
+from markdown_it.token import Token
+from markdown_it.tree import SyntaxTreeNode
+
+_PARSER = MarkdownIt("commonmark").enable(["table", "strikethrough"])
+
+_TAG_RE = re.compile(r"<!--.*?-->|</?[a-zA-Z][^>]*>", re.DOTALL)
+_BREAK_RE = re.compile(r"<br\s*/?>", re.IGNORECASE)
+# Simple tags that models write inside a sentence or a table cell.
+_INLINE_TAG_RE = re.compile(r"<(/?)(b|strong|i|em|sub|sup)>", re.IGNORECASE)
+_SAME_TAG = {"b": "strong", "i": "em"}
+_TASK_RE = re.compile(r"^\[([ xX])\]\s+")
+# Bold marks without their other half, but not the power in "2 ** 3".
+_UNCLOSED_RE = re.compile(r"\*\*(?=\S)|(?<=\S)\*\*")
+_REFERENCE_RE = re.compile(r"^\[\d+\]")
+_ADDRESS_RE = re.compile(r"""\bhttps?://[^\s<>"“”«»|\\^`{}]+""", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Segment:
+    """A piece of a sentence with one style."""
+
+    text: str
+    bold: bool = False
+    italic: bool = False
+    code: bool = False
+    strike: bool = False
+    position: Optional[str] = None  # "sub" or "sup"
+    link: Optional[str] = None
+
+
+def _clean_inline(children: List[Token]) -> List[Token]:
+    cleaned: List[Token] = []
+    opened: List[str] = []
+    for position, token in enumerate(children):
+        following = children[position + 1] if position + 1 < len(children) else None
+        if token.type == "html_inline":
+            tag = _INLINE_TAG_RE.fullmatch(token.content.strip())
+            if _BREAK_RE.fullmatch(token.content.strip()):
+                cleaned.append(Token("hardbreak", "br", 0))
+            elif tag:
+                name = _SAME_TAG.get(tag[2].lower(), tag[2].lower())
+                if not tag[1]:
+                    opened.append(name)
+                    cleaned.append(Token(f"{name}_open", name, 1))
+                elif opened and opened[-1] == name:
+                    opened.pop()
+                    cleaned.append(Token(f"{name}_close", name, -1))
+            continue  # Any other tag is left out, its text stays.
+        if (
+            token.type == "softbreak"
+            and following is not None
+            and _REFERENCE_RE.match(following.content)
+        ):
+            token = Token("hardbreak", "br", 0)  # A list of sources, one per line.
+        cleaned.append(token)
+    cleaned += [Token(f"{name}_close", name, -1) for name in reversed(opened)]
+    return cleaned
+
+
+def _address_end(address: str) -> int:
+    """Length of an address without the punctuation of its sentence."""
+    end = len(address)
+    while end:
+        last = address[end - 1]
+        if last in ".,;:!?'’*_…،؛؟":
+            end -= 1
+        elif last in ")]" and address.count(last, 0, end) > address.count(
+            "(" if last == ")" else "[", 0, end
+        ):
+            end -= 1
+        else:
+            break
+    return end
+
+
+def _link_addresses(children: List[Token]) -> List[Token]:
+    """Make the web addresses typed as plain text clickable."""
+    linked: List[Token] = []
+    inside = 0
+    for token in children:
+        inside += {"link_open": 1, "link_close": -1}.get(token.type, 0)
+        if token.type != "text" or inside:
+            linked.append(token)
+            continue
+        text, start = token.content, 0
+        for match in _ADDRESS_RE.finditer(text):
+            address = match[0][: _address_end(match[0])]
+            if not address.partition("://")[2]:
+                continue
+            if match.start() > start:
+                linked.append(Token("text", "", 0, content=text[start : match.start()]))
+            href = {"href": _PARSER.normalizeLink(address)}
+            linked += [
+                Token("link_open", "a", 1, attrs=href),
+                Token("text", "", 0, content=address),
+                Token("link_close", "a", -1),
+            ]
+            start = match.start() + len(address)
+        if start < len(text):
+            linked.append(Token("text", "", 0, content=text[start:]) if start else token)
+    return linked
+
+
+def _slug(text: str, used: set) -> str:
+    base = re.sub(r"[^\w]+", "-", text.casefold()).strip("-") or "section"
+    slug, number = base, 1
+    while slug in used:
+        number += 1
+        slug = f"{base}-{number}"
+    used.add(slug)
+    return slug
+
+
+def _tokens(markdown: str) -> List[Token]:
+    tokens: List[Token] = []
+    used: set = set()
+    for token in _PARSER.parse(markdown):
+        if token.type == "html_block":
+            text = html.unescape(_TAG_RE.sub("", _BREAK_RE.sub("\n", token.content))).strip()
+            if not text:
+                continue
+            content = Token("inline", "", 0, content=text)
+            content.children = [Token("text", "", 0, content=text)]
+            tokens += [
+                Token("paragraph_open", "p", 1, block=True),
+                content,
+                Token("paragraph_close", "p", -1, block=True),
+            ]
+            continue
+        if token.type in ("th_open", "td_open") and token.attrGet("style"):
+            # Arabic tables start on the right.
+            style = str(token.attrGet("style"))
+            token.attrSet("style", style.replace("left", "start").replace("right", "end"))
+        if token.type == "inline":
+            token.children = _clean_inline(token.children or [])
+            if tokens and tokens[-1].type == "heading_open":
+                tokens[-1].attrSet("id", _slug(plain_text(token.children), used))
+            elif len(tokens) > 1 and tokens[-2].type == "list_item_open" and token.children:
+                first = token.children[0]
+                task = _TASK_RE.match(first.content)
+                if first.type == "text" and task:
+                    box = "☐" if task[1] == " " else "☑"
+                    first.content = f"{box} {first.content[task.end() :]}"
+            token.children = _link_addresses(token.children)
+        tokens.append(token)
+    return tokens
+
+
+def plain_text(children: List[Token]) -> str:
+    return "".join(
+        " " if token.type in ("softbreak", "hardbreak") else token.content for token in children
+    ).strip()
+
+
+def markdown_to_html(markdown: str) -> str:
+    return _PARSER.renderer.render(_tokens(markdown), _PARSER.options, {})
+
+
+def markdown_blocks(markdown: str) -> List[SyntaxTreeNode]:
+    """The paragraphs, headings, lists, tables and other blocks of a report."""
+    return list(SyntaxTreeNode(_tokens(markdown)).children)
+
+
+def inline_segments(node: SyntaxTreeNode, style: Segment = Segment("")) -> Iterator[Segment]:
+    """The text of a block, cut where its style changes."""
+    for child in node.children:
+        kind = child.type
+        if kind == "text":
+            if child.content:
+                yield replace(style, text=child.content)
+        elif kind == "code_inline":
+            yield replace(style, text=child.content, code=True)
+        elif kind == "softbreak":
+            yield replace(style, text=" ")
+        elif kind == "hardbreak":
+            yield replace(style, text="\n")
+        elif kind == "image":
+            yield replace(style, text=child.content, italic=True)
+        elif kind == "strong":
+            yield from inline_segments(child, replace(style, bold=True))
+        elif kind == "em":
+            yield from inline_segments(child, replace(style, italic=True))
+        elif kind == "s":
+            yield from inline_segments(child, replace(style, strike=True))
+        elif kind in ("sub", "sup"):
+            yield from inline_segments(child, replace(style, position=kind))
+        elif kind == "link":
+            yield from inline_segments(child, replace(style, link=str(child.attrs.get("href"))))
+        else:
+            yield from inline_segments(child, style)
+
+
+def block_text(node: SyntaxTreeNode) -> str:
+    return "".join(segment.text for segment in inline_segments(node)).replace("\n", " ").strip()
+
+
+def inline_text(markdown: str, addresses: bool = True) -> str:
+    """One line of Markdown as plain text, with the address of its links."""
+    # Names such as __init__ are more likely than bold text written with underscores.
+    parts = re.split(r"(`[^`]+`)", markdown)
+    parts[::2] = [re.sub(r"(?<!\\)_", r"\\_", part) for part in parts[::2]]
+    tokens = _PARSER.parseInline("".join(parts))
+    for token in tokens:
+        token.children = _clean_inline(token.children or [])
+    text, previous = "", None
+    for segment in inline_segments(SyntaxTreeNode(tokens)):
+        if previous and previous != segment.link:
+            text += f" ({previous})"
+        web = addresses and re.match(r"https?:", segment.link or "", re.IGNORECASE)
+        previous = segment.link if web else None
+        text += segment.text if segment.code else _UNCLOSED_RE.sub("", segment.text)
+    if previous:
+        text += f" ({previous})"
+    return text.replace("\n", " ").strip()

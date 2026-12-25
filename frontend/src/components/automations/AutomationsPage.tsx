@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
 import {
   CalendarClock,
@@ -14,28 +15,16 @@ import {
 } from "@/api/automationsClient";
 import { projectsClient, type Project } from "@/api/projectsClient";
 import { MobileMenuButton } from "@/components/layout/Sidebar";
-import { AutomationEditor } from "./AutomationEditor";
+import { AutomationEditor, automationDraftKey } from "./AutomationEditor";
+import { unsavedForms } from "@/lib/unsavedWork";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useT } from "@/store/settingsStore";
+import { formatDateTime } from "@/lib/format";
 
 const card = "min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4";
 const PAGE_SIZE = 30;
-
-function displayTime(value: string, timeZone?: string) {
-  const date = new Date(value);
-  try {
-    return date.toLocaleString(undefined, {
-      dateStyle: "medium",
-      timeStyle: "short",
-      timeZone,
-    });
-  } catch (error) {
-    if (!(error instanceof RangeError)) throw error;
-    return date.toLocaleString();
-  }
-}
 
 function RunRow({ run }: { run: AutomationRun }) {
   const t = useT();
@@ -68,12 +57,12 @@ function RunRow({ run }: { run: AutomationRun }) {
                 : "automations.manual",
             )}
           </dt>
-          <dd>{displayTime(run.scheduled_for ?? run.queued_at)}</dd>
+          <dd>{formatDateTime(run.scheduled_for ?? run.queued_at)}</dd>
         </div>
         {run.started_at && (
           <div className="flex gap-1">
             <dt>{t("automations.started")}</dt>
-            <dd>{displayTime(run.started_at)}</dd>
+            <dd>{formatDateTime(run.started_at)}</dd>
           </div>
         )}
       </dl>
@@ -175,10 +164,7 @@ export function AutomationsPage() {
       setRevision((value) => value + 1);
       if (editing) setEditor(null);
     } catch (cause) {
-      reportError(
-        (cause instanceof Error && cause.message) ||
-          t("automations.actionError"),
-      );
+      reportError(errorText(cause, t("automations.actionError")));
     } finally {
       setBusy(false);
     }
@@ -199,6 +185,7 @@ export function AutomationsPage() {
       return;
     await act(async () => {
       await automationsClient.remove(item.id);
+      unsavedForms.delete(automationDraftKey(item.id));
       if (filter === item.id) setFilter("");
       setOffset(0);
     });
@@ -255,7 +242,10 @@ export function AutomationsPage() {
                             ? "automations.next"
                             : "automations.pausedNext",
                           {
-                            time: displayTime(item.next_run_at, item.timezone),
+                            time: formatDateTime(
+                              item.next_run_at,
+                              item.timezone,
+                            ),
                             timezone: item.timezone,
                           },
                         )
@@ -359,7 +349,7 @@ export function AutomationsPage() {
                 disabled={offset === 0}
                 onClick={() => setOffset(offset - PAGE_SIZE)}
               >
-                <ChevronLeft />
+                <ChevronLeft className="rtl:rotate-180" />
                 {t("automations.previous")}
               </Button>
               <Button
@@ -369,7 +359,7 @@ export function AutomationsPage() {
                 onClick={() => setOffset(offset + PAGE_SIZE)}
               >
                 {t("automations.more")}
-                <ChevronRight />
+                <ChevronRight className="rtl:rotate-180" />
               </Button>
             </div>
           )}
@@ -390,14 +380,11 @@ export function AutomationsPage() {
             error={editError}
             onClose={() => setEditor(null)}
             onSave={(settings) =>
-              void act(
-                () =>
-                  automationsClient.save(
-                    settings,
-                    editor === "new" ? undefined : editor.id,
-                  ),
-                true,
-              )
+              void act(async () => {
+                const id = editor === "new" ? undefined : editor.id;
+                await automationsClient.save(settings, id);
+                unsavedForms.delete(automationDraftKey(id));
+              }, true)
             }
           />
         )}

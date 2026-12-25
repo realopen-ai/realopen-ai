@@ -1,0 +1,35 @@
+"""Say clearly why an uploaded file cannot be read."""
+
+from __future__ import annotations
+
+EMPTY = "This file is empty."
+LOCKED = "This file is protected by a password. Remove the password, then add it again."
+DAMAGED = "This file is damaged or has the wrong type. Save a new copy, then add it again."
+OLD_FORMAT = "This is an old Office format. Save it as docx, xlsx or pptx, or install LibreOffice in Settings, then add it again."
+
+# Office files with a password are stored in the container of the old formats.
+OLD_OFFICE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+_ENCRYPTED = "EncryptedPackage".encode("utf-16-le")
+
+
+class UnreadableFile(ValueError):
+    """A file that cannot be read; the message is written for the user."""
+
+
+def check_file(buf: bytes, filename: str) -> None:
+    """Raise UnreadableFile for empty and locked files, before reading them."""
+    if not buf:
+        raise UnreadableFile(EMPTY)
+    extension = filename.lower().rpartition(".")[2]
+    if extension in {"docx", "xlsx", "pptx"} and buf.startswith(OLD_OFFICE):
+        raise UnreadableFile(LOCKED if _ENCRYPTED in buf else DAMAGED)
+    if extension == "pdf":
+        import pymupdf
+
+        try:
+            with pymupdf.open(stream=buf, filetype="pdf") as document:
+                locked = bool(document.needs_pass)
+        except Exception:
+            return  # another reader may still open it
+        if locked:
+            raise UnreadableFile(LOCKED)

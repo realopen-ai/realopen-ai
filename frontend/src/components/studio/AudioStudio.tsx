@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { AudioEnhanceStudio } from "./AudioEnhanceStudio";
 import { TranscriptionStudio } from "./TranscriptionStudio";
@@ -20,6 +21,7 @@ import { AudioQueuePanel } from "./AudioQueuePanel";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
+import { formatNumber } from "@/lib/format";
 
 function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
   const t = useT();
@@ -95,7 +97,7 @@ function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
         ]);
       })
       .catch((reason) => {
-        if (!controller.signal.aborted) setError(reason.message);
+        if (!controller.signal.aborted) setError(errorText(reason));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -134,7 +136,7 @@ function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
         }
       })
       .catch((reason) => {
-        if (!controller.signal.aborted) setError(reason.message);
+        if (!controller.signal.aborted) setError(errorText(reason));
       });
     return () => controller.abort();
   }, [clipId]);
@@ -213,11 +215,7 @@ function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
                 );
                 setError("");
               } catch (reason) {
-                setError(
-                  reason instanceof Error
-                    ? reason.message
-                    : t("studio.audioUnavailable"),
-                );
+                setError(errorText(reason, t("studio.audioUnavailable")));
               }
             }}
           >
@@ -236,7 +234,7 @@ function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
                 className="mt-3 w-full resize-y rounded-xl border border-border bg-background p-3 text-sm focus-visible:ring-2 focus-visible:ring-ring"
               />
               <p className="mt-1 text-end text-[11px] text-muted-foreground">
-                {text.length.toLocaleString()} / 4,000
+                {formatNumber(text.length)} / {formatNumber(4000)}
               </p>
             </section>
             <section className="space-y-3 rounded-2xl border border-border/70 bg-card p-4">
@@ -416,9 +414,7 @@ function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
                           setParams(next, { replace: true });
                         } catch (reason) {
                           setError(
-                            reason instanceof Error
-                              ? reason.message
-                              : t("studio.audioUnavailable"),
+                            errorText(reason, t("studio.audioUnavailable")),
                           );
                         } finally {
                           setDeleting(false);

@@ -47,6 +47,19 @@ CURRENCY_SYMBOLS: Dict[str, str] = {
     "ZAR": '"R"#,##0.00',
 }
 
+# Other currencies are written after the amount, with the decimals they use.
+_OTHER_CURRENCIES = {
+    '#,##0.00" {}"': (
+        "AED ARS BDT BGN COP CZK DKK DZD EGP GEL GHS HKD HUF IDR ILS KES LKR MRU MXN MYR NGN NOK "
+        "NZD PEN PHP PKR PLN QAR RON RSD RUB SAR SEK SGD THB TRY TWD UAH UYU"
+    ),
+    '#,##0" {}"': "CLP GNF KRW PYG RWF UGX VND XAF XOF",
+    '#,##0.000" {}"': "BHD IQD JOD KWD LYD OMR TND",
+}
+CURRENCY_SYMBOLS.update(
+    {code: fmt.format(code) for fmt, codes in _OTHER_CURRENCIES.items() for code in codes.split()}
+)
+
 # "$" and "dollar" are read as US dollars, "dirham" as Moroccan dirhams.
 _CURRENCY_NAMES = {
     name: code
@@ -58,6 +71,12 @@ _CURRENCY_NAMES = {
         "JPY": ("yen", "yens"),
         "INR": ("₹", "rupee", "rupees"),
         "BRL": ("r$",),
+        "XOF": ("fcfa", "cfa", "f cfa", "franc cfa", "francs cfa"),
+        "SAR": ("ريال سعودي", "saudi riyal", "saudi riyals"),
+        "AED": ("درهم اماراتي", "درهم إماراتي", "emirati dirham", "emirati dirhams"),
+        "TND": ("دينار تونسي", "dinar tunisien", "dinars tunisiens"),
+        "DZD": ("دينار جزائري", "dinar algerien", "dinar algérien", "dinars algériens"),
+        "EGP": ("جنيه مصري", "egyptian pound", "egyptian pounds"),
     }.items()
     for name in names
 }
@@ -165,12 +184,17 @@ def to_int(value: Any) -> Optional[int]:
     return int(round(n))
 
 
-def _month_number(name: str) -> Optional[int]:
-    name = "".join(
+def without_accents(text: str) -> str:
+    """Lower case, without accents or Arabic vowel marks."""
+    return "".join(
         char
-        for char in unicodedata.normalize("NFKD", name.casefold())
+        for char in unicodedata.normalize("NFKD", text.strip().casefold())
         if not unicodedata.combining(char)
     )
+
+
+def _month_number(name: str) -> Optional[int]:
+    name = without_accents(name)
     return next(
         (
             number
@@ -208,6 +232,24 @@ def to_iso_date(value: Any) -> Optional[str]:
         return date(y, mo, d).isoformat()
     except ValueError:
         return None
+
+
+def read_day_first(value: Any) -> Any:
+    """Params with dates such as "05/03/2026" read as 5 March, as in French and Arabic."""
+    if isinstance(value, dict):
+        return {key: read_day_first(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [read_day_first(item) for item in value]
+    if not isinstance(value, str):
+        return value
+    match = _NUMERIC_DATE_RE.match(value.translate(_DIGITS).strip())
+    if not match:
+        return value
+    day, month, year = map(int, match.groups())
+    try:
+        return date(year, month, day).isoformat()
+    except ValueError:
+        return value
 
 
 def pick(params: dict, *keys: str) -> Any:

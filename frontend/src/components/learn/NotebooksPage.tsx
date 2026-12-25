@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { BookOpen, Plus, Loader2, Search } from "lucide-react";
@@ -15,6 +16,7 @@ import { useT } from "@/store/settingsStore";
 import { LearnNav } from "./NotesPage";
 import { fieldClass } from "./LearnDialogs";
 import { MobileMenuButton } from "@/components/layout/Sidebar";
+import { formatDate } from "@/lib/format";
 
 export function NotebooksList({ recent = false }: { recent?: boolean }) {
   const t = useT();
@@ -32,7 +34,7 @@ export function NotebooksList({ recent = false }: { recent?: boolean }) {
       .list(controller.signal)
       .then(setNotebooks)
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
+        if (!controller.signal.aborted) setError(errorText(e));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -93,7 +95,7 @@ export function NotebooksList({ recent = false }: { recent?: boolean }) {
               </p>
               <p className="text-xs text-muted-foreground mt-5">
                 {t("notebooks.items", { count: n.items.length })} ·{" "}
-                {new Date(n.updated_at).toLocaleDateString()}
+                {formatDate(n.updated_at)}
               </p>
             </Link>
           ))}
@@ -146,7 +148,7 @@ export function NotebooksList({ recent = false }: { recent?: boolean }) {
                     const n = await notebooksApi.create(title.trim());
                     navigate(`/learn/notebooks/${n.id}`);
                   } catch (e) {
-                    setError((e as Error).message);
+                    setError(errorText(e));
                   } finally {
                     setBusy(false);
                   }

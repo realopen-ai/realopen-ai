@@ -27,7 +27,7 @@ in-memory factory — the real engine is never connected to.
 import asyncio
 import sys
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -245,14 +245,15 @@ def test_get_messages_orders_and_limits():
     db = FakeSession(results=[FakeResult([])])
     run(svc.get_messages(db, CONV_ID, limit=25))
     stmt = db.executed[0]
-    assert "ORDER BY messages.created_at ASC" in str(stmt)
+    # The latest ones are read first, then put back in order.
+    assert "ORDER BY messages.created_at DESC" in str(stmt)
     assert stmt._limit_clause.value == 25
 
 
 def test_get_messages_returns_list_in_order():
     m1 = SimpleNamespace(id=uuid.uuid4())
     m2 = SimpleNamespace(id=uuid.uuid4())
-    db = FakeSession(results=[FakeResult([m1, m2])])
+    db = FakeSession(results=[FakeResult([m2, m1])])
     msgs = run(svc.get_messages(db, CONV_ID))
     assert msgs == [m1, m2]
 
@@ -422,7 +423,7 @@ def test_conversation_to_dict_serializes_all_keys():
     assert d["pinnedAt"] is None
     assert d["archivedAt"] is None
     assert d["summary"] == "Discussed budgets"
-    assert d["summaryAt"] == int(summary_at.timestamp() * 1000)
+    assert d["summaryAt"] == int(summary_at.replace(tzinfo=timezone.utc).timestamp() * 1000)
 
 
 def test_conversation_to_dict_handles_missing_dates_and_summary():
@@ -450,7 +451,7 @@ def test_message_to_dict_full_payload():
     assert d["deliverables"] == [{"type": "report"}]
     assert "modality" not in d  # omitted when NULL
     assert d["completionStatus"] == "completed"
-    assert d["createdAt"] == int(datetime(2024, 5, 1, 12, 0, 0).timestamp() * 1000)
+    assert d["createdAt"] == int(datetime(2024, 5, 1, 12, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
 
 
 def test_message_to_dict_minimal_payload():

@@ -32,6 +32,8 @@ import { useChatStore } from "@/store/chatStore";
 import { installModuleModels } from "@/api/client";
 import type { ModuleInfo } from "@/api/client";
 import { serverText, useT } from "@/store/settingsStore";
+import { LoadError } from "@/components/ui/LoadError";
+import { errorText } from "@/lib/errorText";
 import { cn } from "@/lib/utils";
 import {
   SectionHeader,
@@ -151,12 +153,14 @@ function ModuleRow({
   onInstall,
   installing,
   installProgress,
+  error,
 }: {
   module: ModuleInfo;
   onToggle: (name: string, enabled: boolean) => void;
   onInstall: (name: string) => void;
   installing: boolean;
   installProgress: Record<string, { percent: number; status: string }>;
+  error?: string;
 }) {
   const t = useT();
   const label = serverText(`modules.${module.name}.label`, module.label);
@@ -246,6 +250,12 @@ function ModuleRow({
             <StatusDot tone="success" label={t("modules.ready")} />
           )}
         </div>
+
+        {error && (
+          <p role="alert" className="mt-2 text-xs text-destructive">
+            {error}
+          </p>
+        )}
 
         {/* Install button + progress */}
         {module.enabled && !module.models_downloaded && isAvailable && (
@@ -398,6 +408,7 @@ export function SettingsModal({
   const modules = useChatStore((s) => s.modules);
   const toggleModule = useChatStore((s) => s.toggleModule);
   const loadModules = useChatStore((s) => s.loadModules);
+  const modulesError = useChatStore((s) => s.modulesError);
 
   // Module install state
   const [installingModule, setInstallingModule] = useState<string | null>(null);
@@ -405,22 +416,33 @@ export function SettingsModal({
     Record<string, { percent: number; status: string }>
   >({});
 
+  const [moduleErrors, setModuleErrors] = useState<Record<string, string>>({});
+  const setModuleError = useCallback(
+    (name: string, error: string) =>
+      setModuleErrors((prev) => ({ ...prev, [name]: error })),
+    [],
+  );
+
   const handleToggleModule = useCallback(
     async (name: string, enabled: boolean) => {
-      await toggleModule(name, enabled);
+      setModuleError(name, "");
+      if (!(await toggleModule(name, enabled)))
+        setModuleError(name, t("modules.toggleFailed"));
     },
-    [toggleModule],
+    [t, toggleModule, setModuleError],
   );
 
   const handleInstallModule = useCallback(
     async (moduleName: string) => {
+      let failure = "";
+      setModuleError(moduleName, "");
       setInstallingModule(moduleName);
       setInstallProgress((prev) => ({
         ...prev,
         [moduleName]: { percent: 0, status: t("modules.startingDownload") },
       }));
 
-      await installModuleModels(moduleName, (event) => {
+      const reached = await installModuleModels(moduleName, (event) => {
         const evt = event.event as string;
 
         if (evt === "pull_start") {
@@ -455,12 +477,13 @@ export function SettingsModal({
               status: `${event.model} ✓`,
             },
           }));
-        } else if (evt === "pull_error") {
+        } else if (evt === "pull_error" || evt === "error") {
+          failure = String(event.error ?? event.message ?? "");
           setInstallProgress((prev) => ({
             ...prev,
             [moduleName]: {
               percent: prev[moduleName]?.percent ?? 0,
-              status: `${t("modules.error")}: ${event.error}`,
+              status: `${t("modules.error")}: ${errorText(failure)}`,
             },
           }));
         } else if (evt === "install_complete") {
@@ -471,10 +494,15 @@ export function SettingsModal({
       });
 
       setInstallingModule(null);
+      if (!reached || failure)
+        setModuleError(
+          moduleName,
+          errorText(failure, t("modules.downloadFailed")),
+        );
       // Reload modules after install completes
       await loadModules();
     },
-    [t, loadModules],
+    [t, loadModules, setModuleError],
   );
 
   if (!open) return null;
@@ -559,13 +587,13 @@ export function SettingsModal({
         {/* ── Body: section nav (desktop) + content ── */}
         <div className="flex min-h-0 flex-1">
           {/* Section nav */}
-          <nav className="hidden w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border/60 p-2.5 md:flex">
+          <nav className="hidden w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-e border-border/60 p-2.5 md:flex">
             {tabs.map((tabItem) => (
               <button
                 key={tabItem.key}
                 onClick={() => setTab(tabItem.key)}
                 className={cn(
-                  "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors",
+                  "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-start text-[13px] transition-colors",
                   tab === tabItem.key
                     ? "bg-primary/10 font-medium text-primary"
                     : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
@@ -714,6 +742,9 @@ export function SettingsModal({
                     title={t("settings.modules")}
                     description={t("modules.description")}
                   />
+                  {modulesError && (
+                    <LoadError error={modulesError} onRetry={loadModules} />
+                  )}
                   {modules.length > 0 ? (
                     <div className="divide-y divide-border/50">
                       {modules.map((module) => (
@@ -724,10 +755,11 @@ export function SettingsModal({
                           onInstall={handleInstallModule}
                           installing={installingModule === module.name}
                           installProgress={installProgress}
+                          error={moduleErrors[module.name]}
                         />
                       ))}
                     </div>
-                  ) : (
+                  ) : modulesError ? null : (
                     <EmptyState
                       icon={<Puzzle />}
                       title={t("modules.noModules")}

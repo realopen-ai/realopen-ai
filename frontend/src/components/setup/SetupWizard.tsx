@@ -1,3 +1,5 @@
+import { LoadError } from "@/components/ui/LoadError";
+import { errorText } from "@/lib/errorText";
 import { useEffect, useCallback, useState } from "react";
 import {
   Monitor,
@@ -19,6 +21,7 @@ import {
   Volume2,
   AudioLines,
   Package,
+  RefreshCw,
 } from "lucide-react";
 import {
   useSetupStore,
@@ -34,7 +37,7 @@ import {
   type Language,
 } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
-import { modelBytes } from "@/lib/modelManager";
+import { modelBytes } from "@/lib/format";
 import {
   Dialog,
   DialogContent,
@@ -180,6 +183,9 @@ function WelcomeStep() {
 
 function PrerequisitesStep() {
   const setStep = useSetupStore((s) => s.setStep);
+  const checking = useSetupStore((s) => s.isLoadingHardware);
+  const checkError = useSetupStore((s) => s.loadError);
+  const checkAgain = useSetupStore((s) => s.loadHardwareInfo);
   const hardwareInfo = useSetupStore((s) => s.hardwareInfo);
 
   const checks = [
@@ -250,6 +256,23 @@ function PrerequisitesStep() {
           </div>
         ))}
       </div>
+      {checkError && (
+        <p role="alert" className="mt-3 text-[12px] text-danger">
+          {errorText(checkError)}
+        </p>
+      )}
+      {checks.some((check) => !check.ok) && (
+        <button
+          onClick={() => void checkAgain()}
+          disabled={checking}
+          className="mt-3 flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[12.5px] text-foreground transition-colors hover:bg-accent disabled:opacity-60"
+        >
+          <RefreshCw
+            className={cn("h-3.5 w-3.5", checking && "animate-spin")}
+          />
+          {t("setup.prerequisites.checkAgain")}
+        </button>
+      )}
       <div className="flex items-center justify-between mt-6">
         <button
           onClick={() => setStep("welcome")}
@@ -393,7 +416,7 @@ function HardwareStep() {
 
             {/* Other profiles — only shown when expanded */}
             {showAllProfiles && (
-              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-64 overflow-y-auto pe-1">
                 {otherEntries.map(([name, profile]) => (
                   <ProfileCard
                     key={name}
@@ -927,7 +950,7 @@ function ReviewStep() {
               <Image className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
               <span className="text-[12px] text-foreground">{model.id}</span>
               <span className="text-[11px] text-muted-foreground/70 ms-auto">
-                <bdi dir="ltr">{modelBytes(model.size)}</bdi>
+                <bdi>{modelBytes(model.size)}</bdi>
               </span>
             </div>
           ))}
@@ -1090,11 +1113,7 @@ function HuggingFaceConnect({ pocket }: { pocket: boolean }) {
               setToken("");
               setConnected(true);
             } catch (cause) {
-              setError(
-                cause instanceof Error
-                  ? cause.message
-                  : t("setup.huggingface.failed"),
-              );
+              setError(errorText(cause, t("setup.huggingface.failed")));
             } finally {
               setBusy(false);
             }
@@ -1456,16 +1475,26 @@ export function SetupWizard() {
   const loadModules = useSetupStore((s) => s.loadModules);
   const setupComplete = useSetupStore((s) => s.setupComplete);
 
+  const loadError = useSetupStore((s) => s.loadError);
+  // The steps in between describe this computer: never guess before it answers.
+  const loaded = useSetupStore(
+    (s) =>
+      s.hardwareInfo !== null &&
+      Object.keys(s.profiles).length > 0 &&
+      s.modules.length > 0,
+  );
+  const waiting = !loaded && !["welcome", "installing", "done"].includes(step);
+
+  const load = useCallback(async () => {
+    const complete = await checkSetupStatus();
+    if (!complete && !useSetupStore.getState().loadError)
+      await Promise.all([loadHardwareInfo(), loadProfiles(), loadModules()]);
+  }, [checkSetupStatus, loadHardwareInfo, loadProfiles, loadModules]);
+
   // Load data on mount
   useEffect(() => {
-    const init = async () => {
-      const complete = await checkSetupStatus();
-      if (!complete) {
-        await Promise.all([loadHardwareInfo(), loadProfiles(), loadModules()]);
-      }
-    };
-    init();
-  }, []);
+    void load();
+  }, [load]);
 
   // Reload page when setup is complete
   useEffect(() => {
@@ -1500,11 +1529,17 @@ export function SetupWizard() {
 
         {/* Content card */}
         <div className="bg-card border border-border rounded-2xl shadow-2xl p-6">
+          {loadError && !loaded && (
+            <LoadError error={loadError} onRetry={load} />
+          )}
+          {waiting && !loadError && (
+            <Loader2 className="mx-auto my-10 h-6 w-6 animate-spin text-primary" />
+          )}
           {step === "welcome" && <WelcomeStep />}
-          {step === "prerequisites" && <PrerequisitesStep />}
-          {step === "hardware" && <HardwareStep />}
-          {step === "modules" && <ModulesStep />}
-          {step === "review" && <ReviewStep />}
+          {!waiting && step === "prerequisites" && <PrerequisitesStep />}
+          {!waiting && step === "hardware" && <HardwareStep />}
+          {!waiting && step === "modules" && <ModulesStep />}
+          {!waiting && step === "review" && <ReviewStep />}
           {step === "installing" && <InstallingStep />}
           {step === "done" && <DoneStep />}
         </div>

@@ -24,8 +24,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.times import iso
 from app.db.models import Conversation, Sandbox, SandboxCommand, SandboxTask
 from app.db.session import get_db
+from app.services.download_names import attachment
 from app.services.sandbox import host as sandbox_host
 from app.services.sandbox.manager import provision_sandbox
 
@@ -67,10 +69,8 @@ def as_dict(item: Sandbox) -> dict:
         "workspace_quota_bytes": item.workspace_quota_bytes,
         "usage_bytes": item.usage_bytes,
         "idle_timeout_seconds": item.idle_timeout_seconds,
-        "last_active_at": (
-            item.last_active_at.isoformat() if item.last_active_at else None
-        ),
-        "created_at": item.created_at.isoformat() if item.created_at else None,
+        "last_active_at": iso(item.last_active_at),
+        "created_at": iso(item.created_at),
         "error": item.error,
     }
 
@@ -277,10 +277,8 @@ async def command_history(
                 "stderr": row.stderr,
                 "exit_code": row.exit_code,
                 "output_truncated": row.output_truncated,
-                "started_at": row.started_at.isoformat() if row.started_at else None,
-                "completed_at": (
-                    row.completed_at.isoformat() if row.completed_at else None
-                ),
+                "started_at": iso(row.started_at),
+                "completed_at": iso(row.completed_at),
                 "duration_ms": row.duration_ms,
             }
             for row in rows
@@ -373,7 +371,7 @@ async def download_file(
     return Response(
         data,
         media_type="application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers=attachment(filename),
     )
 
 
@@ -456,7 +454,7 @@ async def tasks(sandbox_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
                 "worklog": x.worklog,
                 "files_changed": x.files_changed,
                 "tests_run": x.tests_run,
-                "created_at": x.created_at.isoformat(),
+                "created_at": iso(x.created_at),
             }
             for x in rows
         ]

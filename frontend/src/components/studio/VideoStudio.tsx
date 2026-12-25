@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { VideoCaptionControls } from "./VideoCaptionControls";
 import { VideoCaptionPreview } from "./VideoCaptionPreview";
@@ -38,6 +39,7 @@ import { videoQueue, videoPending } from "@/lib/videoQueue";
 import { mediaPreviewUrl } from "@/lib/mediaPreviewUrl";
 import { trimError } from "@/lib/trimRange";
 import { confirmDialog } from "@/lib/appDialogs";
+import { jobText } from "@/lib/jobText";
 import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { Button } from "@/components/ui/button";
 import { TrimControls } from "./TrimControls";
@@ -240,7 +242,12 @@ export function VideoStudio({ active }: { active: boolean }) {
   const [image, setImage] = useState(""),
     [imageId, setImageId] = useState("");
   const [imageBlob, setImageBlob] = useState("");
-  const submitted = useRef<string | null>(null);
+  const submitted = useRef<{
+    id: string;
+    selected: VideoAsset | null;
+    options: VideoEdit;
+    trim: boolean;
+  } | null>(null);
   const [draft, setDraft] = useState(stored);
   const [options, setOptions] = useState<VideoEdit>(initial),
     [trim, setTrim] = useState(false),
@@ -270,7 +277,7 @@ export function VideoStudio({ active }: { active: boolean }) {
       setAssets(h.items);
       setMore(h.more);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     }
   }
   useEffect(() => {
@@ -319,7 +326,7 @@ export function VideoStudio({ active }: { active: boolean }) {
         if (live && revision === selectionRevision.current) choose(v);
       })
       .catch((e) => {
-        if (live) setError(e.message);
+        if (live) setError(errorText(e));
       });
     return () => {
       live = false;
@@ -343,7 +350,7 @@ export function VideoStudio({ active }: { active: boolean }) {
         ),
       )
       .catch((error) => {
-        if (!controller.signal.aborted) setError(error.message);
+        if (!controller.signal.aborted) setError(errorText(error));
       });
     return () => controller.abort();
   }, [params, active]);
@@ -371,17 +378,25 @@ export function VideoStudio({ active }: { active: boolean }) {
     try {
       await work();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
   }
   useEffect(() => {
     if (!active || !submitted.current) return;
-    const job = jobs.find((j) => j.id === submitted.current);
+    const before = submitted.current;
+    const job = jobs.find((j) => j.id === before.id);
     if (job?.result && job.state === "completed") {
       submitted.current = null;
-      choose(job.result);
+      // Opening the result would discard edits started since; it is in the
+      // library when the person wants it.
+      if (
+        before.selected?.id === selected?.id &&
+        before.options === options &&
+        before.trim === trim
+      )
+        choose(job.result);
     }
   }, [jobs, active]);
   const source = selected ? { ...selected, kind: "video" as const } : null;
@@ -466,7 +481,7 @@ export function VideoStudio({ active }: { active: boolean }) {
           <div className="flex flex-wrap items-center gap-2">
             <Film className="size-4 text-muted-foreground" />
             <h2 className="text-sm font-medium">{t("studio.video.title")}</h2>
-            <div className="ml-2 flex rounded-lg bg-secondary/60 p-0.5">
+            <div className="ms-2 flex rounded-lg bg-secondary/60 p-0.5">
               {(["generate", "extend", "edit"] as const).map((mode) => (
                 <Button
                   key={mode}
@@ -807,7 +822,9 @@ export function VideoStudio({ active }: { active: boolean }) {
                                 if (event.event === "pull_error")
                                   failure = String(event.error);
                                 if (event.status)
-                                  setInstallMessage(String(event.status));
+                                  setInstallMessage(
+                                    jobText(String(event.status)),
+                                  );
                               },
                               undefined,
                               chosenModel.id,
@@ -882,7 +899,12 @@ export function VideoStudio({ active }: { active: boolean }) {
                               seconds: draft.seconds,
                               seed: draft.random ? null : Number(draft.seed),
                             });
-                      submitted.current = job.id;
+                      submitted.current = {
+                        id: job.id,
+                        selected,
+                        options,
+                        trim,
+                      };
                       await videoQueue.refresh();
                       setMobile("preview");
                     })
@@ -1178,7 +1200,12 @@ export function VideoStudio({ active }: { active: boolean }) {
                               start: trim ? options.start : 0,
                               end: trim ? options.end : null,
                             });
-                            submitted.current = job.id;
+                            submitted.current = {
+                              id: job.id,
+                              selected,
+                              options,
+                              trim,
+                            };
                             await videoQueue.refresh();
                             setMobile("preview");
                           })
@@ -1390,7 +1417,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                       className="flex items-center gap-2 text-muted-foreground"
                     >
                       <Loader2 className="size-3 animate-spin" />
-                      {job.message}
+                      {jobText(job.message)}
                     </p>
                     <Button
                       size="xs"
@@ -1417,7 +1444,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                   role="alert"
                   className="rounded-xl border border-danger/30 p-3 text-xs text-danger"
                 >
-                  {j.message}
+                  {jobText(j.message)}
                 </p>
               ))}
           </div>

@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { ProjectChatControls } from "@/components/projects/ProjectChatControls";
 import { regenerationHistory } from "@/lib/chatRegeneration";
 import type { ArtifactChatDraft, PinnedArtifact } from "@/api/artifactsClient";
@@ -5,6 +6,7 @@ import { useRef, useEffect, useCallback, useState } from "react";
 import { useLocation, useParams, useNavigate } from "react-router-dom";
 import { MobileMenuButton } from "@/components/layout/Sidebar";
 import { MessageBubble } from "@/components/chat/MessageBubble";
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { CoderTaskPanel } from "@/components/chat/CoderTaskPanel";
 import { InputArea, parseSlashCommand } from "@/components/chat/InputArea";
 import { VoiceCallPanel } from "@/components/chat/VoiceCallPanel";
@@ -33,6 +35,7 @@ import {
 } from "@/api/stream";
 import type { RetrievedSourceDTO } from "@/api/documentsClient";
 import { Button } from "@/components/ui/button";
+import { LoadError } from "@/components/ui/LoadError";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { createDebugLogger } from "@/lib/debug";
 import {
@@ -58,9 +61,12 @@ const DEMO_MODE = false; // Set to true to enable demo mode with fake streaming 
 export function ChatArea({
   notebookConversationId,
   notebookMode = false,
+  drawMessages = true,
 }: {
   notebookConversationId?: string;
   notebookMode?: boolean;
+  /** Off for the copy the screen size hides: it keeps running, undrawn. */
+  drawMessages?: boolean;
 }) {
   const { conversationId: routeConvId } = useParams<{
     conversationId: string;
@@ -84,6 +90,8 @@ export function ChatArea({
 
   // Loading state for when fetching a conversation from the backend by URL
   const [isLoadingConv, setIsLoadingConv] = useState(false);
+  const [convError, setConvError] = useState<string | null>(null);
+  const [convAttempt, setConvAttempt] = useState(0);
   const [hydratedConvId, setHydratedConvId] = useState<string | null>(null);
 
   // Stream generation counter — prevents stale onDone/onError callbacks
@@ -177,12 +185,17 @@ export function ChatArea({
       return;
     }
 
+    // Just saved under its real ID: the address is about to follow.
+    if (pendingConvId && urlConvId.startsWith("local-")) return;
+
     // Not in store — try to load from backend
+    const controller = new AbortController();
     setIsLoadingConv(true);
     useChatStore
       .getState()
-      .loadConversationById(urlConvId)
+      .loadConversationById(urlConvId, controller.signal)
       .then((found) => {
+        if (controller.signal.aborted) return;
         setIsLoadingConv(false);
         if (!found) {
           log("Conversation %s not found, redirecting to home", urlConvId);
@@ -190,8 +203,18 @@ export function ChatArea({
         } else {
           setHydratedConvId(urlConvId);
         }
+      })
+      .catch((error: Error) => {
+        if (controller.signal.aborted) return;
+        setIsLoadingConv(false);
+        setConvError(errorText(error));
       });
-  }, [urlConvId, pendingConvId, navigate]);
+    return () => {
+      controller.abort();
+      setIsLoadingConv(false);
+      setConvError(null);
+    };
+  }, [urlConvId, pendingConvId, navigate, convAttempt]);
 
   // ── Clear pending state when URL catches up ──
   useEffect(() => {
@@ -210,13 +233,27 @@ export function ChatArea({
   }, [urlConvId]);
 
   // ── Scroll to bottom on new messages ──
+  // Not while the user reads further up: they come back by scrolling down,
+  // with the button, by sending a message or by opening another conversation.
+  const followRef = useRef(true);
+  const userMessageCount = messages.filter((m) => m.role === "user").length;
   useEffect(() => {
+    followRef.current = true;
+  }, [effectiveConvId, userMessageCount]);
+
+  useEffect(() => {
+    if (!followRef.current) return;
     // wait 100ms to allow the new message to render before scrolling
     const timeout = setTimeout(() => {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, 100);
     return () => clearTimeout(timeout);
   }, [messages, messages.length, messages[messages.length - 1]?.content]);
+
+  // A copy that was hidden until now opens on the latest message.
+  useEffect(() => {
+    if (drawMessages) messagesEndRef.current?.scrollIntoView();
+  }, [drawMessages]);
 
   // ── Floating "scroll to bottom" button ──
   // Appears only when the user has scrolled away from the bottom of the
@@ -237,9 +274,15 @@ export function ChatArea({
       "[data-radix-scroll-area-viewport]",
     );
     if (!viewport) return;
+    let lastTop = viewport.scrollTop;
     const onScroll = () => {
       const distanceFromBottom =
         viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+      if (viewport.scrollTop < lastTop && distanceFromBottom > 4)
+        followRef.current = false;
+      else if (viewport.scrollTop > lastTop && distanceFromBottom < 40)
+        followRef.current = true;
+      lastTop = viewport.scrollTop;
       setShowScrollButton(distanceFromBottom > 320);
     };
     onScroll();
@@ -248,6 +291,7 @@ export function ChatArea({
   }, [showMessagesArea, effectiveConvId]);
 
   const scrollToBottom = useCallback(() => {
+    followRef.current = true;
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, []);
 
@@ -723,6 +767,13 @@ export function ChatArea({
           { pathname, search, hash },
           { replace: true, state: nextState },
         );
+      } else if (convId?.startsWith("local-")) {
+        const savedId = await store.saveLocalConversation(convId);
+        if (savedId !== convId) {
+          convId = savedId;
+          setPendingConvId(convId);
+          navigate(`/${convId}`, { replace: true });
+        }
       } else if (!convId) {
         log("No active conversation — creating one...");
         convId = await store.createConversation(temporary);
@@ -927,20 +978,19 @@ export function ChatArea({
             streamOptions,
           );
         }
-      } catch {
+      } catch (error) {
         if (DEMO_MODE) {
           // Fallback to demo mode if backend is unreachable
           await streamChatDemo(content, callbacks);
         } else {
           // streamChat / streamChatWithFiles already handle errors via onError callback.
-          // Only use demo as last resort if the assistant message is still empty.
+          // Anything else must not leave an empty answer behind.
           const currentMsg = useChatStore
             .getState()
             .conversations.find((c) => c.id === capturedConvId)
             ?.messages.find((m) => m.id === assistantMsgId);
-          if (!currentMsg?.content) {
-            await streamChatDemo(content, callbacks);
-          }
+          if (!currentMsg?.content && !currentMsg?.blocks?.length)
+            callbacks.onError(error instanceof Error ? error.message : "");
         }
       }
     },
@@ -1085,12 +1135,15 @@ export function ChatArea({
         selectedSourceTitles,
         regenerateMessageId,
         reuseUserMessageId,
+        images,
       } = (e as CustomEvent).detail;
-      if (conversationId !== effectiveConvId) return;
+      // Only the copy on screen answers, or the question would be sent twice.
+      if (conversationId !== effectiveConvId || !drawMessages) return;
       const { command } = parseSlashCommand(content);
       handleSend(content, {
         reuseUserMessageId,
         regenerateMessageId,
+        images,
         modelOverride: command?.modelOverride,
         shrug: command?.shrug,
         selectedSourceIds,
@@ -1100,7 +1153,7 @@ export function ChatArea({
     };
     window.addEventListener("regenerate-message", handler);
     return () => window.removeEventListener("regenerate-message", handler);
-  }, [effectiveConvId, handleSend]);
+  }, [effectiveConvId, handleSend, drawMessages]);
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -1212,6 +1265,13 @@ export function ChatArea({
             <span className="text-[13px]">{t("chat.loadingConversation")}</span>
           </div>
         </div>
+      ) : convError && messages.length === 0 ? (
+        <div className="mx-auto w-full max-w-210 flex-1 px-4 pt-8 sm:px-6">
+          <LoadError
+            error={convError}
+            onRetry={() => setConvAttempt((count) => count + 1)}
+          />
+        </div>
       ) : messages.length === 0 && !effectiveConvId ? (
         <WelcomeScreen onSend={handleSend} />
       ) : (
@@ -1229,7 +1289,7 @@ export function ChatArea({
                   </p>
                 </div>
               )}
-              {messages.map((msg, i) => {
+              {(drawMessages ? messages : []).map((msg, i) => {
                 // Briefly flash the last assistant bubble when the user
                 // interrupted the assistant (barge-in feedback).
                 const isFlashTarget =
@@ -1243,10 +1303,12 @@ export function ChatArea({
                       isFlashTarget && "voice-interrupt-flash rounded-2xl",
                     )}
                   >
-                    <MessageBubble
-                      message={msg}
-                      conversationId={effectiveConvId!}
-                    />
+                    <ErrorBoundary size="message" resetKey={msg}>
+                      <MessageBubble
+                        message={msg}
+                        conversationId={effectiveConvId!}
+                      />
+                    </ErrorBoundary>
                   </div>
                 );
               })}
@@ -1308,28 +1370,31 @@ export function ChatArea({
         </div>
       )}
 
-      <InputArea
-        taskActivity={
-          <CoderTaskPanel
-            conversationId={temporary ? null : effectiveConvId}
-            streaming={isStreaming}
-            onResume={(id) =>
-              handleSend(t("coderTask.resumeMessage"), {
-                resumeCoderTaskId: id,
-              })
-            }
-          />
-        }
-        sourceGrounded={notebookMode}
-        conversationId={effectiveConvId}
-        canDelegateToCoder={!temporary && !notebookMode && (home || !!conv)}
-        temporary={temporary}
-        saving={conv?.saving}
-        onSend={handleSend}
-        isStreaming={isStreaming}
-        onStartVoice={voiceSession.toggleVoice}
-        onStopResponse={handleStopResponse}
-      />
+      {/* Not before its messages are known. */}
+      {!(convError && messages.length === 0) && (
+        <InputArea
+          taskActivity={
+            <CoderTaskPanel
+              conversationId={temporary ? null : effectiveConvId}
+              streaming={isStreaming}
+              onResume={(id) =>
+                handleSend(t("coderTask.resumeMessage"), {
+                  resumeCoderTaskId: id,
+                })
+              }
+            />
+          }
+          sourceGrounded={notebookMode}
+          conversationId={effectiveConvId}
+          canDelegateToCoder={!temporary && !notebookMode && (home || !!conv)}
+          temporary={temporary}
+          saving={conv?.saving}
+          onSend={handleSend}
+          isStreaming={isStreaming}
+          onStartVoice={voiceSession.toggleVoice}
+          onStopResponse={handleStopResponse}
+        />
+      )}
     </div>
   );
 }

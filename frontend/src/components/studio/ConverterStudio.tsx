@@ -1,3 +1,5 @@
+import { formatBytes } from "@/lib/format";
+import { errorText } from "@/lib/errorText";
 import {
   Fragment,
   useEffect,
@@ -56,10 +58,6 @@ const initial: ConvertOptions = {
   trim_end: null,
   target_mb: null,
 };
-const bytes = (size: number) =>
-  size >= 1024 ** 2
-    ? `${(size / 1024 ** 2).toFixed(1)} MiB`
-    : `${Math.ceil(size / 1024)} KiB`;
 
 export function ConverterStudio({ active = true }: { active?: boolean }) {
   const t = useT();
@@ -147,7 +145,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
         setError("");
       })
       .catch((reason) => {
-        if (!request.signal.aborted) setError(reason.message);
+        if (!request.signal.aborted) setError(errorText(reason));
       })
       .finally(() => {
         if (!request.signal.aborted) setRefreshing(false);
@@ -211,9 +209,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
       batch.add(files, config.max_upload_bytes);
       setError("");
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : t("studio.convert.failed"),
-      );
+      setError(errorText(reason, t("studio.convert.failed")));
     }
   }
   function convert() {
@@ -275,9 +271,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     } catch (reason) {
       if (!request.signal.aborted)
-        setError(
-          reason instanceof Error ? reason.message : t("studio.convert.failed"),
-        );
+        setError(errorText(reason, t("studio.convert.failed")));
     } finally {
       if (!request.signal.aborted) setZipBusy(false);
     }
@@ -934,7 +928,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                     {result.filename}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {resultLabel(result)} · {bytes(result.size)}
+                    {resultLabel(result)} · {formatBytes(result.size)}
                     {savedPercent(result) !== null && (
                       <span className="text-success">
                         {" "}

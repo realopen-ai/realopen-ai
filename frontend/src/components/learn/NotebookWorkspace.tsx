@@ -1,3 +1,5 @@
+import { digestText } from "@/lib/digestProgress";
+import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -151,12 +153,12 @@ export function NotebookWorkspace({ id }: { id: string }) {
           useNotebookStore.getState().setNotebook(value);
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
+        if (!controller.signal.aborted) setError(errorText(e));
       });
     return () => controller.abort();
   }, [id]);
   useEffect(() => {
-    if (!streaming) refresh().catch((e) => setError(e.message));
+    if (!streaming) refresh().catch((e) => setError(errorText(e)));
   }, [streaming, refresh]);
   useEffect(() => {
     if (!picker) return;
@@ -164,7 +166,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
     setLoadingCandidates(true);
     const load = async () => {
       if (kind === "quiz")
-        return (await quizzesApi.list()).map((q) => ({
+        return (await quizzesApi.listAll()).map((q) => ({
           id: q.id,
           title: q.title,
         }));
@@ -201,7 +203,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
         if (!cancelled) setCandidates(values);
       })
       .catch((e) => {
-        if (!cancelled) setError(e.message);
+        if (!cancelled) setError(errorText(e));
       })
       .finally(() => {
         if (!cancelled) setLoadingCandidates(false);
@@ -217,7 +219,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
       await action();
       await refresh();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -350,19 +352,22 @@ export function NotebookWorkspace({ id }: { id: string }) {
             e.target.value = "";
             if (!file) return;
             let documentId = "";
+            let problem = "";
             await perform(async () => {
               await uploadDocumentStream(file, {
                 scope: "private",
                 conversationId: notebook.conversation_id,
-                onProgress: (p) => setProgress(`${p.percent}% · ${p.details}`),
+                onProgress: (p) =>
+                  setProgress(`${p.percent}% · ${digestText(p)}`),
                 onDone: (doc) => {
                   documentId = doc.id;
                 },
                 onError: (message) => {
-                  throw new Error(message);
+                  problem = message;
                 },
               });
-              if (!documentId) throw new Error(t("notebooks.uploadFailed"));
+              if (!documentId)
+                throw new Error(problem || t("notebooks.uploadFailed"));
               await notebooksApi.attach(id, "document", documentId);
             });
             setProgress("");
@@ -530,7 +535,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
                         },
                       });
                     } catch (e) {
-                      setError((e as Error).message);
+                      setError(errorText(e));
                     }
                   }}
                 >

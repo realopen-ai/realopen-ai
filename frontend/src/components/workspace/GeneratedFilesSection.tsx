@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import {
   FileText,
   Image as ImageIcon,
@@ -12,13 +12,15 @@ import {
 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { EmptyState, FilterChip } from "@/components/ui/primitives";
-import { isLibreOfficeInstalled } from "@/api/depsClient";
+import { useLibreOffice } from "@/lib/useLibreOffice";
 import {
   FileViewerModal,
   type ViewerFormat,
 } from "@/components/chat/FileViewerModal";
+import { errorText } from "@/lib/errorText";
 import { cn } from "@/lib/utils";
 import { useT } from "@/store/settingsStore";
+import { formatBytes, formatDate } from "@/lib/format";
 
 interface GeneratedFile {
   filename: string;
@@ -66,22 +68,6 @@ const fileTypeConfig: Record<
   },
 };
 
-function formatFileSize(bytes: number | null): string {
-  if (!bytes) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function formatDate(epoch: number): string {
-  if (!epoch) return "—";
-  return new Date(epoch * 1000).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
-
 /** Thumbnail with onError fallback to a file-type icon.
  */
 function FileThumbnail({
@@ -125,6 +111,8 @@ function FileThumbnail({
 const rowActionClass =
   "flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60";
 
+const PAGE_SIZE = 100;
+
 export function GeneratedFilesSection({
   onOpenConversation,
 }: {
@@ -134,7 +122,12 @@ export function GeneratedFilesSection({
   const [files, setFiles] = useState<GeneratedFile[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState<string>("all");
-  const [libreOfficeAvailable, setLibreOfficeAvailable] = useState(false);
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [hasMore, setHasMore] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const libreOfficeAvailable = useLibreOffice();
   const [viewingPptx, setViewingPptx] = useState<{
     reportId: string;
     filename: string;
@@ -142,33 +135,40 @@ export function GeneratedFilesSection({
     format: ViewerFormat;
   } | null>(null);
 
-  // Check if LibreOffice is installed (for PPTX view feature)
   useEffect(() => {
-    isLibreOfficeInstalled().then(setLibreOfficeAvailable);
-  }, []);
+    const controller = new AbortController();
+    void loadFiles(controller.signal);
+    return () => controller.abort();
+  }, [filter, limit, attempt]);
 
-  const loadFiles = useCallback(async () => {
-    setIsLoading(true);
+  async function loadFiles(signal: AbortSignal) {
+    // The files already shown stay in place while more are loaded.
+    if (limit === PAGE_SIZE) setIsLoading(true);
+    else setIsLoadingMore(true);
+    setError("");
     try {
       const params = new URLSearchParams();
       if (filter !== "all") params.set("file_type", filter);
-      params.set("limit", "100");
+      params.set("limit", String(limit));
       const res = await fetch(
         `/api/workspace/generated-files?${params.toString()}`,
+        { signal },
       );
-      if (res.ok) {
-        const data = await res.json();
-        setFiles(data.files ?? []);
-      }
-    } catch {
-      /* ignore */
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (signal.aborted) return;
+      const found: GeneratedFile[] = data.files ?? [];
+      setFiles(found);
+      setHasMore(found.length >= limit);
+    } catch (reason) {
+      // Another filter was chosen: its own request decides what is shown.
+      if (signal.aborted) return;
+      if (limit === PAGE_SIZE) setFiles([]);
+      setError(errorText(reason));
     }
     setIsLoading(false);
-  }, [filter]);
-
-  useEffect(() => {
-    loadFiles();
-  }, [loadFiles]);
+    setIsLoadingMore(false);
+  }
 
   const filterButtons = [
     { key: "all", label: t("workspace.common.all") },
@@ -188,7 +188,10 @@ export function GeneratedFilesSection({
               <FilterChip
                 key={btn.key}
                 active={filter === btn.key}
-                onClick={() => setFilter(btn.key)}
+                onClick={() => {
+                  setFilter(btn.key);
+                  setLimit(PAGE_SIZE);
+                }}
               >
                 {btn.label}
               </FilterChip>
@@ -200,7 +203,7 @@ export function GeneratedFilesSection({
               files.length === 1
                 ? "workspace.generated.fileCount"
                 : "workspace.generated.fileCountPlural",
-              { count: files.length },
+              { count: hasMore ? `${files.length}+` : files.length },
             )}
           </p>
         </div>
@@ -209,11 +212,25 @@ export function GeneratedFilesSection({
       {/* File list */}
       <ScrollArea className="min-h-0 flex-1">
         <div className="mx-auto w-full max-w-300 px-6 pb-16 pt-4 lg:px-10">
+          {error && !isLoading && (
+            <div
+              role="alert"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/25 bg-danger/5 px-4 py-3 text-[13px] text-danger"
+            >
+              {error}
+              <button
+                onClick={() => setAttempt((current) => current + 1)}
+                className="font-medium underline underline-offset-4"
+              >
+                {t("common.retry")}
+              </button>
+            </div>
+          )}
           {isLoading ? (
             <div className="flex items-center justify-center py-16 text-muted-foreground">
               <Loader2 className="h-5 w-5 animate-spin" />
             </div>
-          ) : files.length === 0 ? (
+          ) : files.length === 0 && error ? null : files.length === 0 ? (
             <EmptyState
               icon={<FileImage />}
               title={t("workspace.generated.empty")}
@@ -224,8 +241,10 @@ export function GeneratedFilesSection({
             <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
               <ul className="divide-y divide-border/50">
                 {files.map((file, i) => {
-                  const date = formatDate(file.created_at);
-                  const size = formatFileSize(file.file_size);
+                  const date = formatDate(file.created_at * 1000);
+                  const size = file.file_size
+                    ? formatBytes(file.file_size)
+                    : "";
                   return (
                     <li
                       key={i}
@@ -320,6 +339,18 @@ export function GeneratedFilesSection({
                   );
                 })}
               </ul>
+              {hasMore && (
+                <button
+                  onClick={() => setLimit((current) => current + PAGE_SIZE)}
+                  disabled={isLoadingMore}
+                  className="flex h-11 w-full items-center justify-center gap-2 border-t border-border/50 text-[13px] text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-60"
+                >
+                  {isLoadingMore && (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  )}
+                  {t("lens.loadMore")}
+                </button>
+              )}
             </div>
           )}
         </div>

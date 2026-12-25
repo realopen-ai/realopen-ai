@@ -14,7 +14,7 @@ from app.db.models import Automation, AutomationRun, Project
 from app.db.session import get_db
 from app.services.automations.events import subscribe
 from app.services.automations.queue import run_values, utc_now
-from app.services.automations.schedule import first_occurrence
+from app.services.automations.schedule import due_window, first_occurrence
 
 router = APIRouter(prefix="/automations", tags=["automations"])
 Database = Annotated[AsyncSession, Depends(get_db)]
@@ -200,6 +200,16 @@ async def update_automation(automation_id: UUID, body: AutomationSettings, db: D
 @router.patch("/{automation_id}/state")
 async def set_state(automation_id: UUID, body: AutomationState, db: Database):
     row = await require_automation(db, automation_id)
+    now = utc_now()
+    if (
+        body.enabled
+        and not row.enabled
+        and row.frequency != "once"
+        and row.next_run_at is not None
+        and row.next_run_at <= now
+    ):
+        # Catching up is for a computer that was off, not for a chosen pause.
+        _, row.next_run_at = due_window(row.starts_at, row.timezone, row.frequency, now)
     row.enabled = body.enabled
     return automation_response(row)
 

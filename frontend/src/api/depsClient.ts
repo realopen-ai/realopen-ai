@@ -38,16 +38,9 @@ export interface InstallEvent {
 
 /** Fetch the list of all dependencies with their status. */
 export async function fetchDependencies(): Promise<DependencyInfo[]> {
-  try {
-    const res = await fetch("/api/deps");
-    if (res.ok) {
-      const data = await res.json();
-      return data.dependencies ?? [];
-    }
-  } catch {
-    /* ignore */
-  }
-  return [];
+  const res = await fetch("/api/deps");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()).dependencies ?? [];
 }
 
 /** Check if LibreOffice is installed.
@@ -68,13 +61,22 @@ export async function isLibreOfficeInstalled(): Promise<boolean> {
   } catch {
     /* ignore */
   }
-  _libreOfficeCache = false;
+  // Not cached: no answer does not mean that it is not installed.
   return false;
 }
 
 /** Reset the LibreOffice installed cache (e.g. after installing/uninstalling). */
 export function resetLibreOfficeCache(): void {
   _libreOfficeCache = null;
+  for (const listener of libreOfficeListeners) listener();
+}
+
+const libreOfficeListeners = new Set<() => void>();
+
+/** Calls back after LibreOffice may have been installed or removed. */
+export function onLibreOfficeChange(listener: () => void): () => void {
+  libreOfficeListeners.add(listener);
+  return () => void libreOfficeListeners.delete(listener);
 }
 
 /** Install a dependency via SSE stream.

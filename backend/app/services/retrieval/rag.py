@@ -40,7 +40,6 @@ so the frontend can show a thumbnail of the original image.
 from __future__ import annotations
 
 import asyncio
-from docx.text.paragraph import Paragraph
 import base64
 import hashlib
 import io
@@ -55,12 +54,27 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import httpx
-from sqlalchemy import and_, delete, or_, select, text, update
+from sqlalchemy import and_, delete, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.times import epoch_ms
 from app.config import settings
 from app.db.models import Document, DocumentChunk
 from app.db.session import async_session_factory
+from app.services.documents.file_check import (
+    DAMAGED,
+    OLD_FORMAT,
+    OLD_OFFICE,
+    UnreadableFile,
+    check_file,
+)
+from app.services.documents.file_text import (
+    decode_text,
+    slide_text,
+    word_text,
+    workbook_pages,
+)
+from app.services.documents.pdf_text import pdf_pages
 from app.services.retrieval.embeddings import get_embedding, get_embeddings
 from app.services.inference import model_prefs
 from app.services.inference import providers
@@ -300,10 +314,7 @@ def get_file_extension(filename: str) -> str:
 
 def _extract_txt(buf: bytes) -> ExtractionResult:
     """Plain text — entire content becomes one page."""
-    try:
-        text = buf.decode("utf-8")
-    except UnicodeDecodeError:
-        text = buf.decode("latin-1", errors="replace")
+    text = decode_text(buf)
     # Sanitize: strip NUL bytes and lone surrogates that would crash the
     # subsequent INSERT (PostgreSQL TEXT rejects 0x00).
     text = _sanitize_text_for_pg(text)
@@ -320,10 +331,7 @@ def _extract_markdown(buf: bytes) -> ExtractionResult:
 
 def _extract_csv(buf: bytes) -> ExtractionResult:
     """CSV — kept as text. The chunker will split it sensibly."""
-    try:
-        text = buf.decode("utf-8")
-    except UnicodeDecodeError:
-        text = buf.decode("latin-1", errors="replace")
+    text = decode_text(buf)
     text = _sanitize_text_for_pg(text)
     return ExtractionResult(
         pages=[ExtractedPage(page_number=1, text=text)],
@@ -332,19 +340,11 @@ def _extract_csv(buf: bytes) -> ExtractionResult:
 
 
 def _extract_xlsx(buf: bytes) -> ExtractionResult:
-    """XLSX — flatten each sheet to CSV text, one page per sheet."""
-    import openpyxl
-
-    wb = openpyxl.load_workbook(io.BytesIO(buf), data_only=True)
-    pages: List[ExtractedPage] = []
-    for i, sheet_name in enumerate(wb.sheetnames, start=1):
-        ws = wb[sheet_name]
-        lines: List[str] = []
-        for row in ws.iter_rows(values_only=True):
-            row_str = ",".join("" if v is None else str(v) for v in row)
-            lines.append(row_str)
-        page_text = _sanitize_text_for_pg(f"# Sheet: {sheet_name}\n" + "\n".join(lines))
-        pages.append(ExtractedPage(page_number=i, text=page_text))
+    """XLSX — each sheet as CSV text, one page per sheet."""
+    pages = [
+        ExtractedPage(page_number=number, text=_sanitize_text_for_pg(text))
+        for number, text in enumerate(workbook_pages(buf), start=1)
+    ]
     return ExtractionResult(
         pages=pages,
         mime_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -365,27 +365,8 @@ def _extract_docx(buf: bytes) -> ExtractionResult:
 
     doc = _DocxDocument(io.BytesIO(buf))
 
-    # Text — all paragraphs in document order, one page (DOCX has no
-    # native page concept). Sanitize each paragraph because python-docx
-    # can emit NUL bytes for malformed XML.
-    lines: List[str] = []
-
-    for block in doc.iter_inner_content():
-        if isinstance(block, Paragraph):
-            value = _sanitize_text_for_pg(block.text)
-            style = block.style.name if block.style else ""
-            match = re.match(r"Heading (\d+)", style)
-            lines.append(("#" * min(6, int(match.group(1))) + " " if match else "") + value)
-        else:
-            for index, row in enumerate(block.rows):
-                values = [
-                    _sanitize_text_for_pg(cell.text).replace("|", "\\|").replace("\n", " ")
-                    for cell in row.cells
-                ]
-                lines.append("| " + " | ".join(values) + " |")
-                if index == 0:
-                    lines.append("| " + " | ".join("---" for _ in values) + " |")
-    full_text = "\n".join(lines)
+    # One page: DOCX has no native page concept. Malformed XML can hold NUL bytes.
+    full_text = _sanitize_text_for_pg(word_text(doc))
 
     # Images — pull every image part referenced by the document.
     images: List[ExtractedImage] = []
@@ -419,30 +400,12 @@ def _extract_docx(buf: bytes) -> ExtractionResult:
     )
 
 
-def _extract_pdf(buf: bytes) -> ExtractionResult:
-    """PDF — text page-by-page + embedded images via pdfplumber + pypdf.
-
-    pdfplumber gives us page-level text (so citations can point at a page
-    number). pypdf's image extraction is more reliable for pulling the
-    actual image bytes; we use it as a fallback when pdfplumber's
-    `.images` doesn't expose the raw stream cleanly.
-
-    This function is SYNCHRONOUS and CPU-bound — it MUST be called via
-    asyncio.to_thread() from the async digestion pipeline so it doesn't
-    block the event loop.
-    """
+def _pdf_pages_fallback(buf: bytes) -> List[ExtractedPage]:
+    """Page texts of a PDF that PDFium cannot open: pdfplumber, then pypdf."""
     import pdfplumber
     from pypdf import PdfReader
 
     pages: List[ExtractedPage] = []
-    images: List[ExtractedImage] = []
-
-    _log("pdf extract: starting (buf=%d bytes)", len(buf))
-
-    # Text — pdfplumber. Sanitize EVERY page's text to strip NUL bytes
-    # (0x00) — pdfplumber emits these for garbled PDF text streams and
-    # PostgreSQL TEXT columns reject them, which crashed the entire
-    # chunk INSERT in production.
     try:
         with pdfplumber.open(io.BytesIO(buf)) as pdf:
             for i, page in enumerate(pdf.pages, start=1):
@@ -471,6 +434,35 @@ def _extract_pdf(buf: bytes) -> ExtractionResult:
         except Exception as inner2:
             _log("pypdf fallback failed: %s", inner2)
             raise
+    return pages
+
+
+def _extract_pdf(buf: bytes) -> ExtractionResult:
+    """PDF — text page-by-page (so citations can point at a page number)
+    and embedded images via pypdf.
+
+    This function is SYNCHRONOUS and CPU-bound — it MUST be called via
+    asyncio.to_thread() from the async digestion pipeline so it doesn't
+    block the event loop.
+    """
+    from pypdf import PdfReader
+
+    pages: List[ExtractedPage] = []
+    images: List[ExtractedImage] = []
+
+    _log("pdf extract: starting (buf=%d bytes)", len(buf))
+
+    # Every page's text is sanitized: garbled PDF text streams hold NUL bytes
+    # (0x00), which PostgreSQL TEXT columns reject.
+    try:
+        pages = [
+            ExtractedPage(page_number=number, text=_sanitize_text_for_pg(text))
+            for number, text in enumerate(pdf_pages(buf), start=1)
+        ]
+        _log("pdf extract: pdfium got %d pages", len(pages))
+    except Exception as e:
+        _log("pdfium open failed: %s", e)
+        pages = _pdf_pages_fallback(buf)
 
     # Images — pypdf. Walk every page's /XObject resources looking for
     # image XObjects, extract their streams.
@@ -572,8 +564,8 @@ def _extract_pdf(buf: bytes) -> ExtractionResult:
 def _extract_pptx(buf: bytes) -> ExtractionResult:
     """PPTX — slide text, notes and embedded pictures, one page per slide.
 
-    Walks every shape on every slide (text frames + tables) plus the
-    speaker-notes pane, so presentations become searchable with per-slide
+    Walks every shape on every slide (text, groups, tables, charts and
+    SmartArt) plus the speaker-notes pane, so presentations become searchable with per-slide
     page numbers for citations.
     """
     from pptx import Presentation
@@ -592,16 +584,7 @@ def _extract_pptx(buf: bytes) -> ExtractionResult:
     for i, slide in enumerate(prs.slides, start=1):
         lines: List[str] = []
         try:
-            for shape in slide.shapes:
-                if getattr(shape, "has_text_frame", False) and shape.has_text_frame:
-                    for para in shape.text_frame.paragraphs:
-                        text = "".join(run.text for run in para.runs)
-                        if text.strip():
-                            lines.append(text)
-                if getattr(shape, "has_table", False) and shape.has_table:
-                    for row in shape.table.rows:
-                        cells = [cell.text.strip() for cell in row.cells]
-                        lines.append(" | ".join(cells))
+            lines.append(slide_text(slide))
         except Exception as inner:
             _log("pptx shape walk failed on slide %d: %s", i, inner)
         for picture in pictures(slide.shapes):
@@ -680,9 +663,10 @@ async def extract_content_async(buf: bytes, filename: str) -> ExtractionResult:
     asyncio.to_thread() so the FastAPI event loop keeps serving other
     requests. Legacy binary formats (.doc/.xls/.ppt — no Python reader)
     are first converted to their modern equivalent by LibreOffice when
-    it is available; without LibreOffice they fall back to the plain-text
-    path like any other unknown extension.
+    it is available; without LibreOffice the user is told what to do. Files
+    that only have such a name (RTF, HTML) are read as text.
     """
+    await asyncio.to_thread(check_file, buf, filename)
     ext = get_file_extension(filename)
     target = _LEGACY_CONVERSIONS.get(ext)
     if target is not None:
@@ -690,13 +674,22 @@ async def extract_content_async(buf: bytes, filename: str) -> ExtractionResult:
         if converted_buf is not None:
             _log("legacy .%s converted to .%s for extraction", ext, target)
             buf, filename = converted_buf, converted_name
+        elif buf.startswith(OLD_OFFICE):
+            # Read as text, its binary content would be saved as gibberish.
+            from app.services.documents import libreoffice
+
+            raise UnreadableFile(DAMAGED if libreoffice.is_available() else OLD_FORMAT)
         else:
             _log(
                 "legacy .%s could not be converted (LibreOffice missing or "
                 "conversion failed) — falling back to text extraction",
                 ext,
             )
-    return await asyncio.to_thread(extract_content, buf, filename)
+    try:
+        return await asyncio.to_thread(extract_content, buf, filename)
+    except Exception as e:
+        _log("%s could not be read: %s: %s", filename, type(e).__name__, e)
+        raise UnreadableFile(DAMAGED) from e
 
 
 async def _convert_legacy_bytes(
@@ -1105,6 +1098,52 @@ def resolve_document_path(relative_path: str) -> Path:
 # ---------------------------------------------------------------------------
 
 
+# Stored as the error of a "ready" document: its text is saved, but search
+# cannot find it because the embedding model did not answer.
+NOT_SEARCHABLE = "embedding_unavailable"
+
+
+INTERRUPTED = "Processing was interrupted. Re-index this document to finish."
+
+
+async def recover_interrupted_documents() -> None:
+    """Processing ends with the server, so nothing is still running at startup."""
+    async with async_session_factory() as db:
+        await db.execute(
+            update(Document)
+            .where(Document.digestion_status == "digesting")
+            .values(digestion_status="failed", digestion_error=INTERRUPTED)
+        )
+        await db.commit()
+
+
+async def flag_unsearchable_documents() -> None:
+    """Mark documents saved without their embeddings before this was recorded.
+
+    They look indexed, but search cannot find them. The limit is the one that
+    `digest_document` uses: more than a tenth of the chunks.
+    """
+    missing = func.count() - func.count(DocumentChunk.embedding)
+    incomplete = (
+        select(DocumentChunk.document_id)
+        .group_by(DocumentChunk.document_id)
+        .having(missing * 10 > func.count())
+    )
+    async with async_session_factory() as db:
+        await db.execute(
+            update(Document)
+            .where(
+                Document.digestion_status == "ready",
+                Document.digestion_error.is_(None),
+                Document.id.in_(incomplete),
+            )
+            # Nothing changed for the user: keep the date.
+            .values(digestion_error=NOT_SEARCHABLE, updated_at=Document.updated_at)
+            .execution_options(synchronize_session=False)
+        )
+        await db.commit()
+
+
 async def digest_document(
     db: AsyncSession,
     *,
@@ -1124,9 +1163,11 @@ async def digest_document(
     serving other requests while a large PDF is being processed.
 
     REINDEX MODE — when `reuse_doc_id` is provided, the document row with
-    that ID is re-digested IN PLACE: its chunks are deleted first, the
-    row is flipped back to "digesting", and the raw file on disk is
-    reused (no re-save, same ID, same scope/conversation/collections).
+    that ID is re-digested IN PLACE: the raw file on disk is reused (no
+    re-save, same ID, same scope/conversation/collections). A document
+    that is already searchable stays "ready" with its old chunks until
+    the new ones replace them in one transaction, so a failure or a
+    restart leaves it as it was.
     This is what POST /documents/{id}/reindex/stream uses.
 
     DB SESSION DISCIPLINE — the caller's `db` session is used ONLY for
@@ -1163,6 +1204,7 @@ async def digest_document(
     # re-digestion and return the existing document. This prevents
     # re-embedding a 200-page PDF that was already uploaded.
     content_hash = _sha256(file_bytes)
+    unsearchable = None
     if reuse_doc_id is None:
         try:
             dedup_stmt = select(Document).where(Document.content_hash == content_hash)
@@ -1175,7 +1217,13 @@ async def digest_document(
                 dedup_stmt = dedup_stmt.where(Document.scope == safe_scope)
             dedup_result = await db.execute(dedup_stmt)
             existing_doc = dedup_result.scalar_one_or_none()
-            if existing_doc and existing_doc.digestion_status == "ready":
+            if (
+                existing_doc
+                and existing_doc.digestion_status == "ready"
+                and existing_doc.digestion_error == NOT_SEARCHABLE
+            ):
+                unsearchable = existing_doc
+            elif existing_doc and existing_doc.digestion_status == "ready":
                 _log(
                     "digest: SKIP — content_hash %s already digested as doc %s",
                     content_hash[:12],
@@ -1194,6 +1242,18 @@ async def digest_document(
                 return existing_doc
         except Exception as e:
             _log("digest: dedup check failed (non-fatal): %s", e)
+    if unsearchable is not None:
+        # Adding the file again is a request to finish it, not a duplicate.
+        _log("digest: finishing the index of doc %s", unsearchable.id)
+        return await digest_document(
+            db,
+            file_bytes=file_bytes,
+            filename=unsearchable.filename,
+            scope=safe_scope,
+            conversation_id=conversation_id,
+            progress=progress,
+            reuse_doc_id=unsearchable.id,
+        )
 
     _log(
         "digest_document START  filename=%s  size=%d  scope=%s  conv=%s  doc_id=%s",
@@ -1209,29 +1269,27 @@ async def digest_document(
     # connection goes back to the pool. All subsequent phases either
     # need no DB (extraction/chunking/embedding) or open a fresh
     # session (chunk persistence, error marking).
+    old_embedded = old_missing = 0
     if reuse_doc_id is not None:
-        # REINDEX MODE — reuse the existing row in place: delete old
-        # chunks, reset counters, flip back to "digesting". The raw file
-        # on disk is reused as-is (no re-save); scope / conversation /
+        # REINDEX MODE — reuse the existing row in place. The raw file on
+        # disk is reused as-is (no re-save); scope / conversation /
         # collections are preserved.
-        await db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == doc_id))
-        await db.execute(
-            update(Document)
-            .where(Document.id == doc_id)
-            .values(
-                filename=os.path.basename(filename),
-                original_filename=os.path.basename(filename),
-                mime_type=mime,
-                file_size_bytes=len(file_bytes),
-                content_hash=content_hash,
-                total_chunks=0,
-                total_images=0,
-                digestion_status="digesting",
-                digestion_error=None,
+        old_embedded, old_missing = (
+            await db.execute(
+                select(
+                    func.count(DocumentChunk.embedding),
+                    func.count() - func.count(DocumentChunk.embedding),
+                ).where(DocumentChunk.document_id == doc_id)
             )
-        )
+        ).one()
+        if not old_embedded:
+            await db.execute(
+                update(Document)
+                .where(Document.id == doc_id)
+                .values(digestion_status="digesting", digestion_error=None)
+            )
         await db.commit()
-        _log("digest: reindex reset for doc %s (chunks dropped)", doc_id)
+        _log("digest: reindex of doc %s (%d searchable chunks kept)", doc_id, old_embedded)
         rel_path = None  # reuse the on-disk file — resolved below
     else:
         doc = Document(
@@ -1428,6 +1486,13 @@ async def digest_document(
         _log("digest: embedded %d chunks in %.2fs", len(all_chunks), time.time() - t1)
         for chunk, emb in zip(all_chunks, embeddings):
             chunk._embedding = emb  # type: ignore[attr-defined]
+        missing = sum(emb is None for emb in embeddings)
+        few_missing = len(all_chunks) // 10
+        if old_embedded and missing > max(old_missing, few_missing):
+            raise RuntimeError(
+                "The embedding model did not answer, so the previous index was kept. "
+                "Check that the model is available and try again."
+            )
 
         # ── 6. Persist chunks in BATCHES (fresh session, 10 per INSERT) ─
         # Batching is defensive: if one batch fails (e.g. a sanitization
@@ -1451,22 +1516,37 @@ async def digest_document(
         BATCH_SIZE = 10
         total_persisted = 0
         t1 = time.time()
-        for batch_start in range(0, len(all_chunks), BATCH_SIZE):
-            batch = all_chunks[batch_start : batch_start + BATCH_SIZE]
-            chunk_rows: List[DocumentChunk] = []
-            for c in batch:
-                row = DocumentChunk(
-                    document_id=doc_id,
-                    chunk_index=c.chunk_index,
-                    text=_sanitize_text_for_pg(c.text),  # defense-in-depth
-                    page_number=c.page_number,
-                    line_start=c.line_start,
-                    line_end=c.line_end,
-                    chunk_type=c.chunk_type,
-                    image_path=c.image_path,
-                    embedding=getattr(c, "_embedding", None),  # type: ignore[attr-defined]
+
+        def chunk_row(c: Chunk) -> DocumentChunk:
+            return DocumentChunk(
+                document_id=doc_id,
+                chunk_index=c.chunk_index,
+                text=_sanitize_text_for_pg(c.text),  # defense-in-depth
+                page_number=c.page_number,
+                line_start=c.line_start,
+                line_end=c.line_end,
+                chunk_type=c.chunk_type,
+                image_path=c.image_path,
+                embedding=getattr(c, "_embedding", None),  # type: ignore[attr-defined]
+            )
+
+        if reuse_doc_id is not None:
+            # Old and new chunks change places together, or not at all.
+            async with async_session_factory() as db_swap:
+                # Two runs for the same document must not both add their chunks.
+                await db_swap.execute(
+                    select(Document.id).where(Document.id == doc_id).with_for_update()
                 )
-                chunk_rows.append(row)
+                await db_swap.execute(
+                    delete(DocumentChunk).where(DocumentChunk.document_id == doc_id)
+                )
+                db_swap.add_all([chunk_row(c) for c in all_chunks])
+                await db_swap.commit()
+            total_persisted = len(all_chunks)
+        batches = () if reuse_doc_id is not None else range(0, len(all_chunks), BATCH_SIZE)
+        for batch_start in batches:
+            batch = all_chunks[batch_start : batch_start + BATCH_SIZE]
+            chunk_rows = [chunk_row(c) for c in batch]
             try:
                 async with async_session_factory() as db_batch:
                     db_batch.add_all(chunk_rows)
@@ -1505,7 +1585,7 @@ async def digest_document(
                     total_chunks=len(all_chunks),
                     total_images=len(image_chunks),
                     digestion_status="ready",
-                    digestion_error=None,
+                    digestion_error=NOT_SEARCHABLE if missing > few_missing else None,
                 )
             )
             await db3.execute(stmt)
@@ -1554,7 +1634,8 @@ async def digest_document(
             e,
             time.time() - t0,
         )
-        # Mark the doc as failed using a FRESH session. The caller's
+        # A document that was searchable before still is: only report the error.
+        # Otherwise mark the doc as failed using a FRESH session. The caller's
         # session is likely poisoned (rolled back due to the exception
         # during flush), so we can't reuse it. The original production
         # crash showed this exact failure mode:
@@ -1564,17 +1645,16 @@ async def digest_document(
         # Using a brand-new session sidesteps the whole problem.
         try:
             async with async_session_factory() as db_err:
-                stmt = (
-                    Document.__table__.update()
-                    .where(Document.id == doc_id)
-                    .values(
-                        digestion_status="failed",
-                        digestion_error=_sanitize_text_for_pg(str(e))[:2000],
-                    )
-                )
+                values = {
+                    "digestion_status": "failed",
+                    "digestion_error": _sanitize_text_for_pg(str(e))[:2000],
+                }
+                if old_embedded:
+                    values = {"digestion_status": "ready", "digestion_error": None}
+                stmt = Document.__table__.update().where(Document.id == doc_id).values(**values)
                 await db_err.execute(stmt)
                 await db_err.commit()
-            _log("digest: marked doc %s as failed", doc_id)
+            _log("digest: marked doc %s as %s", doc_id, values["digestion_status"])
         except Exception as inner:
             _log("failed to mark doc as failed: %s", inner)
             # Last-resort: try to rollback the caller's session so it
@@ -2180,8 +2260,8 @@ async def reindex_document(
     """Re-digest an existing document in place (same ID, same scope).
 
     Reads the raw file back from disk and runs the full digestion
-    pipeline with `reuse_doc_id` — chunks are dropped first, the row is
-    reset to "digesting", and all stats are recomputed. Used by
+    pipeline with `reuse_doc_id` — the old chunks are replaced once the
+    new ones are complete, and all stats are recomputed. Used by
     POST /documents/{id}/reindex/stream from the Workspace detail modal.
     """
     doc = await get_document(db, doc_id)
@@ -2294,8 +2374,8 @@ def document_to_dict(doc: Document, *, include_chunks: bool = False) -> dict:
         "digestion_status": doc.digestion_status,
         "digestion_error": doc.digestion_error,
         "collections": list(doc.collections) if doc.collections else [],
-        "created_at": int(doc.created_at.timestamp() * 1000) if doc.created_at else 0,
-        "updated_at": int(doc.updated_at.timestamp() * 1000) if doc.updated_at else 0,
+        "created_at": epoch_ms(doc.created_at),
+        "updated_at": epoch_ms(doc.updated_at),
     }
     if include_chunks and hasattr(doc, "chunks"):
         d["chunks"] = [

@@ -254,7 +254,7 @@ async def _fetch_ollama_tags(force: bool = False) -> List[Dict[str, Any]]:
 async def ollama_status() -> Dict[str, Any]:
     """Connection status for the local Ollama provider."""
     models = await _fetch_ollama_tags()
-    connected = bool(models) or await _ollama_reachable()
+    connected = bool(models) or await ollama_reachable()
     return {
         "id": "ollama",
         "name": "Ollama",
@@ -264,7 +264,7 @@ async def ollama_status() -> Dict[str, Any]:
     }
 
 
-async def _ollama_reachable() -> bool:
+async def ollama_reachable() -> bool:
     try:
         async with httpx.AsyncClient(timeout=3.0) as client:
             resp = await client.get(f"{settings.OLLAMA_BASE_URL}/api/version")

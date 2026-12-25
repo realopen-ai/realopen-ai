@@ -18,8 +18,10 @@ import {
   Sparkles,
   SquarePen,
   type LucideIcon,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LoadError } from "@/components/ui/LoadError";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
@@ -80,7 +82,7 @@ function NavRow({
       )}
     >
       <Icon className="size-4 shrink-0" />
-      <span className="min-w-0 truncate text-left">{label}</span>
+      <span className="min-w-0 truncate text-start">{label}</span>
     </button>
   );
 }
@@ -121,7 +123,7 @@ function RailButton({
           )}
         >
           {active && (
-            <span className="absolute left-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
+            <span className="absolute start-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
           )}
           <Icon className="size-4" />
         </button>
@@ -142,6 +144,14 @@ function RailSeparator() {
 
 export function Sidebar() {
   const conversations = useChatStore((s) => s.conversations);
+  const hasMore = useChatStore((s) => s.hasMoreConversations);
+  const loadingConversations = useChatStore((s) => s.isLoadingConversations);
+  const conversationsLoaded = useChatStore((s) => s.conversationsLoaded);
+  const conversationsError = useChatStore((s) => s.conversationsError);
+  const loadConversations = useChatStore((s) => s.loadConversations);
+  const failedChange = useChatStore((s) => s.failedChange);
+  const dismissFailedChange = useChatStore((s) => s.dismissFailedChange);
+  const loadMoreConversations = useChatStore((s) => s.loadMoreConversations);
   const deleteConversation = useChatStore((s) => s.deleteConversation);
   const profileLabel = useChatStore((s) => s.profileLabel);
   const profileName = useChatStore((s) => s.profileName);
@@ -213,6 +223,17 @@ export function Sidebar() {
       .sort((a, b) => b.updatedAt - a.updatedAt);
     return { activeConversations: active, archivedConversations: archived };
   }, [conversations]);
+
+  const showMore = (list: "active" | "archived") =>
+    hasMore[list] && (
+      <button
+        onClick={() => void loadMoreConversations(list)}
+        disabled={loadingConversations}
+        className="flex h-8 w-full items-center rounded-lg px-2.5 text-[12.5px] text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-60"
+      >
+        {t("sidebar.showMore")}
+      </button>
+    );
 
   const handleNewChat = () => {
     // Navigate to home page — the user will start a new conversation
@@ -409,7 +430,7 @@ export function Sidebar() {
         {/* sidebar-chats-row: inside the mobile drawer, extra right padding keeps
             the search icon clear of the Sheet's built-in close (X) button */}
         <div className="shrink-0 px-2 pb-1 pt-3">
-          <div className="sidebar-chats-row flex h-10 items-center justify-between pl-1.5 pr-1">
+          <div className="sidebar-chats-row flex h-10 items-center justify-between ps-1.5 pe-1">
             <span className="text-[15px] font-semibold tracking-[-0.01em] text-foreground">
               {t("sidebar.chats")}
             </span>
@@ -483,7 +504,36 @@ export function Sidebar() {
         {/* Conversation list */}
         <ScrollArea className="min-h-0 flex-1 px-2">
           <div className="space-y-0.5 py-1 pb-2">
-            {activeConversations.length === 0 && (
+            {conversationsError && (
+              <LoadError
+                error={conversationsError}
+                onRetry={loadConversations}
+              />
+            )}
+            {failedChange && (
+              <div
+                role="alert"
+                className="my-2 flex items-start gap-2 rounded-xl border border-danger/25 bg-danger/5 px-3 py-2.5 text-[12.5px] text-danger"
+              >
+                <span className="min-w-0 flex-1 break-words">
+                  {t(
+                    failedChange.deleting
+                      ? "sidebar.deleteFailed"
+                      : "sidebar.changeFailed",
+                    { title: failedChange.title },
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={dismissFailedChange}
+                  aria-label={t("sidebar.dismiss")}
+                  className="shrink-0 rounded-md p-0.5 hover:bg-danger/10"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            )}
+            {conversationsLoaded && activeConversations.length === 0 && (
               <div className="flex flex-col items-center justify-center py-12 text-center">
                 <MessageSquare className="mb-2 size-5 text-muted-foreground/70" />
                 <p className="text-[12.5px] text-muted-foreground/70">
@@ -505,6 +555,8 @@ export function Sidebar() {
               />
             ))}
 
+            {showMore("active")}
+
             {/* Archived conversations (collapsible) */}
             {archivedConversations.length > 0 && (
               <div className="pt-2">
@@ -516,11 +568,12 @@ export function Sidebar() {
                   {archivedOpen ? (
                     <ChevronDown className="size-3.5 shrink-0" />
                   ) : (
-                    <ChevronRight className="size-3.5 shrink-0" />
+                    <ChevronRight className="rtl:rotate-180 size-3.5 shrink-0" />
                   )}
                   <Archive className="size-3.5 shrink-0" />
                   <span className="truncate">
-                    {t("sidebar.archived")} ({archivedConversations.length})
+                    {t("sidebar.archived")} ({archivedConversations.length}
+                    {hasMore.archived && "+"})
                   </span>
                 </button>
                 {archivedOpen && (
@@ -535,6 +588,7 @@ export function Sidebar() {
                         onDelete={handleDelete}
                       />
                     ))}
+                    {showMore("archived")}
                   </div>
                 )}
               </div>
@@ -558,10 +612,10 @@ export function Sidebar() {
                 {profileLabel || profileName || "—"}
               </span>
             </div>
-            <p className="mt-0.5 pl-3.5 text-[11px] text-muted-foreground">
+            <p className="mt-0.5 ps-3.5 text-[11px] text-muted-foreground">
               {t("sidebar.hardwareProfile")}
             </p>
-            <p className="pl-3.5 text-[10.5px] text-muted-foreground/80">
+            <p className="ps-3.5 text-[10.5px] text-muted-foreground/80">
               {t("sidebar.offlinePrivate")}
             </p>
           </div>
@@ -586,7 +640,7 @@ export function Sidebar() {
       {/* Desktop: persistent rail */}
       <aside
         className={cn(
-          "hidden md:flex flex-col border-r border-sidebar-border transition-[width] duration-200 ease-out",
+          "hidden md:flex flex-col border-e border-sidebar-border transition-[width] duration-200 ease-out",
           sidebarCollapsed ? "w-13" : "w-65",
         )}
       >

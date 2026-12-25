@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Optional
 
+from app.services.artifacts.report_markdown import inline_text
+
 # ── Text sanitization — the LLM-output repair killer ─────────────────
 #
 # XML 1.0 (which OOXML uses) only allows: #x9 | #xA | #xD | #x20-#xD7FF |
@@ -83,14 +85,14 @@ _FIGURE_START_RE = re.compile(r"^[~<>+−±≈$€£¥-]?\s?\d")
 _SENTENCE_END_RE = re.compile(
     r"(?:(?<=[^\W_]{3}[.!?؟])|(?<=[»”\")][.!?؟])|(?<=[^\W_]{3}[.!?؟][»”\")]))\s+(?=[^\W\d_a-z])"
 )
+# "- ", "* ", "+ ", "1. " or "1) ", with the box of a task.
+_MARKER_RE = re.compile(r"^(?:[-*+]|\d{1,3}[.)])\s+(?:\[[ xX]\]\s+)?")
 _TABLE_RULE_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$")
 
 
 def _plain(text: str) -> str:
     """Remove inline Markdown that slides show as raw symbols."""
-    text = re.sub(r"!?\[([^\]]+)\]\((https?://[^)\s]+)\)", r"\1 (\2)", text)
-    text = re.sub(r"`([^`]+)`", r"\1", text)
-    return text.replace("**", "").replace("*", "").strip()
+    return inline_text(text)
 
 
 def _table_row(line: str) -> list[str]:
@@ -136,11 +138,11 @@ def _parse_slide(raw: str) -> Slide:
         elif stripped.startswith("# "):
             slide.title = _plain(stripped[2:])
         elif stripped.startswith(">"):
-            slide.notes += (slide.notes and "\n") + stripped[1:].strip()
-        elif not slide.title and not re.match(r"^([-*]|\d+\.)\s", stripped):
+            slide.notes += (slide.notes and "\n") + _plain(stripped[1:])
+        elif not slide.title and not _MARKER_RE.match(stripped):
             slide.title = _plain(stripped)
         else:
-            text = re.sub(r"^([-*]|\d+\.)\s+", "", stripped)
+            text = _MARKER_RE.sub("", stripped)
             if not _plain(text):
                 continue
             if slide.columns:
@@ -171,12 +173,46 @@ def _parse_slide(raw: str) -> Slide:
     return slide
 
 
+def split_slides(markdown: str) -> list[str]:
+    """Split a deck at its "---" lines, except those that belong to a code block."""
+    lines = markdown.split("\n")
+    dividers: list[int] = []
+    inside: list[int] = []  # dividers since the open fence
+    fence: Optional[int] = None
+    for number, line in enumerate(lines):
+        text = line.strip()
+        if text.startswith("```") and "```" not in text[3:]:
+            tag = text.strip("`").strip().lower()
+            if fence is not None and not tag:
+                block = lines[fence + 1 : number]
+                opened = lines[fence].strip().strip("`").strip().lower()
+                # A whole deck in one block is still a deck.
+                if opened in ("markdown", "md") or (
+                    not opened and any(part.startswith("# ") for part in block)
+                ):
+                    dividers += inside
+                fence, inside = None, []
+            else:
+                # A second opening fence: the first one was never closed.
+                dividers += inside
+                fence, inside = number, []
+        elif text == "---":
+            (dividers if fence is None else inside).append(number)
+    dividers += inside
+    parts = []
+    start = 0
+    for number in [*sorted(dividers), len(lines)]:
+        parts.append("\n".join(lines[start:number]))
+        start = number + 1
+    return parts
+
+
 # The longest single text that a cover shows below its title.
 COVER_TEXT = 320
 
 
 def _parse_slides(markdown_content: str) -> list[Slide]:
-    raw_slides = re.split(r"^\s*---\s*$", markdown_content, flags=re.MULTILINE)
+    raw_slides = split_slides(markdown_content)
     slides = [_parse_slide(raw.strip()) for raw in raw_slides if raw.strip()]
     slides = [slide for slide in slides if slide.title or slide.has_content or slide.notes]
 
