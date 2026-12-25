@@ -1328,3 +1328,12 @@ async def test_conversation_documents_empty(client):
     session.execute_results.append(FakeResult([]))
     r = await http.get(f"/api/conversations/{uuid.uuid4()}/documents")
     assert r.json() == {"documents": [], "total": 0}
+
+
+def test_deleting_a_document_does_not_load_its_pieces():
+    """The database deletes them: a long document has thousands, with their vectors."""
+    from app.db.models import Document, DocumentChunk
+
+    assert Document.chunks.property.passive_deletes
+    (link,) = DocumentChunk.__table__.c.document_id.foreign_keys
+    assert link.ondelete == "CASCADE"
