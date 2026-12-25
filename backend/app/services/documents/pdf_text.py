@@ -58,6 +58,13 @@ def _chars(page: Any, text_page: Any) -> List[_Char]:
     return chars
 
 
+def _has_drawings(page: Any) -> bool:
+    """Whether anything is drawn on the page, such as the lines of a table."""
+    import pypdfium2.raw as raw
+
+    return any(True for _ in page.get_objects(filter=[raw.FPDF_PAGEOBJ_PATH]))
+
+
 def _order_arabic(chars: List[_Char]) -> List[_Char]:
     """Put the letters of each Arabic word in reading order, from right to left.
 
@@ -211,11 +218,14 @@ def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
         document = pypdfium2.PdfDocument(buf)
         try:
             contents = []
+            drawn = set()
             for number in range(min(len(document), limit or len(document))):
                 try:
                     page = document[number]
                     text_page = page.get_textpage()
                     contents.append(_order_arabic(_chars(page, text_page)))
+                    if _has_drawings(page):
+                        drawn.add(number)
                     text_page.close()
                     page.close()
                 except Exception as error:
@@ -230,7 +240,8 @@ def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
         plumber = None
     for number, chars in enumerate(contents):
         tables: List[_Table] = []
-        if plumber is not None and chars:
+        # Looking for tables is by far the slowest step.
+        if plumber is not None and chars and number in drawn:
             try:
                 page = plumber.pages[number]
                 tables = _find_tables(page)
