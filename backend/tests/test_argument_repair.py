@@ -808,3 +808,39 @@ def test_quiz_drops_invented_sources_and_keeps_real_ones():
     assert result["questions"][0] == real
     assert result["questions"][1]["source_document_id"] is None
     assert "source_page" not in result["questions"][1]
+
+
+QUESTIONS_SCHEMA = CreateQuizTool().get_parameters()["questions"]
+
+
+def _quiz_text(options):
+    return (
+        '[{"type": "multiple_choice", "prompt": "Say \\"hi\\", [ok]?", "options": '
+        + options
+        + ', "correct_option": 0, "explanation": "The first, \\"a\\", is right"}]'
+    )
+
+
+def test_a_forgotten_list_bracket_is_put_back():
+    text = _quiz_text(r'"[6, 7]", "a \"b\", c", "None (error)"]')
+    (question,) = normalize_structured_arguments(text, QUESTIONS_SCHEMA)
+    assert question["options"] == ["[6, 7]", 'a "b", c', "None (error)"]
+    assert question["correct_option"] == 0
+
+
+@pytest.mark.parametrize("options", ['"a", "b"', '"a"]', '"a", 2]', '"a", "b", "c": 1]'])
+def test_other_broken_lists_are_left_to_the_model(options):
+    text = _quiz_text(options)
+    assert normalize_structured_arguments(text, QUESTIONS_SCHEMA) == text
+
+
+def test_text_that_looks_like_a_missing_bracket_is_kept():
+    question = {"prompt": 'Fix "options": "a", "b"]', "options": ["a", "b"]}
+    text = json.dumps([question])
+    assert normalize_structured_arguments(text, QUESTIONS_SCHEMA) == [question]
+    # Also when another question of the list is broken.
+    text = text[:-1] + ', {"prompt": "p", "options": "a", "b"]}]'
+    assert normalize_structured_arguments(text, QUESTIONS_SCHEMA) == [
+        question,
+        {"prompt": "p", "options": ["a", "b"]},
+    ]

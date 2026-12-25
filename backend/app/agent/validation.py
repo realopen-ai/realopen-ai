@@ -45,6 +45,25 @@ def split_malformed_items(text, schema):
     return items if any(isinstance(item, str) for item in items) else None
 
 
+def restore_list_brackets(text, schema):
+    """Put back the "[" that small models forget: "options": "A", "B"].
+
+    Several strings after one key and a "]" are never valid JSON, and can only
+    be a list. Only keys that hold a list of strings are looked at.
+    """
+    keys = "|".join(
+        re.escape(key)
+        for key, field in (schema.get("items", schema).get("properties") or {}).items()
+        if field.get("type") == "array" and field.get("items", {}).get("type") == "string"
+    )
+    if not keys:
+        return text
+    string = r'"(?:[^"\\]|\\.)*"'
+    return re.sub(
+        rf'(?<!\\)("(?:{keys})"\s*:\s*)(?={string}(?:\s*,\s*{string})+\s*\])', r"\1[", text
+    )
+
+
 def normalize_structured_arguments(value, schema):
     """Decode only valid JSON where the declared type is an array/object.
 
@@ -57,12 +76,15 @@ def normalize_structured_arguments(value, schema):
         try:
             decoded = json.loads(value)
         except ValueError:
-            items = None
-            if schema["type"] == "array":
-                items = split_malformed_items(value, schema.get("items", {}))
-            if items is None:
+            repaired = restore_list_brackets(value, schema)
+            try:
+                decoded = json.loads(repaired)
+            except ValueError:
+                decoded = None
+                if schema["type"] == "array":
+                    decoded = split_malformed_items(repaired, schema.get("items", {}))
+            if decoded is None:
                 return value
-            decoded = items
         if (schema["type"] == "array" and isinstance(decoded, list)) or (
             schema["type"] == "object" and isinstance(decoded, dict)
         ):
