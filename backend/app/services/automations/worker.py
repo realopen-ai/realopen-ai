@@ -64,7 +64,9 @@ async def generate(run, model, conversation_id, builder):
         async with async_session_factory() as db:
             previous = await recent_findings(db, run.automation_id)
         messages.append(
-            untrusted_context_message("previous automation findings", json.dumps(previous))
+            untrusted_context_message(
+                "previous automation findings", json.dumps(previous, ensure_ascii=False)
+            )
         )
     source = run_agent_stream(
         messages,

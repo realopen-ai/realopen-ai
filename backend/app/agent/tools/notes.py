@@ -170,7 +170,8 @@ class CreateStudyNoteTool(BaseTool):
                         if invalid_source
                         else {}
                     ),
-                }
+                },
+                ensure_ascii=False,
             )
         except (ValidationError, ValueError, HTTPException) as exc:
             failure_kind = (

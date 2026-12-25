@@ -27,4 +27,4 @@ async def execute(sandbox, args: dict, progress=None) -> tuple[str, dict | None]
         },
         timeout=50,
     )
-    return json.dumps(result)[:80_000], None
+    return json.dumps(result, ensure_ascii=False)[:80_000], None
