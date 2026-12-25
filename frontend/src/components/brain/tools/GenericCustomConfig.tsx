@@ -59,7 +59,7 @@ function readDeep(
 }
 
 const inputClass =
-  "h-9 rounded-lg border border-border/60 bg-transparent px-3 text-[13px] text-foreground placeholder:text-muted-foreground/70 outline-none transition-colors focus:border-primary/50 focus:ring-2 focus:ring-primary/20 disabled:opacity-50";
+  "h-9 rounded-lg border border-border/60 bg-transparent px-3 text-[13px] text-foreground placeholder:text-muted-foreground outline-none transition-colors focus:border-primary/50 focus:ring-2 focus:ring-primary/20 disabled:opacity-50";
 
 function FieldRow({
   tool,
@@ -185,7 +185,7 @@ export function GenericCustomConfig({ tool }: { tool: ToolInfo }) {
       <div>
         <button
           onClick={() => setShowRaw((v) => !v)}
-          className="text-[12px] text-muted-foreground/70 transition-colors hover:text-foreground"
+          className="text-[12px] text-muted-foreground transition-colors hover:text-foreground"
         >
           {t("brain.tools.showRawConfig")}
         </button>

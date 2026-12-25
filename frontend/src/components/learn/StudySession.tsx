@@ -153,7 +153,7 @@ export function StudySession({
     return () => window.removeEventListener("keydown", listener);
   }, [card, revealed, busy, editing, rate, shortcutsEnabled]);
   const errorView = error && (
-    <p role="alert" className="text-sm text-destructive my-3">
+    <p role="alert" className="text-sm text-danger my-3">
       {error}
     </p>
   );

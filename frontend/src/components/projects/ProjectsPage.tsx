@@ -243,7 +243,7 @@ function ProjectWorkspace({
         </Button>
       </div>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-danger">
           {t(error)}
         </p>
       )}
@@ -401,7 +401,7 @@ function ProjectWorkspace({
             variant="ghost"
             disabled={busy}
             onClick={() => void remove()}
-            className="text-destructive"
+            className="text-danger"
           >
             <Trash2 />
             {t("projects.delete")}
@@ -459,7 +459,7 @@ export function ProjectsPage() {
         <h1 className="text-lg font-semibold">{t("projects.title")}</h1>
       </header>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-danger">
           {t("projects.error")}
         </p>
       )}

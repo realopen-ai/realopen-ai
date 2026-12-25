@@ -85,7 +85,7 @@ function ProvidersSection() {
     return <LoadError error={loadError} onRetry={reload} />;
 
   const groupLabel =
-    "px-0.5 pb-1 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground/80";
+    "px-0.5 pb-1 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground";
 
   return (
     <div className="space-y-5">
@@ -158,7 +158,7 @@ function ProvidersSection() {
                     onChange={(e) => setApiKey(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && handleConnect()}
                     placeholder={t("settings.ai.providers.apiKeyPlaceholder")}
-                    className="h-9 flex-1 rounded-lg border border-border/60 bg-transparent px-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+                    className="h-9 flex-1 rounded-lg border border-border/60 bg-transparent px-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
                     autoComplete="off"
                     spellCheck={false}
                   />

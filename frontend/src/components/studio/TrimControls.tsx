@@ -238,7 +238,7 @@ export function TrimControls({
               </div>
               <div
                 aria-hidden
-                className="mt-2 flex justify-between font-mono text-[9px] tabular-nums text-muted-foreground/70"
+                className="mt-2 flex justify-between font-mono text-[9px] tabular-nums text-muted-foreground"
               >
                 <span>{audioTime(0)}</span>
                 <span>{audioTime(duration / 2)}</span>

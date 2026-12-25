@@ -157,7 +157,7 @@ export function QuizSession({
         </Button>
       </div>
       {error && (
-        <p role="alert" className="text-destructive">
+        <p role="alert" className="text-danger">
           {error}
         </p>
       )}

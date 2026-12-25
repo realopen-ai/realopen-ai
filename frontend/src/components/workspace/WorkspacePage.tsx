@@ -256,7 +256,7 @@ export function WorkspacePage() {
                     {t(folder.descKey)}
                   </p>
                 </div>
-                <ChevronRight className="rtl:rotate-180 h-4 w-4 shrink-0 text-muted-foreground/70 transition-all group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 group-hover:text-muted-foreground" />
+                <ChevronRight className="rtl:rotate-180 h-4 w-4 shrink-0 text-muted-foreground transition-all group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 group-hover:text-foreground" />
               </button>
             );
           })}

@@ -46,7 +46,7 @@ export function ConversationPicker({
   return (
     <div className="space-y-2">
       <div className="relative">
-        <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/80" />
+        <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
         <input
           type="search"
           value={search}
@@ -59,7 +59,7 @@ export function ConversationPicker({
           }}
           aria-label={t("workspace.documents.searchConversations")}
           placeholder={t("workspace.documents.searchConversations")}
-          className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-8 pe-2.5 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/80 focus:border-primary/50"
+          className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-8 pe-2.5 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50"
         />
       </div>
       {error ? (

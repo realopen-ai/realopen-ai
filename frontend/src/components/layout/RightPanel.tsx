@@ -366,7 +366,7 @@ export function RightPanel({
         hidden={activeTab !== "code" && activeTab !== "preview"}
         className="flex items-center gap-1.5 border-b border-border/60 px-2 pb-1.5 pt-0.5"
       >
-        <span className="shrink-0 text-[12px] text-muted-foreground/80">
+        <span className="shrink-0 text-[12px] text-muted-foreground">
           {t("workspace.title")}
         </span>
         <div className="relative min-w-0 flex-1">
@@ -388,7 +388,7 @@ export function RightPanel({
               </option>
             ))}
           </select>
-          <ChevronDown className="pointer-events-none absolute end-1 top-1/2 size-3 -translate-y-1/2 text-muted-foreground/70" />
+          <ChevronDown className="pointer-events-none absolute end-1 top-1/2 size-3 -translate-y-1/2 text-muted-foreground" />
         </div>
         {active && activeTone && (
           <StatusDot

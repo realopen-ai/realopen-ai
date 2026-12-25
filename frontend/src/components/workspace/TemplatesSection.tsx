@@ -43,7 +43,7 @@ type FormMode = "view" | "edit" | "add";
 
 const fieldLabelClass = "mb-1.5 block text-xs font-medium text-foreground";
 const fieldInputClass =
-  "h-9 w-full rounded-lg border border-border/60 bg-transparent px-3 text-[13.5px] text-foreground outline-none transition-colors focus:border-primary/50 placeholder:text-muted-foreground/70";
+  "h-9 w-full rounded-lg border border-border/60 bg-transparent px-3 text-[13.5px] text-foreground outline-none transition-colors focus:border-primary/50 placeholder:text-muted-foreground";
 
 export function TemplatesSection() {
   useT();
@@ -129,7 +129,7 @@ export function TemplatesSection() {
             {error && (
               <div
                 role="alert"
-                className="mb-4 flex items-center gap-3 text-[13px] text-destructive"
+                className="mb-4 flex items-center gap-3 text-[13px] text-danger"
               >
                 {error}
                 <Button
@@ -185,7 +185,7 @@ export function TemplatesSection() {
                           />
                         ) : (
                           <div className="flex h-full items-center justify-center">
-                            <FileText className="h-7 w-7 text-muted-foreground/70" />
+                            <FileText className="h-7 w-7 text-muted-foreground" />
                           </div>
                         )}
                       </div>
@@ -342,7 +342,7 @@ function TemplateDetail({
               onClick={() => setConfirmDelete(true)}
               aria-label={t("workspace.templates.delete")}
               title={t("workspace.common.delete")}
-              className="text-muted-foreground/80 hover:text-danger hover:bg-danger/10"
+              className="text-muted-foreground hover:text-danger hover:bg-danger/10"
             >
               <Trash2 />
             </Button>

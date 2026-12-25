@@ -118,7 +118,7 @@ export function ProjectChatControls({
               ))}
             </select>
             {error && (
-              <p role="alert" className="mt-2 text-sm text-destructive">
+              <p role="alert" className="mt-2 text-sm text-danger">
                 {t("projects.error")}
               </p>
             )}

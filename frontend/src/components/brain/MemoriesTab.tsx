@@ -90,7 +90,7 @@ function SourceIcon({
           className="flex items-center gap-1"
           title={t("brain.memories.source.auto")}
         >
-          <Zap className="w-3 h-3 text-muted-foreground/80" />
+          <Zap className="w-3 h-3 text-muted-foreground" />
         </span>
       );
     case "user":
@@ -99,7 +99,7 @@ function SourceIcon({
           className="flex items-center gap-1"
           title={t("brain.memories.source.user")}
         >
-          <User className="w-3 h-3 text-muted-foreground/80" />
+          <User className="w-3 h-3 text-muted-foreground" />
         </span>
       );
     case "ai_agent":
@@ -108,7 +108,7 @@ function SourceIcon({
           className="flex items-center gap-1"
           title={t("brain.memories.source.ai_agent")}
         >
-          <Bot className="w-3 h-3 text-muted-foreground/80" />
+          <Bot className="w-3 h-3 text-muted-foreground" />
         </span>
       );
     default:
@@ -174,11 +174,11 @@ function MemoryCard({
             dir={textDirection(editText)}
             value={editText}
             onChange={(e) => onEditTextChange(e.target.value)}
-            className="w-full min-h-16 px-3 py-2 rounded-lg border border-border/60 bg-background text-[13.5px] text-foreground leading-relaxed placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20 transition-colors resize-none"
+            className="w-full min-h-16 px-3 py-2 rounded-lg border border-border/60 bg-background text-[13.5px] text-foreground leading-relaxed placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20 transition-colors resize-none"
             autoFocus
           />
           {error && (
-            <p role="alert" className="text-xs text-destructive">
+            <p role="alert" className="text-xs text-danger">
               {error}
             </p>
           )}
@@ -323,11 +323,11 @@ function AddMemoryForm({
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={t("brain.memories.textPlaceholder")}
-          className="w-full min-h-16 px-3 py-2 rounded-lg border border-border/60 bg-background text-[13.5px] text-foreground leading-relaxed placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20 transition-colors resize-none"
+          className="w-full min-h-16 px-3 py-2 rounded-lg border border-border/60 bg-background text-[13.5px] text-foreground leading-relaxed placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20 transition-colors resize-none"
           autoFocus
         />
         {error && (
-          <p role="alert" className="text-xs text-destructive">
+          <p role="alert" className="text-xs text-danger">
             {error}
           </p>
         )}
@@ -522,19 +522,19 @@ export function MemoriesTab() {
         {/* Search bar + Add/Audit buttons */}
         <div className="flex items-center gap-2">
           <div className="relative w-full sm:max-w-sm">
-            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/80" />
+            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               type="text"
               value={localSearch}
               onChange={(e) => handleSearchChange(e.target.value)}
               placeholder={t("brain.memories.search")}
-              className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-8 text-[13px] text-foreground placeholder:text-muted-foreground/80 transition-colors focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-8 text-[13px] text-foreground placeholder:text-muted-foreground transition-colors focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20"
             />
             {localSearch && (
               <button
                 onClick={handleClearSearch}
                 aria-label={t("brain.memories.search")}
-                className="absolute end-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground/80 transition-colors hover:bg-surface-hover hover:text-foreground"
+                className="absolute end-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
               >
                 <X className="h-3 w-3" />
               </button>

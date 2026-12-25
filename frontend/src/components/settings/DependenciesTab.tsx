@@ -318,7 +318,7 @@ function DependencyRow({
                 name: dep.display_name,
               })}
               title={t("settings.dependencies.uninstall")}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground/80 transition-colors hover:bg-danger/10 hover:text-danger"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>

@@ -117,7 +117,7 @@ export function ConversationItem({
         <MessageSquare
           className={cn(
             "size-4 shrink-0",
-            active ? "text-foreground/70" : "text-muted-foreground/80",
+            active ? "text-foreground/70" : "text-muted-foreground",
           )}
         />
       )
@@ -289,7 +289,7 @@ export function ConversationItem({
                     }
                   }}
                   className={cn(
-                    "text-destructive focus:text-destructive focus:bg-destructive/10 [&_svg]:text-destructive",
+                    "text-danger focus:text-danger focus:bg-destructive/10 [&_svg]:text-danger",
                     confirmDelete && "bg-destructive/10 font-semibold",
                   )}
                 >

@@ -535,11 +535,11 @@ export function Sidebar() {
             )}
             {conversationsLoaded && activeConversations.length === 0 && (
               <div className="flex flex-col items-center justify-center py-12 text-center">
-                <MessageSquare className="mb-2 size-5 text-muted-foreground/70" />
-                <p className="text-[12.5px] text-muted-foreground/70">
+                <MessageSquare className="mb-2 size-5 text-muted-foreground" />
+                <p className="text-[12.5px] text-muted-foreground">
                   {t("sidebar.noConversations")}
                 </p>
-                <p className="mt-0.5 text-[11.5px] text-muted-foreground/70">
+                <p className="mt-0.5 text-[11.5px] text-muted-foreground">
                   {t("sidebar.startNew")}
                 </p>
               </div>
@@ -563,7 +563,7 @@ export function Sidebar() {
                 <button
                   onClick={() => setArchivedOpen((o) => !o)}
                   aria-expanded={archivedOpen}
-                  className="flex h-7 w-full items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70 transition-colors hover:bg-surface-hover hover:text-foreground"
+                  className="flex h-7 w-full items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
                 >
                   {archivedOpen ? (
                     <ChevronDown className="size-3.5 shrink-0" />
@@ -615,7 +615,7 @@ export function Sidebar() {
             <p className="mt-0.5 ps-3.5 text-[11px] text-muted-foreground">
               {t("sidebar.hardwareProfile")}
             </p>
-            <p className="ps-3.5 text-[10.5px] text-muted-foreground/80">
+            <p className="ps-3.5 text-[10.5px] text-muted-foreground">
               {t("sidebar.offlinePrivate")}
             </p>
           </div>

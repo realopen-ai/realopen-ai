@@ -470,11 +470,11 @@ export function DocumentDetailModal({
                 </div>
               ) : pagesError ? (
                 <div className="flex h-48 flex-col items-center justify-center rounded-lg border border-dashed border-border/60 bg-secondary/30 px-4 text-center">
-                  <BookOpen className="mb-2 h-7 w-7 text-muted-foreground/70" />
+                  <BookOpen className="mb-2 h-7 w-7 text-muted-foreground" />
                   <p className="text-[12.5px] text-muted-foreground">
                     {pagesError}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground/70">
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
                     {t("workspace.documents.useDownload")}
                   </p>
                 </div>
@@ -718,7 +718,7 @@ export function DocumentDetailModal({
                     </span>
                   ))}
                   {collectionsBusy && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground/80" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
                   )}
                 </div>
                 <div className="mt-2 flex gap-1.5">
@@ -729,7 +729,7 @@ export function DocumentDetailModal({
                       if (e.key === "Enter") addCollection();
                     }}
                     placeholder={t("workspace.documents.addCollection")}
-                    className="h-9 min-w-0 flex-1 rounded-lg border border-border/60 bg-transparent px-2.5 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/80 focus:border-primary/50"
+                    className="h-9 min-w-0 flex-1 rounded-lg border border-border/60 bg-transparent px-2.5 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50"
                   />
                   <Button
                     variant="outline"

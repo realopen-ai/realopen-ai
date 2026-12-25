@@ -25,7 +25,7 @@ export function MobileTabBar() {
             "mobile-tab relative flex flex-1 flex-col items-center gap-0.5 py-1.5 transition-colors",
             mobileTab === tab.id
               ? "text-foreground active"
-              : "text-muted-foreground/80 hover:text-muted-foreground",
+              : "text-muted-foreground hover:text-foreground",
           )}
         >
           <tab.icon className="size-4.5" />

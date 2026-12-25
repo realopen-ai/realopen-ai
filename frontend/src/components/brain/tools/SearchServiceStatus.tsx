@@ -58,9 +58,7 @@ export function SearchServiceStatus() {
         </p>
       </div>
       {unavailable && (
-        <p className="mt-3 text-destructive">
-          {t("search.runtime.unavailable")}
-        </p>
+        <p className="mt-3 text-danger">{t("search.runtime.unavailable")}</p>
       )}
       {Object.keys(states).length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2 border-t border-border/40 pt-3">
@@ -85,14 +83,14 @@ export function SearchServiceStatus() {
                   className={cn(
                     "text-muted-foreground",
                     state.status === "ready" && "text-emerald-500",
-                    state.status === "failed" && "text-destructive",
+                    state.status === "failed" && "text-danger",
                   )}
                 >
                   {t(`search.runtime.${state.status}`)}
                 </span>
               </div>
               {state.status === "failed" && state.error && (
-                <p className="mt-2 break-words leading-relaxed text-destructive">
+                <p className="mt-2 break-words leading-relaxed text-danger">
                   {errorText(state.error)}
                 </p>
               )}

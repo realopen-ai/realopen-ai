@@ -87,7 +87,7 @@ function DeckEditor({
           />
         </label>
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         )}
@@ -287,7 +287,7 @@ function DeckDetail({ id }: { id: string }) {
         ))}
       </DeckCardStack>
       <Button
-        className="mt-6 text-destructive"
+        className="mt-6 text-danger"
         variant="ghost"
         onClick={() => setDeleting("deck")}
       >
@@ -411,7 +411,7 @@ function FlashcardsPage() {
             {loading ? (
               <Loader2 className="size-5 animate-spin" />
             ) : error ? (
-              <p role="alert" className="text-destructive">
+              <p role="alert" className="text-danger">
                 {error}
               </p>
             ) : (

@@ -78,7 +78,7 @@ function RunRow({ run }: { run: AutomationRun }) {
           )}
         </p>
       )}
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && <p className="text-xs text-danger">{error}</p>}
       {run.conversation_id && (
         <Button asChild size="xs" variant="outline">
           <Link to={`/${run.conversation_id}`}>
@@ -205,7 +205,7 @@ export function AutomationsPage() {
         </Button>
       </header>
       {(error || pollError) && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-danger">
           {error || t("automations.loadError")}
         </p>
       )}
@@ -294,7 +294,7 @@ export function AutomationsPage() {
                     <Button
                       size="xs"
                       variant="ghost"
-                      className="text-destructive"
+                      className="text-danger"
                       disabled={busy}
                       onClick={() => void remove(item)}
                     >

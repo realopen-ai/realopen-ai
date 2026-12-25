@@ -97,7 +97,7 @@ export function QuizGenerateDialog({
           />
         </label>
         {error && (
-          <p role="alert" className="text-destructive">
+          <p role="alert" className="text-danger">
             {error}
           </p>
         )}

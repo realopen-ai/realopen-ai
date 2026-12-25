@@ -140,7 +140,7 @@ export function LocalModelImport({
       {error && (
         <p
           role="alert"
-          className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+          className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-danger"
         >
           {error}
         </p>

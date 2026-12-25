@@ -138,7 +138,7 @@ export function NotesList({ recent = false }: { recent?: boolean }) {
         </div>
       )}
       {error && (
-        <p role="alert" className="text-destructive mb-3">
+        <p role="alert" className="text-danger mb-3">
           {error}
         </p>
       )}
@@ -307,7 +307,7 @@ function NoteDetail({ id }: { id: string }) {
   }
   if (!note)
     return error ? (
-      <p role="alert" className="text-destructive">
+      <p role="alert" className="text-danger">
         {error}
       </p>
     ) : (
@@ -526,7 +526,7 @@ function NoteDetail({ id }: { id: string }) {
         </p>
       )}
       {error && (
-        <p role="alert" className="text-destructive mt-4">
+        <p role="alert" className="text-danger mt-4">
           {error}
         </p>
       )}
@@ -562,7 +562,7 @@ function NoteDetail({ id }: { id: string }) {
               </article>
             ))}
             {error && (
-              <p role="alert" className="text-destructive">
+              <p role="alert" className="text-danger">
                 {error}
               </p>
             )}

@@ -276,7 +276,7 @@ export function SkillsTab() {
             <SectionHeader
               title={t("brain.skills.instructions")}
               actions={
-                <span className="font-mono text-[11px] text-muted-foreground/80">
+                <span className="font-mono text-[11px] text-muted-foreground">
                   SKILL.md
                 </span>
               }
@@ -416,7 +416,7 @@ export function SkillsTab() {
         <section className="grid gap-5 sm:grid-cols-2">
           <Field label={t("brain.skills.name")}>
             <input
-              className="h-9 w-full rounded-lg border border-border/60 bg-transparent px-3 text-[13.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+              className="h-9 w-full rounded-lg border border-border/60 bg-transparent px-3 text-[13.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
               value={draft.name}
               onChange={(event) =>
                 setDraft({ ...draft, name: event.target.value })
@@ -426,7 +426,7 @@ export function SkillsTab() {
           </Field>
           <Field label={t("brain.skills.descriptionLabel")}>
             <input
-              className="h-9 w-full rounded-lg border border-border/60 bg-transparent px-3 text-[13.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+              className="h-9 w-full rounded-lg border border-border/60 bg-transparent px-3 text-[13.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
               value={draft.description}
               onChange={(event) =>
                 setDraft({ ...draft, description: event.target.value })
@@ -462,7 +462,7 @@ export function SkillsTab() {
                   {t(`brain.skills.role.${role}`)}
                 </button>
               ))}
-              <span className="ms-1.5 self-center text-xs text-muted-foreground/70">
+              <span className="ms-1.5 self-center text-xs text-muted-foreground">
                 {draft.roles.length
                   ? t("brain.skills.selectedRoles")
                   : t("brain.skills.globalRoles")}
@@ -518,9 +518,9 @@ export function SkillsTab() {
       {/* Toolbar: search + actions */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/80" />
+          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
-            className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/80 focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+            className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t("brain.skills.search")}

@@ -192,7 +192,7 @@ function QuizEditor({
           {t("quiz.addQuestion")}
         </Button>
         {error && (
-          <p role="alert" className="text-destructive">
+          <p role="alert" className="text-danger">
             {error}
           </p>
         )}
@@ -301,7 +301,7 @@ export function QuizzesList({ recent = false }: { recent?: boolean }) {
         />
       )}
       {error && (
-        <p role="alert" className="text-destructive">
+        <p role="alert" className="text-danger">
           {error}
         </p>
       )}
@@ -426,7 +426,7 @@ export function QuizzesPage() {
       />
       <LearnNav active="quizzes" />
       {error && (
-        <p role="alert" className="text-destructive">
+        <p role="alert" className="text-danger">
           {error}
         </p>
       )}

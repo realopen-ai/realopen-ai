@@ -434,7 +434,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
                 onClick={() =>
                   perform(() => notebooksApi.unlink(id, source.id))
                 }
-                className="text-muted-foreground hover:text-destructive p-0.5"
+                className="text-muted-foreground hover:text-danger p-0.5"
               >
                 <X className="size-3.5" />
               </button>
@@ -544,7 +544,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
                 <button
                   disabled={busy || streaming}
                   aria-label={t("notebooks.removeItem")}
-                  className="text-muted-foreground hover:text-destructive"
+                  className="text-muted-foreground hover:text-danger"
                   onClick={() =>
                     perform(() => notebooksApi.unlink(id, material.id))
                   }

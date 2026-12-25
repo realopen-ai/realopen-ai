@@ -877,18 +877,18 @@ export function DocumentsSection() {
           <div className="flex flex-wrap items-center gap-2">
             {/* Search */}
             <div className="relative min-w-45 flex-1">
-              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/80" />
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t("workspace.documents.search")}
-                className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-3 text-[13.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/80 focus:border-primary/50"
+                className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-3 text-[13.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50"
               />
             </div>
 
             {/* Scope filter */}
             <div className="relative">
-              <ChevronDown className="pointer-events-none absolute end-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/80" />
+              <ChevronDown className="pointer-events-none absolute end-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <select
                 value={filterScope}
                 onChange={(e) =>
@@ -911,7 +911,7 @@ export function DocumentsSection() {
 
             {/* Sort */}
             <div className="relative">
-              <ChevronDown className="pointer-events-none absolute end-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/80" />
+              <ChevronDown className="pointer-events-none absolute end-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <select
                 value={sortKey}
                 onChange={(e) => setSortKey(e.target.value as SortKey)}

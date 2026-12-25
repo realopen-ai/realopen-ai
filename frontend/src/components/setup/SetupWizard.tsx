@@ -165,7 +165,7 @@ function WelcomeStep() {
       <p className="text-muted-foreground text-[14px] max-w-md leading-relaxed mb-2">
         {t("setup.welcome.subtitle")}
       </p>
-      <p className="text-muted-foreground/80 text-[12px] max-w-sm leading-relaxed mb-8">
+      <p className="text-muted-foreground text-[12px] max-w-sm leading-relaxed mb-8">
         {t("setup.welcome.offline")}
       </p>
       <button
@@ -526,7 +526,7 @@ function ProfileCard({
           </span>
         ))}
         {profile.models.length > 3 && (
-          <span className="text-[11px] text-muted-foreground/70">
+          <span className="text-[11px] text-muted-foreground">
             {t("setup.hardware.moreModels", {
               count: profile.models.length - 3,
             })}
@@ -550,7 +550,7 @@ function InfoRow({
     <div className="flex items-start gap-2">
       <span className="text-muted-foreground mt-0.5 shrink-0">{icon}</span>
       <div>
-        <p className="text-[11px] text-muted-foreground/80 uppercase tracking-wider">
+        <p className="text-[11px] text-muted-foreground uppercase tracking-wider">
           {label}
         </p>
         <p className="text-[13px] text-foreground font-medium truncate">
@@ -793,19 +793,19 @@ function ModuleSetupCard({
           </p>
           <div className="flex items-center gap-3 mt-2">
             {!available && (
-              <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground/80">
+              <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <AlertTriangle className="w-3 h-3" />
                 {t("setup.modules.unavailable")}
               </span>
             )}
             {available && exactSize && (
-              <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground/80">
+              <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <Download className="w-3 h-3" />
                 {t("setup.modules.size", { size: exactSize })}
               </span>
             )}
             {available && !exactSize && module.estimated_size && (
-              <span className="text-[11px] text-muted-foreground/80">
+              <span className="text-[11px] text-muted-foreground">
                 {t("modules.estimatedSize")}:{" "}
                 {serverText(
                   `modules.${module.name}.estimated_size`,
@@ -823,7 +823,7 @@ function ModuleSetupCard({
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary text-[11px] text-muted-foreground"
                 >
                   {m.description || m.id}
-                  <span dir="ltr" className="text-muted-foreground/70">
+                  <span dir="ltr" className="text-muted-foreground">
                     {m.size}
                   </span>
                 </span>
@@ -872,7 +872,7 @@ function ReviewStep() {
 
       {/* Profile review */}
       <div className="rounded-xl border border-border bg-card p-4 mb-3">
-        <p className="text-[11px] text-muted-foreground/70 uppercase tracking-wider mb-1">
+        <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">
           {t("setup.review.profile")}
         </p>
         <p className="text-[14px] font-medium text-foreground">
@@ -891,7 +891,7 @@ function ReviewStep() {
 
       {/* Modules review */}
       <div className="rounded-xl border border-border bg-card p-4 mb-3">
-        <p className="text-[11px] text-muted-foreground/70 uppercase tracking-wider mb-2">
+        <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-2">
           {t("setup.review.modules")}
         </p>
         <div className="space-y-2">
@@ -916,7 +916,7 @@ function ReviewStep() {
 
       {/* Models to download */}
       <div className="rounded-xl border border-border bg-card p-4 mb-3">
-        <p className="text-[11px] text-muted-foreground/70 uppercase tracking-wider mb-2">
+        <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-2">
           {t("setup.review.models")}
         </p>
         <div className="space-y-1.5">
@@ -926,7 +926,7 @@ function ReviewStep() {
               <span className="text-[12px] text-foreground">
                 {m.description || m.id}
               </span>
-              <span className="text-[11px] text-muted-foreground/70 ms-auto">
+              <span className="text-[11px] text-muted-foreground ms-auto">
                 <bdi dir="ltr">{m.size}</bdi>
               </span>
             </div>
@@ -940,7 +940,7 @@ function ReviewStep() {
                 <span className="text-[12px] text-foreground">
                   {m.description || m.id}
                 </span>
-                <span className="text-[11px] text-muted-foreground/70 ms-auto">
+                <span className="text-[11px] text-muted-foreground ms-auto">
                   <bdi dir="ltr">{m.size}</bdi>
                 </span>
               </div>
@@ -949,7 +949,7 @@ function ReviewStep() {
             <div key={model.id} className="flex items-center gap-2">
               <Image className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
               <span className="text-[12px] text-foreground">{model.id}</span>
-              <span className="text-[11px] text-muted-foreground/70 ms-auto">
+              <span className="text-[11px] text-muted-foreground ms-auto">
                 <bdi>{modelBytes(model.size)}</bdi>
               </span>
             </div>
@@ -1025,7 +1025,7 @@ function PullRowIcon({ row }: { row: PullRow }) {
   if (row.kind === "voice_runtime") {
     return <Package className="w-3.5 h-3.5 text-primary shrink-0" />;
   }
-  return <Bot className="w-3.5 h-3.5 text-muted-foreground/80 shrink-0" />;
+  return <Bot className="w-3.5 h-3.5 text-muted-foreground shrink-0" />;
 }
 
 /** Provider label for voice rows (ASR model / TTS model / Voice runtime). */
@@ -1228,7 +1228,7 @@ function InstallRow({ row }: { row: PullRow }) {
           <span className="flex items-center gap-1 shrink-0">
             <Check className="w-3.5 h-3.5 text-emerald-500" />
             {row.alreadyInstalled && (
-              <span className="text-[9.5px] text-muted-foreground/70">
+              <span className="text-[9.5px] text-muted-foreground">
                 {t("setup.installing.alreadyInstalled")}
               </span>
             )}
@@ -1262,7 +1262,7 @@ function InstallRow({ row }: { row: PullRow }) {
 
       {/* Streamed status / output text (pull_status events) */}
       {row.status === "running" && (row.statusText || row.outputText) && (
-        <p className="mt-1.5 text-[11px] text-muted-foreground/70 truncate">
+        <p className="mt-1.5 text-[11px] text-muted-foreground truncate">
           {row.outputText || row.statusText}
         </p>
       )}
@@ -1387,7 +1387,7 @@ function InstallingStep() {
         {/* Completed models (compact list, kept for quick scanning) */}
         {!showRows && pullProgress.completed.length > 0 && (
           <div className="w-full max-w-sm mt-2">
-            <p className="text-[11px] text-muted-foreground/70 uppercase tracking-wider mb-1">
+            <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">
               {t("setup.installing.completed")}
             </p>
             <div className="space-y-1 max-h-30 overflow-y-auto">
@@ -1455,7 +1455,7 @@ function DoneStep() {
       <p className="text-[13px] text-muted-foreground mb-6 max-w-sm">
         {t("setup.done.subtitle")}
       </p>
-      <p className="text-[12px] text-muted-foreground/70 mb-4">
+      <p className="text-[12px] text-muted-foreground mb-4">
         {t("setup.done.reloading")}
       </p>
       <Loader2 className="w-5 h-5 text-primary animate-spin" />

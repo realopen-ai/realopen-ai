@@ -89,7 +89,7 @@ function SourceImage({ chunkId }: { chunkId: string }) {
   return (
     <div className="mt-1.5 rounded-md overflow-hidden border border-border/40 bg-background/40 max-w-70">
       {!loaded && (
-        <div className="w-full h-30 flex items-center justify-center text-[11px] text-muted-foreground/80">
+        <div className="w-full h-30 flex items-center justify-center text-[11px] text-muted-foreground">
           {translate("tool.detail.loadingImage")}
         </div>
       )}
@@ -157,7 +157,7 @@ function SourceCards({
             { count: sources.length },
           )}
         </span>
-        <span className="text-[11px] text-muted-foreground/80 truncate">
+        <span className="text-[11px] text-muted-foreground truncate">
           {translate("tool.detail.retrievedDocuments")}
         </span>
       </button>
@@ -194,7 +194,7 @@ function SourceCards({
                   ) : (
                     <ChevronRight className="rtl:rotate-180 w-3 h-3 text-muted-foreground shrink-0" />
                   )}
-                  <FileText className="w-3 h-3 text-muted-foreground/70 shrink-0" />
+                  <FileText className="w-3 h-3 text-muted-foreground shrink-0" />
                   <span
                     className="text-[11.5px] font-medium text-foreground truncate flex-1"
                     title={s.document_filename}
@@ -202,17 +202,17 @@ function SourceCards({
                     {s.document_filename}
                   </span>
                   {isImage && (
-                    <Image className="w-3 h-3 text-muted-foreground/80 shrink-0" />
+                    <Image className="w-3 h-3 text-muted-foreground shrink-0" />
                   )}
                   {location && (
                     <span
-                      className="max-w-[40%] shrink-0 truncate text-[11px] text-muted-foreground/70"
+                      className="max-w-[40%] shrink-0 truncate text-[11px] text-muted-foreground"
                       title={location}
                     >
                       {location}
                     </span>
                   )}
-                  <span className="text-[11px] text-muted-foreground/70 shrink-0 tabular-nums">
+                  <span className="text-[11px] text-muted-foreground shrink-0 tabular-nums">
                     {(s.score * 100).toFixed(0)}%
                   </span>
                 </button>
@@ -766,25 +766,25 @@ function ToolCallBlockView({
           {displayLabel}
         </span>
         {shortTarget && (
-          <span className="text-[11.5px] text-muted-foreground/80 truncate">
+          <span className="text-[11.5px] text-muted-foreground truncate">
             {shortTarget}
           </span>
         )}
         {resultCount ? (
-          <span className="text-[11px] text-muted-foreground/70 shrink-0">
+          <span className="text-[11px] text-muted-foreground shrink-0">
             · {resultCount}
           </span>
         ) : null}
         <span className="flex-1" />
         {duration ? (
-          <span className="text-[11px] text-muted-foreground/80 tabular-nums shrink-0">
+          <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">
             {duration}s
           </span>
         ) : null}
         {isExpanded ? (
-          <ChevronDown className="w-3 h-3 text-muted-foreground/80 shrink-0" />
+          <ChevronDown className="w-3 h-3 text-muted-foreground shrink-0" />
         ) : (
-          <ChevronRight className="rtl:rotate-180 w-3 h-3 text-muted-foreground/80 shrink-0" />
+          <ChevronRight className="rtl:rotate-180 w-3 h-3 text-muted-foreground shrink-0" />
         )}
       </button>
 
@@ -1224,7 +1224,7 @@ function WebSearchDetail({ tc }: { tc: ToolCallResult }) {
               className="p-2.5 hover:bg-surface-hover/50 transition-colors cursor-pointer"
             >
               <div className="flex items-start gap-2.5">
-                <span className="text-[11px] text-muted-foreground/80 tabular-nums shrink-0 mt-1 font-mono">
+                <span className="text-[11px] text-muted-foreground tabular-nums shrink-0 mt-1 font-mono">
                   {i + 1}
                 </span>
                 <div className="min-w-0">
@@ -1261,7 +1261,7 @@ function VisionDetail({ tc }: { tc: ToolCallResult }) {
       )}
       {tc.imageDescription && (
         <div>
-          <p className="text-[11px] uppercase tracking-wider text-muted-foreground/70 mb-1">
+          <p className="text-[11px] uppercase tracking-wider text-muted-foreground mb-1">
             {translate("tool.detail.visionDescription")}
           </p>
           <p className="text-[12.5px] text-foreground/85 leading-relaxed">
@@ -1271,7 +1271,7 @@ function VisionDetail({ tc }: { tc: ToolCallResult }) {
       )}
       {tc.ocrText && (
         <div>
-          <p className="mb-1 text-[11px] uppercase tracking-wider text-muted-foreground/70">
+          <p className="mb-1 text-[11px] uppercase tracking-wider text-muted-foreground">
             {translate("artifacts.ocr")}
           </p>
           <p
@@ -1484,7 +1484,7 @@ function CoderToolResultDetail({
       )}
       {result.files.length > 0 && (
         <div>
-          <p className="mb-1.5 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground/80">
+          <p className="mb-1.5 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
             {translate("tool.coder.files")}
           </p>
           <ul className="space-y-1">
@@ -1504,7 +1504,7 @@ function CoderToolResultDetail({
       )}
       {result.checks.length > 0 && (
         <div>
-          <p className="mb-1.5 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground/80">
+          <p className="mb-1.5 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
             {translate("tool.coder.checks")}
           </p>
           <ul className="space-y-1.5">
@@ -1521,7 +1521,7 @@ function CoderToolResultDetail({
         <dl className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
           {result.facts.map((fact) => (
             <div key={`${fact.label}-${fact.value}`} className="min-w-0">
-              <dt className="text-[10.5px] uppercase tracking-wide text-muted-foreground/70">
+              <dt className="text-[10.5px] uppercase tracking-wide text-muted-foreground">
                 {fact.label}
               </dt>
               <dd className="truncate text-[11.5px] text-foreground/85">
@@ -1651,7 +1651,7 @@ function ImageGenDetail({ tc }: { tc: ToolCallResult }) {
         </p>
       )}
       {tc.imageDescription && (
-        <p className="text-[11.5px] text-muted-foreground/80 italic">
+        <p className="text-[11.5px] text-muted-foreground italic">
           &quot;{tc.imageDescription}&quot;
         </p>
       )}
@@ -2527,7 +2527,7 @@ export const MessageBubble = memo(function MessageBubble({
             </div>
           )}
           {branchError && (
-            <p role="alert" className="mt-2 text-xs text-destructive">
+            <p role="alert" className="mt-2 text-xs text-danger">
               {translate("message.branchError")}
             </p>
           )}
@@ -2670,7 +2670,7 @@ export const MessageBubble = memo(function MessageBubble({
         <div className="flex flex-wrap items-center gap-0.5 mt-2">
           <button
             onClick={handleCopy}
-            className="p-1.5 rounded-md text-muted-foreground/70 hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             aria-label={translate("common.copy")}
             title={translate("common.copy")}
           >
@@ -2686,7 +2686,7 @@ export const MessageBubble = memo(function MessageBubble({
               "p-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
               isReading
                 ? "text-primary bg-primary/10"
-                : "text-muted-foreground/70 hover:text-foreground hover:bg-surface-hover",
+                : "text-muted-foreground hover:text-foreground hover:bg-surface-hover",
             )}
             title={translate(isReading ? "reading.stop" : "reading.start")}
             aria-label={translate(isReading ? "reading.stop" : "reading.start")}
@@ -2697,7 +2697,7 @@ export const MessageBubble = memo(function MessageBubble({
             <div
               role="group"
               aria-label={translate("reading.controls")}
-              className="inline-flex h-6.5 items-center gap-0.5 text-muted-foreground/70"
+              className="inline-flex h-6.5 items-center gap-0.5 text-muted-foreground"
             >
               {readingState.loading && (
                 <Loader2
@@ -2778,7 +2778,7 @@ export const MessageBubble = memo(function MessageBubble({
           <button
             disabled={chatBusy || changingVersion}
             onClick={() => void handleRegenerate()}
-            className="p-1.5 rounded-md text-muted-foreground/70 hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             title={translate("message.regenerate")}
             aria-label={translate("message.regenerate")}
           >
@@ -2825,25 +2825,25 @@ export const MessageBubble = memo(function MessageBubble({
             </div>
           )}
           {retryError && (
-            <span role="alert" className="text-xs text-destructive">
+            <span role="alert" className="text-xs text-danger">
               {translate(retryError)}
             </span>
           )}
           {versionError && (
-            <span role="alert" className="text-xs text-destructive">
+            <span role="alert" className="text-xs text-danger">
               {translate("message.versionError")}
             </span>
           )}
           {message.modality === "voice" && (
             <span
-              className="ms-1 inline-flex items-center select-none text-muted-foreground/70"
+              className="ms-1 inline-flex items-center select-none text-muted-foreground"
               title={t("voice.message.voiceSent")}
             >
               <Mic className="w-3 h-3" />
             </span>
           )}
           {responseTime && (
-            <span className="text-[11px] text-muted-foreground/70 ms-1.5 select-none tabular-nums">
+            <span className="text-[11px] text-muted-foreground ms-1.5 select-none tabular-nums">
               {responseTime}
             </span>
           )}

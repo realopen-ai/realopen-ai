@@ -30,7 +30,7 @@ import {
 const speedOptions = [0.5, 1, 1.5, 2];
 
 const controlClass =
-  "h-9 rounded-lg border border-border/60 bg-transparent px-3 text-[13px] text-foreground placeholder:text-muted-foreground/70 outline-none transition-colors focus:border-primary/50 focus:ring-2 focus:ring-primary/20";
+  "h-9 rounded-lg border border-border/60 bg-transparent px-3 text-[13px] text-foreground placeholder:text-muted-foreground outline-none transition-colors focus:border-primary/50 focus:ring-2 focus:ring-primary/20";
 
 export function VoiceTab() {
   useT();

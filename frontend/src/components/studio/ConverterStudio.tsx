@@ -960,7 +960,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                 </>
               ) : (
                 <>
-                  <ArrowRightLeft className="size-10 text-muted-foreground/60" />
+                  <ArrowRightLeft className="size-10 text-muted-foreground" />
                   <p className="max-w-sm text-sm text-muted-foreground">
                     {t(
                       phase === "cancelled"

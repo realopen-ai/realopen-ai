@@ -19,7 +19,7 @@ import {
 import { useT } from "@/store/settingsStore";
 
 const inputClass =
-  "h-9 w-full rounded-lg border border-border/60 bg-transparent px-3 text-[13.5px] text-foreground outline-none transition-colors focus:border-primary/50 placeholder:text-muted-foreground/70";
+  "h-9 w-full rounded-lg border border-border/60 bg-transparent px-3 text-[13.5px] text-foreground outline-none transition-colors focus:border-primary/50 placeholder:text-muted-foreground";
 
 function ResourceField({
   icon: Icon,

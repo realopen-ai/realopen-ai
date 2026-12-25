@@ -76,11 +76,11 @@ function ResultRow({
           </h3>
           <p className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
             <span>{result.role}</span>
-            <span aria-hidden="true" className="text-muted-foreground/70">
+            <span aria-hidden="true" className="text-muted-foreground">
               ·
             </span>
             <span>{formatRelative(result.created_at * 1000)}</span>
-            <span aria-hidden="true" className="text-muted-foreground/70">
+            <span aria-hidden="true" className="text-muted-foreground">
               ·
             </span>
             <span className="tabular-nums">
@@ -171,14 +171,14 @@ export function HistoryTab({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t("brain.history.search")}
-              className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-8 text-[13px] text-foreground placeholder:text-muted-foreground/80 transition-colors focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-8 text-[13px] text-foreground placeholder:text-muted-foreground transition-colors focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20"
               autoFocus
             />
             {query && (
               <button
                 onClick={() => setQuery("")}
                 aria-label={t("brain.history.clear")}
-                className="absolute end-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground/80 transition-colors hover:bg-surface-hover hover:text-foreground"
+                className="absolute end-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -233,7 +233,7 @@ export function HistoryTab({
 
       {/* Result count */}
       {!isSearching && results.length > 0 && (
-        <p className="pt-4 text-center text-xs text-muted-foreground/80">
+        <p className="pt-4 text-center text-xs text-muted-foreground">
           {t(
             results.length === 1
               ? "brain.history.count"

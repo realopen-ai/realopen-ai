@@ -368,7 +368,7 @@ export function AudioEnhanceStudio() {
             </Button>
           )}
           {(error || restoreError) && (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-sm text-danger">
               {error || t("enhance.restoreError")}
             </p>
           )}

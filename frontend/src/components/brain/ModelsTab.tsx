@@ -257,7 +257,7 @@ export function ModelsTab() {
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"
+          className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-danger"
         >
           {error}
         </div>

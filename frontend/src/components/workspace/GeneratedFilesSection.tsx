@@ -268,7 +268,7 @@ export function GeneratedFilesSection({
                           {size ? ` · ${size}` : ""}
                         </p>
                         {file.conversation_title && (
-                          <p className="mt-0.5 truncate text-xs text-muted-foreground/80">
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">
                             {t("workspace.generated.from", {
                               title: file.conversation_title,
                             })}

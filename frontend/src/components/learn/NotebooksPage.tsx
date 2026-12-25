@@ -72,7 +72,7 @@ export function NotebooksList({ recent = false }: { recent?: boolean }) {
         </div>
       )}
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       )}

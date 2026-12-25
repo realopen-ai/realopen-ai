@@ -427,7 +427,7 @@ export function FileViewerModal({
               <p className="text-[13px] text-muted-foreground">
                 {t("viewer.rendering")}
               </p>
-              <p className="text-[11px] text-muted-foreground/80">
+              <p className="text-[11px] text-muted-foreground">
                 {t("viewer.renderingHelp")}
               </p>
             </div>
@@ -440,7 +440,7 @@ export function FileViewerModal({
               <p className="text-[13px] text-foreground font-medium">
                 {t("viewer.failed")}
               </p>
-              <p className="text-[12px] text-muted-foreground/70 max-w-md">
+              <p className="text-[12px] text-muted-foreground max-w-md">
                 {error}
               </p>
               <div className="flex items-center gap-2 mt-1">
@@ -553,7 +553,7 @@ export function FileViewerModal({
               {currentNotes ? (
                 currentNotes
               ) : (
-                <span className="italic text-muted-foreground/80">
+                <span className="italic text-muted-foreground">
                   {t("viewer.noNotes")}
                 </span>
               )}

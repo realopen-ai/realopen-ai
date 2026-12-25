@@ -206,7 +206,7 @@ export function NotebookSourcePreview({
       )}
       <div className="max-h-[60vh] overflow-y-auto" aria-live="polite">
         {error ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         ) : loading ? (

@@ -151,7 +151,7 @@ export function SettingRow({
       <div className="min-w-0 flex-1">
         <div className="text-[13.5px] text-foreground">{label}</div>
         {help && (
-          <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground/80">
+          <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
             {help}
           </div>
         )}
@@ -245,7 +245,7 @@ function TagsField({
             ? t("brain.tools.tagsPlaceholder")
             : t("brain.tools.tagsAddMore")
         }
-        className="min-w-27.5 flex-1 bg-transparent text-[12.5px] text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-50"
+        className="min-w-27.5 flex-1 bg-transparent text-[12.5px] text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-50"
       />
       {input.trim() && (
         <button
@@ -277,7 +277,7 @@ function ToolRow({ tool, onOpen }: { tool: ToolInfo; onOpen: () => void }) {
           "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
           tool.config.enabled
             ? "bg-primary/10 text-primary"
-            : "bg-secondary text-muted-foreground/80",
+            : "bg-secondary text-muted-foreground",
         )}
       >
         <ToolIcon toolName={tool.tool} className="h-4.5 w-4.5" />
@@ -300,7 +300,7 @@ function ToolRow({ tool, onOpen }: { tool: ToolInfo; onOpen: () => void }) {
           {serverText(`brain.tools.about.${tool.tool}`, tool.description)}
         </span>
       </span>
-      <ChevronRight className="rtl:rotate-180 h-4 w-4 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-foreground" />
+      <ChevronRight className="rtl:rotate-180 h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
     </button>
   );
 }
@@ -396,7 +396,7 @@ function ToolDetail({ tool, onBack }: { tool: ToolInfo; onBack: () => void }) {
                 <div className="text-[13.5px] text-foreground">
                   {t("brain.tools.tags")}
                 </div>
-                <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground/80">
+                <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                   {t("brain.tools.tagsHelp")}
                 </div>
               </div>
@@ -483,7 +483,7 @@ function ToolDetail({ tool, onBack }: { tool: ToolInfo; onBack: () => void }) {
 
         {/* ── Coming soon hint for tools without custom config ── */}
         {!tool.has_custom && (
-          <p className="text-[12.5px] leading-relaxed text-muted-foreground/70">
+          <p className="text-[12.5px] leading-relaxed text-muted-foreground">
             {t("brain.tools.noCustomYet")}
           </p>
         )}

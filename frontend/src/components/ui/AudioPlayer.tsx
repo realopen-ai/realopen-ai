@@ -550,7 +550,7 @@ export function PlaybackControls({
         </PlayerTooltip>
       </div>
       {shortcutsEnabled && !overlay && (
-        <p className="text-center text-[10px] leading-relaxed text-muted-foreground/70">
+        <p className="text-center text-[10px] leading-relaxed text-muted-foreground">
           {t("studio.player.shortcuts")}
         </p>
       )}
