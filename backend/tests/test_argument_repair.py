@@ -925,3 +925,9 @@ def test_the_count_is_read_from_the_request(request_text, count):
 def test_the_count_of_the_model_is_kept():
     arguments = {"requested_count": 4, "questions": []}
     assert add_requested_count(CreateQuizTool(), arguments, "10 questions") is arguments
+
+
+def test_a_list_written_in_two_parts_is_joined():
+    question = {"prompt": 'Fix }], [{"prompt": 1', "options": ["a", "b"]}
+    text = f"[{json.dumps(question)}], [{json.dumps(question)}, {json.dumps(question)}]"
+    assert normalize_structured_arguments(text, QUESTIONS_SCHEMA) == [question] * 3
