@@ -38,6 +38,11 @@ def _optional(read: Callable[[], Iterable[str]]) -> List[str]:
     return lines
 
 
+def _address(link: Optional[str], text: str) -> str:
+    """The web address behind a text that does not show it."""
+    return f" ({link})" if link and link.startswith("http") and link not in text else ""
+
+
 # ── Text files ───────────────────────────────────────────────────────
 
 
@@ -124,6 +129,8 @@ def workbook_pages(buf: bytes) -> List[str]:
             for (row, column), cell in sorted(sheet._cells.items(), key=lambda item: item[0]):
                 text = _cell_text(cell, source.cell(row, column).value)
                 if text:
+                    if cell.hyperlink:
+                        text += _address(cell.hyperlink.target, text)
                     rows.setdefault(row, {})[column] = text
                 if cell.comment:
                     comments.append(
@@ -342,7 +349,8 @@ def _shape_lines(shape: Any, part: Any) -> Iterator[str]:
         for paragraph in shape.text_frame.paragraphs:
             text = paragraph.text.replace("\v", " ")
             if text.strip():
-                yield text
+                links = dict.fromkeys(run.hyperlink.address for run in paragraph.runs)
+                yield text + "".join(_address(link, text) for link in links)
     elif getattr(shape, "has_table", False):
         for row in shape.table.rows:
             yield " | ".join(" ".join(cell.text.split()) for cell in row.cells)

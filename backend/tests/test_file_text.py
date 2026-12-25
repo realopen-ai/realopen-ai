@@ -259,3 +259,19 @@ def test_a_slide_title_comes_first():
     slide.shapes.title.text = "Title"
     slide.shapes._spTree.append(slide.shapes.title._element)
     assert _text(deck, "a.pptx") == "Title\nBody"
+
+
+def test_links_in_sheets_and_slides_keep_their_address():
+    book = Workbook()
+    book.active["A1"] = "Offer"
+    book.active["A1"].hyperlink = "https://example.com/offer"
+    assert "Offer (https://example.com/offer)" in _text(book, "a.xlsx")
+
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[6])
+    paragraph = slide.shapes.add_textbox(0, 0, 9999, 9999).text_frame.paragraphs[0]
+    for word in ("Our ", "offer"):
+        run = paragraph.add_run()
+        run.text = word
+        run.hyperlink.address = "https://example.com/offer"
+    assert _text(deck, "a.pptx") == "Our offer (https://example.com/offer)"
