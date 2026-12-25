@@ -21,7 +21,9 @@ from app.services.documents.file_check import (
     NEEDS_LIBREOFFICE,
     OLD_FORMAT,
     READ_AS,
+    UNPACKS_TOO_LARGE,
     UnreadableFile,
+    check_file,
 )
 from app.services.retrieval.rag import extract_content_async
 
@@ -194,3 +196,38 @@ def test_every_document_type_of_the_app_is_accepted_and_shown():
     from app.services.documents.preview_cache import DOCUMENT_PREVIEW_FORMATS
 
     assert set(READ_AS) <= _ALLOWED_EXTENSIONS == DOCUMENT_PREVIEW_FORMATS
+
+
+def _with_large_part(source: bytes, name: str, piece: bytes) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(source)) as old:
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
+            for part in old.namelist():
+                new.writestr(part, old.read(part))
+            new.writestr(name, piece * (60 * 1024**2 // len(piece)))
+    return out.getvalue()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("read", [extract, extract_content_async])
+@pytest.mark.parametrize("extension", ["docx", "xlsx", "pptx", "docm", "odt"])
+async def test_a_small_file_made_to_fill_the_memory_is_not_opened(read, extension):
+    data = _with_large_part(_zip(), "word/document.xml", b"<w:p/>")
+    assert len(data) < 500_000
+    with pytest.raises(UnreadableFile) as error:
+        await read(data, f"report.{extension}")
+    assert str(error.value) == UNPACKS_TOO_LARGE
+
+
+def test_a_large_blank_picture_or_an_ordinary_table_is_no_reason_to_refuse():
+    check_file(_with_large_part(_zip(), "word/media/image1.bmp", b"\xff"), "report.docx")
+    book = openpyxl.Workbook(write_only=True)
+    sheet = book.create_sheet()
+    for _ in range(40_000):
+        sheet.append([0] * 50)
+    out = io.BytesIO()
+    book.save(out)
+    with zipfile.ZipFile(out) as archive:
+        part = archive.getinfo("xl/worksheets/sheet1.xml")
+    assert part.file_size > 50 * 1024**2  # otherwise this proves nothing
+    check_file(out.getvalue(), "table.xlsx")

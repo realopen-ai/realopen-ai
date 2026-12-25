@@ -512,6 +512,7 @@
   "errors.fileOldFormat": "This is an old Office format. Save it as docx, xlsx or pptx, or install LibreOffice in Settings, then add it again.",
   "errors.fileNeedsLibreOffice": "This type of file needs LibreOffice. Install it in Settings, or save the file as docx, xlsx or pptx, then add it again.",
   "errors.fileDamaged": "This file is damaged or has the wrong type. Save a new copy, then add it again.",
+  "errors.fileUnpacksTooLarge": "This file unpacks to an unusually large size, so it was not opened. Save a new copy, then add it again.",
   "errors.documentFailed": "This document could not be processed. Try again.",
   "errors.documentInterrupted": "Processing was interrupted. Re-index this document to finish.",
   "errors.uploadExpired": "This upload has expired. Choose the file again.",
