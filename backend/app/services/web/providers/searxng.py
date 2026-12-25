@@ -3,6 +3,7 @@
 from typing import Optional
 import httpx
 from ._common import _HEADERS
+from ..query_language import query_language
 from ..search_services import provider_url
 
 
@@ -18,7 +19,7 @@ async def search_searxng(
         "q": query,
         "format": "json",
         "categories": "general",
-        "language": "en",
+        "language": query_language(query),
     }
 
     async with httpx.AsyncClient(

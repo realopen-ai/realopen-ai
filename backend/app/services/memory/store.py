@@ -49,6 +49,9 @@ VALID_CATEGORIES = {
     "goal",
 }
 VALID_SOURCES = {"auto", "user", "ai_agent"}
+# Identity facts are pinned by themselves, so pinned memories can become many.
+MAX_PINNED = 20
+MIN_MATCHING = 3
 
 
 # ---------------------------------------------------------------------------
@@ -533,7 +536,8 @@ class MemoryManager:
         db: AsyncSession,
         query: str,
         category: Optional[str],
-        top_k: int,
+        top_k: Optional[int],
+        always_pinned: bool = True,
     ) -> List[Tuple[float, Memory]]:
         """Return [(score, memory), ...] sorted by score descending.
 
@@ -544,7 +548,8 @@ class MemoryManager:
 
         Pinned memories are ALWAYS included with a high score (they bypass
         the gate/cutoff). This matches the "pinned = always in
-        context" contract.
+        context" contract. A search passes always_pinned=False: there a
+        pinned memory has to match like any other.
         """
         if not query or not query.strip():
             # No query — just return pinned memories with score 1.0
@@ -666,7 +671,7 @@ class MemoryManager:
             mid_str = str(m.id)
 
             # Pinned memories always pass — high score, skip gate/cutoff
-            if m.pinned:
+            if m.pinned and always_pinned:
                 scored.append((1.0, m))
                 continue
 
@@ -724,40 +729,13 @@ class MemoryManager:
     ) -> List[Memory]:
         """Get memories relevant to a query for system-prompt injection.
 
-        Hybrid retrieval: pgvector cosine + tsvector BM25 + recency.
-        Always includes pinned memories (they bypass the gate/cutoff).
+        Pinned memories are always in context, so they are not counted against
+        the ones that match the query: at least MIN_MATCHING of those are kept.
         """
-        print(f"[MemoryManager] get_relevant_memories query={query[:80]} top_k={top_k}")
-        scored = await self._hybrid_scored(db, query, category=None, top_k=top_k)
-
-        print(
-            f"[MemoryManager] scored {len(scored)} candidates: {[(round(s, 3), m.text[:40]) for s, m in scored]}"
-        )
-
-        # Ensure pinned memories that didn't make the cutoff are still included.
-        # (_hybrid_scored already pins them at score 1.0, but if top_k was
-        # very small and there were many pinned memories, some may have been
-        # trimmed. Re-add them here at the end.)
-        if len(scored) < top_k:
-            included_ids = {str(m.id) for _, m in scored}
-            stmt = select(Memory).where(Memory.pinned.is_(True))
-            result = await db.execute(stmt)
-            for m in result.scalars().all():
-                if str(m.id) not in included_ids:
-                    scored.append((1.0, m))
-                    if len(scored) >= top_k:
-                        break
-
-        # Re-sort: pinned first (score 1.0), then by score descending
-        scored.sort(key=lambda x: (x[1].pinned, x[0]), reverse=True)
-
-        print(
-            "[MemoryManager] get_relevant_memories query=%r -> %d results: %s",
-            query[:80],
-            len(scored),
-            [(round(s, 3), m.text[:40]) for s, m in scored],
-        )
-        return [m for _, m in scored[:top_k]]
+        scored = await self._hybrid_scored(db, query, category=None, top_k=None)
+        pinned = [m for _, m in scored if m.pinned][:MAX_PINNED]
+        matching = [m for _, m in scored if not m.pinned]
+        return pinned + matching[: max(MIN_MATCHING, top_k - len(pinned))]
 
     async def search_memories(
         self,
@@ -767,7 +745,9 @@ class MemoryManager:
         limit: int = 20,
     ) -> List[Memory]:
         """Search memories via hybrid retrieval (used by Brain UI search box)."""
-        scored = await self._hybrid_scored(db, query, category=category, top_k=limit)
+        scored = await self._hybrid_scored(
+            db, query, category=category, top_k=limit, always_pinned=False
+        )
         return [m for _, m in scored]
 
     # ------------------------------------------------------------------
