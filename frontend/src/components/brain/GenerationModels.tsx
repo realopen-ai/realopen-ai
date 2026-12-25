@@ -127,9 +127,16 @@ export function GenerationModels({
         </p>
       )}
       {!groups && !error && (
-        <p role="status" className="text-xs text-muted-foreground">
-          {t("models.generation.loading")}
-        </p>
+        <div role="status" className="space-y-3">
+          <span className="sr-only">{t("models.generation.loading")}</span>
+          {[0, 1].map((index) => (
+            <div
+              key={index}
+              aria-hidden="true"
+              className="h-30 rounded-xl border border-border bg-card motion-safe:animate-pulse"
+            />
+          ))}
+        </div>
       )}
       {groups?.map((group) => (
         <div key={group.kind} className="rounded-xl border border-border">

@@ -190,6 +190,12 @@ export function ModelsTab() {
           }
         />
       )}
+      {tab === "installed" && !inventory && !error && (
+        <div
+          aria-hidden="true"
+          className="h-50 rounded-xl border border-border bg-card motion-safe:animate-pulse"
+        />
+      )}
       {tab === "installed" && !!inventory?.lens_models?.length && (
         <section
           aria-label={t("models.lens.title")}
