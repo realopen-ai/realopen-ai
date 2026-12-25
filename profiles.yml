@@ -91,11 +91,11 @@ profiles:
         description: "Moondream 1.8B — tiny vision model for edge devices"
         size: "1.7 GB"
 
-      - id: nomic-embed-text:v1.5
+      - id: embeddinggemma:300m
         type: embedding
         role: default_embedding
-        description: "Nomic Embed Text — high-performing open embedding model"
-        size: "274 MB"
+        description: "EmbeddingGemma 300M — finds documents and memories in 100+ languages"
+        size: "622 MB"
 
   cpu_medium:
     description: "16+ GB RAM — CPU-only, balanced models for mid-range hardware"
@@ -133,11 +133,11 @@ profiles:
         description: "Moondream 1.8B — tiny vision model for edge devices"
         size: "1.7 GB"
 
-      - id: nomic-embed-text:v1.5
+      - id: embeddinggemma:300m
         type: embedding
         role: default_embedding
-        description: "Nomic Embed Text — high-performing open embedding model"
-        size: "274 MB"
+        description: "EmbeddingGemma 300M — finds documents and memories in 100+ languages"
+        size: "622 MB"
 
   # ── NVIDIA GPU profiles (Windows/Linux, CUDA) ──────────────────────────────
 
@@ -177,11 +177,11 @@ profiles:
         description: "Moondream 1.8B — lightweight vision model on GPU"
         size: "1.7 GB"
 
-      - id: nomic-embed-text:v1.5
+      - id: embeddinggemma:300m
         type: embedding
         role: default_embedding
-        description: "Nomic Embed Text — high-performing open embedding model"
-        size: "274 MB"
+        description: "EmbeddingGemma 300M — finds documents and memories in 100+ languages"
+        size: "622 MB"
 
   nvidia_medium:
     description: "8-12 GB VRAM — mid-range NVIDIA GPU"
@@ -219,11 +219,11 @@ profiles:
         description: "LLaVA 7B — multimodal model combining vision encoder with Vicuna"
         size: "4.7 GB"
 
-      - id: nomic-embed-text:v1.5
+      - id: embeddinggemma:300m
         type: embedding
         role: default_embedding
-        description: "Nomic Embed Text — high-performing open embedding model"
-        size: "274 MB"
+        description: "EmbeddingGemma 300M — finds documents and memories in 100+ languages"
+        size: "622 MB"
 
   nvidia_large:
     description: "16-24 GB VRAM — high-end NVIDIA GPU"
@@ -261,11 +261,11 @@ profiles:
         description: "LLaVA 13B — multimodal model with stronger visual understanding"
         size: "8 GB"
 
-      - id: nomic-embed-text:v1.5
+      - id: embeddinggemma:300m
         type: embedding
         role: default_embedding
-        description: "Nomic Embed Text — high-performing open embedding model"
-        size: "274 MB"
+        description: "EmbeddingGemma 300M — finds documents and memories in 100+ languages"
+        size: "622 MB"
 
   nvidia_xlarge:
     description: "32+ GB VRAM — enthusiast / enterprise NVIDIA GPU"
@@ -303,11 +303,11 @@ profiles:
         description: "LLaVA 34B — large multimodal model for comprehensive visual understanding"
         size: "20 GB"
 
-      - id: nomic-embed-text:v1.5
+      - id: embeddinggemma:300m
         type: embedding
         role: default_embedding
-        description: "Nomic Embed Text — high-performing open embedding model"
-        size: "274 MB"
+        description: "EmbeddingGemma 300M — finds documents and memories in 100+ languages"
+        size: "622 MB"
 
   # ── Apple Silicon profiles (Metal / MLX via Ollama) ────────────────────────
 
@@ -347,11 +347,11 @@ profiles:
         description: "Moondream 1.8B — lightweight vision model for Apple Silicon"
         size: "1.7 GB"
 
-      - id: nomic-embed-text:v1.5
+      - id: embeddinggemma:300m
         type: embedding
         role: default_embedding
-        description: "Nomic Embed Text — high-performing open embedding model"
-        size: "274 MB"
+        description: "EmbeddingGemma 300M — finds documents and memories in 100+ languages"
+        size: "622 MB"
 
   apple_medium:
     description: "16 GB unified memory — Apple Silicon (M1/M2/M3/M4 Pro or base)"
@@ -389,11 +389,11 @@ profiles:
         description: "Moondream 1.8B — lightweight vision model for Apple Silicon"
         size: "1.7 GB"
 
-      - id: nomic-embed-text:v1.5
+      - id: embeddinggemma:300m
         type: embedding
         role: default_embedding
-        description: "Nomic Embed Text — high-performing open embedding model"
-        size: "274 MB"
+        description: "EmbeddingGemma 300M — finds documents and memories in 100+ languages"
+        size: "622 MB"
 
   apple_large:
     description: "32 GB unified memory — Apple Silicon (M1/M2/M3/M4 Pro or Max)"
@@ -433,11 +433,11 @@ profiles:
         description: "LLaVA 13B — multimodal model with strong visual understanding"
         size: "8 GB"
 
-      - id: nomic-embed-text:v1.5
+      - id: embeddinggemma:300m
         type: embedding
         role: default_embedding
-        description: "Nomic Embed Text — high-performing open embedding model"
-        size: "274 MB"
+        description: "EmbeddingGemma 300M — finds documents and memories in 100+ languages"
+        size: "622 MB"
 
   apple_xlarge:
     description: "48-64+ GB unified memory — Apple Silicon (M1/M2/M3/M4 Max or Ultra)"
@@ -477,11 +477,11 @@ profiles:
         description: "LLaVA 34B — large multimodal model for comprehensive visual understanding"
         size: "20 GB"
 
-      - id: nomic-embed-text:v1.5
+      - id: embeddinggemma:300m
         type: embedding
         role: default_embedding
-        description: "Nomic Embed Text — high-performing open embedding model"
-        size: "274 MB"
+        description: "EmbeddingGemma 300M — finds documents and memories in 100+ languages"
+        size: "622 MB"
 
 # ── Voice models (ASR + TTS) ──────────────────────────────────────────────
 # Same single-source-of-truth file as the Ollama models above: ASR/TTS

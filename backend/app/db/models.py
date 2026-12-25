@@ -20,7 +20,7 @@ from sqlalchemy import (
 )
 from sqlalchemy import JSON
 from sqlalchemy.dialects.postgresql import UUID, JSONB
-from sqlalchemy.orm import DeclarativeBase, deferred, relationship
+from sqlalchemy.orm import DeclarativeBase, deferred, relationship, validates
 
 from app.services.retrieval.words import Stems
 
@@ -384,6 +384,8 @@ class Conversation(Base):
     # See migration: add_conversation_summary_embedding.
     summary = Column(Text, nullable=True)
     summary_embedding = Column(Vector(768), nullable=True)
+    # The vector of the next embedding model, until all are ready. See reembedding.
+    summary_embedding_next = deferred(Column(Vector(768), nullable=True))
     summary_at = Column(DateTime, nullable=True)
 
     # A conversation may use one persistent workspace. The sandbox itself
@@ -402,6 +404,11 @@ class Conversation(Base):
         foreign_keys="Message.conversation_id",
     )
     sandbox = relationship("Sandbox", back_populates="conversations")
+
+    @validates("summary")
+    def _forget_next_vector(self, key, value):
+        self.summary_embedding_next = None  # it was made from the old text
+        return value
 
 
 class Sandbox(Base):
@@ -765,6 +772,8 @@ class DocumentChunk(Base):
 
     # 768-dim to match nomic-embed-text (same as memories.embedding).
     embedding = Column(Vector(768), nullable=True)
+    # The vector of the next embedding model, until all are ready. See reembedding.
+    embedding_next = deferred(Column(Vector(768), nullable=True))
 
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -790,11 +799,18 @@ class Memory(Base):
     # 768-dim to match nomic-embed-text (see migration a8f3c2e1b7d4).
     # Populated by app.services.retrieval.embeddings.get_embedding() on insert/update.
     embedding = Column(Vector(768), nullable=True)
+    # The vector of the next embedding model, until all are ready. See reembedding.
+    embedding_next = deferred(Column(Vector(768), nullable=True))
     # GENERATED ALWAYS AS (to_tsvector('simple', text)) STORED — managed by
     # PostgreSQL, used for BM25 keyword ranking in hybrid retrieval.
     # Not mapped as a Python-side column to avoid ORM write attempts.
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    @validates("text")
+    def _forget_next_vector(self, key, value):
+        self.embedding_next = None  # it was made from the old text
+        return value
 
 
 class AppState(Base):

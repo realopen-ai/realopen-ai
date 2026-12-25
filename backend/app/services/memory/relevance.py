@@ -1,6 +1,7 @@
 """Conservative relevance gates for automatic context, not explicit searches."""
 
 from app.services.memory.store import content_tokens
+from app.services.retrieval.embeddings import kind
 
 # Request boilerplate is not a reason to retrieve an unrelated old task.
 _REQUEST_WORDS = frozenset(
@@ -45,4 +46,4 @@ def relevant_context(query, text, score=0.0):
         return False
     # Require topical overlap for weak embedding matches; permit strong
     # semantic matches (including paraphrases and cross-language retrieval).
-    return bool(topics & content_tokens(text)) or score >= 0.8
+    return bool(topics & content_tokens(text)) or score >= kind().certain

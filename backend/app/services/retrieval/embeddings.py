@@ -3,11 +3,10 @@ Embedding service for the memory + RAG systems.
 
 Two-tier embedding strategy:
 
-  Lane 1 (primary): Ollama HTTP /api/embeddings with nomic-embed-text:v1.5
-                    (768-dim). Configured via profiles.yml role
-                    ``default_embedding``. Always tried first because it
-                    shares the same model the stored vectors were built
-                    with — dimensionally consistent by construction.
+  Lane 1 (primary): Ollama HTTP /api/embeddings with the model that the
+                    stored vectors were made with (768-dim). When the
+                    ``default_embedding`` of profiles.yml is another one,
+                    ``reembedding`` moves the stored vectors to it first.
 
   Lane 2 (fallback): Local FastEmbed ONNX model (default:
                       ``sentence-transformers/all-MiniLM-L6-v2``, 384-dim).
@@ -57,6 +56,7 @@ import hashlib
 import logging
 import os
 from collections import OrderedDict
+from dataclasses import dataclass
 from typing import List, Optional
 
 import httpx
@@ -64,6 +64,33 @@ import httpx
 from app.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Kind:
+    """What a family of embedding models expects, and how alike its vectors are."""
+
+    # Written before a text that is saved, and before a question about it.
+    text: str = ""
+    question: str = ""
+    # From this similarity on, a chat summary belongs to a question.
+    related: float = 0.65
+    # From this one on, a memory does even when they share no word.
+    certain: float = 0.8
+
+
+# EmbeddingGemma: chats about the subject of a question scored 0.35 to 0.65, and
+# others 0.26 at most, in English, French and Arabic.
+_KINDS = {
+    "embeddinggemma": Kind(
+        "title: none | text: ", "task: search result | query: ", related=0.3, certain=0.4
+    )
+}
+
+
+def kind(model: Optional[str] = None) -> Kind:
+    name = (model or get_embedding_model()).split("/")[-1].split(":")[0]
+    return _KINDS.get(name, Kind())
 
 # ── Singleton state (lazy-init) ──────────────────────────────────────
 _resolved_model: Optional[str] = None
@@ -145,6 +172,15 @@ def _cache_put(text: str, embedding: List[float]) -> None:
     _embedding_cache.move_to_end(key)
     while len(_embedding_cache) > _EMBEDDING_CACHE_MAX:
         _embedding_cache.popitem(last=False)
+
+
+def use_model(model: str) -> None:
+    """Embed with *model* from now on: the one the saved vectors were made with."""
+    global _resolved_model
+    _ensure_resolved()
+    if model != _resolved_model:
+        _resolved_model = model
+        clear_embedding_cache()
 
 
 def clear_embedding_cache() -> int:
@@ -260,8 +296,21 @@ async def _try_fastembed(text: str) -> Optional[List[float]]:
     return None
 
 
-async def get_embedding(text: str) -> Optional[List[float]]:
-    """Generate an embedding for a single text.
+async def embed_with(model: str, texts: List[str]) -> List[Optional[List[float]]]:
+    """Vectors of texts made with another model than the current one."""
+    _ensure_resolved()
+    prefix = kind(model).text
+    async with httpx.AsyncClient(timeout=120.0) as client:
+        response = await client.post(
+            f"{_ollama_url}/api/embed",
+            json={"model": model, "input": [prefix + text for text in texts]},
+        )
+        response.raise_for_status()
+        return response.json()["embeddings"]
+
+
+async def get_embedding(text: str, question: bool = False) -> Optional[List[float]]:
+    """Generate an embedding for a single text, or for a *question* about saved texts.
 
     Returns None on any failure (network, HTTP, JSON parse, empty response).
     Callers MUST handle None — typically by storing NULL in the embedding
@@ -276,6 +325,8 @@ async def get_embedding(text: str) -> Optional[List[float]]:
     """
     if not text or not text.strip():
         return None
+
+    text = (kind().question if question else kind().text) + text
 
     # 1. Cache check
     cached = _cache_get(text)
@@ -357,7 +408,7 @@ async def get_embeddings(texts: List[str]) -> List[Optional[List[float]]]:
     miss_texts: List[str] = []
 
     for i, t in enumerate(texts):
-        cached = _cache_get(t) if t and t.strip() else None
+        cached = _cache_get(kind().text + t) if t and t.strip() else None
         if cached is not None:
             results[i] = cached
         else:
