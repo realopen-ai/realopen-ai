@@ -23,6 +23,8 @@ TOO_LARGE = "Documents can be up to 500 MB"
 TOO_LONG = "PDFs can have up to 3000 pages"
 # A long scanned book takes minutes to read. Two pages are read at a time.
 OCR_SECONDS = 60 * 60
+# From this many pages on, a scan is first searched with the text it came with.
+DRAFT_PAGES = 40
 _FEW_CHARACTERS = 30
 _CAPTION_CHARACTERS = 400
 UNREAD = "[This scanned page could not be read.]"
@@ -93,9 +95,18 @@ def _with_recognized(text: str, recognized: ocr.OCRResult) -> str | None:
 
 
 async def extract(
-    buf: bytes, filename: str, language=None, progress=None, ocr_seconds: float | None = None
+    buf: bytes,
+    filename: str,
+    language=None,
+    progress=None,
+    ocr_seconds: float | None = None,
+    draft: bool = False,
 ):
-    """Read a file. *progress* receives "3/40" for each scanned page."""
+    """Read a file. *progress* receives "3/40" for each scanned page.
+
+    With *draft*, the pages of a long scan that came with text are not read
+    again. The snapshot then says "draft", and the caller reads them later.
+    """
     language = (
         language
         or os.environ.get("REALOPEN_OCR_LANGUAGE")
@@ -143,6 +154,9 @@ async def extract(
             await asyncio.to_thread(check_pages)
         except fitz.FileDataError as error:
             raise UnreadableFile(DAMAGED) from error
+    draft = draft and len(scans) >= DRAFT_PAGES
+    if draft:
+        scans.clear()
     result = await extract_content_async(buf, filename)
     methods, warnings, words = {}, [], {}
     if has_images and len(result.pages) > MAX_PICTURE_PAGES:
@@ -275,6 +289,7 @@ async def extract(
         "sections": sections,
         "warnings": warnings,
         "schema_version": 1,
+        "draft": draft,
         "images": [
             {"index": index + 1, "page": image.page_number, "format": image.format_hint}
             for index, image in enumerate(result.images)

@@ -946,6 +946,8 @@ def resolve_document_path(relative_path: str) -> Path:
 # Stored as the error of a "ready" document: its text is saved, but search
 # cannot find it because the embedding model did not answer.
 NOT_SEARCHABLE = "embedding_unavailable"
+# Searchable with the text a scan came with, while its pages are read again.
+IMPROVING = "improving_text"
 
 
 INTERRUPTED = "Processing was interrupted. Re-index this document to finish."
@@ -960,6 +962,48 @@ async def recover_interrupted_documents() -> None:
             .values(digestion_status="failed", digestion_error=INTERRUPTED)
         )
         await db.commit()
+
+
+class Superseded(Exception):
+    """The document was deleted or changed while its scan was read again."""
+
+
+_improving: set[asyncio.Task] = set()
+_one_at_a_time = asyncio.Lock()
+
+
+def improve_in_background(doc_id: uuid.UUID) -> None:
+    """Read the pages of a scan again, then replace the text it came with."""
+    task = asyncio.create_task(_improve(doc_id))
+    _improving.add(task)
+    task.add_done_callback(_improving.discard)
+
+
+async def _improve(doc_id: uuid.UUID) -> None:
+    async with _one_at_a_time:
+        try:
+            async with async_session_factory() as db:
+                doc = await get_document(db, doc_id)
+                if doc is None or doc.digestion_error != IMPROVING:
+                    return  # deleted, or indexed again by the user
+                await reindex_document(db, doc_id, improving=True)
+        except Superseded:
+            pass
+        except Exception as error:
+            # The document stays searchable as it was.
+            logger.warning("The scan %s could not be read again: %s", doc_id, error)
+
+
+async def resume_improvements() -> None:
+    """Go on with the scans that were being read when the app was closed."""
+    async with async_session_factory() as db:
+        found = await db.scalars(
+            select(Document.id)
+            .where(Document.digestion_status == "ready", Document.digestion_error == IMPROVING)
+            .order_by(Document.created_at)
+        )
+        for doc_id in found.all():
+            improve_in_background(doc_id)
 
 
 async def flag_unsearchable_documents() -> None:
@@ -999,6 +1043,7 @@ async def digest_document(
     message_id: Optional[uuid.UUID] = None,
     progress: ProgressCallback = _noop_progress,
     reuse_doc_id: Optional[uuid.UUID] = None,
+    improving: bool = False,
 ) -> Document:
     """Digest an uploaded file into searchable chunks.
 
@@ -1219,6 +1264,7 @@ async def digest_document(
                     details=f"Reading scanned page {count}",
                 )
             ),
+            draft=reuse_doc_id is None,
         )
         try:
             await asyncio.to_thread(
@@ -1389,9 +1435,13 @@ async def digest_document(
             # Old and new chunks change places together, or not at all.
             async with async_session_factory() as db_swap:
                 # Two runs for the same document must not both add their chunks.
-                await db_swap.execute(
-                    select(Document.id).where(Document.id == doc_id).with_for_update()
+                state = await db_swap.execute(
+                    select(Document.digestion_error)
+                    .where(Document.id == doc_id)
+                    .with_for_update()
                 )
+                if improving and state.scalar_one_or_none() != IMPROVING:
+                    raise Superseded
                 await db_swap.execute(
                     delete(DocumentChunk).where(DocumentChunk.document_id == doc_id)
                 )
@@ -1430,6 +1480,10 @@ async def digest_document(
             time.time() - t1,
         )
 
+        remark = NOT_SEARCHABLE if missing > few_missing else None
+        if remark is None and snapshot.get("draft"):
+            remark = IMPROVING
+
         # ── 7. Update document row with final stats (fresh session) ────
         async with async_session_factory() as db3:
             stmt = (
@@ -1440,7 +1494,7 @@ async def digest_document(
                     total_chunks=len(all_chunks),
                     total_images=len(image_chunks),
                     digestion_status="ready",
-                    digestion_error=NOT_SEARCHABLE if missing > few_missing else None,
+                    digestion_error=remark,
                 )
             )
             await db3.execute(stmt)
@@ -1454,6 +1508,9 @@ async def digest_document(
             if doc is None:
                 # Shouldn't happen, but be defensive
                 raise RuntimeError(f"Document {doc_id} vanished after digestion")
+
+        if remark == IMPROVING:
+            improve_in_background(doc_id)
 
         progress(
             DigestProgress(
@@ -1481,6 +1538,8 @@ async def digest_document(
         )
         return doc
 
+    except Superseded:
+        raise  # whoever changed the document has the last word
     except Exception as e:
         _log(
             "digest_document FAILED  filename=%s  doc_id=%s  error=%s  after %.2fs",
@@ -1506,7 +1565,9 @@ async def digest_document(
                 }
                 if old_embedded:
                     values = {"digestion_status": "ready", "digestion_error": None}
-                stmt = Document.__table__.update().where(Document.id == doc_id).values(**values)
+                stmt = update(Document).where(Document.id == doc_id).values(**values)
+                if improving:
+                    stmt = stmt.where(Document.digestion_error == IMPROVING)
                 await db_err.execute(stmt)
                 await db_err.commit()
             _log("digest: marked doc %s as %s", doc_id, values["digestion_status"])
@@ -2131,6 +2192,7 @@ async def reindex_document(
     db: AsyncSession,
     doc_id: uuid.UUID,
     progress: ProgressCallback = _noop_progress,
+    improving: bool = False,
 ) -> Document:
     """Re-digest an existing document in place (same ID, same scope).
 
@@ -2160,6 +2222,7 @@ async def reindex_document(
         conversation_id=doc.conversation_id if scope == "private" else None,
         progress=progress,
         reuse_doc_id=doc_id,
+        improving=improving,
     )
 
 
