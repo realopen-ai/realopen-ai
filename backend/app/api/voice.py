@@ -53,6 +53,18 @@ class ReadAloudRequest(BaseModel):
     voice: str | None = Field(default=None, min_length=1, max_length=160)
 
 
+class ReadingRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=400000)
+
+
+@router.post("/voice/speech/parts")
+def reading_parts(request: ReadingRequest):
+    """Prepare an answer for reading: no Markdown, in parts of a few sentences."""
+    from app.voice.tts.chunker import split_for_reading
+
+    return {"parts": split_for_reading(request.text)}
+
+
 @router.post("/voice/speech")
 async def read_aloud(request: ReadAloudRequest):
     """Render message audio with the voice-call provider and saved voice."""

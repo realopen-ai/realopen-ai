@@ -153,40 +153,57 @@ class SentenceChunker:
         return [chunk] if chunk else []
 
 
+def split_for_reading(text: str, min_chars: int = 300, max_chars: int = 1200) -> List[str]:
+    """Split a finished answer into clean parts that can be spoken one by one."""
+    # An answer that is nothing but code is still read when the user asks for it.
+    spoken = clean_for_tts(text) or (text or "").strip()
+    chunker = SentenceChunker(min_chars, max_chars, flush_ms=86_400_000)
+    parts: List[str] = []
+    for word in spoken.split():
+        parts.extend(chunker.feed(word + " "))
+    return parts + chunker.flush()
+
+
 # ── Markdown / code noise stripping ──────────────────────────────────
+
+# The patterns for whole lines expect single spaces and no indentation.
+# No pattern may scan the same text from several starting points: whole answers
+# are cleaned at once, and that would take minutes on some of them.
 
 # Fenced code blocks (``` or ~~~), possibly with a language tag.
 _RE_FENCE = re.compile(r"```[\s\S]*?```|~~~[\s\S]*?~~~")
+_LINK = r"\[([^\[\]]*)\]\([^()]*(?:\([^()]*\)[^()]*)*\)"
 # Images before links (so ![alt](url) isn't half-processed).
-_RE_IMAGE = re.compile(r"!\[([^\]]*)\]\([^)]*\)")
+_RE_IMAGE = re.compile("!" + _LINK)
 # Links: [text](url) → text
-_RE_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+_RE_LINK = re.compile(_LINK)
 # Inline code: `code` (and double-backtick variant)
 _RE_INLINE_CODE = re.compile(r"``([^`]+)``|`([^`]+)`")
-# ATX headers: ## Title → Title
 # The line between the header and the rows of a table.
-_RE_TABLE_RULE = re.compile(r"^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(?:\|[ \t:-]*)+$", re.MULTILINE)
-_RE_TABLE_ROW = re.compile(r"^[ \t]*\|(.+)\|[ \t]*$", re.MULTILINE)
+_RE_TABLE_RULE = re.compile(r"^\|? ?:?-{2,}:? ?(?:\|[ :-]*)+$", re.MULTILINE)
+_RE_TABLE_ROW = re.compile(r"^\|(.+)\|$", re.MULTILINE)
 # A title, list item or table row is spoken as a sentence of its own.
 _RE_OPEN_LINE = re.compile(
-    r"^([ \t]{0,3}#{1,6}[ \t].*?|[ \t]*(?:[-*+•]|\d+[.)])[ \t].*?|[ \t]*\|.*?)"
-    r"(?<![.!?…;:,؟؛،])[ \t]*$(?=\n)",
-    re.MULTILINE,
+    r"^((?:#{1,6} |[-*+•] |\d+[.)] |\|).*)(?<![.!?…;:,؟؛،])$(?=\n)", re.MULTILINE
 )
-_RE_HEADER = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]+", re.MULTILINE)
+# ATX headers: ## Title → Title
+_RE_HEADER = re.compile(r"^#{1,6} ", re.MULTILINE)
 # Emphasis / strong / strikethrough markers
 # A mark touches the text it styles: "5 * 3 * 2" and "snake_case_name" have none.
-_RE_STRONG = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*|(?<!\w)__(?=\S)(.+?)(?<=\S)__(?!\w)")
+_RE_STRONG = re.compile(
+    r"\*\*(?=\S)(\*?[^*\n]+(?:\*[^*\n]+)*)(?<=\S)\*\*"
+    r"|(?<!\w)__(?=\S)(_?[^_\n]+(?:_[^_\n]+)*)(?<=\S)__(?!\w)"
+)
 _RE_EMPH = re.compile(r"\*(?=\S)([^*\n]+)(?<=\S)\*|(?<!\w)_(?=\S)([^_\n]+)(?<=\S)_(?!\w)")
-_RE_STRIKE = re.compile(r"~~(.*?)~~")
+_RE_STRIKE = re.compile(r"~~([^~\n]*)~~")
 # Bullet markers (- * + •) and ordered list markers (1. / 1))
-_RE_BULLET = re.compile(r"^[ \t]*(?:[-*+•]|\d+[.)])[ \t]+", re.MULTILINE)
+_RE_BULLET = re.compile(r"^(?:[-*+•]|\d+[.)]) ", re.MULTILINE)
 # Blockquotes
-_RE_QUOTE = re.compile(r"^[ \t]*>[ \t]?", re.MULTILINE)
+_RE_QUOTE = re.compile(r"^(?:> ?)+", re.MULTILINE)
 # Horizontal rules (--- *** ___)
-_RE_HRULE = re.compile(r"^[ \t]*(?:[-*_][ \t]*){3,}$", re.MULTILINE)
+_RE_HRULE = re.compile(r"^(?:[-*_] ?){3,}$", re.MULTILINE)
 # Footnote-style markers [^1]
-_RE_FOOTNOTE = re.compile(r"\[\^[^\]]*\]")
+_RE_FOOTNOTE = re.compile(r"\[\^[^\[\]]*\]")
 
 
 def _spoken_row(match: re.Match) -> str:
@@ -209,6 +226,8 @@ def clean_for_tts(text: str) -> str:
     out = _RE_LINK.sub(r"\1", out)
     out = _RE_INLINE_CODE.sub(r"\1\2", out)
     out = _RE_FOOTNOTE.sub(" ", out)
+    out = "\n".join(" ".join(line.split()) for line in out.split("\n"))
+    out = _RE_QUOTE.sub("", out)
     out = _RE_HRULE.sub(" ", out)
     out = _RE_TABLE_RULE.sub("", out)
     out = _RE_TABLE_ROW.sub(_spoken_row, out)
@@ -218,8 +237,4 @@ def clean_for_tts(text: str) -> str:
     out = _RE_EMPH.sub(r"\1\2", out)
     out = _RE_STRIKE.sub(r"\1", out)
     out = _RE_BULLET.sub("", out)
-    out = _RE_QUOTE.sub("", out)
-    # Collapse runs of whitespace (keep single newlines → single spaces).
-    out = re.sub(r"[ \t]+", " ", out)
-    out = re.sub(r"\s*\n\s*", " ", out)
-    return out.strip()
+    return " ".join(out.split())

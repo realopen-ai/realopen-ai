@@ -66,3 +66,22 @@ def test_disabled_and_empty_text(speech, monkeypatch):
     assert client.post("/api/voice/speech", json={"text": "x" * 20001}).status_code == 422
     monkeypatch.setattr(voice.settings, "VOICE_ENABLED", False)
     assert client.post("/api/voice/speech", json={"text": "Hello"}).status_code == 503
+
+
+def test_long_answers_are_cleaned_and_split_without_losing_words(speech):
+    client, _, _ = speech
+    sentence = "The **total** for [March](https://example.com) was 3.14 million euros. "
+    text = "# Results\n\n" + sentence * 400 + "\n\n```python\nprint(1)\n```\n" + "word " * 900
+    parts = client.post("/api/voice/speech/parts", json={"text": text}).json()["parts"]
+    assert len(parts) > 10 and max(map(len, parts)) <= 1200
+    spoken = " ".join(parts)
+    assert spoken.count("The total for March was 3.14 million euros.") == 400
+    assert spoken.count("word") == 900 and spoken.startswith("Results")
+    assert not any(mark in spoken for mark in ("#", "**", "https", "print"))
+
+
+def test_short_and_code_only_answers_stay_whole(speech):
+    client, _, _ = speech
+    for text, expected in [("Hello", ["Hello"]), ("```\nls -l\n```", ["``` ls -l ```"]), (" ", [])]:
+        response = client.post("/api/voice/speech/parts", json={"text": text})
+        assert response.json() == {"parts": expected}
