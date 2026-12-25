@@ -23,6 +23,7 @@ from app.agent.tools.config_base import (
     ConfigField,
     ToolConfigDefinition,
 )
+from app.config import settings
 from app.services.sandbox.commands import persist_general_code_command
 
 logger = logging.getLogger(__name__)
@@ -39,6 +40,24 @@ MAX_OUTPUT_BYTES = 1_000_000
 _ENVIRONMENT = {"PATH", "HOME", "USER", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "VIRTUAL_ENV"}
 
 
+# In the home folder: keys, sign-ins, shell history and browser data.
+_PRIVATE_HOME = (
+    ".ssh .aws .azure .gnupg .kube .docker .netrc .git-credentials .npmrc .pypirc .claude .codex "
+    ".config/gh .config/gcloud .config/google-chrome .config/chromium .mozilla .local/share/keyrings "
+    ".zsh_history .bash_history .python_history .ollama/id_ed25519 "
+    "Library/Keychains Library/Cookies Library/Mail Library/Messages Library/Safari"
+).split() + ["Library/Application Support"]
+
+
+def _private_paths() -> list[str]:
+    """The app's own files, with chats, keys and settings, and those of the user."""
+    backend = Path(__file__).resolve().parents[3]
+    paths = [backend, settings.get_data_dir(), *(Path.home() / name for name in _PRIVATE_HOME)]
+    if (backend.parent / "profiles.yml").is_file():  # not "/" in the Docker image
+        paths.append(backend.parent)
+    return [str(path) for path in paths]
+
+
 async def _collect(stream: asyncio.StreamReader, kept: bytearray) -> None:
     while chunk := await stream.read(65536):
         kept.extend(chunk[: MAX_OUTPUT_BYTES - len(kept)])
@@ -52,7 +71,9 @@ def _text(kept: bytearray) -> str:
 async def _run_script(path: str, timeout_s: int) -> tuple[str, str, int]:
     process = await asyncio.create_subprocess_exec(
         "python3",
+        str(Path(__file__).with_name("code_guard.py")),
         path,
+        *_private_paths(),
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
