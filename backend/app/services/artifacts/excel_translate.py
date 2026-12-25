@@ -93,6 +93,16 @@ class _Translator:
 
         return _SHEET_REF_RE.sub(sheet, _STRING_RE.sub(literal, text))
 
+    def file_month(self, start: str):
+        # Full names after short ones ("Dec"), so that the full ones are kept.
+        names = sorted(MONTHS, key=len)
+        months = {name[:3].lower(): MONTHS[name][self.index] for name in names}
+        return lambda match: f"{start}_{months[match[1]]}"
+
+    def month(self, text: str) -> str:
+        month = _MONTH_RE.fullmatch(text)
+        return f"{MONTHS[month[1]][self.index]} {month[2]}" if month else text
+
     def text(self, text: str) -> str:
         if text in self.choices:
             return self.choices[text][self.index]
@@ -104,13 +114,14 @@ class _Translator:
         day = _DAY_RE.fullmatch(text)
         if day:
             return f"{DAYS[day[1]][self.index]} {day[2]} {MONTHS[day[3]][self.index]}"
-        month = _MONTH_RE.fullmatch(text)
-        if month:
-            return f"{MONTHS[month[1]][self.index]} {month[2]}"
+        if _MONTH_RE.fullmatch(text):
+            return self.month(text)
         for pattern, pair in VARIABLE_LABELS:
             match = re.fullmatch(pattern, text)
             if match:
-                return match.expand(pair[self.index])
+                # Unlike expand(), this also translates "December 2026".
+                parts = [self.month(part or "") for part in match.groups()]
+                return re.sub(r"\\(\d)", lambda ref: parts[int(ref[1]) - 1], pair[self.index])
         for start, end, pair in NOTES:
             first = text.find(start)
             last = text.find(end, first) if first >= 0 else -1
@@ -128,7 +139,16 @@ class _Translator:
         if key == "filename":
             if not self.french:
                 return value
-            return FILENAMES.get(value) or re.sub(r"^invoice_", "facture_", value)
+            name = FILENAMES.get(value) or re.sub(r"^invoice_", "facture_", value)
+            name = re.sub(r"^leave_tracker_", "suivi_des_conges_", name)
+            name = re.sub(r"^habit_tracker_([a-z]{3})", self.file_month("suivi_des_habitudes"), name)
+            name = re.sub(r"^meal_planner_", "menu_de_la_semaine_", name)
+            name = re.sub(r"^content_calendar_([a-z]{3})", self.file_month("calendrier_editorial"), name)
+            name = re.sub(r"^(.+)_gradebook\.xlsx$", r"notes_\1.xlsx", name)
+            name = re.sub(r"^(.+)_survey_results\.xlsx$", r"resultats_\1.xlsx", name)
+            name = re.sub(r"^(.+)_trip\.xlsx$", r"voyage_\1.xlsx", name)
+            name = re.sub(r"_event_plan\.xlsx$", "_evenement.xlsx", name)
+            return re.sub(r"_?expense_split\.xlsx$", "_depenses_partagees.xlsx", name).lstrip("_")
         if key in _FORMULA_KEYS or _FORMULA_RE.match(value):
             return self.formula(value)
         return self.text(value)
@@ -165,6 +185,18 @@ def english_choices(value: Any) -> Any:
     }
 
 
+_CATEGORY_KEYS = {"category", "categories", "location", "locations", "type"}
+
+
+def _known_category(text: str, language: str, request: str) -> str:
+    name = text.strip()
+    known = CATEGORIES.get(name.casefold())
+    if not known or re.search(rf"\b{re.escape(name)}\b", request, re.IGNORECASE):
+        return text
+    word = known[_LANGUAGES[language]]
+    return word[0].upper() + word[1:] if name[0].isupper() else word
+
+
 def translate_categories(value: Any, language: str, request: str) -> Any:
     """Params with common English categories translated, unless the user wrote them."""
     if language not in _LANGUAGES:
@@ -173,16 +205,17 @@ def translate_categories(value: Any, language: str, request: str) -> Any:
         return [translate_categories(item, language, request) for item in value]
     if not isinstance(value, dict):
         return value
-    result = {}
-    for key, item in value.items():
-        if key == "category" and isinstance(item, str):
-            name = item.strip()
-            known = CATEGORIES.get(name.casefold())
-            if known and not re.search(rf"\b{re.escape(name)}\b", request, re.IGNORECASE):
-                word = known[_LANGUAGES[language]]
-                item = word[0].upper() + word[1:] if name[0].isupper() else word
-        result[key] = translate_categories(item, language, request)
-    return result
+    return {
+        key: _known_category(item, language, request)
+        if key in _CATEGORY_KEYS and isinstance(item, str)
+        else [
+            _known_category(name, language, request) if isinstance(name, str) else name
+            for name in item
+        ]
+        if key in _CATEGORY_KEYS and isinstance(item, list)
+        else translate_categories(item, language, request)
+        for key, item in value.items()
+    }
 
 
 def translate_template(spec: dict, pattern: str, language: str, params: dict) -> dict:

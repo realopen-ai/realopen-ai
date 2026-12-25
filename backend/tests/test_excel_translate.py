@@ -2,6 +2,7 @@
 
 import json
 import re
+from datetime import date
 
 import pytest
 from openpyxl import load_workbook
@@ -32,6 +33,24 @@ TRIP = [
 ]
 # "~" marks the user's own words, which must stay as they are.
 CASES = [
+    ("gradebook", {"class_name": "~k", "assessments": [{"name": "~x", "category": "Homework", "max_score": 20}, {"name": "~w", "category": "~z", "max_score": 100}], "students": [{"name": "~a", "scores": [15, 80]}, {"name": "~b", "scores": [8, None]}], "weights": {"Homework": 0.4, "~z": 0.6}, "notes": "~n"}),
+    ("gradebook", {"assessments": [{"name": "~x"}], "students": [{"name": "~a", "scores": [15]}]}),
+    ("equipment_maintenance", {"equipment": [{"name": "~a", "location": "~l", "last_service": "2030-01-05", "interval_days": 90, "responsible": "~r"}, {"name": "~b"}], "service_log": [{"date": "2030-01-05", "equipment": "~a", "type": "~t", "cost": 20, "notes": "~m"}], "currency": "EUR", "notes": "~n"}),
+    ("equipment_maintenance", {"equipment": [{"name": "~a"}]}),
+    (
+        "equipment_maintenance",
+        {"equipment": [{"name": "~a"}], "service_log": [{"equipment": "~a", "cost": 5}]},
+    ),
+    ("portfolio", {"portfolio_name": "~w", "currency": "EUR", "holdings": [{"symbol": "~a", "name": "~b", "quantity": 10, "average_cost": 20, "current_price": 25}, {"symbol": "~c", "quantity": 5, "average_cost": 20, "current_price": 15}], "notes": "~n"}),
+    ("portfolio", {"transactions": [{"date": "2030-01-05", "type": "buy", "symbol": "~a", "quantity": 10, "price": 20}, {"date": "2030-01-09", "type": "sell", "symbol": "~a", "quantity": 3, "price": 22}]}),
+    ("survey_results", {"survey_name": "~s", "questions": [{"question": "~q", "type": "rating", "responses": {"Agree": 5, "Neutral": 2}}, {"question": "~r", "type": "choice", "options": ["~o", "~u"], "responses": {"~o": 3, "~u": 4}}, {"question": "~v", "type": "yesno", "responses": {"Yes": 3, "No": 4}}], "notes": "~n"}),
+    ("survey_results", {"questions": [{"question": "~q", "type": "yesno", "responses": {"Yes": 3}}]}),
+    ("survey_results", {"questions": [{"question": "~0", "type": "yesno", "responses": {"Yes": 1}}, {"question": "~1", "type": "yesno", "responses": {"Yes": 1}}, {"question": "~2", "type": "yesno", "responses": {"Yes": 1}}, {"question": "~3", "type": "yesno", "responses": {"Yes": 1}}, {"question": "~4", "type": "yesno", "responses": {"Yes": 1}}, {"question": "~5", "type": "yesno", "responses": {"Yes": 1}}, {"question": "~6", "type": "yesno", "responses": {"Yes": 1}}]}),
+    ("content_calendar", {}),
+    ("content_calendar", {"month_start": "2030-01-01", "posts": [{"date": "2030-01-05", "title": "~a", "platform": "~p", "status": "Published", "topic": "~t"}, {"date": "2030-01-06", "title": "~b", "platform": "~q"}], "notes": "~n"}),
+    ("workout_log", {}),
+    ("workout_log", {"log_name": "~l", "sessions": [{"date": "2030-01-05", "exercise": "~a", "sets": 3, "reps": 8, "weight": 50}, {"date": "2030-01-07", "exercise": "~a", "sets": 3, "reps": 8, "weight": 55}, {"date": "2030-01-07", "exercise": "~b", "sets": 3, "reps": 8, "weight": 20}], "notes": "~n"}),
+    ("workout_log", {"sessions": [{"date": "2030-01-05", "exercise": "~a", "sets": 3, "reps": 8, "weight": 50}]}),
     ("amortization", LOAN),
     ("break_even", UNIT),
     ("break_even", {**UNIT, "product_name": "~p", "target_profit": 500}),
@@ -181,6 +200,24 @@ CASES = [
             ],
         },
     ),
+    ("travel_planner", {"activities": ["~a"]}),
+    ("travel_planner", {"destination": "~d", "bookings": [{"provider": "~p", "cost": 5}]}),
+    (
+        "travel_planner",
+        {
+            "trip_name": "~t",
+            "destination": "~d",
+            "start_date": "2026-05-01",
+            "end_date": "2026-05-04",
+            "travelers": 2,
+            "notes": "~n",
+            "bookings": [
+                {"type": "~f", "provider": "~p", "cost": 300, "status": "confirmed", "paid": True},
+                {"type": "~h", "cost": 200, "status": "Cancelled", "date": "2026-05-01"},
+            ],
+            "activities": [{"day": 1, "time": "~9", "activity": "~a", "estimated_cost": 40}],
+        },
+    ),
     ("timesheet", {}),
     (
         "timesheet",
@@ -242,6 +279,107 @@ CASES = [
             ]
         },
     ),
+    ("event_planner", {"event_name": "~e", "event_date": "2030-06-20"}),
+    (
+        "event_planner",
+        {
+            "event_name": "~e",
+            "event_date": "2030-06-20",
+            "venue": "~v",
+            "guest_count": 40,
+            "budget_total": 900,
+            "guests": [{"name": "~a", "rsvp": "Yes", "plus_ones": 1}, {"name": "~b"}],
+            "vendors": [
+                {"category": "~c", "name": "~n", "cost": 90, "status": "Confirmed"},
+                {"category": "~c", "name": "~m", "cost": 50, "status": "Cancelled"},
+            ],
+            "tasks": [{"task": "~t", "due_date": "2030-01-15", "owner": "~a", "done": True}],
+        },
+    ),
+    ("inventory", {}),
+    (
+        "inventory",
+        {
+            "inventory_name": "~e",
+            "categories": ["~c"],
+            "locations": ["~l"],
+            "items": [
+                {
+                    "name": "~a",
+                    "category": "~c",
+                    "location": "~l",
+                    "quantity": 1,
+                    "min_stock": 2,
+                    "purchase_price": 30,
+                    "condition": "Good",
+                    "status": "Lent Out",
+                    "lent_to": "~p",
+                },
+                {"name": "~b", "status": "Sold"},
+            ],
+        },
+    ),
+    ("habit_tracker", {}),
+    (
+        "habit_tracker",
+        {
+            "month_start": date.today().replace(day=1).isoformat(),
+            "habits": [{"name": "~a", "target": "weekdays"}, {"name": "~b", "active": False}],
+            "notes": "~n",
+        },
+    ),
+    ("meal_planner", {"week_start": "2030-01-07"}),
+    (
+        "meal_planner",
+        {
+            "week_start": "2030-01-07",
+            "meals": [{"day": "Monday", "meal": "Dinner", "dish": "~a"}],
+            "shopping_list": [
+                {"item": "~b", "quantity": 3, "unit": "pcs", "category": "~c", "have_at_home": 1},
+                {"item": "~d", "quantity": 1, "unit": "kg"},
+            ],
+        },
+    ),
+    ("shift_schedule", {"week_start": "2030-01-07"}),
+    (
+        "shift_schedule",
+        {
+            "team_name": "~e",
+            "week_start": "2030-01-07",
+            "staff": [{"name": "~a", "role": "~r", "mon": "M", "tue": "N", "sun": "O"}],
+        },
+    ),
+    ("leave_tracker", {"year": 2030}),
+    (
+        "leave_tracker",
+        {
+            "year": 2030,
+            "employees": [{"name": "~a", "department": "~d", "annual_leave_days": 20}],
+            "leave_log": [
+                {"employee": "~a", "start": "2030-03-04", "end": "2030-03-06", "status": "Taken"},
+                {"employee": "~a", "type": "Sick", "start": "2030-05-06", "status": "Cancelled"},
+            ],
+        },
+    ),
+    (
+        "expense_split",
+        {
+            "group_name": "~g",
+            "members": ["~a", "~b"],
+            "expenses": [{"description": "~x", "paid_by": "~a", "amount": 9}],
+        },
+    ),
+    (
+        "expense_split",
+        {
+            "group_name": "~g",
+            "members": ["~a", "~b"],
+            "expenses": [
+                {"description": "~x", "paid_by": "~a", "amount": 9, "shares": {"~a": 2, "~b": 1}},
+                {"description": "~y", "paid_by": "~b", "amount": 3},
+            ],
+        },
+    ),
     ("crm_pipeline", {}),
     ("crm_pipeline", {"notes": "~n", "deals": [{"name": "~a", "value": 5, "owner": "~o"}]}),
     (
@@ -275,11 +413,21 @@ SAME = {
     "Budget",
     "Date",
     "Description",
+    "Destination",
     "Source",
     "Total",
+    "Type",
+    "Excellent",
+    "Garage",
+    "Notes",
+    "Code",
+    "Codes",
     "center",
+    "right",
     "mmm yyyy",
     "yyyy-mm-dd",
+    "kg",
+    "ml",
 }
 
 
@@ -299,7 +447,7 @@ def texts(value, key=""):
 
 
 def is_formula(text):
-    return bool(re.match(r"=|AND\(", text))
+    return bool(re.match(r"=|AND\(|\$[A-Z]+\d+=", text))
 
 
 @pytest.mark.parametrize("language", ["fr", "ar"])
@@ -312,7 +460,7 @@ def test_no_english_is_left_and_own_words_are_kept(pattern, params, language):
         if key == "filename" or "~" in text or is_formula(text) or text in SAME:
             continue
         assert text not in before or not re.search("[A-Za-z]{2}", text), text
-        assert not re.search(r"\b(?:the|and|this|each|with)\b", text), text
+        assert not re.search(r"\b(?:the|and|this|each|with|per|sums)\b", text), text
     joined = json.dumps(translated, ensure_ascii=False, default=str)
     for word in set(re.findall("~.", json.dumps(english, ensure_ascii=False, default=str))):
         assert word in joined
@@ -347,6 +495,91 @@ def test_choices_change_in_cells_lists_and_formulas_together():
     assert "Entreprise" in rows[1] and "Company" not in rows[1]
 
 
+@pytest.mark.asyncio
+@pytest.mark.skipif(not libreoffice.is_available(), reason="needs LibreOffice")
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "habit_tracker",
+        "meal_planner",
+        "content_calendar",
+        "workout_log",
+        "gradebook",
+        "equipment_maintenance",
+        "portfolio",
+        "survey_results",
+    ],
+)
+@pytest.mark.parametrize("language", ["fr", "ar"])
+async def test_translated_plans_give_the_same_numbers(
+    tmp_path, monkeypatch, excel_calculation, pattern, language
+):
+    monkeypatch.setattr(excel_recalc, "convert_legacy_document", excel_calculation)
+    today = date.today()
+    params = {
+        "habit_tracker": {"habits": [{"name": "~a"}, {"name": "~b"}]},
+        "meal_planner": {
+            "meals": [{"day": "Friday", "meal": "Lunch", "dish": "~a"}],
+            "shopping_list": [{"item": "~b", "quantity": 3, "unit": "pcs", "have_at_home": 1}],
+        },
+        "content_calendar": {
+            "posts": [
+                {"date": today.isoformat(), "title": "~a", "platform": "~p", "status": "Published"},
+                {"date": today.isoformat(), "title": "~b", "platform": "~p", "status": "Drafting"},
+            ]
+        },
+        "workout_log": {
+            "sessions": [
+                {"date": "2030-01-05", "exercise": "~a", "sets": 3, "reps": 8, "weight": 50},
+                {"date": "2030-01-07", "exercise": "~a", "sets": 2, "reps": 5, "weight": 60},
+            ]
+        },
+        "gradebook": {
+            "assessments": [
+                {"name": "~x", "category": "Homework", "max_score": 20},
+                {"name": "~y", "category": "Exam", "max_score": 20},
+            ],
+            "students": [{"name": "~a", "scores": [15, 12]}, {"name": "~b", "scores": [8, None]}],
+            "weights": {"Homework": 0.4, "Exam": 0.6},
+        },
+        "equipment_maintenance": {
+            "equipment": [{"name": "~a", "last_service": today.isoformat(), "interval_days": 20}],
+            "service_log": [{"equipment": "~a", "type": "Repair", "cost": 25}],
+        },
+        "portfolio": {
+            "transactions": [
+                {"date": "2030-01-05", "type": "buy", "symbol": "~a", "quantity": 9, "price": 20},
+                {"date": "2030-01-09", "type": "sell", "symbol": "~a", "quantity": 3, "price": 22},
+            ]
+        },
+        "survey_results": {
+            "questions": [
+                {"question": "~q", "type": "rating", "responses": {"Agree": 5, "No opinion": 2}},
+                {"question": "~r", "type": "yesno", "responses": {"Yes": 3, "No": 4}},
+            ]
+        },
+    }[pattern]
+    english = spec_of(pattern, params)
+    if pattern == "habit_tracker":
+        for row in english["sheets"][0]["tables"][0]["rows"][: today.day]:
+            row[2] = "✓"
+    numbers = []
+    for spec in (english, translate_template(english, pattern, language, params)):
+        path = tmp_path / f"{len(numbers)}.xlsx"
+        excel_gen._build_xlsx(spec, path)
+        results = await excel_recalc.calculate(path)
+        assert not [cell for cell, value in results.items() if excel_recalc.is_error(value)]
+        sheets = load_workbook(path).sheetnames
+        numbers.append(
+            {
+                (sheets.index(sheet), cell): value
+                for (sheet, cell), value in results.items()
+                if isinstance(value, (int, float))
+            }
+        )
+    assert numbers[0] == numbers[1] and any(numbers[0].values())
+
+
 def test_a_label_used_by_the_user_is_not_translated():
     params = {"income": [{"source": "Deposit", "amount": 10}]}
     spec = translate_template(spec_of("budget", params), "budget", "fr", params)
@@ -376,6 +609,18 @@ async def test_each_french_deal_is_counted_once(
     assert results["Étapes", "B3"] == 11 and results["Étapes", "B4"] == 111
 
 
+@pytest.mark.parametrize(
+    "word,expected",
+    [("publié", "Publié"), ("Programmée", "Programmé"), ("منشور", "Publié"), ("idée", "Idée")],
+)
+def test_post_statuses_match_the_dropdown(word, expected):
+    params = english_choices({"posts": [{"title": "~a", "platform": "~p", "status": word}]})
+    spec = translate_template(spec_of("content_calendar", params), "content_calendar", "fr", params)
+    assert spec["sheets"][0]["tables"][0]["rows"][0][4] == expected
+    formulas = " ".join(text for _, text in texts(spec) if is_formula(text))
+    assert '"Publié"' in formulas and '"Published"' not in formulas
+
+
 def test_a_word_is_only_a_stage_in_the_pipeline():
     params = {"employees": [{"name": "A", "role": "Lead", "salary": 10}]}
     spec = translate_template(spec_of("payroll", params), "payroll", "fr", params)
@@ -386,7 +631,7 @@ def test_other_templates_and_english_requests_stay_as_they_are():
     params = {"target_amount": 900, "monthly_contribution": 300}
     spec = spec_of("savings_goal", params)
     assert translate_template(spec, "savings_goal", "en", params) is spec
-    assert translate_template(spec, "gradebook", "fr", params) is spec
+    assert translate_template(spec, "unknown", "fr", params) is spec
 
 
 @pytest.mark.parametrize(
@@ -426,6 +671,32 @@ def test_request_language(text, language):
         ("جدول لمتابعة الاشتراكات", "subscription_tracker"),
         ("Fais un plan de projet avec 5 tâches", "project_plan"),
         ("Suivi des ventes de ma boutique", "sales_tracker"),
+        ("Un suivi de mes habitudes quotidiennes", "habit_tracker"),
+        ("Un tableau pour les notes de mes élèves", "gradebook"),
+        ("جدول لنقاط ودرجات الطلاب", "gradebook"),
+        ("Un plan d'entretien des machines de l'atelier", "equipment_maintenance"),
+        ("جدول صيانة آلات الورشة", "equipment_maintenance"),
+        ("Suis mon portefeuille d'actions à la bourse", "portfolio"),
+        ("جدول لمتابعة محفظتي من الأسهم", "portfolio"),
+        ("Résume les résultats de notre sondage", "survey_results"),
+        ("لخص نتائج الاستبيان في جدول", "survey_results"),
+        ("Un calendrier éditorial pour mes réseaux sociaux", "content_calendar"),
+        ("جدول لخطة المحتوى على إنستغرام", "content_calendar"),
+        ("Un carnet pour suivre ma musculation", "workout_log"),
+        ("جدول لتسجيل تماريني في النادي", "workout_log"),
+        ("جدول لمتابعة عاداتي اليومية", "habit_tracker"),
+        ("Planifie mes repas de la semaine", "meal_planner"),
+        ("جدول وجبات الأسبوع مع قائمة التسوق", "meal_planner"),
+        ("Inventaire de mes appareils", "inventory"),
+        ("جرد أغراض المنزل", "inventory"),
+        ("Un tableau pour organiser mon mariage", "event_planner"),
+        ("جدول تنظيم حفل زفاف", "event_planner"),
+        ("Planning des équipes de la semaine", "shift_schedule"),
+        ("جدول المناوبات للأسبوع", "shift_schedule"),
+        ("Suivi des congés de mon équipe", "leave_tracker"),
+        ("جدول إجازات الموظفين", "leave_tracker"),
+        ("Partager les dépenses de la colocation", "expense_split"),
+        ("تقسيم المصاريف بين الأصدقاء", "expense_split"),
         ("Un tableau des indicateurs clés du trimestre", "kpi_report"),
         ("جدول مؤشرات الأداء", "kpi_report"),
         ("Un pipeline commercial avec mes affaires", "crm_pipeline"),
@@ -436,6 +707,9 @@ def test_request_language(text, language):
         ("سجل المبيعات الشهرية", "sales_tracker"),
         ("جدول رواتب الموظفين", "payroll"),
         ("جدول مستحقات العملاء", "receivables"),
+        ("Organise mon voyage à Rome dans un tableau", "travel_planner"),
+        ("Un tableau pour nos vacances en Espagne", "travel_planner"),
+        ("جدول لرحلة إلى إسطنبول", "travel_planner"),
     ],
 )
 def test_french_and_arabic_requests_reach_the_templates(request_text, pattern):
@@ -542,12 +816,59 @@ def test_task_statuses_and_progress(status, progress, expected):
     assert (normalized["status"], normalized["progress"]) == expected
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "language,statuses,paid,expected",
+    [
+        (
+            "fr",
+            ["confirmé", "en attente", "annulée"],
+            "oui",
+            ["Confirmé", "En attente", "Annulé", "Oui", "Vol", "voyage_Rome.xlsx"],
+        ),
+        (
+            "ar",
+            ["مؤكد", "قيد الانتظار", "ملغى"],
+            "نعم",
+            ["مؤكد", "قيد الانتظار", "ملغى", "نعم", "طيران", "Rome_trip.xlsx"],
+        ),
+        (
+            "en",
+            ["confirmed", "pending", "canceled"],
+            "yes",
+            ["Confirmed", "Pending", "Cancelled", "Yes", "Flight", "Rome_trip.xlsx"],
+        ),
+    ],
+)
+async def test_booking_statuses_match_the_dropdown(monkeypatch, language, statuses, paid, expected):
+    bookings = [{"type": "Flight", "cost": 90, "status": s, "paid": paid} for s in statuses]
+
+    async def reply(messages, **kwargs):
+        params = {"destination": "Rome", "bookings": bookings}
+        return json.dumps({"pattern": "travel_planner", "params": params})
+
+    monkeypatch.setattr(excel_gen, "_call_llm", reply)
+    spec, _ = await excel_gen._try_pattern_spec("Plan my trip to Rome", "", language=language)
+    sheet = spec["sheets"][2]
+    rows = sheet["tables"][0]["rows"][:3]
+    assert [row[4] for row in rows] == expected[:3]
+    assert sheet["data_validation"][0]["values"] == expected[:3]
+    assert [rule["value"] for rule in sheet["conditional_formats"][0]["rules"]] == expected[:3]
+    assert (rows[0][5], rows[0][0].capitalize()) == (expected[3], expected[4])
+    assert spec["filename"] == expected[5]
+    # The amount already paid is found with the translated word.
+    formulas = [text for _, text in texts(spec["sheets"][0]) if "SUMIF" in text]
+    assert f'"{expected[2]}"' in formulas[0] and f'"<>{expected[3]}"' in formulas[0]
+    assert f'"{expected[3]}"' in formulas[1]
+
+
 def test_every_translated_choice_is_understood():
     """What the app writes in a dropdown is also what it can read back."""
     keys = {"weekly": "cycle", "monthly": "cycle", "quarterly": "cycle", "yearly": "cycle"}
     keys |= {"Active": "status", "Cancelled": "status", "in": "direction", "out": "direction"}
     keys |= {"Completed": "status", "Blocked": "status", "On Hold": "status"}
     keys |= {"Not Started": "status", "Hourly": "basis", "Monthly": "basis"}
+    keys |= {"Confirmed": "status"}
     keys |= {"Personal": "paid_by", "Company": "paid_by", "Yes": "billable", "No": "billable"}
     for choice, key in keys.items():
         for word in CHOICES[choice]:
@@ -555,7 +876,7 @@ def test_every_translated_choice_is_understood():
 
 
 def test_tables_are_complete():
-    assert set(KEYWORDS) == TRANSLATED_PATTERNS <= set(PATTERN_BUILDERS)
+    assert set(KEYWORDS) == TRANSLATED_PATTERNS == set(PATTERN_BUILDERS)
     for table in (CHOICES, LABELS, SHEETS):
         for pair in table.values():
             assert len(pair) == 2 and all(pair)
@@ -605,6 +926,8 @@ def test_only_arabic_sheets_open_from_the_right(tmp_path):
                 ("project_plan", 1),
                 ("sales_tracker", 18),
                 ("payroll", 3000),
+                # 300 booked and 40 of activities: the cancelled 200 do not count.
+                ("travel_planner", 340),
             )
         ),
     ],
@@ -666,3 +989,14 @@ def test_arabic_notes_have_an_arabic_heading(tmp_path):
     values = [str(cell.value) for row in load_workbook(path).worksheets[0] for cell in row]
     assert any(value.startswith("ملاحظات: ") for value in values)
     assert not any("Notes" in value for value in values)
+
+
+def test_items_use_the_translated_default_categories_and_places():
+    items = [{"name": "~a", "category": "Electronics", "location": "Home Office"}]
+    params = translate_categories({"items": items, "categories": ["Tools"]}, "fr", "Inventaire")
+    assert params["categories"] == ["Outils"]
+    assert params["items"][0] == {
+        "name": "~a",
+        "category": "Électronique",
+        "location": "Bureau",
+    }
