@@ -48,6 +48,30 @@ def _sanitize_tsquery(q: str) -> str:
     return " | ".join(f"'{t}'" for t in tokens)
 
 
+def excerpt(content: str | None, query: str, size: int = 500) -> str:
+    """The part of a message that holds most of the searched words."""
+    content = content or ""
+    if len(content) <= size:
+        return content
+    words = {word for word in re.findall(r"\w+", query.lower()) if len(word) >= 2}
+    found = [
+        (match.start(), match[0].lower())
+        for match in re.finditer(r"\w+", content)
+        if match[0].lower() in words
+    ][:300]
+    if not found:  # The plain search also matches inside words
+        places = [content.lower().find(word) for word in words if len(word) >= 3]
+        found = [(min((p for p in places if p >= 0), default=0), "")]
+    # The text shown to the model is shorter, so the words belong near its start.
+    best = max(
+        found, key=lambda hit: len({w for at, w in found if 0 <= at - hit[0] < size // 3})
+    )[0]
+    start = max(0, best - size // 8)
+    if start:
+        start = content.find(" ", start, best) + 1 or start
+    return ("…" if start else "") + content[start : start + size]
+
+
 async def _search_rows(db, sql, params, *, one_per_conversation):
     if not one_per_conversation:
         return (await db.execute(text(sql).bindparams(**params))).all()
@@ -120,7 +144,7 @@ async def search_past_messages(
                 m.conversation_id::text AS conversation_id,
                 COALESCE(c.title, 'Untitled') AS conversation_title,
                 m.role,
-                LEFT(m.content, 500) AS content_snippet,
+                m.content AS content_snippet,
                 {full_content} AS content_full,
                 ts_rank_cd(m.search_vector, to_tsquery('simple', :q)) AS rank,
                 EXTRACT(EPOCH FROM m.created_at)::bigint AS created_at_epoch
@@ -142,7 +166,7 @@ async def search_past_messages(
                     "conversation_id": row[1],
                     "conversation_title": row[2],
                     "role": row[3],
-                    "content_snippet": row[4],
+                    "content_snippet": excerpt(row[4], query),
                     "content_full": row[5],
                     "rank": float(row[6]) if row[6] else 0.0,
                     "created_at": int(row[7]) if row[7] else 0,
@@ -210,7 +234,7 @@ async def _ilike_fallback(
                 m.conversation_id::text AS conversation_id,
                 COALESCE(c.title, 'Untitled') AS conversation_title,
                 m.role,
-                LEFT(m.content, 500) AS content_snippet,
+                m.content AS content_snippet,
                 {full_content} AS content_full,
                 0.0 AS rank,
                 EXTRACT(EPOCH FROM m.created_at)::bigint AS created_at_epoch
@@ -232,7 +256,7 @@ async def _ilike_fallback(
                     "conversation_id": row[1],
                     "conversation_title": row[2],
                     "role": row[3],
-                    "content_snippet": row[4],
+                    "content_snippet": excerpt(row[4], query),
                     "content_full": row[5],
                     "rank": float(row[6]) if row[6] else 0.0,
                     "created_at": int(row[7]) if row[7] else 0,
