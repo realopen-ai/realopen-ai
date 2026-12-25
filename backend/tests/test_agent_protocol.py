@@ -2127,3 +2127,26 @@ async def test_the_user_is_told_about_extra_items(agent, monkeypatch):
     await run()
     assert len(agent.executed) == 1
     assert "asked for 1 and 2 were saved" in str(captured[-1]["messages"])
+
+
+@pytest.mark.asyncio
+async def test_only_the_number_of_items_the_user_named_is_saved(agent, monkeypatch):
+    items = {"type": "array", "items": {"type": "object"}}
+    monkeypatch.setattr(
+        agent,
+        "get_parameters",
+        lambda: {"requested_count": {"type": "integer"}, "items": items},
+    )
+    monkeypatch.setattr(agent, "get_required_params", lambda: ["items"])
+    monkeypatch.setattr(agent, "counted_items", ("items", "name"))
+    arguments = {"requested_count": 1, "items": [{"name": "a"}, {"name": "b"}]}
+    captured = script(
+        monkeypatch,
+        [
+            [{"tool_calls": [call(arguments)], "done": True}],
+            [{"content": "Done", "done": True}],
+        ],
+    )
+    await run([{"role": "user", "content": "Use the test tool for 1 item"}])
+    assert agent.executed[0]["items"] == [{"name": "a"}]
+    assert "were saved" not in str(captured[-1]["messages"])

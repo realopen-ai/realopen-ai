@@ -9,6 +9,7 @@ import pytest
 from app.agent.argument_repair import (
     apply_corrections,
     correction_token_limit,
+    drop_extra_items,
     native_rebuild,
     parse_rebuild,
     rebuild_view,
@@ -808,3 +809,26 @@ def test_quiz_drops_invented_sources_and_keeps_real_ones():
     assert result["questions"][0] == real
     assert result["questions"][1]["source_document_id"] is None
     assert "source_page" not in result["questions"][1]
+
+
+@pytest.mark.parametrize(
+    ("request_text", "kept"),
+    [
+        ("a quiz with 2 questions", 2),
+        ("اختبار من ٢ أسئلة", 2),
+        ("a quiz with two questions", 3),  # the count is only the model's
+        ("a quiz about 1920", 3),
+    ],
+)
+def test_extra_items_are_dropped_when_the_user_gave_the_count(request_text, kept):
+    arguments = {"title": "t", "requested_count": 2, "questions": [{"prompt": p} for p in "abc"]}
+    result = drop_extra_items(CreateQuizTool(), arguments, request_text)
+    assert [item["prompt"] for item in result["questions"]] == list("abc")[:kept]
+    assert len(arguments["questions"]) == 3
+
+
+def test_nothing_is_dropped_without_a_smaller_count():
+    questions = [{"prompt": "a"}, {"prompt": "b"}]
+    for count in (None, 0, 2, 5, "1"):
+        arguments = {"requested_count": count, "questions": questions}
+        assert drop_extra_items(CreateQuizTool(), arguments, "0 1 2 5") is arguments
