@@ -255,7 +255,7 @@ from app.services.artifacts.excel_formulas import (
 )
 from app.services.artifacts.excel_labels import KEYWORDS as TRANSLATED_KEYWORDS
 from app.services.artifacts.excel_labels import TRANSLATED_PATTERNS
-from app.services.artifacts.excel_invented import drop_invented
+from app.services.artifacts.excel_invented import drop_invented, lost_amounts
 from app.services.artifacts.excel_left_out import (
     add_unread,
     left_out,
@@ -3989,6 +3989,7 @@ async def _try_pattern_spec(
     # Drafted starter items are not the user's, so only the request's count.
     written_in = language if pattern in TRANSLATED_PATTERNS else "en"
     missing, unread = add_unread(params, left_out(params, spec), pattern, written_in)
+    missing += lost_amounts(params, brief)
     if notes is not None and missing:
         _log("pattern %r left out %d items", pattern, len(missing))
         notes.append(left_out_warning(missing))

@@ -1,8 +1,11 @@
 """Values that a model adds to a template by itself are taken out."""
 
+import json
+
 import pytest
 
-from app.services.artifacts.excel_invented import drop_invented
+from app.services.artifacts import excel_gen
+from app.services.artifacts.excel_invented import drop_invented, lost_amounts
 
 WEDDING = {
     "event_name": "Wedding",
@@ -19,10 +22,14 @@ def _names(params: dict) -> list:
 
 
 def test_a_vendor_is_not_named_after_its_price():
-    vendors = [{"category": "Venue", "name": "2,500"}, {"category": "Food", "name": "Chez 25"}]
+    vendors = [
+        {"category": "Venue", "name": "2,500"},
+        {"category": "Food", "name": "Chez 25"},
+        {"category": "Music", "name": "Unknown"},
+    ]
     params = {"venue": "2500", "vendors": vendors}
     kept = drop_invented("event_planner", params, "venue 2500")
-    assert _names(kept) == [None, "Venue", "Chez 25"]
+    assert _names(kept) == [None, "Venue", "Chez 25", "Music"]
 
 
 @pytest.mark.parametrize(
@@ -99,4 +106,59 @@ def test_low_grades_are_not_out_of_100(scores, words, scale):
         "students": [{"name": "Lina", "scores": scores}],
     }
     found = drop_invented("gradebook", params, words)["assessments"]
-    assert [item.get("max_score", 100) for item in found] == [scale, scale]
+    assert {item.get("max_score", 100) for item in found} == {scale}
+
+
+def test_a_price_is_not_the_budget():
+    params = {"budget_total": 4000}
+    assert drop_invented("event_planner", params, "catering 4000")["budget_total"] is None
+    for words in ("budget of 4000", "I can spend 4000", "بميزانية 4000"):
+        assert drop_invented("event_planner", params, words)["budget_total"] == 4000
+
+
+def test_an_assessment_without_scores_needs_to_be_named():
+    params = {
+        "assessments": [{"name": "Test 1"}, {"name": "Test 2"}, {"name": "Exam"}],
+        "students": [{"name": "Lina", "scores": [14, 16, None]}],
+    }
+    found = drop_invented("gradebook", params, "Lina 14, 16")
+    assert [item["name"] for item in found["assessments"]] == ["Test 1", "Test 2"]
+    assert found["students"][0]["scores"] == [14, 16]
+    found = drop_invented("gradebook", params, "Lina 14, 16, exam to come")
+    assert len(found["assessments"]) == 3
+
+
+@pytest.mark.parametrize(
+    ("words", "lost"),
+    [
+        ("Wedding on 12 June 2027: venue 2500, catering 4000.", ["catering 4000"]),
+        ("Mariage : salle 2 500 €, traiteur 4 000 €", ["traiteur 4 000"]),
+        ("القاعة ٢٥٠٠ والطعام ٤٠٠٠", ["القاعة والطعام 4000"]),
+        ("venue 2.5k, 80 guests, 3 days", []),
+        ("venue 2,500.00 and 2500", []),
+    ],
+)
+def test_amounts_that_got_lost_are_named(words, lost):
+    params = {"event_date": "2027-06-12", "vendors": [{"name": "Venue", "cost": 2500}]}
+    found = lost_amounts(params, words)
+    assert [name.split()[-1] for name in found] == [name.split()[-1] for name in lost]
+
+
+@pytest.mark.asyncio
+async def test_the_user_hears_about_a_lost_amount(monkeypatch):
+    params = {
+        "event_name": "Wedding",
+        "event_date": "2027-06-12",
+        "budget_total": 4000,
+        "vendors": [{"name": "Venue", "cost": 2500}],
+    }
+
+    async def classify(messages, **kwargs):
+        return json.dumps({"pattern": "event_planner", "params": params})
+
+    monkeypatch.setattr(excel_gen, "_call_llm", classify)
+    monkeypatch.setattr(excel_gen, "_shortlist_patterns", lambda brief: ["event_planner"])
+    notes: list = []
+    words = "Plan a wedding: venue 2500, catering 4000"
+    assert await excel_gen._try_pattern_spec(words, "", model="m", notes=notes)
+    assert notes == ["Not everything fits this template. Left out: catering 4000."]
