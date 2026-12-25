@@ -370,3 +370,23 @@ def test_a_note_does_not_hold_the_next_one():
     body, notes = notes_of("Text[^1][^2]\n\n[^1]: One\n\n    [^2]: Two\n\n[^3]: [^4]: Odd")
     assert "Text{1}{2}" in body
     assert notes == ["One", "Two", "[^4]: Odd"]
+
+
+def test_a_wide_table_keeps_its_amounts_whole():
+    header = ["Internationalization"] * 6 + ["Revenue", "Costs"]
+    row = ["Telecommunications"] * 6 + ["$1,200,000", "$10,450,000"]
+    lines = [header, ["---"] * 8, row]
+    markdown = "\n".join("| " + " | ".join(line) + " |" for line in lines)
+    table = next(block for block in markdown_blocks(markdown) if block.type == "table")
+    assert table.attrs["class"] == "wide"
+    *words, revenue, costs = table.meta["shares"]
+    # 120 letters fit across the page, and a cell needs the room of 3 around its text.
+    assert revenue * 120 >= len("$1,200,000") + 3 and costs * 120 >= len("$10,450,000") + 3
+    assert max(words) < costs * 1.3
+
+    # Only amounts, and too many of them: every column still gets its part.
+    many = ["$1,200,000,000"] * 12
+    lines = [many, ["---"] * 12, many]
+    markdown = "\n".join("| " + " | ".join(line) + " |" for line in lines)
+    table = next(block for block in markdown_blocks(markdown) if block.type == "table")
+    assert all(abs(share - 1 / 12) < 1e-9 for share in table.meta["shares"])

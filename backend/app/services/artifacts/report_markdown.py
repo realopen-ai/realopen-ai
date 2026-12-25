@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import math
 import re
 from dataclasses import dataclass, replace
 from typing import Iterator, List, Optional, Tuple
@@ -223,22 +224,36 @@ _LONGEST_WORD = 45
 
 def _column_shares(columns: List[List[str]]) -> Tuple[List[float], bool]:
     """How to divide the width of a table, and whether its words need a small size."""
-    needed = [
-        _CELL_PADDING + max(len(word) for text in texts for word in re.split(r"[\s/?&-]+", text))
-        for texts in columns
-    ]
+    needed, numbers = [], []
+    for texts in columns:
+        # The bold letters of the header are wider.
+        words = [
+            (len(word) if row else math.ceil(len(word) * 1.12), word)
+            for row, text in enumerate(texts)
+            for word in re.split(r"[\s/?&-]+", text)
+        ]
+        needed.append(_CELL_PADDING + max(length for length, _ in words))
+        # "1,200,000" on two lines would be read as another amount.
+        numbers.append(
+            _CELL_PADDING
+            + max((length for length, word in words if not re.search(r"[^\W\d_]", word)), default=0)
+        )
     wide = sum(needed) > _PAGE_LETTERS
     letters = _SMALL_LETTERS if wide else _PAGE_LETTERS
     # Cut the longest words only: short ones stay whole beside them.
     limit = _LONGEST_WORD
-    while limit > 1 and sum(min(need, limit) for need in needed) > letters:
+
+    def cut() -> List[int]:
+        return [min(need, max(limit, number)) for need, number in zip(needed, numbers)]
+
+    while limit > 1 and sum(cut()) > letters:
         limit -= 1
-    needed = [min(need, limit) for need in needed]
+    needed = cut()
     wanted = [
         max(need, min(_LONGEST_WORD, max(map(len, texts)))) for need, texts in zip(needed, columns)
     ]
     extra = sum(wanted) - sum(needed)
-    share = min(1.0, (letters - sum(needed)) / extra) if extra else 0
+    share = max(0.0, min(1.0, (letters - sum(needed)) / extra)) if extra else 0
     widths = [need + share * (want - need) for need, want in zip(needed, wanted)]
     return [width / sum(widths) for width in widths], wide
 
