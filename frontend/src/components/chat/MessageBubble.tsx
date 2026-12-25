@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { toolActivity } from "@/lib/toolActivity";
 import { Select } from "@/components/ui/select";
 import { filesNeverArrived, retryPlan } from "@/lib/chatRegeneration";
@@ -10,6 +11,7 @@ import { useImageViewerStore } from "@/store/imageViewerStore";
 import type { PinnedArtifact } from "@/api/artifactsClient";
 import { memo, useState, useRef, useCallback, useEffect } from "react";
 import {
+  CircleStop,
   Brain,
   ChevronDown,
   ChevronLeft,
@@ -435,13 +437,15 @@ function StatusDot({ status }: { status: string }) {
 
 function ToolCallBlockView({
   block,
+  interrupted,
   conversationId,
   canViewPptx,
   onViewPptx,
 }: {
   block: MessageBlock;
   conversationId: string;
-  isStreaming: boolean;
+  /** The response was stopped, so a call left running is over too. */
+  interrupted: boolean;
   canViewPptx: boolean;
   onViewPptx: (
     reportId: string,
@@ -453,8 +457,11 @@ function ToolCallBlockView({
 }) {
   const translate = useT();
   const [expanded, setExpanded] = useState<boolean | null>(null);
-  const tc = block.toolCall;
-  if (!tc) return null;
+  if (!block.toolCall) return null;
+  const cutOff = interrupted && block.toolCall.status === "running";
+  const tc: ToolCallResult = cutOff
+    ? { ...block.toolCall, status: "warning" }
+    : block.toolCall;
   const stagedOutputs = tc.genResults?.filter(
     (result) => result.type === "temporary_output",
   );
@@ -684,8 +691,9 @@ function ToolCallBlockView({
       : null;
   const outputPage =
     tc.type === "tool_output" ? toolOutputDetails(tc.output) : null;
-  const displayLabel =
-    tc.status === "warning"
+  const displayLabel = cutOff
+    ? `${label} · ${translate("coderTask.status.interrupted")}`
+    : tc.status === "warning"
       ? translate(
           access?.readRequired
             ? "tool.access.readRequired"
@@ -754,6 +762,8 @@ function ToolCallBlockView({
           <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-muted-foreground" />
         ) : tc.status === "error" ? (
           <XCircle className="w-3.5 h-3.5 shrink-0 text-danger" />
+        ) : cutOff ? (
+          <CircleStop className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
         ) : tc.status === "warning" ? (
           <AlertCircle className="w-3.5 h-3.5 shrink-0 text-warning" />
         ) : (
@@ -762,7 +772,7 @@ function ToolCallBlockView({
         <span
           className={cn(
             "text-[12.5px] transition-colors truncate",
-            tc.status === "warning"
+            tc.status === "warning" && !cutOff
               ? "text-warning"
               : "text-muted-foreground group-hover:text-foreground",
           )}
@@ -1205,16 +1215,12 @@ function PreviewToolDetail({ tc }: { tc: ToolCallResult }) {
     <div className="space-y-2">
       {tc.code && <CodeExecDetail tc={tc} />}
       {tc.previewUrl && (
-        <button
-          type="button"
-          onClick={openPreview}
-          className="h-8 rounded-lg border border-border bg-transparent px-3 text-[13px] font-medium text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-        >
+        <Button size="sm" variant="outline" onClick={openPreview}>
           {translate("tool.detail.openPreview")}
           {tc.previewPort
             ? ` · ${translate("tool.detail.port", { port: tc.previewPort })}`
             : ""}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -1997,12 +2003,14 @@ function BlockView({
   block,
   conversationId,
   isStreaming,
+  interrupted,
   canViewPptx,
   onViewPptx,
 }: {
   block: MessageBlock;
   conversationId: string;
   isStreaming: boolean;
+  interrupted: boolean;
   canViewPptx: boolean;
   onViewPptx: (
     reportId: string,
@@ -2022,7 +2030,7 @@ function BlockView({
         <ToolCallBlockView
           block={block}
           conversationId={conversationId}
-          isStreaming={isStreaming}
+          interrupted={interrupted}
           canViewPptx={canViewPptx}
           onViewPptx={onViewPptx}
         />
@@ -2564,6 +2572,7 @@ export const MessageBubble = memo(function MessageBubble({
           <BlockView
             key={block.id}
             block={block}
+            interrupted={message.completionStatus === "interrupted"}
             conversationId={conversationId}
             isStreaming={message.isStreaming}
             canViewPptx={libreOfficeAvailable}

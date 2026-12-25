@@ -302,7 +302,7 @@ export function FileViewerModal({
       {/* Backdrop */}
       {!embedded && (
         <div
-          className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+          className="absolute inset-0 bg-black/65 backdrop-blur-sm"
           onClick={onClose}
         />
       )}
