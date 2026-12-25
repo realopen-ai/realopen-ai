@@ -49,7 +49,8 @@ from datetime import datetime
 from typing import List, Optional, Tuple
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import literal, select, update
+from sqlalchemy.dialects.postgresql import UUID
 
 from app.config import settings
 from app.services.chat.branches import active_message_ids
@@ -689,21 +690,52 @@ async def get_messages_since_watermark(
     return new_messages, conv.memory_watermark_message_id
 
 
+# The newest message handed to a job that is not done, per conversation. Only in
+# memory on purpose: after a restart, those messages are read again.
+_queued_until: dict[str, Message] = {}
+
+
 async def update_watermark(
     db,
     conversation_id: str,
     message_id: uuid.UUID,
 ) -> None:
-    """Set the conversation's watermark to the given message ID."""
+    """Set the conversation's watermark to the given message ID.
+
+    Nothing changes if the message has left the shown branch meanwhile. The chat
+    keeps its place in the list: this can run long after its last message.
+    """
     try:
         conv_uuid = uuid.UUID(str(conversation_id))
     except (ValueError, AttributeError):
         return
-    conv = await db.get(Conversation, conv_uuid)
-    if conv:
-        conv.memory_watermark_message_id = message_id
-        conv.updated_at = datetime.utcnow()
-        await db.flush()
+    await db.execute(
+        update(Conversation)
+        .where(
+            Conversation.id == conv_uuid,
+            literal(message_id, UUID(as_uuid=True)).in_(active_message_ids(conv_uuid)),
+        )
+        .values(
+            memory_watermark_message_id=message_id,
+            updated_at=Conversation.updated_at,
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def _finish_messages(conversation_id: str, message: Message) -> None:
+    """Mark the messages of a job as read, now that it is done."""
+    if _queued_until.get(conversation_id) is not message:
+        return  # a later job covers more messages and marks them itself
+    try:
+        async with async_session_factory() as db:
+            await update_watermark(db, conversation_id, message.id)
+            await db.commit()
+    except Exception as e:
+        _extract_log("failed to advance memory watermark: %s", e)
+    finally:
+        if _queued_until.get(conversation_id) is message:
+            del _queued_until[conversation_id]
 
 
 # ---------------------------------------------------------------------------
@@ -763,6 +795,11 @@ async def maybe_run_memory_extraction(
             new_messages, _watermark = await get_messages_since_watermark(
                 db, str(conv_id)
             )
+            queued = _queued_until.get(str(conv_id))
+            if queued is not None:
+                new_messages = [
+                    m for m in new_messages if m.created_at > queued.created_at
+                ]
             if len(new_messages) < interval:
                 _extract_log(
                     "memory extraction skipped: %d new messages < interval %d",
@@ -783,9 +820,9 @@ async def maybe_run_memory_extraction(
                 {"role": "assistant", "content": full_assistant_content}
             ]
 
-            # Get the latest message ID to use as the new watermark.
+            # The new watermark once the job is done.
             # new_messages is ordered ascending by created_at — last is newest.
-            latest_message_id = new_messages[-1].id
+            latest_message = new_messages[-1]
 
             _extract_log(
                 "memory extraction DUE: %d new messages >= interval %d — "
@@ -795,19 +832,18 @@ async def maybe_run_memory_extraction(
                 len(extraction_messages),
             )
 
-        # Advance the watermark IMMEDIATELY (before extraction runs) so
-        # that if the user sends another message while extraction is
-        # queued, we don't re-enqueue the same messages.
-        try:
-            async with async_session_factory() as db:
-                await update_watermark(db, str(conv_id), latest_message_id)
-                await db.commit()
-        except Exception as e:
-            _extract_log("failed to advance memory watermark: %s", e)
+        # The watermark moves only when the job is done: closing the app before
+        # that must not lose these messages. Until then, _queued_until keeps the
+        # next turns from enqueuing them again.
+        _queued_until[str(conv_id)] = latest_message
 
         # Enqueue the extraction job (fire-and-forget). The background
         # queue waits for the chat stream to go idle before running.
-        enqueue_extraction_job(str(conv_id), extraction_messages)
+        enqueue_extraction_job(
+            str(conv_id),
+            extraction_messages,
+            finished=lambda: _finish_messages(str(conv_id), latest_message),
+        )
 
         # Return pending=True since we don't have the count yet.
         return 0, True, True

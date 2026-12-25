@@ -30,7 +30,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from typing import Coroutine, Dict, List
+from typing import Awaitable, Callable, Coroutine, Dict, List
 
 from app.config import settings
 
@@ -171,9 +171,20 @@ def _start(job: Coroutine) -> None:
     task.add_done_callback(_running_jobs.discard)
 
 
+async def _run_then(job: Coroutine, finished: Callable[[], Awaitable[None]]) -> None:
+    """Call finished once the job is done or has failed, not when it is cut off."""
+    try:
+        await job
+    except Exception:
+        await finished()
+        raise
+    await finished()
+
+
 def enqueue_extraction_job(
     conversation_id: str,
     extraction_messages: List[dict],
+    finished: Callable[[], Awaitable[None]] | None = None,
 ) -> None:
     """Enqueue a memory extraction job to run after the chat stream goes idle.
 
@@ -185,16 +196,21 @@ def enqueue_extraction_job(
        MEMORY_BG_QUEUE_POLL seconds, up to MEMORY_BG_QUEUE_MAX_WAIT).
     2. Runs extract_and_store() which extracts facts and may trigger an
        audit if the extraction counter is due.
+    3. Calls ``finished``, unless the app closes before that.
     """
+
+    def start(job: Coroutine) -> None:
+        _start(_run_then(job, finished) if finished else job)
+
     if not settings.MEMORY_BACKGROUND_QUEUE:
         # Feature disabled — run inline (old behavior).
         # We still create a task so the caller doesn't block, but we
         # don't wait for idle.
-        _start(_run_extraction_job(conversation_id, extraction_messages))
+        start(_run_extraction_job(conversation_id, extraction_messages))
         return
 
     # Feature enabled — create a task that waits for idle then runs.
-    _start(_run_extraction_and_audit(conversation_id, extraction_messages))
+    start(_run_extraction_and_audit(conversation_id, extraction_messages))
     _log(
         " == 🚧🚧 👷‍♂️ 🚧🚧 == 🚧🚧 👷‍♂️ 🚧🚧 == 🚧🚧 👷‍♂️ 🚧🚧 == 🚧🚧 👷‍♂️ 🚧🚧 == 🚧🚧 👷‍♂️ 🚧🚧 = "
     )
