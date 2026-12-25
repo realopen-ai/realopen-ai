@@ -574,3 +574,34 @@ async def test_generate_report_invalid_format_defaults_pdf(tmp_path, monkeypatch
 
 async def _fake_markdown(topic: str, outline, model=None) -> str:
     return SAMPLE_MD
+
+
+def test_text_before_a_late_title_is_kept():
+    title, _, body = report_gen._parse_title("## Summary\n\nCosts fell.\n\n# Title\n\nMore.", None)
+    assert title == "Title"
+    assert body == "## Summary\n\nCosts fell.\n\nMore."
+
+
+def test_a_remark_before_the_title_is_left_out():
+    _, _, body = report_gen._parse_title("Here is your report:\n\n# Title\n\nText.", None)
+    assert body == "Text."
+
+
+def test_a_comment_in_code_is_not_the_title():
+    md = "## Setup\n\nInstall it.\n\n```bash\n# update first\npip install x\n```"
+    title, _, body = report_gen._parse_title(md, "Guide")
+    assert (title, body) == ("Guide", md)
+
+
+@pytest.mark.parametrize(
+    "content,expected",
+    [
+        ("```markdown\n# T\n\nText\n```", "# T\n\nText"),
+        ("```\n# T\n\n```py\nx\n```\n\nEnd\n```\nHope this helps!", "# T\n\n```py\nx\n```\n\nEnd"),
+        # Never closed: what follows the last code block stays.
+        ("```markdown\n# T\n\n```py\nx\n```\n\nEnd", "# T\n\n```py\nx\n```\n\nEnd"),
+        ("```bash\nls\n```\n\n# T\n\nText", "```bash\nls\n```\n\n# T\n\nText"),
+    ],
+)
+def test_only_a_wrapper_around_the_report_is_removed(content, expected):
+    assert report_gen._unwrap(content) == expected

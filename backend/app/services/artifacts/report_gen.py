@@ -222,9 +222,7 @@ async def _generate_markdown(
     if not content:
         raise RuntimeError("LLM returned empty report content")
 
-    # Strip markdown code fences if the model wrapped the output
-    if content.startswith("```"):
-        content = content.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+    content = _unwrap(content)
 
     _log("markdown generated: %d chars", len(content))
     return content
@@ -406,6 +404,18 @@ async def _revise_chapters(
 # ── Markdown structure parsing ───────────────────────────────────────
 
 
+def _unwrap(content: str) -> str:
+    """The report without the code block that a model may put around it."""
+    first, _, rest = content.partition("\n")
+    if not re.fullmatch(r"```\s*(?:markdown|md|text)?\s*", first, re.IGNORECASE):
+        return content
+    fences = list(re.finditer(r"^```.*$", rest, re.MULTILINE))
+    # Code blocks in the report come in pairs; the odd one closes the wrapper.
+    if len(fences) % 2 and fences[-1][0].strip() == "```":
+        rest = rest[: fences[-1].start()]
+    return rest.strip()
+
+
 def _strip_md_inline(text: str) -> str:
     """The text of a title, without Markdown marks or link addresses."""
     return inline_text(text, addresses=False)
@@ -419,9 +429,14 @@ def _parse_title(markdown_content: str, topic: Optional[str] = None):
     - subtitle: a single-line *italic* paragraph right after the title
                 (what the prompt asks for); falls back to the topic when
                 it differs from the title, else "".
-    - body:     everything after the title/subtitle block.
+    - body:     everything else. Only a remark before the title, such as
+                "Here is your report:", is left out.
     """
-    lines = markdown_content.strip().split("\n")
+    source = markdown_content.strip()
+    lines = source.split("\n")
+    # Comments in code also start with "# ".
+    headings = {source.count("\n", 0, at) for at in markdown_heading_starts(source)}
+    before = ""
 
     title: Optional[str] = None
     subtitle: Optional[str] = None
@@ -429,8 +444,11 @@ def _parse_title(markdown_content: str, topic: Optional[str] = None):
 
     for i, line in enumerate(lines):
         stripped = line.strip()
-        if stripped.startswith("# ") and not stripped.startswith("## "):
+        if i in headings and stripped.startswith("# "):
             title = _strip_md_inline(stripped[2:])
+            before = "\n".join(lines[:i]).strip()
+            if "\n\n" not in before and not before.startswith(("#", "```", "~~~", "|")):
+                before = ""
             start = i + 1
             break
 
@@ -453,7 +471,7 @@ def _parse_title(markdown_content: str, topic: Optional[str] = None):
         if topic_clean and topic_clean.lower() != title.lower():
             subtitle = topic_clean
 
-    body = "\n".join(lines[start:]).strip()
+    body = "\n\n".join(part for part in (before, "\n".join(lines[start:]).strip()) if part)
     return title, subtitle or "", body
 
 
