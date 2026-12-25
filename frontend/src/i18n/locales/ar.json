@@ -1487,7 +1487,7 @@
   "workspace.documents.retryIndex": "إعادة محاولة الفهرسة",
   "workspace.documents.reindexKept": "لم تكتمل إعادة الفهرسة. الفهرس السابق ما زال مستخدمًا. تأكد من توفر نموذج التضمين ثم حاول مرة أخرى.",
   "workspace.documents.improving": "قابل للبحث، جارٍ التحسين…",
-  "workspace.documents.improvingDescription": "يمكنك البحث فيه الآن. تُعاد قراءة صفحاته الممسوحة ضوئيًا للحصول على نص أدق.",
+  "workspace.documents.improvingDescription": "يمكنك البحث فيه الآن. ما زالت صفحاته الممسوحة ضوئيًا أو صوره تُقرأ في الخلفية.",
   "workspace.documents.notSearchable": "غير قابل للبحث بعد",
   "workspace.documents.notSearchableDescription": "تم حفظ النص، لكن نموذج التضمين لم يستجب، لذلك لا يمكن للبحث العثور عليه. تأكد من توفر النموذج ثم أعد فهرسة المستند.",
   "workspace.documents.notIndexed": "غير مفهرس",

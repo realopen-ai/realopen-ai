@@ -99,22 +99,35 @@ async def test_a_scan_is_kept_only_when_its_page_has_no_text(monkeypatch, text, 
     assert len(result.images) == len(snapshot["images"]) == kept
 
 
-def test_the_user_is_told_when_pictures_of_a_long_pdf_are_skipped():
-    import asyncio
-
+def test_pictures_of_a_long_pdf_are_read():
     import pymupdf
 
-    from app.services.documents.extraction import extract
+    with pymupdf.open() as document:
+        for _ in range(230):
+            document.new_page().insert_text((50, 50), "Enough words on this page to skip OCR.")
+        document[220].insert_image(pymupdf.Rect(50, 100, 130, 180), stream=picture())
+        result = extract_content(document.tobytes(), "a.pdf")
+    assert [image.page_number for image in result.images] == [221]
 
-    def warnings(pages: int) -> list:
-        with pymupdf.open() as document:
-            for _ in range(pages):
-                document.new_page().insert_text((50, 50), "Enough words on this page to skip OCR.")
-            picture = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 80, 80))
-            picture.clear_with(90)
-            document[0].insert_image(pymupdf.Rect(50, 100, 130, 180), pixmap=picture)
-            _, snapshot = asyncio.run(extract(document.tobytes(), "a.pdf", "eng"))
-        return snapshot["warnings"]
 
-    assert warnings(200) == []
-    assert warnings(201) == ["Pictures are not read in PDFs over 200 pages"]
+def test_scans_do_not_take_the_place_of_pictures(monkeypatch):
+    import pymupdf
+
+    from app.services.documents import pdf_images
+
+    monkeypatch.setattr(pdf_images, "MAX_PICTURES", 2)
+    monkeypatch.setattr(pdf_images, "MAX_FULL_PAGES", 1)
+    with pymupdf.open() as document:
+        for number in range(4):
+            page = document.new_page(width=600, height=800)
+            page.insert_image(page.rect, stream=picture(size=(300, 400 + number)))
+        for number in range(3):
+            page = document.new_page(width=600, height=800)
+            box = pymupdf.Rect(50, 100, 130, 180)
+            page.insert_image(box, stream=picture(size=(100, 100 + number)))
+        found = list(pdf_images.pdf_pictures(document.tobytes()))
+    assert [(item.page_number, item.fills_page) for item in found] == [
+        (1, True),
+        (5, False),
+        (6, False),
+    ]

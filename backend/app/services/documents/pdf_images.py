@@ -14,6 +14,8 @@ logger = logging.getLogger(__name__)
 _MIN_SIDE = 36
 _MIN_PIXELS = 32
 MAX_PICTURES = 200
+# Scans and backgrounds only count when their page has no text.
+MAX_FULL_PAGES = 50
 
 
 class Picture(NamedTuple):
@@ -50,6 +52,7 @@ def pdf_pictures(buf: bytes) -> Iterator[Picture]:
     """Each picture once, on the first page that shows it."""
     seen_xrefs: set[int] = set()
     seen: set[str] = set()
+    pictures = full_pages = 0
     with fitz.open(stream=buf, filetype="pdf") as document:
         for page in document:
             try:
@@ -67,6 +70,9 @@ def pdf_pictures(buf: bytes) -> Iterator[Picture]:
                     or min(item["width"], item["height"]) < _MIN_PIXELS
                 ):
                     continue
+                fills_page = abs(box) >= 0.8 * abs(page.rect)
+                if fills_page and full_pages >= MAX_FULL_PAGES:
+                    continue
                 seen_xrefs.add(xref)
                 try:
                     data, kind = _read(document, xref, masks.get(xref, 0))
@@ -77,8 +83,9 @@ def pdf_pictures(buf: bytes) -> Iterator[Picture]:
                 if digest in seen:
                     continue
                 seen.add(digest)
-                fills_page = abs(box) >= 0.8 * abs(page.rect)
+                full_pages += fills_page
+                pictures += not fills_page
                 yield Picture(page.number + 1, data, kind, fills_page)
-                if len(seen) >= MAX_PICTURES:
+                if pictures >= MAX_PICTURES:
                     logger.warning("only the first %d pictures of a PDF are read", MAX_PICTURES)
                     return
