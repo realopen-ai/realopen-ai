@@ -530,7 +530,9 @@ class Message(Base):
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    conversation_id = Column(UUID(as_uuid=True), ForeignKey("conversations.id"), nullable=False)
+    conversation_id = Column(
+        UUID(as_uuid=True), ForeignKey("conversations.id"), nullable=False, index=True
+    )
     parent_message_id = Column(
         UUID(as_uuid=True),
         ForeignKey("messages.id", ondelete="SET NULL"),
