@@ -765,3 +765,78 @@ def test_only_finished_sentences_end_a_line():
     assert service.joined("We left.", "Then it rained") == "We left.\nThen it rained"
     assert service.joined("هل وصلت؟", "نعم") == "هل وصلت؟\nنعم"
     assert service.joined("cue", "cue", lines=True) == "cue\ncue"
+
+
+class Flaky(Engine):
+    """Fails the second piece ``failures`` times."""
+
+    def __init__(self, failures):
+        super().__init__()
+        self.failures = failures
+
+    async def finish_stream(self):
+        if len(self.chunks) >= 2 and self.failures:
+            self.failures -= 1
+            raise service.AsrError("runtime restarting")
+        return f"Part {len(self.chunks)}."
+
+
+@pytest.mark.asyncio
+async def test_a_piece_that_fails_is_tried_again(environment, wav, monkeypatch):
+    engine = Flaky(failures=2)
+    monkeypatch.setattr(service, "RETRY_DELAYS", (0, 0, 0))
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: engine)
+    job = await submit(wav)
+    await service._tasks[job["id"]]
+    record = service.read(job["id"])
+    assert record["state"] == "completed"
+    # The same audio was sent again, and no piece is missing or repeated.
+    assert engine.chunks[1] == engine.chunks[2] == engine.chunks[3]
+    assert [(c["start"], c["end"]) for c in record["chunks"]] == [(0, 30), (30, 60), (60, 61)]
+    assert all(lock.released for lock in environment[1])
+
+
+@pytest.mark.asyncio
+async def test_a_lasting_failure_ends_and_keeps_the_text_so_far(environment, wav, monkeypatch):
+    engine = Flaky(failures=99)
+    monkeypatch.setattr(service, "RETRY_DELAYS", (0, 0, 0))
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: engine)
+    job = await submit(wav)
+    await service._tasks[job["id"]]
+    record = service.read(job["id"])
+    assert (record["state"], record["text"]) == ("failed", "Part 1.")
+    assert len(engine.chunks) == 1 + 4
+
+
+@pytest.mark.asyncio
+async def test_cancelling_does_not_wait_for_the_next_try(environment, wav, monkeypatch):
+    monkeypatch.setattr(service, "RETRY_DELAYS", (60,))
+    engine = Flaky(failures=99)
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: engine)
+    job = await submit(wav)
+    while len(engine.chunks) < 2:
+        await asyncio.sleep(0.01)
+    service.cancel(job["id"])
+    await asyncio.wait_for(service._tasks[job["id"]], timeout=5)
+    assert service.read(job["id"])["state"] == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_cancelling_during_a_piece_that_fails_still_cancels(environment, wav, monkeypatch):
+    started = asyncio.Event()
+
+    class Busy(Engine):
+        async def finish_stream(self):
+            started.set()
+            await asyncio.sleep(0.5)
+            raise service.AsrError("runtime stopped")
+
+    engine = Busy()
+    monkeypatch.setattr(service, "RETRY_DELAYS", (0, 0, 0))
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: engine)
+    job = await submit(wav)
+    await started.wait()
+    service.cancel(job["id"])
+    await asyncio.wait_for(service._tasks[job["id"]], timeout=5)
+    assert service.read(job["id"])["state"] == "cancelled"
+    assert len(engine.chunks) == 1
