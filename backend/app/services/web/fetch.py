@@ -13,6 +13,7 @@ from markdownify import MarkdownConverter
 import trafilatura
 
 from app.services.documents.pdf_text import pdf_pages
+from app.services.web.local_addresses import public_only
 
 MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024
 MAX_PDF_BYTES = 25 * 1024 * 1024
@@ -217,8 +218,8 @@ def _pdf_page(body: bytes, url: str, requested_url: str) -> FetchedPage:
 
 async def fetch(url: str, timeout_s: int = 20) -> FetchedPage:
     async with asyncio.timeout(timeout_s):
-        async with httpx.AsyncClient(
-            timeout=timeout_s, follow_redirects=True, max_redirects=5
+        async with public_only(
+            httpx.AsyncClient(timeout=timeout_s, follow_redirects=True, max_redirects=5)
         ) as client:
             async with client.stream(
                 "GET",
