@@ -275,3 +275,111 @@ def test_links_in_sheets_and_slides_keep_their_address():
         run.text = word
         run.hyperlink.address = "https://example.com/offer"
     assert _text(deck, "a.pptx") == "Our offer (https://example.com/offer)"
+
+
+def _numbered(levels, num_extra="", second=""):
+    """A Word document with a list definition of its own, as list 77 (and 78)."""
+    from docx import Document
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls
+
+    document = Document()
+    root = document.part.numbering_part.element
+    xml = "".join(
+        f'<w:lvl w:ilvl="{n}"><w:start w:val="{start}"/><w:numFmt w:val="{style}"/>'
+        f'<w:lvlText w:val="{text}"/></w:lvl>'
+        for n, (start, style, text) in enumerate(levels)
+    )
+    definition = parse_xml(
+        f'<w:abstractNum {nsdecls("w")} w:abstractNumId="77">{xml}</w:abstractNum>'
+    )
+    root.insert(0, definition)
+    for number, extra in ((77, num_extra), (78, second)):
+        root.append(
+            parse_xml(
+                f'<w:num {nsdecls("w")} w:numId="{number}"><w:abstractNumId w:val="77"/>{extra}</w:num>'
+            )
+        )
+
+    def add(text, level=0, number=77, target=document, style=None):
+        paragraph = target.add_paragraph(text, style=style)
+        paragraph._p.get_or_add_pPr().append(
+            parse_xml(
+                f'<w:numPr {nsdecls("w")}><w:ilvl w:val="{level}"/><w:numId w:val="{number}"/></w:numPr>'
+            )
+        )
+        return paragraph
+
+    return document, add
+
+
+def test_word_list_numbers_are_kept():
+    from app.services.documents.file_text import word_text
+
+    restart = '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride>'
+    document, add = _numbered(
+        [(1, "decimal", "%1."), (1, "decimal", "%1.%2"), (1, "lowerLetter", "(%3)")],
+        second=restart,
+    )
+    add("Purpose")
+    add("Scope")
+    add("Staff", 1)
+    add("Visitors", 1)
+    add("Children", 2)
+    document.add_paragraph("A paragraph between two items.")
+    add("Payment")
+    add("Late payment", 1)
+    add("Another list", number=78)
+    add("Its second item", number=78)
+    assert word_text(document).split("\n") == [
+        "1. Purpose",
+        "2. Scope",
+        "  2.1 Staff",
+        "  2.2 Visitors",
+        "    (a) Children",
+        "A paragraph between two items.",
+        "3. Payment",
+        "  3.1 Late payment",
+        "1. Another list",
+        "2. Its second item",
+    ]
+
+
+def test_word_numbers_of_headings_styles_and_cells():
+    from app.services.documents.file_text import word_text
+
+    document, add = _numbered([(4, "upperRoman", "Article %1"), (1, "decimal", "%1.%2")])
+    add("Rent", style="Heading 1")
+    add("Deposit", style="Heading 1")
+    document.add_paragraph("First step", style="List Number")
+    document.add_paragraph("Second step", style="List Number")
+    document.add_paragraph("A bullet", style="List Bullet")
+    table = document.add_table(rows=1, cols=2)
+    add("", number=77, target=table.cell(0, 0))
+    table.cell(0, 1).text = "Repairs"
+    text = word_text(document)
+    assert "# Article IV Rent\n# Article V Deposit\n" in text
+    assert "1. First step\n2. Second step\n- A bullet\n" in text
+    assert "| Article VI | Repairs |" in text
+
+
+def test_word_symbols_are_read():
+    from docx import Document
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls
+
+    from app.services.documents.file_text import word_text
+
+    document = Document()
+    for font, code, text in (
+        ("Wingdings", "F0FE", " Agreed"),
+        ("Wingdings", "F0A8", " Refused"),
+        ("Symbol", "F0B1", " 5"),
+        ("Wingdings", "F04A", "Smile"),
+    ):
+        paragraph = document.add_paragraph()
+        paragraph.add_run()._r.append(
+            parse_xml(f'<w:sym {nsdecls("w")} w:font="{font}" w:char="{code}"/>')
+        )
+        paragraph.add_run(text)
+    assert word_text(document).split("\n") == ["☑ Agreed", "☐ Refused", "± 5", "Smile"]
