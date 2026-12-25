@@ -47,7 +47,7 @@ import {
   TooltipContent,
 } from "@/components/ui/tooltip";
 import { useChatStore } from "@/store/chatStore";
-import { t, useT } from "@/store/settingsStore";
+import { spokenLanguage, t, useT } from "@/store/settingsStore";
 import { useVoiceStore } from "@/voice/voiceStore";
 import { LoadError } from "@/components/ui/LoadError";
 import {
@@ -434,7 +434,7 @@ export function InputArea({
     setDictationError(false);
     setFailedSpeech(null);
     try {
-      const text = await transcribe(pcm, controller.signal);
+      const text = await transcribe(pcm, controller.signal, spokenLanguage());
       if (controller.signal.aborted) return;
       setInput((draft) => appendDictation(draft, text));
       textareaRef.current?.focus();

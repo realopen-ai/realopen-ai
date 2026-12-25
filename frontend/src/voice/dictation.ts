@@ -12,8 +12,10 @@ export function encodePcm(samples: Float32Array): ArrayBuffer {
 export async function transcribe(
   pcm: ArrayBuffer,
   signal: AbortSignal,
+  language: string,
 ): Promise<string> {
-  const response = await fetch("/api/voice/transcribe", {
+  const query = new URLSearchParams({ language });
+  const response = await fetch(`/api/voice/transcribe?${query}`, {
     method: "POST",
     headers: { "Content-Type": "application/octet-stream" },
     body: pcm,

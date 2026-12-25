@@ -23,6 +23,7 @@ from app.services.media import (
 from app.services.video import studio as studio_video
 from app.services.images import diffusion
 from app.voice.asr import AsrError, create_asr_engine
+from app.voice.asr.languages import spoken_language
 
 logger = logging.getLogger(__name__)
 PENDING = {"waiting", "running", "cancelling"}
@@ -127,6 +128,7 @@ async def create(
     subtitles=False,
     timing_method="estimated",
     alignment_language=None,
+    language=None,
 ):
     if sum(value is not None for value in (upload, audio_id, video_id)) != 1:
         raise ValueError("Choose exactly one source")
@@ -149,8 +151,11 @@ async def create(
         key: getattr(spec, key, None)
         for key in ("provider", "model", "revision", "runtime", "language")
     }
-    if timing_method == "aligned":
-        values["language"] = alignment_language
+    values["language"] = (
+        alignment_language
+        if timing_method == "aligned"
+        else spoken_language(language, values["language"])
+    )
     upload_info = None
     directory = None
     try:

@@ -19,7 +19,8 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { SectionHeader } from "@/components/ui/primitives";
 import { SettingRow } from "@/components/brain/ToolsTab";
-import { t, useT } from "@/store/settingsStore";
+import { SpeechLanguageSelect } from "@/components/ui/SpeechLanguageSelect";
+import { t, useSettingsStore, useT } from "@/store/settingsStore";
 import {
   personaAfterDelete,
   removeCustomPersona,
@@ -33,6 +34,8 @@ const controlClass =
 
 export function VoiceTab() {
   useT();
+  const speechLanguage = useSettingsStore((s) => s.speechLanguage);
+  const setSpeechLanguage = useSettingsStore((s) => s.setSpeechLanguage);
   const [settings, setSettings] = useState<VoiceSettings | null>(null);
   const [voices, setVoices] = useState<{
     builtin: string[];
@@ -180,6 +183,18 @@ export function VoiceTab() {
               onSelect={selectModel}
             />
           )}
+        </SettingRow>
+
+        <SettingRow
+          label={t("speechLanguage.label")}
+          help={t("speechLanguage.help")}
+          className="flex-wrap"
+        >
+          <SpeechLanguageSelect
+            value={speechLanguage}
+            onValueChange={setSpeechLanguage}
+            className={cn(controlClass, "w-full sm:w-64 cursor-pointer")}
+          />
         </SettingRow>
 
         <div className="py-3.5">

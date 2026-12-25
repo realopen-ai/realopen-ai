@@ -40,6 +40,12 @@ async def test_remote_asr_buffers_once_and_forces_profile_language(monkeypatch):
     assert await engine.get_partial() == ""
     assert await engine.finish_stream() == "new project ideas"
     assert seen == {"body": b"onetwo", "language": "English"}
+    for chosen, sent in (("French", "French"), (None, "")):
+        engine.set_language(chosen)
+        await engine.start_stream()
+        await engine.feed_audio(b"one")
+        await engine.finish_stream()
+        assert seen["language"] == sent
 
 
 @pytest.mark.asyncio

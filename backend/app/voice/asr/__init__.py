@@ -36,7 +36,7 @@ concurrent sessions share one instance.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
 __all__ = [
     "AsrError",
@@ -79,6 +79,11 @@ class AsrProvider:
     """Streaming ASR interface (see module docstring for the contract)."""
 
     name = "base"
+    _language: Optional[str] = None
+
+    def set_language(self, language: Optional[str]) -> None:
+        """Expect this language from now on; None lets the model detect it."""
+        self._language = language or None
 
     async def start_stream(self) -> None:
         """Begin a new utterance stream (resets internal audio buffer)."""

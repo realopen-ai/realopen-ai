@@ -166,6 +166,7 @@ export class VoiceSessionClient {
   private ws: WebSocket | null = null;
   private conversationId = "";
   private temporaryHistory?: { role: string; content: string }[];
+  private language?: string;
   private started = false;
   private stopping = false;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
@@ -411,8 +412,17 @@ export class VoiceSessionClient {
       format: "pcm_s16le",
       playback_ack: true,
       history: this.temporaryHistory,
+      language: this.language,
     });
     log("start frame sent");
+  }
+
+  /** Language the user speaks; can change at any time during the call. */
+  setLanguage(language: string): void {
+    if (this.language === language) return;
+    this.language = language;
+    if (this.isConnected && this.started)
+      this.sendJson({ type: "language", language });
   }
 
   /** User toggled voice off: send `stop`, wind down audio, close socket. */
