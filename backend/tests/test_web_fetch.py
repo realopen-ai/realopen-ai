@@ -317,3 +317,55 @@ async def test_a_pdf_without_text_is_an_explained_failure(monkeypatch, body, mes
 async def test_json_is_shown_as_it_is(monkeypatch):
     respond(monkeypatch, b'{"rate": 10.8}', "application/json")
     assert (await web_fetch.fetch("https://example.org/r")).content == '{"rate": 10.8}'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "url,named",
+    [
+        ("https://en.wikipedia.org/wiki/Casablanca", True),
+        ("https://ar.m.wikipedia.org/wiki/Casablanca", True),
+        ("https://example.org/", False),
+        ("https://wikipedia.org.example.org/", False),
+    ],
+)
+async def test_the_app_names_itself_only_to_wikipedia(monkeypatch, url, named):
+    seen = []
+
+    def answer(request):
+        seen.append(request.headers["user-agent"])
+        return httpx.Response(200, headers={"content-type": "text/plain"}, text="Text")
+
+    mock_http(monkeypatch, answer)
+    await web_fetch.fetch(url)
+    assert ("RealOpen-AI" in seen[0] and "https://github.com/" in seen[0]) is named
+
+
+def test_a_wiki_page_starts_with_its_introduction():
+    languages = "".join(
+        f'<li><a href="https://{n}.wikipedia.org/wiki/X" title="X">Language {n}</a></li>'
+        for n in range(300)
+    )
+    html = f"""<html><head><title>Atlas - Wikipedia</title></head><body><main>
+    <h1>Atlas</h1><ul>{languages}</ul><div id="mw-content-text">
+    <div class="mw-parser-output"><p>Notice</p></div>
+    <div class="mw-parser-output"><div class="hatnote">For other uses, see elsewhere.</div>
+    <table class="infobox"><tr><th>Height</th><td>4,167 m</td></tr></table>
+    <figure><img src="//upload/x.jpg"><figcaption>A photo</figcaption></figure>
+    <p><b>Atlas</b> is a <a href="https://en.wikipedia.org/wiki/Mountain">mountain range</a>.<sup
+    class="reference"><a href="#cite-1">[1]</a></sup></p>
+    <div class="mw-heading"><h2>Height</h2><span class="mw-editsection">[edit]</span></div>
+    <p>It follows <span class="mwe-math-element"><span style="display: none"><math
+    alttext="{{\\displaystyle h=x^{{2}}}}"><mi>h</mi></math></span><img alt="h"></span>.
+    See <a class="external text" href="https://peaks.example/">the survey</a>.</p>
+    <table><tr><th>Peak</th><th>Metres</th></tr><tr><td>Toubkal</td><td>4167</td></tr></table>
+    <div class="reflist"><ol><li>A book</li></ol></div>
+    <div class="navbox">Mountains of the world</div></div></div></main></body></html>"""
+    page = web_fetch.extract(html, "https://en.wikipedia.org/wiki/Atlas")
+    text = page.content
+    assert text.startswith("**Atlas** is a mountain range.\n")
+    order = [text.index(part) for part in ("mountain range", "4,167 m", "## Height", "Toubkal")]
+    assert order == sorted(order)
+    assert "$h=x^{2}$" in text and "[the survey](https://peaks.example/)" in text
+    for clutter in ("Language 7", "[1]", "[edit]", "A photo", "A book", "Mountains of", "other uses"):
+        assert clutter not in text
