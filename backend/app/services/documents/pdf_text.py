@@ -255,42 +255,45 @@ def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
     import pdfplumber
     import pypdfium2
 
-    pages: List[str] = []
-    with _PDFIUM_LOCK:
-        document = pypdfium2.PdfDocument(buf)
-        try:
-            contents = []
-            drawn = set()
-            for number in range(min(len(document), limit or len(document))):
-                try:
-                    page = _with_form_values(document, number)
-                    text_page = _text_page(page)
-                    contents.append(_order_arabic(_chars(page, text_page)))
-                    if _has_drawings(page):
-                        drawn.add(number)
-                    text_page.close()
-                    page.close()
-                except Exception as error:
-                    logger.warning("PDF page %d could not be read: %s", number + 1, error)
-                    contents.append([])
-        finally:
-            document.close()
     try:
         plumber = pdfplumber.open(io.BytesIO(buf))
     except Exception as error:
         logger.warning("PDF tables could not be read: %s", error)
         plumber = None
-    for number, chars in enumerate(contents):
-        tables: List[_Table] = []
-        # Looking for tables is by far the slowest step.
-        if plumber is not None and chars and number in drawn:
-            try:
-                page = plumber.pages[number]
-                tables = _find_tables(page)
-                page.close()
-            except Exception as error:
-                logger.warning("tables of PDF page %d skipped: %s", number + 1, error)
-        pages.append(_page_text(chars, tables))
-    if plumber is not None:
-        plumber.close()
+    document = None
+    pages: List[str] = []
+    try:
+        with _PDFIUM_LOCK:
+            document = pypdfium2.PdfDocument(buf)
+            count = min(len(document), limit or len(document))
+        # One page at a time: the letters of a whole book, with their places,
+        # take more memory than a small computer has.
+        for number in range(count):
+            chars, drawn = [], False
+            with _PDFIUM_LOCK:
+                try:
+                    page = _with_form_values(document, number)
+                    text_page = _text_page(page)
+                    chars = _order_arabic(_chars(page, text_page))
+                    drawn = _has_drawings(page)
+                    text_page.close()
+                    page.close()
+                except Exception as error:
+                    logger.warning("PDF page %d could not be read: %s", number + 1, error)
+            tables: List[_Table] = []
+            # Looking for tables is by far the slowest step.
+            if plumber is not None and chars and drawn:
+                try:
+                    plumber_page = plumber.pages[number]
+                    tables = _find_tables(plumber_page)
+                    plumber_page.close()
+                except Exception as error:
+                    logger.warning("tables of PDF page %d skipped: %s", number + 1, error)
+            pages.append(_page_text(chars, tables))
+    finally:
+        if document is not None:
+            with _PDFIUM_LOCK:
+                document.close()
+        if plumber is not None:
+            plumber.close()
     return pages
