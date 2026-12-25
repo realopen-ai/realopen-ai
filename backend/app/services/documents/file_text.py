@@ -161,6 +161,182 @@ def _inside(node: Any, stop: Any, *tags: str) -> bool:
     return False
 
 
+# Characters that fonts of symbols draw, by the code Word saves for them.
+_SYMBOLS = {
+    "wingdings": {
+        **dict(zip(b"\x6f\xa8\xfe\xfd\xfc\xfb", "☐☐☑☒✓✗")),
+        **dict(zip(b"\xdf\xe0\xe1\xe2\xe8", "←→↑↓→")),
+    },
+    "wingdings 2": dict(zip(b"\x2a\xa3\x52\x53\x54\x50\x4f", "☐☐☑☒☒✓✗")),
+    "symbol": {
+        **dict(zip(b"abgdezhqiklmnxoprstufcyw", "αβγδεζηθικλμνξοπρστυφχψω")),
+        **dict(zip(b"GDQLXPSUFYW", "ΓΔΘΛΞΠΣΥΦΨΩ")),
+        **dict(zip(b"\xa3\xb3\xb1\xb0\xb4\xb8\xb9\xbb\xa5\xd6\xb7", "≤≥±°×÷≠≈∞√•")),
+        **dict(zip(b"\xac\xad\xae\xaf\xab\xde\xdb\xe5\xf2\xb6\xce\xc7\xc8", "←↑→↓↔⇒⇔∑∫∂∈∩∪")),
+    },
+}
+
+
+def _symbol(node: Any) -> str:
+    try:
+        code = int(node.get(f"{_W}char") or "", 16)
+    except ValueError:
+        return ""
+    if 0xF000 <= code <= 0xF0FF:
+        return _SYMBOLS.get((node.get(f"{_W}font") or "").lower(), {}).get(code - 0xF000, "")
+    return chr(code) if 0x20 <= code < 0xD800 else ""
+
+
+def _count_in(number: int, style: str) -> str:
+    """A list number as Word writes it: 4, "d", "iv"."""
+    if style in ("lowerLetter", "upperLetter") and number > 0:
+        letter = chr(ord("a") + (number - 1) % 26) * min((number - 1) // 26 + 1, 10)
+        return letter.upper() if style == "upperLetter" else letter
+    if style in ("lowerRoman", "upperRoman") and 0 < number < 4000:
+        roman = ""
+        for value, letters in zip(
+            (1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1),
+            ("m", "cm", "d", "cd", "c", "xc", "l", "xl", "x", "ix", "v", "iv", "i"),
+        ):
+            roman += letters * (number // value)
+            number %= value
+        return roman.upper() if style == "upperRoman" else roman
+    if style in ("arabicAlpha", "arabicAbjad") and 0 < number <= 28:
+        alpha, abjad = "أبتثجحخدذرزسشصضطظعغفقكلمنهوي", "أبجدهوزحطيكلمنسعفصقرشتثخذضظغ"
+        return (alpha if style == "arabicAlpha" else abjad)[number - 1]
+    return f"{number:02d}" if style == "decimalZero" else str(number)
+
+
+class _Lists:
+    """Counts the numbered paragraphs of a document: Word does not save "2.1" as text."""
+
+    def __init__(self, document: Any) -> None:
+        self.names: dict = {}
+        self._styles: dict = {}
+        for style in document.styles:
+            self.names[style.style_id] = style.name or ""
+            self._styles[style.style_id] = style.element
+        self._levels: dict = {}  # list → {level: (first number, style, text, restarts after)}
+        self._source: dict = {}  # list → the definition whose count it goes on with
+        self._restart: dict = {}  # list → {level: number it starts again from}
+        self._by_style: dict = {}  # (definition, paragraph style) → level
+        self._counts: dict = {}
+        _optional(lambda: self._read(document))
+
+    def _read(self, document: Any) -> List[str]:
+        parts = [
+            rel.target_part
+            for rel in document.part.rels.values()
+            if rel.reltype.endswith("/numbering")
+        ]
+        if not parts:
+            return []
+        root = etree.fromstring(parts[0].blob, _XML)
+        definitions, named, linked = {}, {}, {}
+        for item in root.iter(f"{_W}abstractNum"):
+            key = item.get(f"{_W}abstractNumId")
+            definitions[key] = {}
+            for level in item.iterchildren(f"{_W}lvl"):
+                number = int(level.get(f"{_W}ilvl"))
+                definitions[key][number] = self._level(level)
+                style = self._value(level, "pStyle")
+                if style:
+                    self._by_style[key, style] = number
+            named[self._value(item, "styleLink")] = key
+            linked[key] = self._value(item, "numStyleLink")
+        for item in root.iterchildren(f"{_W}num"):
+            key = item.get(f"{_W}numId")
+            source = self._value(item, "abstractNumId")
+            source = named.get(linked.get(source) or 0, source)
+            self._source[key] = source
+            self._levels[key] = dict(definitions.get(source, {}))
+            self._restart[key] = {}
+            for change in item.iterchildren(f"{_W}lvlOverride"):
+                number = int(change.get(f"{_W}ilvl"))
+                level = change.find(f"{_W}lvl")
+                if level is not None:
+                    self._levels[key][number] = self._level(level)
+                start = self._value(change, "startOverride")
+                if start is not None:
+                    self._restart[key][number] = int(start)
+        return []
+
+    @staticmethod
+    def _value(item: Any, name: str) -> Optional[str]:
+        child = item.find(f"{_W}{name}")
+        return child.get(f"{_W}val") if child is not None else None
+
+    def _level(self, level: Any) -> tuple:
+        restart = self._value(level, "lvlRestart")
+        return (
+            int(self._value(level, "start") or 0),
+            self._value(level, "numFmt") or "decimal",
+            self._value(level, "lvlText") or "",
+            int(restart) if restart is not None else None,
+            level.find(f"{_W}isLgl") is not None,
+        )
+
+    def _place(self, paragraph: Any) -> tuple:
+        """The list and level of a paragraph, its own or those of its style."""
+        properties = paragraph.find(f"{_W}pPr")
+        if properties is None:
+            return None, 0
+        style_id = self._value(properties, "pStyle")
+        key = level = None
+        style, seen = style_id, set()
+        while properties is not None or style:
+            found = properties.find(f"{_W}numPr") if properties is not None else None
+            if found is not None:
+                key = key or self._value(found, "numId")
+                level = level or self._value(found, "ilvl")
+            if key or not style or style in seen or style not in self._styles:
+                break
+            seen.add(style)
+            element = self._styles[style]
+            properties, style_id = element.find(f"{_W}pPr"), style
+            style = self._value(element, "basedOn")
+        if level is None:
+            level = self._by_style.get((self._source.get(key), style_id), 0)
+        return key, int(level)
+
+    def mark(self, paragraph: Any) -> tuple:
+        """What stands before a paragraph ("2.1", "-" for a bullet, None) and its level."""
+        try:
+            return self._mark(paragraph)
+        except (ValueError, TypeError):  # a damaged list
+            return None, 0
+
+    def _mark(self, paragraph: Any) -> tuple:
+        key, level = self._place(paragraph)
+        if key is None or key == "0":
+            return None, level
+        levels = self._levels.get(key, {})
+        if level not in levels:
+            return "-", level
+        counts = self._counts.setdefault(self._source[key], {})
+        for number, start in self._restart[key].items():
+            counts[number] = start - 1
+        self._restart[key] = {}
+        for number in range(level):
+            counts.setdefault(number, levels[number][0] if number in levels else 1)
+        counts[level] = counts.get(level, levels[level][0] - 1) + 1
+        for number in [number for number in counts if number > level]:
+            after = levels[number][3] if number in levels else None
+            if after is None or level < after:
+                del counts[number]
+        _, style, text, _, plain = levels[level]
+        if style == "bullet":
+            return "-", level
+
+        def number(match: re.Match) -> str:
+            other = int(match[1]) - 1
+            if other not in levels or levels[other][1] in ("none", "bullet"):
+                return ""
+            return _count_in(counts.get(other, 1), "decimal" if plain else levels[other][1])
+
+        return re.sub(r"%([1-9])", number, text).strip(), level
+
+
 def _word_paragraph(paragraph: Any, part: Any) -> str:
     """The visible text of a paragraph: deleted text and text boxes are left out."""
     text: List[str] = []
@@ -174,6 +350,7 @@ def _word_paragraph(paragraph: Any, part: Any) -> str:
         f"{_W}noBreakHyphen",
         f"{_W}footnoteReference",
         f"{_W}endnoteReference",
+        f"{_W}sym",
     ):
         if _inside(node, paragraph, f"{_W}moveFrom", f"{_W}txbxContent", _FALLBACK, f"{_W}pPr"):
             continue
@@ -187,6 +364,8 @@ def _word_paragraph(paragraph: Any, part: Any) -> str:
         elif node.tag == f"{_W}endnoteReference":
             # Footnotes and endnotes are both counted from 1.
             text.append(f"[^e{node.get(f'{_W}id')}]")
+        elif node.tag == f"{_W}sym":
+            text.append(_symbol(node))
         else:
             text.append({f"{_W}tab": "\t", f"{_W}noBreakHyphen": "-"}.get(node.tag, "\n"))
     for link, end in reversed(links.items()):
@@ -210,12 +389,15 @@ def _paragraphs(container: Any) -> Iterator[Any]:
             yield paragraph
 
 
-def _cell_lines(cell: Any, part: Any) -> str:
-    texts = [_word_paragraph(paragraph, part) for paragraph in _paragraphs(cell)]
+def _cell_lines(cell: Any, part: Any, lists: _Lists) -> str:
+    texts = []
+    for paragraph in _paragraphs(cell):
+        mark, _ = lists.mark(paragraph)
+        texts += [mark if mark and mark != "-" else "", _word_paragraph(paragraph, part)]
     return " ".join(" ".join(texts).split())
 
 
-def _word_table(table: Any, part: Any) -> Iterator[str]:
+def _word_table(table: Any, part: Any, lists: _Lists) -> Iterator[str]:
     first = True
     for row in table.iter(f"{_W}tr"):
         if next(row.iterancestors(f"{_W}tbl")) is not table:
@@ -224,7 +406,7 @@ def _word_table(table: Any, part: Any) -> Iterator[str]:
         for cell in row.iter(f"{_W}tc"):
             if next(cell.iterancestors(f"{_W}tr")) is not row:
                 continue
-            cells.append(_cell_lines(cell, part).replace("|", "\\|"))
+            cells.append(_cell_lines(cell, part, lists).replace("|", "\\|"))
             span = cell.find(f"{_W}tcPr/{_W}gridSpan")
             if span is not None and (span.get(f"{_W}val") or "").isdigit():
                 cells += [""] * min(int(span.get(f"{_W}val")) - 1, 60)
@@ -234,34 +416,32 @@ def _word_table(table: Any, part: Any) -> Iterator[str]:
             first = False
 
 
-def _word_blocks(container: Any, part: Any, styles: dict) -> Iterator[str]:
+def _word_blocks(container: Any, part: Any, lists: _Lists) -> Iterator[str]:
     for block in container.iterchildren():
         if block.tag == f"{_W}p":
             properties = block.find(f"{_W}pPr")
             style = properties.find(f"{_W}pStyle") if properties is not None else None
-            name = styles.get(style.get(f"{_W}val"), "") if style is not None else ""
+            name = lists.names.get(style.get(f"{_W}val"), "") if style is not None else ""
             heading = re.match(r"heading (\d+)", name, re.IGNORECASE)
             text = _word_paragraph(block, part)
+            mark, depth = lists.mark(block)
             if heading:
-                text = "#" * min(6, int(heading[1])) + " " + text
-            elif text.strip() and (
-                name.lower().startswith("list")
-                or (properties is not None and properties.find(f"{_W}numPr") is not None)
-            ):
-                level = properties.find(f"{_W}numPr/{_W}ilvl")
-                depth = int(level.get(f"{_W}val") or 0) if level is not None else 0
-                text = "  " * min(depth, 8) + "- " + text
+                number = f"{mark} " if mark and mark != "-" else ""
+                text = "#" * min(6, int(heading[1])) + f" {number}{text}"
+            elif text.strip() and (mark is not None or name.lower().startswith("list")):
+                mark = "-" if mark is None else mark
+                text = "  " * min(depth, 8) + f"{mark} {text}".lstrip()
             yield text
             for box in _boxes(block):
-                yield from _word_blocks(box, part, styles)
+                yield from _word_blocks(box, part, lists)
         elif block.tag == f"{_W}tbl":
-            yield from _word_table(block, part)
+            yield from _word_table(block, part, lists)
         elif block.tag == f"{_W}sdt":
             content = block.find(f"{_W}sdtContent")
             if content is not None:
-                yield from _word_blocks(content, part, styles)
+                yield from _word_blocks(content, part, lists)
         elif block.tag in (f"{_W}ins", f"{_W}moveTo", f"{_W}customXml"):
-            yield from _word_blocks(block, part, styles)
+            yield from _word_blocks(block, part, lists)
 
 
 def _page_text(document: Any, names: tuple) -> List[str]:
@@ -304,13 +484,13 @@ def _comments(document: Any) -> Iterator[str]:
 
 def word_text(document: Any) -> str:
     """The text of a Word document in reading order."""
-    styles = {style.style_id: style.name or "" for style in document.styles}
+    lists = _Lists(document)
     top = _optional(lambda: _page_text(document, ("first_page_header", "header")))
     bottom = _optional(lambda: _page_text(document, ("first_page_footer", "footer")))
     return "\n".join(
         [
             *(f"[Header] {text}" for text in top),
-            *_word_blocks(document.element.body, document.part, styles),
+            *_word_blocks(document.element.body, document.part, lists),
             *_optional(lambda: _footnotes(document)),
             *_optional(lambda: _comments(document)),
             *(f"[Footer] {text}" for text in bottom),
