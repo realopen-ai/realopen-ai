@@ -2150,6 +2150,7 @@
   "studio.video.generatedModelInfo": "{model} · 8 بت · {steps} خطوة · Lanczos 720p",
   "studio.video.extendTrimFirst": "استخدم التعديل لقص الفيديو وترك مساحة ضمن حد 30 ثانية. احتفظ بما لا يقل عن 17 إطارًا.",
   "common.cancel": "إلغاء",
+  "common.chooseFile": "اختيار ملف",
   "studio.video.addToQueue": "إضافة إلى قائمة الانتظار",
   "studio.video.frameSnapshot": "لقطة من الفيديو",
   "transcribe.title": "نسخ الكلام",
