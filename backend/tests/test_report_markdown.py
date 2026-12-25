@@ -332,3 +332,21 @@ def test_a_note_does_not_hold_the_next_one():
     body, notes = notes_of("Text[^1][^2]\n\n[^1]: One\n\n    [^2]: Two\n\n[^3]: [^4]: Odd")
     assert "Text{1}{2}" in body
     assert notes == ["One", "Two", "[^4]: Odd"]
+
+
+def test_deep_lists_keep_moving_in(tmp_path):
+    doc = word(tmp_path, "- A\n  - B\n    - C\n      - D\n        - E")
+    indents = {p.text: p.paragraph_format.left_indent for p in doc.paragraphs}
+    assert indents["C"] is None and 0 < indents["D"] < indents["E"]
+
+
+def test_long_code_starts_under_its_heading():
+    page = report_gen._markdown_to_html("```\n" + "x < 1\n" * 60 + "```\n\n```\nshort\n```")
+    assert page.count('<pre class="long">') == 1 and page.count("<pre>") == 1
+
+
+def test_contents_show_the_level_of_each_title():
+    entries = report_gen._extract_toc_entries(markdown_to_html("## One\n\n### Two"))
+    page = report_gen._build_toc_html(entries)
+    assert 'class="lvl2"' in page and 'class="lvl3"' in page
+    assert all(f".toc-list li.{name}" in report_gen._PDF_CSS for name in ("lvl2", "lvl3"))

@@ -693,6 +693,13 @@ body {
     margin: 14pt 0 5pt 0;
     break-after: avoid;
 }
+.content h4, .content h5, .content h6 {
+    font-size: 10.5pt;
+    font-weight: 700;
+    color: #1B3A5C;
+    margin: 11pt 0 4pt 0;
+    break-after: avoid;
+}
 .content h3::before {
     content: "";
     display: inline-block;
@@ -780,6 +787,8 @@ pre {
     white-space: pre-wrap;
     break-inside: avoid;
 }
+/* Longer than a page anyway: start right under its heading. */
+pre.long { break-inside: auto; }
 pre code { background: none; padding: 0; }
 
 /* Misc */
@@ -796,7 +805,9 @@ img { max-width: 100%; }
 
 def _markdown_to_html(md: str) -> str:
     """HTML with an id on every heading, used by the table of contents."""
-    return markdown_to_html(md)
+    return re.sub(
+        r"<pre>(?=((?:[^\n<]|<(?!/pre>))*\n){40})", '<pre class="long">', markdown_to_html(md)
+    )
 
 
 _H2_H3_RE = re.compile(r"<(h2|h3)\b([^>]*)>(.*?)</\1>", re.IGNORECASE | re.DOTALL)
@@ -901,7 +912,7 @@ def _build_toc_html(
     items = []
     for level, anchor, text in entries:
         items.append(
-            f'<li class="lvl{level}"><a href="#{_html.escape(anchor, quote=True)}">'
+            f'<li class="lvl{level[1:]}"><a href="#{_html.escape(anchor, quote=True)}">'
             f"{_html.escape(text)}</a></li>"
         )
     return (
@@ -1457,6 +1468,8 @@ def _add_list(doc, node, level: int = 0) -> None:
                 continue
             p = doc.add_paragraph(style=style if position == 0 else "List Continue" + suffix)
             p.paragraph_format.space_after = Pt(3)
+            if level > 2:
+                p.paragraph_format.left_indent = Pt(18 * (level + 1))
             if position == 0 and numbering is not None:
                 properties = p._p.get_or_add_pPr().get_or_add_numPr()
                 properties.get_or_add_ilvl().val = 0
