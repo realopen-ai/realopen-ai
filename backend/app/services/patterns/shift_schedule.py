@@ -103,7 +103,7 @@ PATTERN_KEYWORDS = (
 # building — see PATTERN_FILLABLE in patterns/__init__.py.
 PATTERN_FILL = True
 
-MAX_STAFF = 30
+MAX_STAFF = 100
 MAX_CODES = 12
 MIN_STAFF_ROWS = 8  # blank scaffold rows in template mode
 

@@ -76,7 +76,7 @@ PATTERN_KEYWORDS = (
     "calibrat",
 )
 
-MAX_EQUIPMENT = 40
+MAX_EQUIPMENT = 100
 MAX_LOG_ROWS = 200
 MIN_LOG_ROWS = 10  # blank filler rows so a fresh log is ready for input
 
