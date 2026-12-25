@@ -339,7 +339,7 @@ RAG_SEARCH_CONFIG = ToolConfigDefinition(
                     "Chunks per document",
                     "int",
                     default=3,
-                    help="How many excerpts to keep from each matched document",
+                    help="How many excerpts to keep from each matched document, and two more when it is long",
                 ).to_dict(),
                 ConfigField(
                     "top_k_total",

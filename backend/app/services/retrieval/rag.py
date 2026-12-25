@@ -49,6 +49,7 @@ import re
 import shutil
 import time
 import uuid
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -947,6 +948,9 @@ def resolve_document_path(relative_path: str) -> Path:
 # Stored as the error of a "ready" document: its text is saved, but search
 # cannot find it because the embedding model did not answer.
 NOT_SEARCHABLE = "embedding_unavailable"
+# So many candidate passages make a document long, and give it more places.
+LONG_DOCUMENT_CANDIDATES = 30
+LONG_DOCUMENT_EXTRA = 2
 # Searchable with the text a scan came with, while its pages are read again.
 IMPROVING = "improving_text"
 
@@ -1804,11 +1808,15 @@ async def search_documents(
     all_candidates.sort(key=lambda x: x[0], reverse=True)
 
     # ── Step 4: per-doc selection ───────────────────────────────────────
+    # A document with many candidates is long, and its answer is more often a
+    # little further down the list.
+    found_in = Counter(str(r.document_id) for *_, r in all_candidates)
     per_doc_count: Dict[str, int] = {}
     final: List[RetrievedSource] = []
     for _, vec_sim, bm25_norm, r in all_candidates:
         doc_id_str = str(r.document_id)
-        if per_doc_count.get(doc_id_str, 0) >= k_per_doc:
+        extra = LONG_DOCUMENT_EXTRA if found_in[doc_id_str] >= LONG_DOCUMENT_CANDIDATES else 0
+        if per_doc_count.get(doc_id_str, 0) >= k_per_doc + extra:
             continue
         per_doc_count[doc_id_str] = per_doc_count.get(doc_id_str, 0) + 1
         final.append(
