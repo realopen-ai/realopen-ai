@@ -266,3 +266,38 @@ async def test_the_passages_embedded_are_reported(monkeypatch, library):
     steps = [(step.percent, step.details) for step in seen if step.stage == "embedding"]
     assert steps[1:] == [(81, "Embedding 2/5"), (87, "Embedding 4/5")]
     assert len(library.rows) == 5
+
+
+@pytest.mark.asyncio
+async def test_the_better_text_does_not_wait_for_the_pictures(monkeypatch, library, tmp_path):
+    with fitz.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((50, 50), "The rent is 950 euros. " * 3)
+        for number in range(2):
+            image = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 80, 80 + number))
+            image.clear_with(90)
+            image.set_rect(fitz.IRect(20, 20, 60, 60), (250, 250, 250))
+            page.insert_image(fitz.Rect(50, 100, 130, 180) + (90 * number, 0) * 2, pixmap=image)
+        data = pdf.tobytes()
+    (tmp_path / "a.pdf").write_bytes(data)
+    monkeypatch.setattr(rag, "PICTURES_AT_ONCE", 0)
+    saved = []
+
+    async def describe(image):
+        saved.append([id(row) for row in library.rows])
+        return "A drawing"
+
+    async def save(*args):
+        return "images/1.png"
+
+    async def nothing(*args):
+        return ""
+
+    monkeypatch.setattr(rag, "describe_image_with_vision", describe)
+    monkeypatch.setattr(rag, "save_image_file_async", save)
+    monkeypatch.setattr(rag, "text_in_picture", nothing)
+    await rag.digest_document(library.session(), file_bytes=data, filename="a.pdf", scope="public")
+    first = [id(row) for row in library.rows]
+    await asyncio.gather(*rag._improving)
+    assert len(saved) == 2 and saved[0] and saved[0] != first
+    assert [row.chunk_index for row in library.rows] == list(range(len(library.rows)))

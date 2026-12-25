@@ -1377,48 +1377,92 @@ async def digest_document(
         # ── 4. Describe images with vision LLM (async HTTP) ─────────────
         image_chunks: List[Chunk] = []
         # Many pictures take minutes: they follow when the text can be searched.
-        later = reuse_doc_id is None and len(extraction.images) > PICTURES_AT_ONCE
-        if extraction.images and not later:
-            progress(
-                DigestProgress(
-                    stage="describing_images",
-                    percent=40,
-                    details=f"Describing {len(extraction.images)} image(s) with vision model",
-                )
-            )
-            next_chunk_idx = len(text_chunks)
+        many = len(extraction.images) > PICTURES_AT_ONCE
+        later = reuse_doc_id is None and many
+
+        async def describe_images() -> None:
+            total = len(extraction.images)
             for i, img in enumerate(extraction.images):
-                pct = 40 + int(30 * (i / max(1, len(extraction.images))))
                 progress(
                     DigestProgress(
                         stage="describing_images",
-                        percent=pct,
-                        details=f"Image {i + 1}/{len(extraction.images)}",
+                        percent=40 + 30 * i // total,
+                        details=f"Image {i + 1}/{total}",
                     )
                 )
-                t1 = time.time()
                 description = await describe_image_with_vision(img.image_bytes)
-                _log(
-                    "digest: vision describe image %d/%d in %.2fs  desc_len=%d",
-                    i + 1,
-                    len(extraction.images),
-                    time.time() - t1,
-                    len(description),
-                )
-                if not description:
-                    _log(
-                        "digest: image %d of %s has no vision description; preserving the image",
-                        i,
-                        filename,
-                    )
-                # Persist the image bytes to disk so the user can download
-                # it later from the Brain page.
+                _log("digest: image %d/%d desc_len=%d", i + 1, total, len(description))
+                # The picture is kept without a description too: the user can
+                # download it later from the Brain page.
                 image_chunks.append(
                     await save_extracted_image_chunk(
-                        img, doc_id, filename, i, next_chunk_idx, description
+                        img, doc_id, filename, i, len(text_chunks) + i, description
                     )
                 )
-                next_chunk_idx += 1
+
+        async def embed(chunks: List[Chunk]) -> int:
+            """Add the vectors to *chunks*, and return how many are missing."""
+            for start in range(0, len(chunks), EMBEDDED_AT_ONCE):
+                if start:
+                    progress(
+                        DigestProgress(
+                            stage="embedding",
+                            percent=75 + 15 * start // len(chunks),
+                            details=f"Embedding {start}/{len(chunks)}",
+                        )
+                    )
+                part = chunks[start : start + EMBEDDED_AT_ONCE]
+                for chunk, emb in zip(part, await get_embeddings([c.text for c in part])):
+                    chunk._embedding = emb  # type: ignore[attr-defined]
+            return sum(getattr(c, "_embedding", None) is None for c in chunks)
+
+        def check(missing: int, total: int) -> None:
+            if old_embedded and missing > max(old_missing, total // 10):
+                raise RuntimeError(
+                    "The embedding model did not answer, so the previous index was kept. "
+                    "Check that the model is available and try again."
+                )
+
+        def chunk_row(c: Chunk) -> DocumentChunk:
+            return DocumentChunk(
+                document_id=doc_id,
+                chunk_index=c.chunk_index,
+                text=_sanitize_text_for_pg(c.text),  # defense-in-depth
+                page_number=c.page_number,
+                line_start=c.line_start,
+                line_end=c.line_end,
+                chunk_type=c.chunk_type,
+                image_path=c.image_path,
+                embedding=getattr(c, "_embedding", None),  # type: ignore[attr-defined]
+            )
+
+        async def replace_chunks(chunks: List[Chunk]) -> None:
+            """Old and new chunks change places together, or not at all."""
+            async with async_session_factory() as db_swap:
+                # Two runs for the same document must not both add their chunks.
+                state = await db_swap.execute(
+                    select(Document.digestion_error)
+                    .where(Document.id == doc_id)
+                    .with_for_update()
+                )
+                if improving and state.scalar_one_or_none() != IMPROVING:
+                    raise Superseded
+                await db_swap.execute(
+                    delete(DocumentChunk).where(DocumentChunk.document_id == doc_id)
+                )
+                db_swap.add_all([chunk_row(c) for c in chunks])
+                await db_swap.commit()
+
+        if improving and many:
+            # The better text does not wait for the pictures either.
+            await reembedding.hold()
+            held = True
+            check(await embed(text_chunks), len(text_chunks))
+            await replace_chunks(text_chunks)
+            reembedding.release()
+            held = False
+        if extraction.images and not later:
+            await describe_images()
         else:
             progress(
                 DigestProgress(
@@ -1445,28 +1489,11 @@ async def digest_document(
         t1 = time.time()
         await reembedding.hold()
         held = True
-        embeddings: List[Optional[List[float]]] = []
-        for start in range(0, len(all_chunks), EMBEDDED_AT_ONCE):
-            if start:
-                progress(
-                    DigestProgress(
-                        stage="embedding",
-                        percent=75 + 15 * start // len(all_chunks),
-                        details=f"Embedding {start}/{len(all_chunks)}",
-                    )
-                )
-            part = all_chunks[start : start + EMBEDDED_AT_ONCE]
-            embeddings += await get_embeddings([c.text for c in part])
-        _log("digest: embedded %d chunks in %.2fs", len(all_chunks), time.time() - t1)
-        for chunk, emb in zip(all_chunks, embeddings):
-            chunk._embedding = emb  # type: ignore[attr-defined]
-        missing = sum(emb is None for emb in embeddings)
+        # Texts embedded a moment ago come from the cache.
+        missing = await embed(all_chunks)
         few_missing = len(all_chunks) // 10
-        if old_embedded and missing > max(old_missing, few_missing):
-            raise RuntimeError(
-                "The embedding model did not answer, so the previous index was kept. "
-                "Check that the model is available and try again."
-            )
+        _log("digest: embedded %d chunks in %.2fs", len(all_chunks), time.time() - t1)
+        check(missing, len(all_chunks))
 
         # ── 6. Persist chunks in BATCHES (fresh session, 10 per INSERT) ─
         # Batching is defensive: if one batch fails (e.g. a sanitization
@@ -1491,35 +1518,8 @@ async def digest_document(
         total_persisted = 0
         t1 = time.time()
 
-        def chunk_row(c: Chunk) -> DocumentChunk:
-            return DocumentChunk(
-                document_id=doc_id,
-                chunk_index=c.chunk_index,
-                text=_sanitize_text_for_pg(c.text),  # defense-in-depth
-                page_number=c.page_number,
-                line_start=c.line_start,
-                line_end=c.line_end,
-                chunk_type=c.chunk_type,
-                image_path=c.image_path,
-                embedding=getattr(c, "_embedding", None),  # type: ignore[attr-defined]
-            )
-
         if reuse_doc_id is not None:
-            # Old and new chunks change places together, or not at all.
-            async with async_session_factory() as db_swap:
-                # Two runs for the same document must not both add their chunks.
-                state = await db_swap.execute(
-                    select(Document.digestion_error)
-                    .where(Document.id == doc_id)
-                    .with_for_update()
-                )
-                if improving and state.scalar_one_or_none() != IMPROVING:
-                    raise Superseded
-                await db_swap.execute(
-                    delete(DocumentChunk).where(DocumentChunk.document_id == doc_id)
-                )
-                db_swap.add_all([chunk_row(c) for c in all_chunks])
-                await db_swap.commit()
+            await replace_chunks(all_chunks)
             total_persisted = len(all_chunks)
         batches = () if reuse_doc_id is not None else range(0, len(all_chunks), BATCH_SIZE)
         for batch_start in batches:

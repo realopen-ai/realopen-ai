@@ -10,8 +10,9 @@ import time
 from pathlib import Path
 from app.services.documents import ocr
 from app.services.documents.file_check import DAMAGED, READ_AS, UnreadableFile, check_file
-from app.services.documents.pdf_images import each_page, is_empty, shown_pictures
-from app.services.retrieval.rag import extract_content_async
+from app.services.documents.pdf_images import MAX_PICTURES, each_page, is_empty, shown_pictures
+from app.services.documents.page_pictures import cut_pictures
+from app.services.retrieval.rag import ExtractedImage, extract_content_async
 from app.services.artifacts.sources import sections_for
 import fitz
 
@@ -195,7 +196,7 @@ async def extract(
             except Exception as error:
                 logger.warning("languages of a scan could not be checked: %s", error)
         waiting = iter(scanned)
-        unread, done = [], 0
+        unread, done, cut = [], 0, {}
 
         async def read_pages():
             nonlocal done
@@ -221,6 +222,11 @@ async def extract(
                         page.text = text
                         methods[number] = "ocr"
                         words[number] = recognized.words
+                    if number in pictures and len(page.text.strip()) >= _CAPTION_CHARACTERS:
+                        # The page itself is not described when it has its text.
+                        cut[number] = await asyncio.to_thread(
+                            cut_pictures, picture, recognized.words
+                        )
                 except Exception as exc:
                     # An unavailable OCR engine must not destroy native extraction.
                     if len(stored.strip()) < _CAPTION_CHARACTERS:
@@ -231,6 +237,15 @@ async def extract(
                     progress(f"{done}/{len(scanned)}")
 
         await asyncio.gather(read_pages(), read_pages())
+        parts = [
+            ExtractedImage(page_number=number, image_bytes=data, format_hint="JPEG")
+            for number in sorted(cut)
+            for data in cut[number]
+        ]
+        result.images = sorted(
+            result.images + parts[: max(0, MAX_PICTURES - len(result.images))],
+            key=lambda image: image.page_number,
+        )
         if any(page.text.strip() for page in result.pages):
             # Say what is missing, so that nobody takes the rest for the whole file.
             for page in unread:
