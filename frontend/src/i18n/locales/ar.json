@@ -1989,6 +1989,8 @@
   "studio.convert.details.software": "البرنامج",
   "studio.convert.details.comment": "تعليق",
   "studio.convert.detailsHint": "لا تُنسخ إلى الملف المحوَّل.",
+  "studio.convert.audioTracks": "عدد المسارات الصوتية في هذا الملف: {count}. يُحوَّل الأول فقط.",
+  "studio.convert.subtitleTracks": "لا تُحوَّل الترجمة المضمّنة في هذا الملف.",
   "studio.convert.metadata": "تُزال البيانات الوصفية.",
   "studio.convert.action": "تحويل الملف",
   "studio.convert.result": "الملف المحوّل",
