@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db.models import AppState, Memory
+from app.services.memory.difference import states_another_fact
 from app.services.retrieval.embeddings import get_embedding
 
 logger = logging.getLogger(__name__)
@@ -184,6 +185,15 @@ _CONTENT_STOPWORDS: frozenset = frozenset(
         "s",
         "t",  # stray apostrophe-split tokens
     }
+    # The same kinds of words in French and Arabic
+    | set(
+        "le la les un une des du de au aux ce cet cette ces je tu il elle on nous vous ils "
+        "elles me te se lui leur leurs mon ma mes ton ta tes son sa ses notre votre et ou "
+        "mais dans en sur pour par avec est sont était être ont avait avoir qui que aime "
+        "veut habite vit travaille préfère appelle utilisateur utilisatrice "
+        "في من على إلى عن مع هو هي هذا هذه التي الذي كان كانت لديه لديها له لها أن أو ثم "
+        "المستخدم المستخدمة يعيش تعيش يسكن تسكن يعمل تعمل يحب تحب يريد تريد يفضل تفضل".split()
+    )
 )
 
 
@@ -226,9 +236,13 @@ def is_likely_duplicate(
 ) -> Tuple[bool, str]:
     """Decide if two memory texts are the same fact, with content-aware guards.
 
+    text1 is the new memory and text2 the stored one. Another number, a
+    negation, one replaced word or an added detail is never a duplicate.
+
     Layered decision (any layer can declare a duplicate):
       1. Exact case-insensitive match  → duplicate
-      2. Content Jaccard >= MEMORY_DEDUP_TEXT_THRESHOLD (0.6) → duplicate.
+      2. No new content word and content Jaccard >=
+         MEMORY_DEDUP_TEXT_THRESHOLD (0.6) → duplicate.
          Uses CONTENT tokens (stop-word-stripped), not full text, so two
          sentences that share only function words ("User lives in Paris"
          vs "User lives in Berlin") are correctly seen as distinct.
@@ -257,12 +271,18 @@ def is_likely_duplicate(
     if t1.lower() == t2.lower():
         return True, "exact"
 
+    if states_another_fact(t1, t2, _CONTENT_STOPWORDS):
+        return False, "no_match"
+    new_words, old_words = content_tokens(t1), content_tokens(t2)
+    if len(old_words) > 1 and new_words > old_words:
+        return False, "no_match"  # the same fact with a detail that would be lost
+
     # Fuzzy text tier — CONTENT Jaccard (stop-word-stripped).
     # Full-text Jaccard would falsely match "User lives in Paris" vs
     # "User lives in Berlin" (0.75 shared) — content Jaccard correctly
     # returns 0.0 because the only content tokens are 'paris' and 'berlin'.
     cj, n1, n2 = content_jaccard(t1, t2)
-    if cj >= (settings.MEMORY_DEDUP_TEXT_THRESHOLD if settings else 0.6):
+    if new_words <= old_words and cj >= settings.MEMORY_DEDUP_TEXT_THRESHOLD:
         return True, "fuzzy_text"
 
     # Vector tier (only if caller supplied a similarity score)
@@ -773,7 +793,7 @@ class MemoryManager:
             short facts ("User's name is Abdel" vs "User's girlfriend is
             Clémence") get high cosine similarity from shared boilerplate.
         Tier 2 (exact): case-insensitive text equality.
-        Tier 3 (fuzzy): full-text Jaccard >= MEMORY_DEDUP_TEXT_THRESHOLD.
+        Tier 3 (fuzzy): is_likely_duplicate() on the texts alone.
 
         Returns all matching memories (any tier). Empty list = no dupes.
         """
@@ -890,9 +910,8 @@ class MemoryManager:
                 seen_ids.add(mid_str)
                 continue
 
-            # Tier 3: Jaccard
-            sim = get_text_similarity(_text, m.text or "")
-            if sim >= settings.MEMORY_DEDUP_TEXT_THRESHOLD:
+            # Tier 3: the same words, without a vector score
+            if is_likely_duplicate(_text, m.text or "")[0]:
                 duplicates.append(m)
                 seen_ids.add(mid_str)
 
