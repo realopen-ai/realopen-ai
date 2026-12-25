@@ -3,17 +3,19 @@
 import asyncio
 import io
 import json
+import re
 import shutil
 import subprocess
 import time
 import wave
 import zipfile
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image, ImageFilter
-from app.api import converter as api
+from app.api import audio_enhancement, converter as api, transcription, video
 from app.services.media import converter as media, ffmpeg as media_ffmpeg
 
 
@@ -602,3 +604,15 @@ def test_tracks_that_are_left_out_are_counted(client, tmp_path):
     _, data = convert(client, info, "mp4")
     again = upload(client, data, "film.mp4")
     assert (again["audio_tracks"], again["subtitle_tracks"]) == (1, 0)
+
+
+def test_the_docker_web_server_lets_every_studio_upload_through():
+    """Uploads over 50 MB were refused, and those of one tool never arrived."""
+    config = (Path(__file__).resolve().parents[2] / "nginx/nginx.conf").read_text()
+    blocks = re.findall(r"location ~ (\S+) \{([^}]*client_max_body_size 101M;[^}]*)\}", config)
+    assert blocks and all("proxy_pass http://backend_api;" in body for _, body in blocks)
+    for tool in (audio_enhancement, api, transcription, video):
+        router = tool.router
+        path = f"/api{router.prefix}/upload"
+        assert path.removeprefix("/api") in {route.path for route in router.routes}
+        assert any(re.search(pattern, path) for pattern, _ in blocks), path

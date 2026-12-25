@@ -36,6 +36,15 @@ test("a server that does not answer is explained in every language", () => {
   }
 });
 
+test("an upload that the web server refuses for its size says so", () => {
+  speak("fr");
+  for (const message of ["HTTP 413", "Request Entity Too Large"])
+    assert.equal(
+      errorText(new Error(message), "Upload failed"),
+      locale("fr")["errors.contentTooLarge"],
+    );
+});
+
 test("bare statuses never reach the screen", () => {
   speak("fr");
   const fr = locale("fr");
