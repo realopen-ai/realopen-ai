@@ -186,9 +186,13 @@ def split_slides(markdown: str) -> list[str]:
             if fence is not None and not tag:
                 block = lines[fence + 1 : number]
                 opened = lines[fence].strip().strip("`").strip().lower()
-                # A whole deck in one block is still a deck.
+                before = lines[dividers[-1] + 1 if dividers else 0 : fence]
+                # A whole deck in one block is still a deck. Under the title of
+                # a slide it is an example, where "# " starts a comment.
                 if opened in ("markdown", "md") or (
-                    not opened and any(part.startswith("# ") for part in block)
+                    not opened
+                    and any(part.startswith("# ") for part in block)
+                    and not any(part.strip().startswith("# ") for part in before)
                 ):
                     dividers += inside
                 fence, inside = None, []
