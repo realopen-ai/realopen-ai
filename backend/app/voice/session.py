@@ -661,7 +661,12 @@ class VoiceSession:
         self._mic_leftover = b""
         self._ignore_mic_until = time.monotonic() + POST_FINAL_MIC_QUARANTINE_S
         if not transcript:
-            # Nothing intelligible was said — stay LISTENING.
+            # Nothing intelligible was said — stay LISTENING, without the words
+            # that were shown while the sound was being heard.
+            if self._last_partial_text:
+                await self._send_json(
+                    {"type": "asr_final", "utterance_id": utterance_id, "text": ""}
+                )
             return
         await self._send_json(
             {"type": "asr_final", "utterance_id": utterance_id, "text": transcript}
