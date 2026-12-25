@@ -1,3 +1,4 @@
+import { formatBytes } from "@/lib/format";
 import { useEffect, useRef, useState } from "react";
 import { Download, Expand, File, Film, Headphones } from "lucide-react";
 import { type ConversionJob } from "@/lib/converterBatch";
@@ -17,10 +18,6 @@ import {
 } from "@/components/ui/dialog";
 import { ConverterPreview } from "./ConverterPreview";
 import { useT } from "@/store/settingsStore";
-const sizeLabel = (size: number) =>
-  size >= 1024 ** 2
-    ? `${(size / 1024 ** 2).toFixed(1)} MiB`
-    : `${Math.ceil(size / 1024)} KiB`;
 
 function ResultThumbnail({ result }: { result: ConverterResult }) {
   const [failed, setFailed] = useState(false);
@@ -118,7 +115,7 @@ export function ConvertedResultCards({
                   {result.filename}
                 </p>
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  {resultLabel(result)} · {sizeLabel(result.size)}
+                  {resultLabel(result)} · {formatBytes(result.size)}
                   {savedPercent(result) !== null && (
                     <span className="text-success">
                       {" "}
@@ -164,7 +161,7 @@ export function ConvertedResultCards({
               {opened.result.filename}
             </DialogTitle>
             <DialogDescription className="mt-1 text-xs text-muted-foreground">
-              {resultLabel(opened.result)} · {sizeLabel(opened.result.size)}
+              {resultLabel(opened.result)} · {formatBytes(opened.result.size)}
             </DialogDescription>
             <div className="mt-4">
               <ConverterPreview

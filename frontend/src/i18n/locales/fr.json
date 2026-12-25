@@ -2250,6 +2250,7 @@
   "setup.hardware.vram": "VRAM",
   "setup.hardware.cores": "Cœurs",
   "setup.hardware.noGpu": "Aucune (processeur seul)",
+  "setup.hardware.coreCount": "{count} cœurs",
   "setup.hardware.gigabytes": "{count} Go",
   "setup.hardware.unified": "Unifiée ({size})",
   "setup.hardware.notApplicable": "—",

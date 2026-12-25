@@ -77,6 +77,8 @@ export function CreateSandboxDialog({
   conversationId?: string | null;
 }) {
   const t = useT();
+  const cores = t("setup.hardware.coreCount", { count: "" }).trim();
+  const gigabytes = t("setup.hardware.gigabytes", { count: "" }).trim();
   const createSandbox = useSandboxStore((state) => state.createSandbox);
   const [name, setName] = useState("New workspace");
   const [cpu, setCpu] = useState(2);
@@ -141,35 +143,35 @@ export function CreateSandboxDialog({
           <ResourceField
             icon={Cpu}
             label="CPU"
-            hint="0.25–8 cores"
+            hint={t("setup.hardware.coreCount", { count: "0.25–8" })}
             value={cpu}
             onChange={setCpu}
             min={0.25}
             max={8}
             step={0.25}
-            suffix="cores"
+            suffix={cores}
           />
           <ResourceField
             icon={MemoryStick}
             label="RAM"
-            hint="0.25–16 GB"
+            hint={t("setup.hardware.gigabytes", { count: "0.25–16" })}
             value={memoryGb}
             onChange={setMemoryGb}
             min={0.25}
             max={16}
             step={0.25}
-            suffix="GB"
+            suffix={gigabytes}
           />
           <ResourceField
             icon={Database}
             label={t("workspace.storage")}
-            hint="0.0625–50 GB"
+            hint={t("setup.hardware.gigabytes", { count: "0.0625–50" })}
             value={storageGb}
             onChange={setStorageGb}
             min={0.0625}
             max={50}
             step={0.25}
-            suffix="GB"
+            suffix={gigabytes}
           />
         </div>
 

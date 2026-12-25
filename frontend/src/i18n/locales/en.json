@@ -2250,6 +2250,7 @@
   "setup.hardware.vram": "VRAM",
   "setup.hardware.cores": "Cores",
   "setup.hardware.noGpu": "None (CPU only)",
+  "setup.hardware.coreCount": "{count} cores",
   "setup.hardware.gigabytes": "{count} GB",
   "setup.hardware.unified": "Unified ({size})",
   "setup.hardware.notApplicable": "N/A",

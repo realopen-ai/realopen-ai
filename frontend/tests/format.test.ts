@@ -14,6 +14,7 @@ const browser = (...languages: string[]) =>
   });
 const {
   formatBytes,
+  modelBytes,
   formatDate,
   formatDateTime,
   formatNumber,
@@ -78,8 +79,11 @@ test("sizes and numbers follow the app language", () => {
   );
   assert.equal(formatNumber(4000), "4,000");
   assert.equal(formatBytes(null), "—");
+  assert.equal(plain(modelBytes(5_200_000_000)), "5.2 GB");
+  assert.equal(modelBytes(null), "—");
   speak("fr");
   assert.equal(plain(formatBytes(1258291)), "1,2 Mo");
+  assert.equal(plain(modelBytes(5_200_000_000)), "5,2 Go");
   assert.equal(plain(formatNumber(4000)), "4 000");
   speak("ar");
   assert.equal(plain(formatBytes(1258291)), "1.2 م.ب");
