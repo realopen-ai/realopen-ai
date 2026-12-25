@@ -1,3 +1,4 @@
+import { MobileMenuButton } from "@/components/layout/Sidebar";
 import { type ReactNode } from "react";
 import {
   Box,
@@ -8,7 +9,6 @@ import {
   Files,
   Package,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { PageContainer, PageHeader } from "@/components/ui/primitives";
 import { TemplatesSection } from "@/components/workspace/TemplatesSection";
@@ -32,56 +32,48 @@ const folders: {
   key: SectionView;
   labelKey: string;
   icon: typeof Box;
-  iconClass: string;
   descKey: string;
 }[] = [
   {
     key: "artifacts",
     labelKey: "artifacts.title",
     icon: Files,
-    iconClass: "text-blue-600 dark:text-blue-400",
     descKey: "artifacts.description",
   },
   {
     key: "sandboxes",
     labelKey: "workspace.sandboxes",
     icon: Box,
-    iconClass: "text-cyan-600 dark:text-cyan-400",
     descKey: "workspace.sandboxes.shortDescription",
   },
   {
     key: "images",
     labelKey: "lens.title",
     icon: FileImage,
-    iconClass: "text-violet-600 dark:text-violet-400",
     descKey: "images.description",
   },
   {
     key: "documents",
     labelKey: "workspace.documents",
     icon: Files,
-    iconClass: "text-emerald-600 dark:text-emerald-400",
     descKey: "workspace.documents.shortDescription",
   },
   {
     key: "templates",
     labelKey: "workspace.templates",
     icon: FileText,
-    iconClass: "text-amber-600 dark:text-amber-400",
     descKey: "workspace.templates.shortDescription",
   },
   {
     key: "generated",
     labelKey: "workspace.generated",
     icon: FileImage,
-    iconClass: "text-blue-600 dark:text-blue-400",
     descKey: "workspace.generated.shortDescription",
   },
   {
     key: "assets",
     labelKey: "workspace.assets",
     icon: Package,
-    iconClass: "text-purple-600 dark:text-purple-400",
     descKey: "workspace.assets.shortDescription",
   },
 ];
@@ -132,12 +124,12 @@ function SectionShell({
   const t = useT();
   return (
     <div className="flex h-full w-full flex-col bg-background">
-      <div className="shrink-0 px-6 pt-7 lg:px-10 lg:pt-8">
-        <div className="mx-auto flex w-full max-w-300 items-start gap-2">
+      <div className="shrink-0 overflow-hidden pt-8 lg:pt-10 [scrollbar-gutter:stable]">
+        <div className="mx-auto flex w-full max-w-300 items-start gap-2 px-6 lg:px-10">
           <button
             onClick={onBack}
             aria-label={t("workspace.back")}
-            className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="-ms-1.5 -mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
           >
             <ChevronLeft className="rtl:rotate-180 h-5 w-5" />
           </button>
@@ -224,9 +216,10 @@ export function WorkspacePage() {
 
   // Folder view — workspace tiles
   return (
-    <div className="h-full w-full overflow-y-auto bg-background">
+    <div className="h-full w-full overflow-y-auto bg-background [scrollbar-gutter:stable]">
       <PageContainer width="wide" className="pb-16">
         <PageHeader
+          leading={<MobileMenuButton />}
           title={t("workspace.title")}
           description={t("workspace.description")}
           className="mb-8"
@@ -238,14 +231,9 @@ export function WorkspacePage() {
               <button
                 key={folder.key}
                 onClick={() => navigate(workspaceSectionPath(folder.key))}
-                className="group flex items-center gap-4 rounded-xl border border-border/60 bg-card p-5 text-start transition-all hover:border-border hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                className="group flex items-center gap-4 rounded-2xl border border-border/70 bg-card p-4 text-start transition-colors hover:border-border hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
               >
-                <div
-                  className={cn(
-                    "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-secondary [&_svg]:size-5",
-                    folder.iconClass,
-                  )}
-                >
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground transition-colors group-hover:text-foreground [&_svg]:size-5">
                   <Icon />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -256,7 +244,7 @@ export function WorkspacePage() {
                     {t(folder.descKey)}
                   </p>
                 </div>
-                <ChevronRight className="rtl:rotate-180 h-4 w-4 shrink-0 text-muted-foreground/70 transition-all group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 group-hover:text-muted-foreground" />
+                <ChevronRight className="rtl:rotate-180 h-4 w-4 shrink-0 text-muted-foreground transition-all group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 group-hover:text-foreground" />
               </button>
             );
           })}

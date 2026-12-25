@@ -1,8 +1,11 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
+import { SearchField, Toolbar } from "@/components/ui/Toolbar";
+import { Select } from "@/components/ui/select";
 import { textDirection } from "@/lib/textDirection";
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Search,
-  X,
   Plus,
   Pencil,
   Trash2,
@@ -17,7 +20,6 @@ import {
 } from "lucide-react";
 import { useMemoryStore } from "@/store/memoryStore";
 import { serverText, useT } from "@/store/settingsStore";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -29,35 +31,6 @@ import { EmptyState, FilterChip } from "@/components/ui/primitives";
 import { LoadError } from "@/components/ui/LoadError";
 import { formatRelative } from "@/lib/format";
 import type { MemoryItem } from "@/api/memoryClient";
-
-// ─── Category Colors ────────────────────────────────────────────
-
-const categoryColors: Record<string, { bg: string; text: string }> = {
-  identity: {
-    bg: "bg-blue-500/10",
-    text: "text-blue-600 dark:text-blue-400",
-  },
-  preference: {
-    bg: "bg-purple-500/10",
-    text: "text-purple-600 dark:text-purple-400",
-  },
-  fact: {
-    bg: "bg-secondary",
-    text: "text-muted-foreground",
-  },
-  contact: {
-    bg: "bg-emerald-500/10",
-    text: "text-emerald-600 dark:text-emerald-400",
-  },
-  project: {
-    bg: "bg-amber-500/10",
-    text: "text-amber-700 dark:text-amber-400",
-  },
-  goal: {
-    bg: "bg-pink-500/10",
-    text: "text-pink-600 dark:text-pink-400",
-  },
-};
 
 const categoryList = [
   "identity",
@@ -90,7 +63,7 @@ function SourceIcon({
           className="flex items-center gap-1"
           title={t("brain.memories.source.auto")}
         >
-          <Zap className="w-3 h-3 text-muted-foreground/80" />
+          <Zap className="w-3 h-3 text-muted-foreground" />
         </span>
       );
     case "user":
@@ -99,7 +72,7 @@ function SourceIcon({
           className="flex items-center gap-1"
           title={t("brain.memories.source.user")}
         >
-          <User className="w-3 h-3 text-muted-foreground/80" />
+          <User className="w-3 h-3 text-muted-foreground" />
         </span>
       );
     case "ai_agent":
@@ -108,7 +81,7 @@ function SourceIcon({
           className="flex items-center gap-1"
           title={t("brain.memories.source.ai_agent")}
         >
-          <Bot className="w-3 h-3 text-muted-foreground/80" />
+          <Bot className="w-3 h-3 text-muted-foreground" />
         </span>
       );
     default:
@@ -119,15 +92,8 @@ function SourceIcon({
 // ─── Category Badge ──────────────────────────────────────────────
 
 function CategoryBadge({ category }: { category: string }) {
-  const colors = categoryColors[category] ?? categoryColors.fact;
   return (
-    <span
-      className={cn(
-        "inline-flex h-5 shrink-0 items-center rounded-md px-1.5 text-[11px] font-medium",
-        colors.bg,
-        colors.text,
-      )}
-    >
+    <span className="inline-flex h-5 shrink-0 items-center rounded-md px-1.5 text-[11px] font-medium bg-secondary text-muted-foreground">
       {categoryLabel(category)}
     </span>
   );
@@ -174,26 +140,26 @@ function MemoryCard({
             dir={textDirection(editText)}
             value={editText}
             onChange={(e) => onEditTextChange(e.target.value)}
-            className="w-full min-h-16 px-3 py-2 rounded-lg border border-border/60 bg-background text-[13.5px] text-foreground leading-relaxed placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20 transition-colors resize-none"
+            className={cn(fieldClass, "w-full min-h-16 py-2 resize-none")}
             autoFocus
           />
           {error && (
-            <p role="alert" className="text-xs text-destructive">
+            <p role="alert" className="text-xs text-danger">
               {error}
             </p>
           )}
           <div className="flex items-center gap-2">
-            <select
+            <Select
+              size="sm"
+              className="w-auto"
+              aria-label={t("brain.memories.category")}
               value={editCategory}
-              onChange={(e) => onEditCategoryChange(e.target.value)}
-              className="h-8 px-2.5 rounded-lg border border-border/60 bg-background text-[12.5px] text-foreground focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
-            >
-              {categoryList.map((cat) => (
-                <option key={cat} value={cat}>
-                  {categoryLabel(cat)}
-                </option>
-              ))}
-            </select>
+              onValueChange={onEditCategoryChange}
+              options={categoryList.map((cat) => ({
+                value: cat,
+                label: categoryLabel(cat),
+              }))}
+            />
             <div className="flex-1" />
             <Button variant="ghost" size="xs" onClick={onCancelEdit}>
               {t("brain.memories.cancel")}
@@ -323,26 +289,26 @@ function AddMemoryForm({
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={t("brain.memories.textPlaceholder")}
-          className="w-full min-h-16 px-3 py-2 rounded-lg border border-border/60 bg-background text-[13.5px] text-foreground leading-relaxed placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20 transition-colors resize-none"
+          className={cn(fieldClass, "w-full min-h-16 py-2 resize-none")}
           autoFocus
         />
         {error && (
-          <p role="alert" className="text-xs text-destructive">
+          <p role="alert" className="text-xs text-danger">
             {error}
           </p>
         )}
         <div className="flex items-center gap-2">
-          <select
+          <Select
+            size="sm"
+            className="w-auto"
+            aria-label={t("brain.memories.category")}
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="h-8 px-2.5 rounded-lg border border-border/60 bg-background text-[12.5px] text-foreground focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
-          >
-            {categoryList.map((cat) => (
-              <option key={cat} value={cat}>
-                {categoryLabel(cat)}
-              </option>
-            ))}
-          </select>
+            onValueChange={setCategory}
+            options={categoryList.map((cat) => ({
+              value: cat,
+              label: categoryLabel(cat),
+            }))}
+          />
           <div className="flex-1" />
           <Button variant="ghost" size="xs" onClick={onCancel}>
             {t("brain.memories.cancel")}
@@ -430,11 +396,6 @@ export function MemoriesTab() {
     [searchMemories, clearSearch],
   );
 
-  const handleClearSearch = () => {
-    setLocalSearch("");
-    clearSearch();
-  };
-
   const handleAddMemory = async (text: string, category: string) => {
     // The form stays open with its text unless the memory was saved.
     const result = await addMemory(text, category);
@@ -519,51 +480,43 @@ export function MemoriesTab() {
     <div className="flex flex-col">
       {/* Search & Controls */}
       <div className="space-y-3 pb-5">
-        {/* Search bar + Add/Audit buttons */}
-        <div className="flex items-center gap-2">
-          <div className="relative w-full sm:max-w-sm">
-            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/80" />
-            <input
-              type="text"
-              value={localSearch}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder={t("brain.memories.search")}
-              className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-8 text-[13px] text-foreground placeholder:text-muted-foreground/80 transition-colors focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
-            {localSearch && (
-              <button
-                onClick={handleClearSearch}
-                aria-label={t("brain.memories.search")}
-                className="absolute end-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground/80 transition-colors hover:bg-surface-hover hover:text-foreground"
+        <Toolbar
+          actions={
+            <>
+              <Button
+                variant="outline"
+                onClick={handleAudit}
+                disabled={isAuditing}
               >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </div>
-          <div className="flex-1" />
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleAudit}
-            disabled={isAuditing}
-          >
-            {isAuditing ? <Loader2 className="animate-spin" /> : <Sparkles />}
-            <span className="hidden sm:inline">
-              {t("brain.memories.tidyUp")}
-            </span>
-          </Button>
-          <Button
-            variant="default"
-            size="sm"
-            onClick={() => {
-              handleCancelEdit();
-              setShowAddForm(true);
-            }}
-          >
-            <Plus />
-            <span className="hidden sm:inline">{t("brain.memories.add")}</span>
-          </Button>
-        </div>
+                {isAuditing ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <Sparkles />
+                )}
+                <span className="hidden sm:inline">
+                  {t("brain.memories.tidyUp")}
+                </span>
+              </Button>
+              <Button
+                onClick={() => {
+                  handleCancelEdit();
+                  setShowAddForm(true);
+                }}
+              >
+                <Plus />
+                <span className="hidden sm:inline">
+                  {t("brain.memories.add")}
+                </span>
+              </Button>
+            </>
+          }
+        >
+          <SearchField
+            value={localSearch}
+            onChange={handleSearchChange}
+            label={t("brain.memories.search")}
+          />
+        </Toolbar>
 
         {changeError && (
           <p

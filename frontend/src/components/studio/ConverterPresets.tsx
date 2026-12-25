@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { useState } from "react";
 import { BookmarkPlus, Trash2 } from "lucide-react";
 import type { ConvertOptions, OutputFormat } from "@/api/converterClient";
@@ -11,10 +13,10 @@ import {
   type ConverterPreset,
   type PresetOptions,
 } from "@/lib/converterPresets";
+import { Select } from "@/components/ui/select";
 import { useT } from "@/store/settingsStore";
 
-const field =
-  "min-w-0 flex-1 rounded-lg border border-border/70 bg-background/70 px-3 py-2 text-xs font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const field = cn(fieldClass, "min-w-0 flex-1 py-2");
 
 /** Named conversion settings, kept in this browser. */
 export function ConverterPresets({
@@ -57,29 +59,24 @@ export function ConverterPresets({
     <div className="space-y-2 text-xs">
       {presets.length > 0 && (
         <div className="flex items-center gap-2">
-          <select
+          <Select
             aria-label={t("studio.convert.presets")}
-            className={field}
+            className="w-auto flex-1"
             value={current?.name ?? ""}
-            onChange={(event) => {
-              const preset = presets.find(
-                (item) => item.name === event.target.value,
-              );
+            onValueChange={(name) => {
+              const preset = presets.find((item) => item.name === name);
               setChosen(preset?.name ?? "");
               if (preset) onApply(preset.options);
             }}
-          >
-            <option value="">{t("studio.convert.presets.choose")}</option>
-            {presets.map((item) => (
-              <option
-                key={item.name}
-                value={item.name}
-                disabled={!formats.includes(item.options.format)}
-              >
-                {item.name} · {item.options.format.toUpperCase()}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: t("studio.convert.presets.choose") },
+              ...presets.map((item) => ({
+                value: item.name,
+                label: `${item.name} · ${item.options.format.toUpperCase()}`,
+                disabled: !formats.includes(item.options.format),
+              })),
+            ]}
+          />
           {current && (
             <Button
               type="button"

@@ -1,5 +1,9 @@
 import { useEffect } from "react";
-import { useSettingsStore, accentColorMap } from "@/store/settingsStore";
+import {
+  useSettingsStore,
+  accentColorMap,
+  isDarkAppearance,
+} from "@/store/settingsStore";
 
 /**
  * This component doesn't render anything visible.
@@ -18,24 +22,18 @@ export function ThemeManager() {
 
   useEffect(() => {
     const root = document.documentElement;
-    const css = accentColorMap[accentColor];
+    const isDark = isDarkAppearance(appearance);
+    const css = accentColorMap[accentColor][isDark ? "dark" : "light"];
 
     // ── Accent color ──
     root.style.setProperty("--color-primary", css.primary);
     root.style.setProperty("--color-primary-foreground", css.primaryForeground);
-    root.style.setProperty("--color-ring", css.ring);
+    root.style.setProperty("--color-ring", css.primary);
 
     // ── Font size ──
     root.style.setProperty("--app-font-size", fontSize);
 
     // ── Appearance ──
-    const isDark = (() => {
-      if (appearance === "dark") return true;
-      if (appearance === "light") return false;
-      // system
-      return window.matchMedia("(prefers-color-scheme: dark)").matches;
-    })();
-
     if (isDark) {
       root.classList.add("dark");
       root.classList.remove("light");
@@ -49,7 +47,7 @@ export function ThemeManager() {
       root.style.setProperty("--color-secondary", "#17171c");
       root.style.setProperty("--color-secondary-foreground", "#e4e4e8");
       root.style.setProperty("--color-muted", "#17171c");
-      root.style.setProperty("--color-muted-foreground", "#8f8f9a");
+      root.style.setProperty("--color-muted-foreground", "#9a9aa5");
       root.style.setProperty("--color-accent", "#1d1d24");
       root.style.setProperty("--color-accent-foreground", "#ececef");
       root.style.setProperty("--color-border", "#222228");
@@ -81,7 +79,7 @@ export function ThemeManager() {
       root.style.setProperty("--color-secondary", "#f1f1f3");
       root.style.setProperty("--color-secondary-foreground", "#3a3a42");
       root.style.setProperty("--color-muted", "#f1f1f3");
-      root.style.setProperty("--color-muted-foreground", "#74747e");
+      root.style.setProperty("--color-muted-foreground", "#62626c");
       root.style.setProperty("--color-accent", "#ececf0");
       root.style.setProperty("--color-accent-foreground", "#1a1a20");
       root.style.setProperty("--color-border", "#e6e6ea");
@@ -95,9 +93,9 @@ export function ThemeManager() {
       // Extended surface / semantic tokens
       root.style.setProperty("--color-surface-hover", "#f0f0f3");
       root.style.setProperty("--color-surface-selected", "#eaeaf0");
-      root.style.setProperty("--color-success", "#16a34a");
-      root.style.setProperty("--color-warning", "#d97706");
-      root.style.setProperty("--color-danger", "#dc2626");
+      root.style.setProperty("--color-success", "#166534");
+      root.style.setProperty("--color-warning", "#a34a08");
+      root.style.setProperty("--color-danger", "#c01f1f");
       root.style.setProperty("--color-shadow-strong", "rgba(24,24,32,0.16)");
       root.style.setProperty("--color-shadow-soft", "rgba(24,24,32,0.08)");
     }

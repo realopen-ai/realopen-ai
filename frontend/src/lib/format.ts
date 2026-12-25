@@ -42,6 +42,26 @@ export function formatDateTime(value: DateValue, timeZone?: string): string {
   return format(value, { ...DAY, ...TIME, timeZone });
 }
 
+const CALENDAR = {
+  short: { ...DAY, weekday: "short" },
+  full: { ...DAY, month: "long", weekday: "long" },
+  month: { year: "numeric", month: "long" },
+  weekday: { weekday: "short" },
+  hour: { hour: "numeric" },
+} as const;
+
+/** A plain day ("2026-12-25") or hour ("2026-12-25T09") of the calendar. */
+export function formatCalendar(
+  value: string,
+  style: keyof typeof CALENDAR,
+): string {
+  const [day, hour = "00"] = value.split("T");
+  return format(`${day}T${hour}:00:00Z`, {
+    ...CALENDAR[style],
+    timeZone: "UTC",
+  });
+}
+
 /** How long ago something happened, such as "5 minutes ago". */
 export function formatRelative(value: DateValue): string {
   const time = new Date(value).getTime();

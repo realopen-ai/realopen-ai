@@ -1,3 +1,4 @@
+import { fieldClass } from "@/components/ui/field";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import {
   FileText,
@@ -176,7 +177,7 @@ function SearchPanel({
             aria-activedescendant={active ? `${listId}-${selected}` : undefined}
             autoComplete="off"
             placeholder={t("globalSearch.placeholder")}
-            className="h-10 w-full rounded-lg border border-border bg-background ps-9 pe-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(fieldClass, "h-9 w-full pe-3 ps-9")}
             onChange={(event) => {
               const value = event.target.value;
               setQuery(value);

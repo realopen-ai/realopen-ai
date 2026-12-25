@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { formatBytes } from "@/lib/format";
 import { errorText } from "@/lib/errorText";
 import {
@@ -13,6 +15,7 @@ import {
   FileText,
   FileUp,
   Loader2,
+  RefreshCw,
 } from "lucide-react";
 import {
   converterClient,
@@ -42,9 +45,18 @@ import { ConvertedResultCards } from "./ConvertedResultCards";
 import { ConverterBatchList } from "./ConverterBatchList";
 import { ConverterPresets } from "./ConverterPresets";
 import { Button } from "@/components/ui/button";
+import {
+  StudioCanvas,
+  StudioError,
+  studioPanelTitle,
+  StudioPreviewHeader,
+  StudioScroll,
+  StudioToolbar,
+  studioWideColumns,
+} from "./StudioFrame";
+import { Select } from "@/components/ui/select";
 import { useT } from "@/store/settingsStore";
-const field =
-  "mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring";
+const field = cn(fieldClass, "mt-2 w-full py-2");
 const initial: ConvertOptions = {
   format: "png",
   quality: "balanced",
@@ -277,33 +289,29 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
     }
   }
   return (
-    <div className="h-full min-h-0 overflow-y-auto">
-      <div className="mx-auto max-w-360 space-y-4 px-4 py-5 sm:px-6">
-        <div className="flex flex-wrap items-center gap-3">
-          <ArrowRightLeft className="size-4 text-primary" />
-          <h2 className="text-sm font-medium">{t("studio.convert.title")}</h2>
-          <span className="ms-auto text-xs text-muted-foreground">
-            {t("studio.convert.local")}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={anyBusy || refreshing}
-            onClick={() => setRetry((value) => value + 1)}
-          >
-            {t("studio.refresh")}
-          </Button>
-        </div>
-        {error && (
-          <p
-            role="alert"
-            className="rounded-xl border border-danger/30 p-3 text-sm text-danger"
-          >
-            {error}
-          </p>
-        )}
+    <div className="flex h-full min-h-0 flex-col">
+      <StudioToolbar
+        aside={
+          <>
+            <span className="truncate">{t("studio.convert.local")}</span>
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={anyBusy || refreshing}
+              onClick={() => setRetry((value) => value + 1)}
+            >
+              <RefreshCw />
+              {t("studio.refresh")}
+            </Button>
+          </>
+        }
+      >
+        <h2 className={studioPanelTitle}>{t("studio.convert.title")}</h2>
+      </StudioToolbar>
+      <StudioScroll>
+        {error && <StudioError>{error}</StudioError>}
         {!config?.ready && (
-          <section className="rounded-xl border border-border p-4 text-sm">
+          <section className="rounded-2xl border border-border/70 bg-card p-4 text-sm">
             <p>
               {t(
                 refreshing ? "studio.convert.checking" : "studio.convert.setup",
@@ -392,8 +400,8 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
             </Button>
           </div>
         )}
-        <div className="grid items-start gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
-          <div className="space-y-4">
+        <div className={studioWideColumns}>
+          <div className="space-y-3">
             <section className="rounded-2xl border border-border/70 bg-card p-4">
               <input
                 ref={input}
@@ -568,33 +576,25 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                     htmlFor="convert-format"
                   >
                     {t("studio.convert.output")}
-                    <select
+                    <Select
                       id="convert-format"
-                      className={field}
+                      className="mt-2"
                       value={options.format}
-                      onChange={(event) =>
-                        setOptions({
-                          ...options,
-                          format: event.target
-                            .value as ConvertOptions["format"],
-                        })
+                      onValueChange={(format) =>
+                        setOptions({ ...options, format })
                       }
-                    >
-                      {formats.map((item) => (
-                        <option
-                          key={item.id}
-                          value={item.id}
-                          disabled={!item.available}
-                        >
-                          {item.id === "pdf" && source.kind === "document"
+                      options={formats.map((item) => ({
+                        value: item.id,
+                        label:
+                          item.id === "pdf" && source.kind === "document"
                             ? t("studio.convert.compressPdf")
-                            : item.id.toUpperCase()}
-                          {!item.available
-                            ? ` · ${t("studio.convert.unavailable")}`
-                            : ""}
-                        </option>
-                      ))}
-                    </select>
+                            : item.id.toUpperCase(),
+                        description: item.available
+                          ? undefined
+                          : t("studio.convert.unavailable"),
+                        disabled: !item.available,
+                      }))}
+                    />
                   </label>
                   {source.kind === "document" && !compressesPdf && (
                     <label
@@ -602,23 +602,16 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                       htmlFor="convert-dpi"
                     >
                       {t("studio.convert.dpi")}
-                      <select
+                      <Select
                         id="convert-dpi"
-                        className={field}
-                        value={options.dpi}
-                        onChange={(event) =>
-                          setOptions({
-                            ...options,
-                            dpi: Number(event.target.value),
-                          })
-                        }
-                      >
-                        {[72, 150, 300].map((n) => (
-                          <option key={n} value={n}>
-                            {n} dpi
-                          </option>
-                        ))}
-                      </select>
+                        className="mt-2"
+                        value={options.dpi ?? 150}
+                        onValueChange={(dpi) => setOptions({ ...options, dpi })}
+                        options={[72, 150, 300].map((value) => ({
+                          value,
+                          label: `${value} dpi`,
+                        }))}
+                      />
                     </label>
                   )}
                   {takesFrames && (
@@ -627,26 +620,23 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                       htmlFor="convert-frames"
                     >
                       {t("studio.convert.frames")}
-                      <select
+                      <Select
                         id="convert-frames"
-                        className={field}
-                        value={options.frame_every}
-                        onChange={(event) =>
-                          setOptions({
-                            ...options,
-                            frame_every: Number(event.target.value),
-                          })
+                        className="mt-2"
+                        value={options.frame_every ?? 0}
+                        onValueChange={(frame_every) =>
+                          setOptions({ ...options, frame_every })
                         }
-                      >
-                        <option value={0}>
-                          {t("studio.convert.framesOne")}
-                        </option>
-                        {[1, 2, 5, 10, 30, 60].map((n) => (
-                          <option key={n} value={n}>
-                            {t("studio.convert.framesEvery", { seconds: n })}
-                          </option>
-                        ))}
-                      </select>
+                        options={[
+                          { value: 0, label: t("studio.convert.framesOne") },
+                          ...[1, 2, 5, 10, 30, 60].map((value) => ({
+                            value,
+                            label: t("studio.convert.framesEvery", {
+                              seconds: value,
+                            }),
+                          })),
+                        ]}
+                      />
                     </label>
                   )}
                   {(selected?.kind === "image" ||
@@ -658,26 +648,24 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                         htmlFor="convert-size"
                       >
                         {t("studio.convert.size")}
-                        <select
+                        <Select
                           id="convert-size"
-                          className={field}
+                          className="mt-2"
                           value={options.max_edge}
-                          onChange={(event) =>
-                            setOptions({
-                              ...options,
-                              max_edge: Number(event.target.value),
-                            })
+                          onValueChange={(max_edge) =>
+                            setOptions({ ...options, max_edge })
                           }
-                        >
-                          <option value={0}>
-                            {t("studio.convert.originalSize")}
-                          </option>
-                          {[640, 1280, 1920, 2560, 3840].map((n) => (
-                            <option key={n} value={n}>
-                              {n}px
-                            </option>
-                          ))}
-                        </select>
+                          options={[
+                            {
+                              value: 0,
+                              label: t("studio.convert.originalSize"),
+                            },
+                            ...[640, 1280, 1920, 2560, 3840].map((value) => ({
+                              value,
+                              label: `${value}px`,
+                            })),
+                          ]}
+                        />
                       </label>
                     )}
                   {(["jpeg", "webp", "mp4", "webm"].includes(options.format) ||
@@ -687,35 +675,35 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                       htmlFor="convert-quality"
                     >
                       {t("studio.convert.quality")}
-                      <select
+                      <Select
                         id="convert-quality"
-                        className={field}
+                        className="mt-2"
                         value={targetMb == null ? options.quality : "target"}
-                        onChange={(event) =>
+                        onValueChange={(quality) =>
                           setOptions(
-                            event.target.value === "target"
+                            quality === "target"
                               ? { ...options, target_mb: 10 }
-                              : {
-                                  ...options,
-                                  target_mb: null,
-                                  quality: event.target
-                                    .value as ConvertOptions["quality"],
-                                },
+                              : { ...options, target_mb: null, quality },
                           )
                         }
-                      >
-                        {(["small", "balanced", "high"] as const).map((q) => (
-                          <option key={q} value={q}>
-                            {t(`studio.convert.quality.${q}`)}
-                          </option>
-                        ))}
-                        {supportsTargetSize(options.format, source) &&
-                          !(takesFrames && options.frame_every) && (
-                            <option value="target">
-                              {t("studio.convert.quality.target")}
-                            </option>
-                          )}
-                      </select>
+                        options={[
+                          ...(["small", "balanced", "high"] as const).map(
+                            (value) => ({
+                              value,
+                              label: t(`studio.convert.quality.${value}`),
+                            }),
+                          ),
+                          ...(supportsTargetSize(options.format, source) &&
+                          !(takesFrames && options.frame_every)
+                            ? [
+                                {
+                                  value: "target" as const,
+                                  label: t("studio.convert.quality.target"),
+                                },
+                              ]
+                            : []),
+                        ]}
+                      />
                     </label>
                   )}
                   {supportsTargetSize(options.format, source) &&
@@ -757,23 +745,18 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                         htmlFor="convert-bitrate"
                       >
                         {t("studio.convert.bitrate")}
-                        <select
+                        <Select
                           id="convert-bitrate"
-                          className={field}
+                          className="mt-2"
                           value={options.bitrate}
-                          onChange={(event) =>
-                            setOptions({
-                              ...options,
-                              bitrate: Number(event.target.value),
-                            })
+                          onValueChange={(bitrate) =>
+                            setOptions({ ...options, bitrate })
                           }
-                        >
-                          {[128, 192, 320].map((n) => (
-                            <option key={n} value={n}>
-                              {n} kbps
-                            </option>
-                          ))}
-                        </select>
+                          options={[128, 192, 320].map((value) => ({
+                            value,
+                            label: `${value} kbps`,
+                          }))}
+                        />
                       </label>
                     )}
                   {options.format === "gif" && (
@@ -783,23 +766,18 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                         htmlFor="convert-fps"
                       >
                         {t("studio.convert.fps")}
-                        <select
+                        <Select
                           id="convert-fps"
-                          className={field}
+                          className="mt-2"
                           value={options.fps}
-                          onChange={(event) =>
-                            setOptions({
-                              ...options,
-                              fps: Number(event.target.value),
-                            })
+                          onValueChange={(fps) =>
+                            setOptions({ ...options, fps })
                           }
-                        >
-                          {[8, 12, 24].map((n) => (
-                            <option key={n} value={n}>
-                              {n} fps
-                            </option>
-                          ))}
-                        </select>
+                          options={[8, 12, 24].map((value) => ({
+                            value,
+                            label: `${value} fps`,
+                          }))}
+                        />
                       </label>
                       {!trimEnabled && (
                         <label
@@ -883,15 +861,15 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
               </form>
             )}
           </div>
-          <section className="flex min-h-96 flex-col rounded-2xl border border-border/70 bg-card p-5">
-            <h3 className="text-sm font-medium">
-              {t(
+          <section className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+            <StudioPreviewHeader
+              title={t(
                 jobs.length > 1
                   ? "studio.batch.results"
                   : "studio.convert.result",
               )}
-            </h3>
-            <div className="flex flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
+            />
+            <StudioCanvas className="gap-4">
               {showResultCards ? (
                 <ConvertedResultCards
                   jobs={jobs}
@@ -960,8 +938,11 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                 </>
               ) : (
                 <>
-                  <ArrowRightLeft className="size-10 text-muted-foreground/60" />
-                  <p className="max-w-sm text-sm text-muted-foreground">
+                  <ArrowRightLeft
+                    className="size-9 text-muted-foreground"
+                    strokeWidth={1.5}
+                  />
+                  <p className="max-w-sm text-[13px] leading-relaxed text-muted-foreground">
                     {t(
                       phase === "cancelled"
                         ? "studio.convert.cancelled"
@@ -970,13 +951,13 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   </p>
                 </>
               )}
-            </div>
-            <p className="text-center text-xs text-muted-foreground">
-              {t("studio.convert.expiry")}
-            </p>
+              <p className="text-xs text-muted-foreground">
+                {t("studio.convert.expiry")}
+              </p>
+            </StudioCanvas>
           </section>
         </div>
-      </div>
+      </StudioScroll>
     </div>
   );
 }

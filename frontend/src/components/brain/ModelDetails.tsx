@@ -1,3 +1,5 @@
+import { fieldClass } from "@/components/ui/field";
+import { Select } from "@/components/ui/select";
 import { modelBytes } from "@/lib/format";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
@@ -14,8 +16,7 @@ import { useT } from "@/store/settingsStore";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const input =
-  "h-10 rounded-xl border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50 min-w-0";
+const input = cn(fieldClass, "h-9 min-w-0");
 
 export function ModelDetails({
   detail,
@@ -88,43 +89,36 @@ export function ModelDetails({
         </Button>
       </div>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1.5 text-xs text-muted-foreground">
           {t("models.variant")}
-          <select
-            className={cn(input, "block w-full text-foreground")}
+          <Select
+            className="h-10 rounded-xl px-3 text-sm"
             value={variant}
             disabled={busy}
-            onChange={(e) => {
-              setVariant(e.target.value);
-              setName(modelInstallName(detail.catalog, base, e.target.value));
+            onValueChange={(id) => {
+              setVariant(id);
+              setName(modelInstallName(detail.catalog, base, id));
             }}
-          >
-            {detail.variants.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.label} · {modelBytes(v.size)}
-              </option>
-            ))}
-          </select>
+            options={detail.variants.map((v) => ({
+              value: v.id,
+              label: `${v.label} · ${modelBytes(v.size)}`,
+            }))}
+          />
         </label>
         <label className="space-y-1.5 text-xs text-muted-foreground">
           {t("models.runtime")}
-          <select
-            className={cn(input, "block w-full text-foreground")}
+          <Select
+            className="h-10 rounded-xl px-3 text-sm"
             value={runtime}
             disabled={busy}
-            onChange={(e) => setRuntime(e.target.value)}
-          >
-            {runtimes.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.label}
-              </option>
-            ))}
-          </select>
+            onValueChange={setRuntime}
+            options={runtimes.map((r) => ({ value: r.id, label: r.label }))}
+          />
         </label>
       </div>
       {detail.variants.length === 0 && (
@@ -144,7 +138,7 @@ export function ModelDetails({
               "text-xs",
               compatibility?.supported
                 ? "text-muted-foreground"
-                : "text-amber-500",
+                : "text-warning",
             )}
           >
             {compatibility?.reason ?? t("models.incompatible")}

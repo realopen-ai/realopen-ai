@@ -18,7 +18,11 @@ import {
 } from "@/api/depsClient";
 import { cn } from "@/lib/utils";
 import { LoadError } from "@/components/ui/LoadError";
-import { EmptyState, StatusDot } from "@/components/ui/primitives";
+import {
+  EmptyState,
+  SectionHeader,
+  StatusDot,
+} from "@/components/ui/primitives";
 import { serverText, t, useT } from "@/store/settingsStore";
 
 export function DependenciesTab() {
@@ -151,9 +155,10 @@ export function DependenciesTab() {
   return (
     <div className="space-y-3">
       {loadError && <LoadError error={loadError} onRetry={loadDeps} />}
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        {t("settings.dependencies.description")}
-      </p>
+      <SectionHeader
+        title={t("settings.dependencies")}
+        description={t("settings.dependencies.description")}
+      />
 
       <div className="divide-y divide-border/50">
         {deps.map((dep) => (
@@ -318,7 +323,7 @@ function DependencyRow({
                 name: dep.display_name,
               })}
               title={t("settings.dependencies.uninstall")}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground/80 transition-colors hover:bg-danger/10 hover:text-danger"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-danger/10 hover:text-danger"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>

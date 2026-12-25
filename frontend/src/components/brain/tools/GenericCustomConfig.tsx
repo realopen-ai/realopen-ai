@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 /**
  * Generic custom-settings renderer (Brain ▸ Tools).
  *
@@ -14,13 +16,14 @@
  * generically unless a tool deserves bespoke UI.
  */
 
+import { Select } from "@/components/ui/select";
 import { useState } from "react";
 
 import { useToolsStore } from "@/store/toolsStore";
 import { useT } from "@/store/settingsStore";
 import type { ToolInfo, ToolConfigField } from "@/api/toolsClient";
-import { SectionHeader } from "@/components/ui/primitives";
-import { SettingRow, SettingToggle } from "@/components/brain/ToolsTab";
+import { SectionHeader, Switch } from "@/components/ui/primitives";
+import { SettingRow } from "@/components/brain/ToolsTab";
 
 function setDeep(
   obj: Record<string, unknown>,
@@ -58,8 +61,7 @@ function readDeep(
   return cursor;
 }
 
-const inputClass =
-  "h-9 rounded-lg border border-border/60 bg-transparent px-3 text-[13px] text-foreground placeholder:text-muted-foreground/70 outline-none transition-colors focus:border-primary/50 focus:ring-2 focus:ring-primary/20 disabled:opacity-50";
+const inputClass = cn(fieldClass, "h-9 disabled:opacity-50");
 
 function FieldRow({
   tool,
@@ -86,7 +88,7 @@ function FieldRow({
   return (
     <SettingRow label={field.label} help={field.help}>
       {field.type === "bool" && (
-        <SettingToggle
+        <Switch
           checked={current === true}
           disabled={isSaving}
           label={field.label}
@@ -136,18 +138,14 @@ function FieldRow({
         />
       )}
       {field.type === "select" && (
-        <select
+        <Select
+          className="w-44"
+          aria-label={field.label}
           value={(current as string) ?? field.options?.[0]?.value ?? ""}
           disabled={isSaving}
-          onChange={(e) => commit(e.target.value)}
-          className={`${inputClass} w-44`}
-        >
-          {(field.options ?? []).map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
+          onValueChange={(value) => commit(value)}
+          options={field.options ?? []}
+        />
       )}
     </SettingRow>
   );
@@ -185,7 +183,7 @@ export function GenericCustomConfig({ tool }: { tool: ToolInfo }) {
       <div>
         <button
           onClick={() => setShowRaw((v) => !v)}
-          className="text-[12px] text-muted-foreground/70 transition-colors hover:text-foreground"
+          className="text-[12px] text-muted-foreground transition-colors hover:text-foreground"
         >
           {t("brain.tools.showRawConfig")}
         </button>

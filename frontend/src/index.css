@@ -75,18 +75,19 @@ html.dark {
   --color-card-foreground: #ececef;
   --color-popover: #141419;
   --color-popover-foreground: #ececef;
-  --color-primary: #6366f1;
-  --color-primary-foreground: #ffffff;
+  --color-primary: #a1a1aa;
+  --color-primary-foreground: #09090b;
   --color-secondary: #17171c;
   --color-secondary-foreground: #e4e4e8;
   --color-muted: #17171c;
-  --color-muted-foreground: #8f8f9a;
+  --color-muted-foreground: #9a9aa5;
   --color-accent: #1d1d24;
   --color-accent-foreground: #ececef;
-  --color-destructive: #ef4444;
+  --color-destructive: #dc2626;
+  --color-destructive-foreground: #ffffff;
   --color-border: #222228;
   --color-input: #26262d;
-  --color-ring: #6366f1;
+  --color-ring: #a1a1aa;
   --color-sidebar-bg: #0c0c0e;
   --color-sidebar-border: #1b1b20;
   --color-sidebar-accent: #17171c;
@@ -109,12 +110,19 @@ html.dark {
   --radius-2xl: 1rem;
 }
 
-* {
-  border-color: var(--color-border);
+/* In the base layer, so border color classes such as border-warning win. */
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
 }
 
 html {
   --app-font-size: 14px;
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
 }
 
 html,
@@ -136,6 +144,9 @@ body,
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
@@ -160,7 +171,203 @@ body,
   background-clip: content-box;
 }
 
+/* Checkboxes, radios and disclosure arrows in the app's own style, everywhere.
+   They stay native elements, so keyboard, forms and screen readers work. */
+@layer base {
+  input[type="checkbox"],
+  input[type="radio"] {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    border-width: 1px;
+    border-style: solid;
+    border-radius: 5px;
+    background: var(--color-background);
+    vertical-align: middle;
+    cursor: pointer;
+    transition:
+      background-color 0.15s ease-out,
+      border-color 0.15s ease-out;
+  }
+  input[type="radio"] {
+    border-radius: 9999px;
+  }
+  input:is([type="checkbox"], [type="radio"])::before {
+    content: "";
+    width: 12px;
+    height: 12px;
+    background: var(--color-primary-foreground);
+    opacity: 0;
+    -webkit-mask: var(--check-mark) center / contain no-repeat;
+    mask: var(--check-mark) center / contain no-repeat;
+    --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  }
+  input[type="radio"]::before {
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    -webkit-mask: none;
+    mask: none;
+  }
+  input[type="checkbox"]:indeterminate::before {
+    --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
+  }
+  input:is([type="checkbox"], [type="radio"]):checked,
+  input[type="checkbox"]:indeterminate {
+    background: var(--color-primary);
+  }
+  input:is([type="checkbox"], [type="radio"]):checked::before,
+  input[type="checkbox"]:indeterminate::before {
+    opacity: 1;
+  }
+  input:is([type="checkbox"], [type="radio"]):focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+  input:is([type="checkbox"], [type="radio"]):disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  input:is([type="checkbox"], [type="radio"]) {
+    border-color: color-mix(
+      in srgb,
+      var(--color-muted-foreground) 80%,
+      transparent
+    );
+  }
+  input:is([type="checkbox"], [type="radio"]):hover:enabled {
+    border-color: var(--color-foreground);
+  }
+  input:is([type="checkbox"], [type="radio"]):checked,
+  input[type="checkbox"]:indeterminate {
+    border-color: var(--color-primary);
+  }
+
+  summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  /* A summary with "list-none" brings its own icon. */
+  summary:not(.list-none) {
+    display: flex;
+    width: fit-content;
+    align-items: center;
+    gap: 6px;
+    border-radius: 6px;
+    transition: color 0.15s ease-out;
+  }
+  summary:not(.list-none):hover {
+    color: var(--color-foreground);
+  }
+  summary:not(.list-none):focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+  summary:not(.list-none)::before {
+    content: "";
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    background: currentColor;
+    -webkit-mask: var(--chevron) center / contain no-repeat;
+    mask: var(--chevron) center / contain no-repeat;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
+    transition: transform 0.15s ease-out;
+  }
+  [dir="rtl"] summary:not(.list-none)::before {
+    transform: rotate(180deg);
+  }
+  details[open] > summary:not(.list-none)::before {
+    transform: rotate(90deg);
+  }
+
+  /* High-contrast system themes draw their own controls. */
+  @media (forced-colors: active) {
+    input:is([type="checkbox"], [type="radio"]) {
+      appearance: auto;
+    }
+  }
+}
+
 /* Hide scrollbars while keeping scrollability (mobile tab pills) */
+/* Opening and closing of menus, dialogs and sheets: a short fade. */
+@keyframes ui-enter {
+  from {
+    opacity: var(--ui-enter-opacity, 1);
+    transform: translate(var(--ui-enter-x, 0), var(--ui-enter-y, 0))
+      scale(var(--ui-enter-scale, 1));
+  }
+}
+@keyframes ui-exit {
+  to {
+    opacity: var(--ui-exit-opacity, 1);
+    transform: translate(var(--ui-exit-x, 0), var(--ui-exit-y, 0))
+      scale(var(--ui-exit-scale, 1));
+  }
+}
+@utility animate-in {
+  animation: ui-enter 150ms cubic-bezier(0.2, 0, 0, 1) backwards;
+}
+@utility animate-out {
+  animation: ui-exit 110ms ease-in forwards;
+}
+@utility fade-in {
+  --ui-enter-opacity: 0;
+}
+@utility fade-in-0 {
+  --ui-enter-opacity: 0;
+}
+@utility fade-out-0 {
+  --ui-exit-opacity: 0;
+}
+@utility zoom-in {
+  --ui-enter-scale: 0.98;
+}
+@utility zoom-in-95 {
+  --ui-enter-scale: 0.98;
+}
+@utility zoom-out-95 {
+  --ui-exit-scale: 0.98;
+}
+@utility slide-in-from-bottom-1 {
+  --ui-enter-y: 4px;
+}
+@utility slide-in-from-bottom-2 {
+  --ui-enter-y: 8px;
+}
+@utility slide-in-from-top {
+  --ui-enter-y: -100%;
+}
+@utility slide-in-from-bottom {
+  --ui-enter-y: 100%;
+}
+@utility slide-in-from-left {
+  --ui-enter-x: -100%;
+}
+@utility slide-in-from-right {
+  --ui-enter-x: 100%;
+}
+@utility slide-out-to-top {
+  --ui-exit-y: -100%;
+}
+@utility slide-out-to-bottom {
+  --ui-exit-y: 100%;
+}
+@utility slide-out-to-left {
+  --ui-exit-x: -100%;
+}
+@utility slide-out-to-right {
+  --ui-exit-x: 100%;
+}
+
 @utility scrollbar-none {
   scrollbar-width: none;
   -ms-overflow-style: none;

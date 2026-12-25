@@ -1,3 +1,6 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
+import { Select } from "@/components/ui/select";
 import { textDirection } from "@/lib/textDirection";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -17,15 +20,19 @@ import {
 } from "@/api/projectsClient";
 import { MobileMenuButton } from "@/components/layout/Sidebar";
 import { Button } from "@/components/ui/button";
+import {
+  cardClass,
+  PageContainer,
+  PageHeader,
+} from "@/components/ui/primitives";
 import { confirmDialog } from "@/lib/appDialogs";
 import { formDraft, unsavedForms } from "@/lib/unsavedWork";
 import { useKeepDraft } from "@/lib/useKeepDraft";
 import { useChatStore } from "@/store/chatStore";
 import { useT } from "@/store/settingsStore";
 
-const input =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm";
-const card = "min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4";
+const input = cn(fieldClass, "w-full py-2");
+const card = `${cardClass} space-y-4 p-4`;
 const row = "flex min-w-0 items-center gap-2 rounded-lg px-3 py-2 text-sm";
 
 const projectDraftKey = (id?: string) => `project:${id ?? "new"}`;
@@ -243,7 +250,7 @@ function ProjectWorkspace({
         </Button>
       </div>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-danger">
           {t(error)}
         </p>
       )}
@@ -357,20 +364,19 @@ function ProjectWorkspace({
                 if (documentId && !busy) void changeDocument(documentId, true);
               }}
             >
-              <select
+              <Select
                 aria-label={t("projects.chooseDocument")}
-                className={`${input} min-w-0`}
                 value={documentId}
                 disabled={busy}
-                onChange={(event) => setDocumentId(event.target.value)}
-              >
-                <option value="">{t("projects.chooseDocument")}</option>
-                {available.map((doc) => (
-                  <option key={doc.id} value={doc.id}>
-                    {doc.original_filename}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setDocumentId}
+                options={[
+                  { value: "", label: t("projects.chooseDocument") },
+                  ...available.map((doc) => ({
+                    value: doc.id,
+                    label: doc.original_filename,
+                  })),
+                ]}
+              />
               <Button size="sm" type="submit" disabled={busy || !documentId}>
                 {t("projects.linkDocument")}
               </Button>
@@ -401,7 +407,7 @@ function ProjectWorkspace({
             variant="ghost"
             disabled={busy}
             onClick={() => void remove()}
-            className="text-destructive"
+            className="text-danger"
           >
             <Trash2 />
             {t("projects.delete")}
@@ -452,14 +458,14 @@ export function ProjectsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-300 space-y-5 px-4 py-5 sm:px-6">
-      <header className="flex items-center gap-2">
-        <MobileMenuButton />
-        <FolderKanban className="size-5 text-muted-foreground" />
-        <h1 className="text-lg font-semibold">{t("projects.title")}</h1>
-      </header>
+    <PageContainer className="space-y-5">
+      <PageHeader
+        title={t("projects.title")}
+        description={t("projects.description")}
+        leading={<MobileMenuButton />}
+      />
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-danger">
           {t("projects.error")}
         </p>
       )}
@@ -498,6 +504,6 @@ export function ProjectsPage() {
           <ProjectSettingsForm busy={busy} onSave={create} />
         )}
       </div>
-    </div>
+    </PageContainer>
   );
 }

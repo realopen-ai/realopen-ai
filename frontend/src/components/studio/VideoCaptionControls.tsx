@@ -1,3 +1,4 @@
+import { ColorField } from "@/components/ui/ColorField";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
 import { Upload } from "lucide-react";
@@ -12,6 +13,7 @@ import {
   parseCaptionCues,
   type VideoCaptions,
 } from "@/lib/videoCaptions";
+import { Select } from "@/components/ui/select";
 import { useT } from "@/store/settingsStore";
 
 export function VideoCaptionControls({
@@ -86,30 +88,36 @@ export function VideoCaptionControls({
     <section className="space-y-3 rounded-2xl border border-border/70 bg-card p-3.5">
       <label className="block text-xs">
         {t("videoCaptions.title")}
-        <select
-          className={field}
+        <Select
+          className="mt-1"
           value={value?.mode ?? "none"}
           disabled={busy}
-          onChange={(event) => {
-            const mode = event.target.value;
-            if (mode === "none") onChange(null);
-            else if (mode === "soft" || mode === "burn")
-              onChange({
-                mode,
-                cues: value?.cues ?? [],
-                style: value?.style ?? defaultCaptionStyle,
-              });
+          onValueChange={(mode) => {
+            onChange(
+              mode === "none"
+                ? null
+                : {
+                    mode,
+                    cues: value?.cues ?? [],
+                    style: value?.style ?? defaultCaptionStyle,
+                  },
+            );
             setError("");
           }}
-        >
-          <option value="none">{t("videoCaptions.none")}</option>
-          <option value="soft" disabled={!capabilities?.soft}>
-            {t("videoCaptions.soft")}
-          </option>
-          <option value="burn" disabled={!capabilities?.burn}>
-            {t("videoCaptions.burn")}
-          </option>
-        </select>
+          options={[
+            { value: "none", label: t("videoCaptions.none") },
+            {
+              value: "soft",
+              label: t("videoCaptions.soft"),
+              disabled: !capabilities?.soft,
+            },
+            {
+              value: "burn",
+              label: t("videoCaptions.burn"),
+              disabled: !capabilities?.burn,
+            },
+          ]}
+        />
       </label>
       {(!capabilities?.soft || !capabilities?.burn) && (
         <p className="text-[11px] text-muted-foreground">
@@ -120,12 +128,11 @@ export function VideoCaptionControls({
         <>
           <label className="block text-xs">
             {t("videoCaptions.saved")}
-            <select
-              className={field}
+            <Select
+              className="mt-1"
               value={source}
               disabled={busy}
-              onChange={(event) => {
-                const id = event.target.value;
+              onValueChange={(id) => {
                 setSource(id);
                 if (id)
                   void load(
@@ -139,14 +146,11 @@ export function VideoCaptionControls({
                     jobs.find((j) => j.id === id)?.name ?? "",
                   );
               }}
-            >
-              <option value="">{t("videoCaptions.choose")}</option>
-              {jobs.map((job) => (
-                <option key={job.id} value={job.id}>
-                  {job.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: t("videoCaptions.choose") },
+                ...jobs.map((job) => ({ value: job.id, label: job.name })),
+              ]}
+            />
           </label>
           <input
             ref={fileInput}
@@ -190,22 +194,18 @@ export function VideoCaptionControls({
             <div className="grid grid-cols-2 gap-3">
               <label className="text-xs">
                 {t("videoCaptions.font")}
-                <select
-                  className={field}
+                <Select
+                  className="mt-1"
                   value={value.style.font}
                   disabled={busy}
-                  onChange={(event) => {
-                    const font = event.target.value;
-                    if (font === "sans" || font === "serif" || font === "mono")
-                      onChange({ ...value, style: { ...value.style, font } });
-                  }}
-                >
-                  {(["sans", "serif", "mono"] as const).map((font) => (
-                    <option key={font} value={font}>
-                      {t(`videoCaptions.${font}`)}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={(font) =>
+                    onChange({ ...value, style: { ...value.style, font } })
+                  }
+                  options={(["sans", "serif", "mono"] as const).map((font) => ({
+                    value: font,
+                    label: t(`videoCaptions.${font}`),
+                  }))}
+                />
               </label>
               <label className="text-xs">
                 {t("videoCaptions.size")}
@@ -224,45 +224,34 @@ export function VideoCaptionControls({
                   }}
                 />
               </label>
-              <label className="text-xs">
+              <div className="text-xs">
                 {t("videoCaptions.color")}
-                <input
-                  className={`${field} h-9`}
-                  type="color"
+                <ColorField
+                  className="mt-1"
+                  label={t("videoCaptions.color")}
                   value={value.style.color}
                   disabled={busy}
-                  onChange={(event) => {
-                    const color = event.target.value;
-                    if (/^#[0-9a-fA-F]{6}$/.test(color))
-                      onChange({ ...value, style: { ...value.style, color } });
-                  }}
+                  onChange={(color) =>
+                    onChange({ ...value, style: { ...value.style, color } })
+                  }
                 />
-              </label>
+              </div>
               <label className="text-xs">
                 {t("videoCaptions.position")}
-                <select
-                  className={field}
+                <Select
+                  className="mt-1"
                   value={value.style.position}
                   disabled={busy}
-                  onChange={(event) => {
-                    const position = event.target.value;
-                    if (
-                      position === "top" ||
-                      position === "middle" ||
-                      position === "bottom"
-                    )
-                      onChange({
-                        ...value,
-                        style: { ...value.style, position },
-                      });
-                  }}
-                >
-                  {(["top", "middle", "bottom"] as const).map((position) => (
-                    <option key={position} value={position}>
-                      {t(`videoCaptions.${position}`)}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={(position) =>
+                    onChange({ ...value, style: { ...value.style, position } })
+                  }
+                  options={(["top", "middle", "bottom"] as const).map(
+                    (position) => ({
+                      value: position,
+                      label: t(`videoCaptions.${position}`),
+                    }),
+                  )}
+                />
               </label>
             </div>
           ) : (

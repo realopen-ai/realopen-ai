@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { mediaPreviewUrl } from "@/lib/mediaPreviewUrl";
 import { handleAudioShortcut } from "@/lib/audioShortcuts";
 import {
@@ -34,7 +35,7 @@ export function PlayerTooltip({
         {shortcut && (
           <kbd
             dir="ltr"
-            className="rounded border border-current/20 px-1.5 py-0.5 text-[10px] opacity-70"
+            className="rounded border border-current/20 px-1.5 py-0.5 text-[11px] opacity-70"
           >
             {shortcut}
           </kbd>
@@ -430,18 +431,19 @@ export function PlaybackControls({
             }
           >
             <PlayerTooltip label={t("studio.player.speed")}>
-              <select
-                aria-label={t("studio.player.speed")}
-                value={state.rate}
-                onChange={(event) => player.setRate(Number(event.target.value))}
-                className="studio-player-speed h-7 rounded-md border border-border/70 bg-card px-1.5 text-[11px] text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
-                  <option key={rate} value={rate}>
-                    {rate}×
-                  </option>
-                ))}
-              </select>
+              <span className="inline-flex">
+                <Select
+                  size="sm"
+                  aria-label={t("studio.player.speed")}
+                  value={state.rate}
+                  onValueChange={(rate) => player.setRate(rate)}
+                  className="studio-player-speed h-7 w-auto gap-1 rounded-md bg-card px-1.5 text-[11px] text-muted-foreground"
+                  options={[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => ({
+                    value: rate,
+                    label: `${rate}×`,
+                  }))}
+                />
+              </span>
             </PlayerTooltip>
             {overlay ? (
               <div
@@ -464,7 +466,7 @@ export function PlaybackControls({
                   {volume === 0 ? <VolumeX /> : <Volume2 />}
                 </Button>
                 <div className="studio-video-volume-popover">
-                  <span className="text-[10px] tabular-nums">
+                  <span className="text-[11px] tabular-nums">
                     {Math.round(volume * 100)}%
                   </span>
                   <input
@@ -550,7 +552,7 @@ export function PlaybackControls({
         </PlayerTooltip>
       </div>
       {shortcutsEnabled && !overlay && (
-        <p className="text-center text-[10px] leading-relaxed text-muted-foreground/70">
+        <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
           {t("studio.player.shortcuts")}
         </p>
       )}
