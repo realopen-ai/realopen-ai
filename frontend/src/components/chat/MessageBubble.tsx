@@ -65,6 +65,8 @@ import {
 import { cn } from "@/lib/utils";
 import { formatCodeExecOutput } from "@/lib/codeExecOutput";
 import {
+  FACT_TEXTS,
+  VALUE_TEXTS,
   presentCoderToolOutput,
   type CoderCheck,
 } from "@/lib/coderToolPresentation";
@@ -1418,7 +1420,9 @@ function CoderToolResultDetail({
           ? translate("tool.coder.plan.saved", {
               count: result.plan.steps.length,
             })
-          : result.summary}
+          : result.summaryText
+            ? translate(result.summaryText.key, result.summaryText.params)
+            : result.summary}
       </p>
       {result.plan && (
         <div className="space-y-3">
@@ -1539,10 +1543,14 @@ function CoderToolResultDetail({
           {result.facts.map((fact) => (
             <div key={`${fact.label}-${fact.value}`} className="min-w-0">
               <dt className="text-[11px] text-muted-foreground">
-                {fact.label}
+                {FACT_TEXTS[fact.label]
+                  ? translate(FACT_TEXTS[fact.label])
+                  : fact.label}
               </dt>
               <dd className="truncate text-[11.5px] text-foreground/85">
-                {fact.value}
+                {VALUE_TEXTS[`${fact.label} ${fact.value}`]
+                  ? translate(VALUE_TEXTS[`${fact.label} ${fact.value}`])
+                  : fact.value}
               </dd>
             </div>
           ))}

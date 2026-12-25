@@ -109,3 +109,44 @@ test("CRUD scaffolds show generated resources and stack in chat and terminal", (
   assert.match(terminal, /products, contacts/);
   assert.doesNotMatch(terminal, /\{"/);
 });
+
+test("every label of a coder result is a text of the app", async () => {
+  const { FACT_TEXTS, VALUE_TEXTS } =
+    await import("../src/lib/coderToolPresentation.ts");
+  const { readFileSync } = await import("node:fs");
+  const texts = JSON.parse(
+    readFileSync(
+      new URL("../src/i18n/locales/en.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const outputs = [
+    {
+      project: { name: "a", backend: "b", frontend: "c" },
+      scaffold: { generator: "g", features: { auth: 1 }, resources: ["r"] },
+      created_files: ["a.py"],
+    },
+    { project: { frontend: { styling: "s", framework: "f", assets: "x" } } },
+    { path: "a", bytes: 1, port: 2, command_id: "c", persistent: true },
+    { checks: [{ command: "test", exit_code: 0 }] },
+    { exit_code: 0, host_formatting_changed_content: true },
+    { exit_code: 1, stderr: "x" },
+    { stdout: "x" },
+  ];
+  for (const output of outputs) {
+    const view = presentCoderToolOutput(output);
+    assert.ok(view?.summaryText && texts[view.summaryText.key]);
+    for (const { label } of view.facts) assert.ok(FACT_TEXTS[label], label);
+  }
+  for (const key of [
+    ...Object.values(FACT_TEXTS),
+    ...Object.values(VALUE_TEXTS),
+  ])
+    assert.ok(texts[key], key);
+});
+
+test("a status written by the tool is shown as it is", () => {
+  const view = presentCoderToolOutput({ status: "waiting", path: "a" });
+  assert.equal(view?.summary, "waiting");
+  assert.equal(view?.summaryText, undefined);
+});

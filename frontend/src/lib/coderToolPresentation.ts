@@ -6,8 +6,13 @@ export type CoderCheck = {
   output?: string;
 };
 
+/** A text of the app: its key, and the numbers that go in it. */
+type Phrase = { key: string; params?: Record<string, number> };
+
 export type CoderToolPresentation = {
   summary: string;
+  /** The summary in the language of the app, unless it comes from the tool. */
+  summaryText?: Phrase;
   files: string[];
   checks: CoderCheck[];
   facts: Array<{ label: string; value: string }>;
@@ -22,6 +27,32 @@ export type CoderToolPresentation = {
     notes?: string;
     files: string[];
   };
+};
+
+/** The labels of facts, as texts of the app. */
+export const FACT_TEXTS: Record<string, string> = {
+  Backend: "tool.coder.fact.backend",
+  Frontend: "tool.coder.fact.frontend",
+  Project: "tool.coder.fact.project",
+  Styling: "tool.coder.fact.styling",
+  Framework: "tool.coder.fact.framework",
+  Scaffold: "tool.coder.fact.scaffold",
+  Features: "tool.coder.fact.features",
+  Resources: "tool.coder.fact.resources",
+  Path: "tool.coder.fact.path",
+  "Bytes written": "tool.coder.fact.bytes",
+  Port: "tool.coder.fact.port",
+  "Command ID": "tool.coder.fact.command",
+  Persistent: "tool.coder.fact.persistent",
+  "Exit code": "tool.coder.fact.exitCode",
+  "Host formatting": "tool.coder.fact.formatting",
+};
+
+/** The values of facts that are words of the app and not of the tool. */
+export const VALUE_TEXTS: Record<string, string> = {
+  "Persistent true": "tool.coder.fact.yes",
+  "Persistent false": "tool.coder.fact.no",
+  "Host formatting Applied": "tool.coder.fact.applied",
 };
 
 type JsonRecord = Record<string, unknown>;
@@ -239,20 +270,41 @@ export function presentCoderToolOutput(
     facts.push({ label: "Host formatting", value: "Applied" });
 
   let summary = options.title || "Coder tool completed";
+  let summaryText: Phrase | undefined = options.title
+    ? undefined
+    : { key: "tool.coder.summary.done" };
   if (files.length) {
-    const verb = ["scaffold_project", "scaffold_crud_app"].includes(toolName)
-      ? "Created"
-      : "Changed";
-    summary = `${verb} ${files.length} file${files.length === 1 ? "" : "s"}`;
+    const created = ["scaffold_project", "scaffold_crud_app"].includes(
+      toolName,
+    );
+    summary = `${created ? "Created" : "Changed"} ${files.length} file${files.length === 1 ? "" : "s"}`;
+    summaryText = {
+      key: created
+        ? "tool.coder.summary.created"
+        : "tool.coder.summary.changed",
+      params: { count: files.length },
+    };
   } else if (checks.length) {
     const passed = checks.filter((check) => check.status === "passed").length;
     summary = `${passed} of ${checks.length} checks passed`;
+    summaryText = {
+      key: "tool.coder.summary.checks",
+      params: { passed, total: checks.length },
+    };
   } else if (toolName === "start_preview" || data.persistent === true) {
     summary = "Preview process started";
+    summaryText = { key: "tool.coder.summary.preview" };
   } else if (typeof data.status === "string") {
     summary = data.status;
+    summaryText = undefined;
   } else if (exitCode !== undefined) {
     summary = exitCode === 0 ? "Command completed" : "Command failed";
+    summaryText = {
+      key:
+        exitCode === 0
+          ? "tool.coder.summary.commandDone"
+          : "tool.coder.summary.commandFailed",
+    };
   }
 
   // A JSON object without any useful presentation fields should continue to
@@ -260,7 +312,7 @@ export function presentCoderToolOutput(
   if (!files.length && !checks.length && !facts.length && !stdout && !stderr)
     return null;
 
-  return { summary, files, checks, facts, stdout, stderr };
+  return { summary, summaryText, files, checks, facts, stdout, stderr };
 }
 
 function indent(text: string): string {
