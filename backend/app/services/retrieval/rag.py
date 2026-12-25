@@ -74,6 +74,7 @@ from app.services.documents.file_text import (
     word_text,
     workbook_pages,
 )
+from app.services.documents.pdf_images import pdf_pictures
 from app.services.documents.pdf_text import pdf_pages
 from app.services.retrieval.chunking import split_page
 from app.services.retrieval.embeddings import get_embedding, get_embeddings
@@ -182,6 +183,7 @@ class ExtractedImage:
     # Original format hint ("PNG", "JPEG", etc.) — used to pick a filename
     # extension when persisting to disk.
     format_hint: str = "PNG"
+    fills_page: bool = False  # a scan or a background, only known for PDFs
 
 
 @dataclass
@@ -440,14 +442,12 @@ def _pdf_pages_fallback(buf: bytes) -> List[ExtractedPage]:
 
 def _extract_pdf(buf: bytes) -> ExtractionResult:
     """PDF — text page-by-page (so citations can point at a page number)
-    and embedded images via pypdf.
+    and embedded images.
 
     This function is SYNCHRONOUS and CPU-bound — it MUST be called via
     asyncio.to_thread() from the async digestion pipeline so it doesn't
     block the event loop.
     """
-    from pypdf import PdfReader
-
     pages: List[ExtractedPage] = []
     images: List[ExtractedImage] = []
 
@@ -465,8 +465,6 @@ def _extract_pdf(buf: bytes) -> ExtractionResult:
         _log("pdfium open failed: %s", e)
         pages = _pdf_pages_fallback(buf)
 
-    # Images — pypdf. Walk every page's /XObject resources looking for
-    # image XObjects, extract their streams.
     # Skip image extraction if the PDF is huge (>200 pages) to avoid
     # spending minutes on a document that's mostly text anyway. The
     # user can still get text-based citations; image citations are best
@@ -478,86 +476,18 @@ def _extract_pdf(buf: bytes) -> ExtractionResult:
         )
     else:
         try:
-            reader = PdfReader(io.BytesIO(buf))
-            for page_idx, page in enumerate(reader.pages, start=1):
-                try:
-                    resources = page.get("/Resources")
-                    if not resources:
-                        continue
-                    xobjects = resources.get("/XObject")
-                    if not xobjects:
-                        continue
-                    xobjects = xobjects.get_object()
-                    for name, ref in xobjects.items():
-                        try:
-                            obj = ref.get_object()
-                            if obj.get("/Subtype") != "/Image":
-                                continue
-                            width = int(obj.get("/Width", 0))
-                            height = int(obj.get("/Height", 0))
-                            color_space = obj.get("/ColorSpace", "/DeviceRGB")
-                            # bits = int(obj.get("/BitsPerComponent", 8))
-                            filters = obj.get("/Filter", "")
-                            if isinstance(filters, str):
-                                filters = [filters]
-                            else:
-                                filters = [f for f in filters]
-
-                            raw = obj.get_data()  # decoded bytes
-
-                            # Convert raw → PIL image based on filter
-                            from PIL import Image as PILImage
-
-                            if "/DCTDecode" in filters:
-                                # JPEG — raw bytes are already a JPEG stream
-                                img = PILImage.open(io.BytesIO(raw))
-                                fmt = "JPEG"
-                            elif "/FlateDecode" in filters:
-                                # Raw pixel data — need to reconstruct the image
-                                cs_str = str(color_space)
-                                if cs_str in ("/DeviceRGB", "/RGB"):
-                                    mode = "RGB"
-                                elif cs_str in ("/DeviceGray", "/G"):
-                                    mode = "L"
-                                elif cs_str in ("/DeviceCMYK", "/CMYK"):
-                                    mode = "CMYK"
-                                else:
-                                    # Skip exotic color spaces — they're rare
-                                    # in PDFs and PIL conversion gets hairy.
-                                    _log(
-                                        "pdf image skipped: colorspace=%s",
-                                        cs_str,
-                                    )
-                                    continue
-                                try:
-                                    img = PILImage.frombytes(mode, (width, height), raw)
-                                except Exception as inner:
-                                    _log("pdf image frombytes failed: %s", inner)
-                                    continue
-                                fmt = "PNG"
-                            else:
-                                _log("pdf image skipped: filter=%s", filters)
-                                continue
-
-                            # Save as PNG/JPEG bytes for downstream processing
-                            out_buf = io.BytesIO()
-                            img.save(out_buf, format=fmt)
-                            images.append(
-                                ExtractedImage(
-                                    page_number=page_idx,
-                                    image_bytes=out_buf.getvalue(),
-                                    format_hint=fmt,
-                                )
-                            )
-                        except Exception as inner:
-                            _log("pdf image extract one failed: %s", inner)
-                            continue
-                except Exception as inner:
-                    _log("pdf page resources walk failed: %s", inner)
-                    continue
+            for picture in pdf_pictures(buf):
+                images.append(
+                    ExtractedImage(
+                        page_number=picture.page_number,
+                        image_bytes=picture.data,
+                        format_hint=picture.format,
+                        fills_page=picture.fills_page,
+                    )
+                )
             _log("pdf extract: image walk got %d images", len(images))
         except Exception as e:
-            _log("pypdf image walk failed: %s", e)
+            _log("pdf image walk failed: %s", e)
 
     return ExtractionResult(pages=pages, images=images, mime_type="application/pdf")
 
@@ -582,6 +512,7 @@ def _extract_pptx(buf: bytes) -> ExtractionResult:
     prs = Presentation(io.BytesIO(buf))
     pages: List[ExtractedPage] = []
     images: List[ExtractedImage] = []
+    seen: set[bytes] = set()  # A logo is on every slide: keep it once
     for i, slide in enumerate(prs.slides, start=1):
         lines: List[str] = []
         try:
@@ -591,7 +522,10 @@ def _extract_pptx(buf: bytes) -> ExtractionResult:
         for picture in pictures(slide.shapes):
             try:
                 image = picture.image
+                if image.blob in seen:
+                    continue
                 if image.ext in {"png", "jpg", "jpeg", "gif", "bmp", "tiff", "webp"}:
+                    seen.add(image.blob)
                     images.append(
                         ExtractedImage(
                             page_number=i, image_bytes=image.blob, format_hint=image.ext
