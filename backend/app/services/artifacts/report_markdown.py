@@ -13,6 +13,12 @@ from markdown_it.token import Token
 from markdown_it.tree import SyntaxTreeNode
 
 _PARSER = MarkdownIt("commonmark").enable(["table", "strikethrough"])
+# Only the description, as in Word: loading an image would send its address, which a
+# web page may have made up, to another site or to a service on this computer.
+_PARSER.add_render_rule(
+    "image",
+    lambda self, tokens, index, options, env: f"<em>{html.escape(tokens[index].content)}</em>",
+)
 
 _TAG_RE = re.compile(r"<!--.*?-->|</?[a-zA-Z][^>]*>", re.DOTALL)
 _BREAK_RE = re.compile(r"<br\s*/?>", re.IGNORECASE)
