@@ -115,6 +115,21 @@ async def test_an_item_without_a_current_value_is_not_a_loss(tmp_path):
     assert results["Dashboard", "B10"] == -10
 
 
+# ── Shopping list ──
+
+
+@needs_libreoffice
+@pytest.mark.asyncio
+async def test_items_without_a_quantity_are_to_buy(tmp_path):
+    items = [
+        {"item": "Eggs", "quantity": 6, "have_at_home": 8},
+        {"item": "Milk", "quantity": 2},
+        {"item": "Bread"},
+    ]
+    results = await _calculated(tmp_path, "meal_planner", {"shopping_list": items})
+    assert results["Shopping List", "B15"] == 2
+
+
 # ── Gradebook ──
 
 
