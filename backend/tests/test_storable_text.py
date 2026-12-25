@@ -1,6 +1,7 @@
 """Text PostgreSQL refuses must never cost the user an answer."""
 
 import json
+import uuid
 
 import pytest
 from sqlalchemy import event
@@ -43,3 +44,9 @@ def test_parameters_of_one_or_many_rows_are_cleaned():
 def test_every_query_of_the_app_goes_through_it():
     assert event.contains(engine.sync_engine, "before_cursor_execute", clean_parameters)
     assert engine.dialect._json_serializer is to_json
+
+
+def test_rows_sent_as_one_statement_stay_one_list():
+    number = uuid.uuid4()
+    _, values = clean_parameters(None, None, "", (number, "a\x00b", number, "cd"), None, True)
+    assert values == (number, "ab", number, "cd")

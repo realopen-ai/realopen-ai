@@ -50,6 +50,7 @@ def clean_parameters(connection, cursor, statement, parameters, context, execute
     """SQLAlchemy's before_cursor_execute event, used with retval=True."""
     if not parameters:
         return statement, parameters
-    if executemany:
+    # Rows added together may also come as one statement with one list of values.
+    if executemany and isinstance(parameters[0], (dict, list, tuple)):
         return statement, [_row(row) for row in parameters]
     return statement, _row(parameters)

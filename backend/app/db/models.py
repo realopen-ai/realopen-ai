@@ -20,7 +20,9 @@ from sqlalchemy import (
 )
 from sqlalchemy import JSON
 from sqlalchemy.dialects.postgresql import UUID, JSONB
-from sqlalchemy.orm import DeclarativeBase, relationship
+from sqlalchemy.orm import DeclarativeBase, deferred, relationship
+
+from app.services.retrieval.words import Stems
 
 
 class Base(DeclarativeBase):
@@ -749,6 +751,10 @@ class DocumentChunk(Base):
     chunk_index = Column(Integer, nullable=False, default=0)
 
     text = Column(Text, nullable=False)
+    # Filled from the text, and only read inside queries.
+    search_words = deferred(
+        Column(Stems, default=lambda context: context.get_current_parameters()["text"])
+    )
     page_number = Column(Integer, nullable=True)
     line_start = Column(Integer, nullable=True)
     line_end = Column(Integer, nullable=True)
