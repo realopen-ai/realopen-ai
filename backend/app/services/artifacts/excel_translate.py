@@ -93,6 +93,10 @@ class _Translator:
 
         return _SHEET_REF_RE.sub(sheet, _STRING_RE.sub(literal, text))
 
+    def month(self, text: str) -> str:
+        month = _MONTH_RE.fullmatch(text)
+        return f"{MONTHS[month[1]][self.index]} {month[2]}" if month else text
+
     def text(self, text: str) -> str:
         if text in self.choices:
             return self.choices[text][self.index]
@@ -104,13 +108,14 @@ class _Translator:
         day = _DAY_RE.fullmatch(text)
         if day:
             return f"{DAYS[day[1]][self.index]} {day[2]} {MONTHS[day[3]][self.index]}"
-        month = _MONTH_RE.fullmatch(text)
-        if month:
-            return f"{MONTHS[month[1]][self.index]} {month[2]}"
+        if _MONTH_RE.fullmatch(text):
+            return self.month(text)
         for pattern, pair in VARIABLE_LABELS:
             match = re.fullmatch(pattern, text)
             if match:
-                return match.expand(pair[self.index])
+                # Unlike expand(), this also translates "December 2026".
+                parts = [self.month(part or "") for part in match.groups()]
+                return re.sub(r"\\(\d)", lambda ref: parts[int(ref[1]) - 1], pair[self.index])
         for start, end, pair in NOTES:
             first = text.find(start)
             last = text.find(end, first) if first >= 0 else -1
@@ -130,6 +135,8 @@ class _Translator:
                 return value
             name = FILENAMES.get(value) or re.sub(r"^invoice_", "facture_", value)
             name = re.sub(r"^leave_tracker_", "suivi_des_conges_", name)
+            name = re.sub(r"^habit_tracker_[a-z]+_", "suivi_des_habitudes_", name)
+            name = re.sub(r"^meal_planner_", "menu_de_la_semaine_", name)
             name = re.sub(r"_event_plan\.xlsx$", "_evenement.xlsx", name)
             return re.sub(r"_?expense_split\.xlsx$", "_depenses_partagees.xlsx", name).lstrip("_")
         if key in _FORMULA_KEYS or _FORMULA_RE.match(value):

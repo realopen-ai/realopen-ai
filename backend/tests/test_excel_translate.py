@@ -2,6 +2,7 @@
 
 import json
 import re
+from datetime import date
 
 import pytest
 from openpyxl import load_workbook
@@ -282,6 +283,27 @@ CASES = [
             ],
         },
     ),
+    ("habit_tracker", {}),
+    (
+        "habit_tracker",
+        {
+            "month_start": date.today().replace(day=1).isoformat(),
+            "habits": [{"name": "~a", "target": "weekdays"}, {"name": "~b", "active": False}],
+            "notes": "~n",
+        },
+    ),
+    ("meal_planner", {"week_start": "2030-01-07"}),
+    (
+        "meal_planner",
+        {
+            "week_start": "2030-01-07",
+            "meals": [{"day": "Monday", "meal": "Dinner", "dish": "~a"}],
+            "shopping_list": [
+                {"item": "~b", "quantity": 3, "unit": "pcs", "category": "~c", "have_at_home": 1},
+                {"item": "~d", "quantity": 1, "unit": "kg"},
+            ],
+        },
+    ),
     ("shift_schedule", {"week_start": "2030-01-07"}),
     (
         "shift_schedule",
@@ -367,6 +389,8 @@ SAME = {
     "right",
     "mmm yyyy",
     "yyyy-mm-dd",
+    "kg",
+    "ml",
 }
 
 
@@ -386,7 +410,7 @@ def texts(value, key=""):
 
 
 def is_formula(text):
-    return bool(re.match(r"=|AND\(", text))
+    return bool(re.match(r"=|AND\(|\$[A-Z]+\d+=", text))
 
 
 @pytest.mark.parametrize("language", ["fr", "ar"])
@@ -432,6 +456,43 @@ def test_choices_change_in_cells_lists_and_formulas_together():
     assert '\\"Personnel\\"' in text and '\\"Personal\\"' not in text
     rows = spec["sheets"][0]["tables"][0]["rows"]
     assert "Entreprise" in rows[1] and "Company" not in rows[1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(not libreoffice.is_available(), reason="needs LibreOffice")
+@pytest.mark.parametrize("pattern", ["habit_tracker", "meal_planner"])
+@pytest.mark.parametrize("language", ["fr", "ar"])
+async def test_habits_and_meals_give_the_same_numbers(
+    tmp_path, monkeypatch, excel_calculation, pattern, language
+):
+    monkeypatch.setattr(excel_recalc, "convert_legacy_document", excel_calculation)
+    today = date.today()
+    params = {
+        "habit_tracker": {"habits": [{"name": "~a"}, {"name": "~b"}]},
+        "meal_planner": {
+            "meals": [{"day": "Friday", "meal": "Lunch", "dish": "~a"}],
+            "shopping_list": [{"item": "~b", "quantity": 3, "unit": "pcs", "have_at_home": 1}],
+        },
+    }[pattern]
+    english = spec_of(pattern, params)
+    if pattern == "habit_tracker":
+        for row in english["sheets"][0]["tables"][0]["rows"][: today.day]:
+            row[2] = "✓"
+    numbers = []
+    for spec in (english, translate_template(english, pattern, language, params)):
+        path = tmp_path / f"{len(numbers)}.xlsx"
+        excel_gen._build_xlsx(spec, path)
+        results = await excel_recalc.calculate(path)
+        assert not [cell for cell, value in results.items() if excel_recalc.is_error(value)]
+        sheets = load_workbook(path).sheetnames
+        numbers.append(
+            {
+                (sheets.index(sheet), cell): value
+                for (sheet, cell), value in results.items()
+                if isinstance(value, (int, float))
+            }
+        )
+    assert numbers[0] == numbers[1] and any(numbers[0].values())
 
 
 def test_a_label_used_by_the_user_is_not_translated():
@@ -513,6 +574,10 @@ def test_request_language(text, language):
         ("جدول لمتابعة الاشتراكات", "subscription_tracker"),
         ("Fais un plan de projet avec 5 tâches", "project_plan"),
         ("Suivi des ventes de ma boutique", "sales_tracker"),
+        ("Un suivi de mes habitudes quotidiennes", "habit_tracker"),
+        ("جدول لمتابعة عاداتي اليومية", "habit_tracker"),
+        ("Planifie mes repas de la semaine", "meal_planner"),
+        ("جدول وجبات الأسبوع مع قائمة التسوق", "meal_planner"),
         ("Inventaire de mes appareils", "inventory"),
         ("جرد أغراض المنزل", "inventory"),
         ("Un tableau pour organiser mon mariage", "event_planner"),

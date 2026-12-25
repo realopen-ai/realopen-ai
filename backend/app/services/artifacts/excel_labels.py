@@ -34,11 +34,32 @@ TRANSLATED_PATTERNS = frozenset(
         "event_planner",
         "shift_schedule",
         "inventory",
+        "habit_tracker",
+        "meal_planner",
     }
 )
 
 # Words that route a request to a template. The English ones are in each pattern.
 KEYWORDS: Dict[str, Tuple[str, ...]] = {
+    "habit_tracker": (
+        "habitude",
+        "habitudes",
+        "عادة",
+        "عادات",
+        "عاداتي",
+        "العادات",
+        "روتين",
+    ),
+    "meal_planner": (
+        "repas",
+        "liste de courses",
+        "idées de dîner",
+        "وجبة",
+        "وجبات",
+        "الوجبات",
+        "قائمة التسوق",
+        "قائمة طعام",
+    ),
     "receivables": (
         "créance",
         "impayé",
@@ -195,6 +216,9 @@ KEYWORDS: Dict[str, Tuple[str, ...]] = {
 }
 
 SHEETS: Dict[str, Pair] = {
+    "Tracker": ("Suivi", "المتابعة"),
+    "Habits": ("Habitudes", "العادات"),
+    "Shopping List": ("Liste de courses", "قائمة التسوق"),
     "Analysis": ("Analyse", "التحليل"),
     "Pipeline": ("Affaires", "الصفقات"),
     "Stages": ("Étapes", "المراحل"),
@@ -236,6 +260,24 @@ SHEETS: Dict[str, Pair] = {
 # when they come from the request.
 # Categories that a model tends to name in English, whatever the request.
 CATEGORIES: Dict[str, Pair] = {
+    "produce": ("fruits et légumes", "خضر وفواكه"),
+    "vegetables": ("légumes", "خضروات"),
+    "fruits": ("fruits", "فواكه"),
+    "fruit": ("fruits", "فواكه"),
+    "dairy": ("produits laitiers", "ألبان"),
+    "meat": ("viande", "لحوم"),
+    "fish": ("poisson", "أسماك"),
+    "seafood": ("poisson", "أسماك"),
+    "protein": ("protéines", "بروتينات"),
+    "proteins": ("protéines", "بروتينات"),
+    "grains": ("céréales", "حبوب"),
+    "bakery": ("boulangerie", "مخبوزات"),
+    "pantry": ("épicerie", "مواد أساسية"),
+    "spices": ("épices", "توابل"),
+    "drinks": ("boissons", "مشروبات"),
+    "beverages": ("boissons", "مشروبات"),
+    "frozen": ("surgelés", "مجمدات"),
+    "snacks": ("en-cas", "وجبات خفيفة"),
     "accommodation": ("hébergement", "إقامة"),
     "lodging": ("hébergement", "إقامة"),
     "hotel": ("hôtel", "فندق"),
@@ -270,6 +312,11 @@ CATEGORIES: Dict[str, Pair] = {
 _YES = ("oui", "vrai", "نعم")
 _NO = ("non", "faux", "لا")
 CHOICE_WORDS: Dict[Tuple[str, ...], Dict[str, Tuple[str, ...]]] = {
+    ("target",): {
+        "Daily": ("quotidien", "quotidienne", "tous les jours", "chaque jour", "يومي", "يوميا"),
+        "Weekdays": ("en semaine", "jours ouvres", "ايام العمل"),
+        "Custom": ("personnalise", "personnalisee", "autre", "مخصص"),
+    },
     ("cycle", "billing_cycle", "frequency", "interval", "period"): {
         "monthly": ("mensuel", "mensuelle", "par mois", "mois", "شهري", "شهريا", "شهر"),
         "yearly": ("annuel", "annuelle", "par an", "an", "سنوي", "سنويا", "سنة"),
@@ -393,6 +440,27 @@ CHOICES: Dict[str, Pair] = {
 
 # Choices whose words mean something else in the other templates.
 PATTERN_CHOICES: Dict[str, Dict[str, Pair]] = {
+    "habit_tracker": {
+        "Daily": ("Chaque jour", "كل يوم"),
+        "Weekdays": ("En semaine", "أيام العمل"),
+        "Custom": ("Autre", "مخصص"),
+    },
+    "meal_planner": {
+        "Breakfast": ("Petit-déjeuner", "الفطور"),
+        "Lunch": ("Déjeuner", "الغداء"),
+        "Dinner": ("Dîner", "العشاء"),
+        "Snack": ("Collation", "وجبة خفيفة"),
+        "Monday": ("Lundi", "الإثنين"),
+        "Tuesday": ("Mardi", "الثلاثاء"),
+        "Wednesday": ("Mercredi", "الأربعاء"),
+        "Thursday": ("Jeudi", "الخميس"),
+        "Friday": ("Vendredi", "الجمعة"),
+        "Saturday": ("Samedi", "السبت"),
+        "Sunday": ("Dimanche", "الأحد"),
+        "pcs": ("pièces", "قطعة"),
+        "pack": ("paquet", "علبة"),
+        "Other": ("Autre", "أخرى"),
+    },
     "inventory": {
         "Item": ("Article", "الغرض"),
         "In Stock": ("En stock", "متوفر"),
@@ -452,6 +520,13 @@ PATTERN_CHOICES: Dict[str, Dict[str, Pair]] = {
 
 # Text produced by a formula.
 FORMULA_TEXTS: Dict[str, Pair] = {
+    "Mon": ("Lun", "الإثنين"),
+    "Tue": ("Mar", "الثلاثاء"),
+    "Wed": ("Mer", "الأربعاء"),
+    "Thu": ("Jeu", "الخميس"),
+    "Fri": ("Ven", "الجمعة"),
+    "Sat": ("Sam", "السبت"),
+    "Sun": ("Dim", "الأحد"),
     "<>Completed": ("<>Terminé", "<>مكتمل"),
     " active / ": (" actif(s) / ", " نشطة / "),
     " cancelled": (" résilié(s)", " ملغاة"),
@@ -462,6 +537,84 @@ FORMULA_TEXTS: Dict[str, Pair] = {
 }
 
 LABELS: Dict[str, Pair] = {
+    # Habit tracker
+    "Habit mark": ("Marque", "العلامة"),
+    "✓ = done · x = missed · blank = pending": ("✓ = fait · x = manqué · vide = à venir", "✓ = تم · x = لم يتم · فارغ = قيد الانتظار"),
+    "Invalid mark": ("Marque inconnue", "علامة غير صحيحة"),
+    "Pick ✓ (done) or x (missed), or clear the cell.": ("Choisissez ✓ (fait) ou x (manqué), ou videz la cellule.", "اختر ✓ (تم) أو x (لم يتم) أو أفرغ الخلية."),
+    "Day": ("Jour", "اليوم"),
+    "Daily Score": ("Score du jour", "نتيجة اليوم"),
+    "Daily %": ("% du jour", "% اليوم"),
+    "Mark each habit ✓ (done) or x (missed) in its column — scores, streaks and the Dashboard update automatically. See the Instructions tab.": ("Marquez chaque habitude ✓ (fait) ou x (manqué) : tout le reste se calcule seul. Voir la feuille Mode d’emploi.", "ضع ✓ (تم) أو x (لم يتم) لكل عادة، ويُحسب الباقي تلقائيًا. راجع ورقة التعليمات."),
+    "Habit": ("Habitude", "العادة"),
+    "Current Streak": ("Série en cours", "السلسلة الحالية"),
+    "Best Streak": ("Meilleure série", "أفضل سلسلة"),
+    "Completion Rate": ("Taux de réussite", "نسبة الإنجاز"),
+    "Completion Rate %": ("Taux de réussite", "نسبة الإنجاز"),
+    "Daily Completion %": ("Réussite du jour (%)", "إنجاز اليوم (%)"),
+    "Habit Dashboard": ("Tableau de bord des habitudes", "لوحة متابعة العادات"),
+    "THIS MONTH": ("CE MOIS-CI", "هذا الشهر"),
+    "Overall Completion Rate": ("Taux de réussite global", "نسبة الإنجاز الإجمالية"),
+    "Habits Completed": ("Habitudes réalisées", "العادات المنجزة"),
+    "Perfect Days": ("Journées parfaites", "أيام كاملة"),
+    "Active Habits": ("Habitudes actives", "العادات النشطة"),
+    "Total Completions (both months)": ("Total réalisé (deux mois)", "إجمالي الإنجازات (شهران)"),
+    "Best Performing Habit": ("Habitude la mieux tenue", "أفضل عادة التزامًا"),
+    "Needs Most Attention": ("Habitude à renforcer", "عادة تحتاج إلى اهتمام"),
+    "HABIT STREAKS": ("SÉRIES PAR HABITUDE", "سلاسل العادات"),
+    "When the habit is meant to happen.": ("Les jours prévus pour cette habitude.", "الأيام المخصصة لهذه العادة."),
+    "Yes = counted in the Tracker's daily scores.": ("Oui = comptée dans le score du jour.", "نعم = تُحسب في نتيجة اليوم."),
+    "Habit Name": ("Habitude", "العادة"),
+    "Total Completions": ("Total réalisé", "إجمالي الإنجازات"),
+    "Color": ("Couleur", "اللون"),
+    "Edit only Name, Target, Active, Start Date and Color — the streak and completion columns update automatically.": ("Modifiez seulement le nom, l’objectif, l’activité, la date de début et la couleur : le reste se calcule seul.", "عدّل الاسم والهدف والنشاط وتاريخ البداية واللون فقط، ويُحسب الباقي تلقائيًا."),
+    "This tab is documentation — every cell is locked. The Tracker, Dashboard, Habits and (hidden) Calc tabs do the actual work.": ("Cette feuille est un mode d’emploi ; ses cellules sont verrouillées.", "هذه الورقة دليل استخدام وخلاياها مقفلة."),
+    "How to Use Your Habit Tracker": ("Utiliser votre suivi d’habitudes", "كيفية استخدام متابعة العادات"),
+    "1. DAILY TRACKING — the Tracker tab": ("1. LE SUIVI DU JOUR (feuille Suivi)", "1. المتابعة اليومية (ورقة المتابعة)"),
+    "Find today's row: it is highlighted in gold.": ("Trouvez la ligne du jour : elle est surlignée en jaune.", "ابحث عن صف اليوم: يظهر بالأصفر."),
+    "For each habit you completed, pick ✓ from the dropdown (or type ✓).": ("Pour chaque habitude tenue, choisissez ✓ dans la liste.", "اختر ✓ من القائمة لكل عادة أنجزتها."),
+    "Missed one? Mark it x. Leave a day blank while it is still pending.": ("Une habitude manquée ? Mettez x. Laissez vide ce qui reste à faire.", "فاتتك عادة؟ ضع x. اترك الخلية فارغة لما لم يحن وقته."),
+    "Daily Score and Daily % fill in automatically — never type into them.": ("Le score et le pourcentage du jour se calculent seuls : n’y écrivez rien.", "تُحسب نتيجة اليوم ونسبته تلقائيًا: لا تكتب فيهما."),
+    "Use the Notes column for anything worth remembering about the day.": ("Notez dans la colonne Notes ce que vous voulez retenir de la journée.", "اكتب في عمود الملاحظات ما تريد تذكره عن يومك."),
+    "2. SET UP YOUR HABITS — the Habits tab": ("2. VOS HABITUDES (feuille Habitudes)", "2. إعداد عاداتك (ورقة العادات)"),
+    "Rename Habit 1..10 to your own habits in the Name column.": ("Remplacez Habitude 1 à 10 par vos propres habitudes.", "استبدل عادة 1 إلى 10 بعاداتك الخاصة."),
+    "Set Active = No for rows you don't use — daily scores only count active habits.": ("Mettez Non dans la colonne Actif pour les lignes inutilisées : elles ne sont pas comptées.", "اختر لا في عمود نشط للصفوف غير المستعملة فلا تُحسب."),
+    "Target and Start Date are for your reference; Color is a free label.": ("L’objectif, la date de début et la couleur sont de simples repères.", "الهدف وتاريخ البداية واللون للتذكير فقط."),
+    "Current Streak, Best Streak, Total Completions and Completion Rate are automatic.": ("Les séries, le total et le taux de réussite se calculent seuls.", "تُحسب السلاسل والإجمالي ونسبة الإنجاز تلقائيًا."),
+    "3. DASHBOARD": ("3. LE TABLEAU DE BORD", "3. لوحة المتابعة"),
+    "Everything on the Dashboard updates live as you mark days.": ("Tout se met à jour quand vous marquez vos journées.", "يتحدث كل شيء عند تسجيل أيامك."),
+    "Watch the streaks grow and the daily completion trend climb.": ("Suivez vos séries et l’évolution de votre réussite.", "تابع نمو سلاسلك وتطور إنجازك."),
+    "4. MARKS LEGEND": ("4. LES MARQUES", "4. معنى العلامات"),
+    "✓ = done (green)      x = missed (red)      blank = pending": ("✓ = fait (vert)      x = manqué (rouge)      vide = à venir", "✓ = تم (أخضر)      x = لم يتم (أحمر)      فارغ = قيد الانتظار"),
+    "5. STREAKS": ("5. LES SÉRIES", "5. السلاسل"),
+    "Current Streak = consecutive ✓ days ending today.": ("Série en cours = jours ✓ de suite jusqu’à aujourd’hui.", "السلسلة الحالية = أيام ✓ متتالية حتى اليوم."),
+    "An unmarked today never breaks a streak; a marked x or a skipped day does.": ("Une journée en cours encore vide ne casse pas la série ; un x ou un jour oublié, si.", "يوم لم يُسجَّل بعد لا يقطع السلسلة، أما x أو يوم فائت فيقطعها."),
+    "Best Streak = your longest ✓ run in this file.": ("Meilleure série = la plus longue suite de ✓ du fichier.", "أفضل سلسلة = أطول تتابع ✓ في هذا الملف."),
+    "6. ADDING A NEW MONTH": ("6. AJOUTER UN MOIS", "6. إضافة شهر جديد"),
+    "For a fresh month, ask the assistant to generate a new tracker.": ("Pour un nouveau mois, demandez un nouveau suivi à l’assistant.", "لشهر جديد اطلب من المساعد إنشاء ملف جديد."),
+    "To extend by hand: select the Tracker's last row, drag-fill down, then": ("À la main : recopiez vers le bas la dernière ligne du suivi, puis", "يدويًا: اسحب آخر صف في المتابعة إلى الأسفل، ثم"),
+    "unhide the Calc sheet (right-click a tab → Unhide) and drag its helper": ("affichez la feuille Calculs (clic droit sur un onglet) et étirez ses", "أظهر ورقة الحسابات (بالنقر الأيمن على إحدى الأوراق) واسحب"),
+    "columns C..L down the same number of rows so streaks keep counting.": ("colonnes C à L du même nombre de lignes.", "أعمدتها من C إلى L بعدد الصفوف نفسه."),
+    "7. PROTECTION": ("7. VERROUILLAGE", "7. الحماية"),
+    "Formula cells are locked against accidental edits.": ("Les cellules calculées sont verrouillées.", "الخلايا المحسوبة مقفلة."),
+    "Review → Unprotect Sheet (no password) removes the lock if you need to.": ("Révision → Ôter la protection de la feuille retire le verrou (sans mot de passe).", "يمكن إزالة القفل من مراجعة ← إلغاء حماية الورقة (دون كلمة مرور)."),
+    "Total ✓": ("Nombre de ✓", "إجمالي ✓"),
+    "✓ This Month": ("✓ ce mois-ci", "✓ هذا الشهر"),
+    "Rate (attention mask)": ("Taux des habitudes actives", "نسبة العادات النشطة"),
+    "Active flags (1 = habit active) — N1 = number of active habits": ("Habitudes actives (1 = active), nombre en N1", "العادات النشطة (1 = نشطة) وعددها في N1"),
+    "P1 = today's row position · P2 = days elapsed in month 1": ("P1 = ligne du jour · P2 = jours écoulés du premier mois", "P1 = صف اليوم · P2 = الأيام المنقضية من الشهر الأول"),
+    "Streak helpers run 1:1 with Tracker rows; stats tables below": ("Calcul des séries, une ligne par jour ; totaux en dessous", "حساب السلاسل، صف لكل يوم، والإحصاءات في الأسفل"),
+    # Meal planner
+    "Meals Planned": ("Repas prévus", "الوجبات المخططة"),
+    "Meals Planned per Day": ("Repas prévus par jour", "الوجبات المخططة لكل يوم"),
+    "Weekly Meal Plan": ("Menu de la semaine", "وجبات الأسبوع"),
+    "Unit": ("Unité", "الوحدة"),
+    "g · kg · ml · L · pcs · pack": ("g · kg · ml · L · pièces · paquet", "g · kg · ml · L · قطعة · علبة"),
+    "Invalid unit": ("Unité inconnue", "وحدة غير معروفة"),
+    "Pick one of the listed units.": ("Choisissez une unité de la liste.", "اختر وحدة من القائمة."),
+    "Have at Home": ("Déjà à la maison", "متوفر في المنزل"),
+    "To Buy": ("À acheter", "للشراء"),
+    "Items to Buy": ("Articles à acheter", "أغراض للشراء"),
     # Receivables, project plan, sales and payroll
     "Customer": ("Client", "العميل"),
     "Outstanding": ("Reste dû", "المبلغ المتبقي"),
@@ -1293,6 +1446,17 @@ DAYS: Dict[str, Pair] = {
     "Sun": ("Dim", "الأحد"),
 }
 MONTHS: Dict[str, Pair] = {
+    "January": ("janvier", "يناير"),
+    "February": ("février", "فبراير"),
+    "March": ("mars", "مارس"),
+    "April": ("avril", "أبريل"),
+    "June": ("juin", "يونيو"),
+    "July": ("juillet", "يوليو"),
+    "August": ("août", "أغسطس"),
+    "September": ("septembre", "سبتمبر"),
+    "October": ("octobre", "أكتوبر"),
+    "November": ("novembre", "نوفمبر"),
+    "December": ("décembre", "ديسمبر"),
     "Jan": ("janv.", "يناير"),
     "Feb": ("févr.", "فبراير"),
     "Mar": ("mars", "مارس"),
@@ -1308,6 +1472,28 @@ MONTHS: Dict[str, Pair] = {
 }
 
 VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
+    (r"Habit (\d+)", (r"Habitude \1", r"عادة \1")),
+    (r"Habit Tracker — (.+) \+ (.+)", (r"Suivi d’habitudes — \1 et \2", r"متابعة العادات — \1 و\2")),
+    (r"Completion Rate by Habit — (.+)", (r"Réussite par habitude — \1", r"الإنجاز حسب العادة — \1")),
+    (r"Daily Completion Trend — (.+)", (r"Réussite jour par jour — \1", r"الإنجاز يومًا بيوم — \1")),
+    (
+        r"This file tracks (.+) \+ (.+)\.",
+        (r"Ce fichier couvre \1 et \2.", r"يغطي هذا الملف \1 و\2."),
+    ),
+    (
+        r"Week of (\S+) to (\S+) — type dishes into the grid; coverage counts update automatically\.",
+        (
+            r"Semaine du \1 au \2 : écrivez vos plats dans la grille, les totaux se calculent seuls.",
+            r"الأسبوع من \1 إلى \2: اكتب الأطباق في الجدول وتُحسب المجاميع تلقائيًا.",
+        ),
+    ),
+    (
+        r"Week of (\S+) — To Buy = Quantity − Have at Home, never below 0\. Update Have at Home as you shop\.",
+        (
+            r"Semaine du \1. À acheter = quantité − déjà à la maison. Mettez à jour ce que vous avez après vos courses.",
+            r"أسبوع \1. للشراء = الكمية − المتوفر في المنزل. حدّث المتوفر بعد التسوق.",
+        ),
+    ),
     (r"Inventory Tracker — Dashboard", (r"Inventaire — Tableau de bord", r"المخزون — لوحة المتابعة")),
     (r"(.+) — Dashboard", (r"\1 — Tableau de bord", r"\1 — لوحة المتابعة")),
     (r"(.+) — Project Plan", (r"\1 — Plan de projet", r"\1 — خطة المشروع")),
@@ -1377,6 +1563,54 @@ VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
 
 # Explanations under the tables, found by their first and last words.
 NOTES: Tuple[Tuple[str, str, Pair], ...] = (
+    (
+        "Mark habits with ✓ (done)",
+        "columns are editable.",
+        (
+            "Marquez vos habitudes avec ✓ (fait) ou x (manqué) ; une cellule vide reste à venir. Le score du jour compte les ✓ des habitudes actives et le pourcentage les divise par leur nombre. La ligne du jour est en jaune. Seules les marques et les notes sont modifiables.",
+            "سجّل عاداتك بعلامة ✓ (تم) أو x (لم يتم)، والخلية الفارغة قيد الانتظار. تحسب نتيجة اليوم علامات ✓ للعادات النشطة وتقسمها النسبة على عددها. يظهر صف اليوم بالأصفر. يمكن تعديل العلامات والملاحظات فقط.",
+        ),
+    ),
+    (
+        "Every value updates live from the Tracker.",
+        "Streaks span the whole tracker.",
+        (
+            "Tous les chiffres viennent de la feuille Suivi. Taux global = ✓ du mois ÷ (jours écoulés × habitudes actives). Une journée parfaite compte un ✓ pour chaque habitude active. Le classement se fonde sur le mois en cours, les séries sur tout le fichier.",
+            "تأتي كل الأرقام من ورقة المتابعة. النسبة الإجمالية = ✓ هذا الشهر ÷ (الأيام المنقضية × العادات النشطة). اليوم الكامل فيه ✓ لكل عادة نشطة. يعتمد الترتيب على الشهر الحالي والسلاسل على الملف كله.",
+        ),
+    ),
+    (
+        "Only the Name, Target, Active, Start Date and Color columns",
+        "only count active habits.",
+        (
+            "Seuls le nom, l’objectif, l’activité, la date de début et la couleur sont modifiables. Série en cours : jours ✓ de suite jusqu’à aujourd’hui. Meilleure série : la plus longue du fichier. Taux de réussite = ✓ du mois ÷ jours écoulés. Mettez Non aux lignes inutilisées pour qu’elles ne comptent pas.",
+            "يمكن تعديل الاسم والهدف والنشاط وتاريخ البداية واللون فقط. السلسلة الحالية: أيام ✓ متتالية حتى اليوم. أفضل سلسلة: الأطول في الملف. نسبة الإنجاز = ✓ هذا الشهر ÷ الأيام المنقضية. اختر لا للصفوف غير المستعملة حتى لا تُحسب.",
+        ),
+    ),
+    (
+        "Hidden calculation sheet. Row 1: active-habit flags",
+        "Unhide to inspect or extend them.",
+        (
+            "Feuille de calcul masquée : elle prépare les séries et les totaux affichés dans les autres feuilles. Si vous ajoutez des jours au suivi, étendez aussi ses colonnes C à L.",
+            "ورقة حساب مخفية تُعد السلاسل والمجاميع المعروضة في الأوراق الأخرى. إذا أضفت أيامًا إلى المتابعة فمدّد أعمدتها من C إلى L أيضًا.",
+        ),
+    ),
+    (
+        "Type the dish names straight into",
+        "what you already have at home.",
+        (
+            "Écrivez vos plats directement dans la grille. Les repas prévus sont comptés par jour et par type de repas, et une journée complète passe en vert. La liste de courses calcule ce qu’il reste à acheter.",
+            "اكتب أطباقك مباشرة في الجدول. تُحسب الوجبات المخططة لكل يوم ولكل نوع، ويظهر اليوم المكتمل بالأخضر. تحسب قائمة التسوق ما بقي للشراء.",
+        ),
+    ),
+    (
+        "Grouped by category. Quantity and Have at Home",
+        "from the row above.",
+        (
+            "Les articles sont regroupés par catégorie. À acheter = quantité − déjà à la maison, et reste vide sans quantité. Les lignes en jaune sont encore à acheter. Ajoutez vos articles sur les lignes vides et recopiez la formule de la ligne du dessus.",
+            "الأغراض مجمّعة حسب الفئة. للشراء = الكمية − المتوفر في المنزل، ويبقى فارغًا دون كمية. الصفوف الصفراء ما زالت للشراء. أضف أغراضك في الصفوف الفارغة وانسخ الصيغة من الصف الذي فوقها.",
+        ),
+    ),
     (
         "Every value updates live from the Inventory sheet.",
         "follows the Status column.",
