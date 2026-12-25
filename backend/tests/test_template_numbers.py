@@ -4,6 +4,7 @@ import pytest
 
 from app.services.artifacts import excel_gen, excel_recalc
 from app.services.artifacts.excel_translate import english_choices, translate_template
+from app.services.documents import libreoffice
 from app.services.patterns import (
     PATTERN_BUILDERS,
     gradebook,
@@ -108,6 +109,7 @@ CYCLES = [
 
 
 @pytest.mark.asyncio
+@pytest.mark.skipif(not libreoffice.is_available(), reason="needs LibreOffice")
 @pytest.mark.parametrize("language", ["en", "fr", "ar"])
 async def test_every_billing_cycle_gives_the_right_yearly_cost(
     tmp_path, monkeypatch, excel_calculation, language
@@ -131,3 +133,22 @@ def test_usual_cycles_keep_the_simple_formula():
     sheet = subscription_tracker.build_spec(params)["sheets"][0]
     assert sheet["data_validation"][0]["values"] == list(subscription_tracker.CYCLES)
     assert '"every' not in str(sheet["tables"])
+
+
+@pytest.mark.parametrize(
+    "word,cycle,monthly,yearly",
+    [
+        ("semi-annual", "every 6 months", "1/6", "2"),
+        ("bimestriel", "every 2 months", "1/2", "6"),
+        ("biweekly", "every 2 weeks", "26/12", "26"),
+        ("daily", "daily", "365/12", "365"),
+    ],
+)
+def test_other_cycles_are_offered_when_used(word, cycle, monthly, yearly):
+    params = english_choices({"subscriptions": [{"name": "A", "amount": 5, "cycle": word}]})
+    sheet = subscription_tracker.build_spec(params)["sheets"][0]
+    assert sheet["data_validation"][0]["values"] == [*subscription_tracker.CYCLES, cycle]
+    row = sheet["tables"][0]["rows"][0]
+    assert row[3] == cycle
+    assert f'IF($D4="{cycle}",{monthly},1)' in row[6]
+    assert f'IF($D4="{cycle}",{yearly},12)' in row[7]
