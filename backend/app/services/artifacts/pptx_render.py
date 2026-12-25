@@ -30,7 +30,9 @@ from app.services.artifacts.pptx_slides import (
     _deck_end,
     _is_closing_slide,
     _is_sources_slide,
+    _sanitize_point,
     _sanitize_text,
+    point_level,
 )
 
 # ── Colour helpers ────────────────────────────────────────────────────
@@ -363,9 +365,33 @@ def _line_count(text: str, size: float, width: float, bold: bool = False) -> int
     return total
 
 
+# Sub-points are smaller, closer to the line above, and start further in.
+_SUB_SIZE = 0.88
+_SUB_GAP = 0.4
+_SUB_INDENT = 1.25  # em per level
+
+
+def _point_size(text: str, size: float) -> float:
+    """Font size of a bullet in a list whose main points have *size*."""
+    return max(8, round(size * _SUB_SIZE ** point_level(text))) if point_level(text) else size
+
+
+def _point_width(text: str, size: float, width: float) -> float:
+    return width - point_level(text) * _SUB_INDENT * size / 72
+
+
+def _gap_before(text: str, size: float, gap: float) -> float:
+    """Space in points between a bullet and the one above it."""
+    return size * gap * (_SUB_GAP if point_level(text) else 1)
+
+
 def _text_height(texts, size, width, *, gap=0.0, bold=False) -> float:
-    lines = sum(_line_count(text, size, width, bold) for text in texts)
-    return lines * size * 1.2 / 72 + max(0, len(texts) - 1) * gap * size / 72
+    points = sum(
+        _line_count(text, _point_size(text, size), _point_width(text, size, width), bold)
+        * _point_size(text, size) * 1.2
+        for text in texts
+    )
+    return (points + sum(_gap_before(text, size, gap) for text in texts[1:])) / 72
 
 
 def _fit(texts, width, height, sizes, *, gap=0.0, bold=False) -> float:
@@ -475,11 +501,17 @@ def _add_text(
     return box
 
 
-def _bullet_style(paragraph, size, color: RGBColor, numbered=False) -> None:
+def _bullet_style(paragraph, size, color: RGBColor, numbered=False, level=0) -> None:
     """A real list bullet with a hanging indent, so wrapped lines align."""
     properties = paragraph._p.get_or_add_pPr()
     indent = int(Pt(size) * (1.7 if numbered else 1.15))
-    properties.set("marL", str(indent))
+    margin = indent
+    if level:
+        # Under the text of the main point. Its numbers go on after the level.
+        properties.set("lvl", str(level))
+        margin += int(Pt(size) * _SUB_INDENT) * level
+        indent, numbered = int(Pt(size)), False
+    properties.set("marL", str(margin))
     properties.set("indent", str(-indent))
     for tag in ("a:buClr", "a:buFont", "a:buChar", "a:buAutoNum"):
         for old in properties.findall(qn(tag)):
@@ -493,7 +525,7 @@ def _bullet_style(paragraph, size, color: RGBColor, numbered=False) -> None:
     else:
         marks = [
             properties.makeelement(qn("a:buFont"), {"typeface": "Arial"}),
-            properties.makeelement(qn("a:buChar"), {"char": "•"}),
+            properties.makeelement(qn("a:buChar"), {"char": "–" if level else "•"}),
         ]
     properties.extend([bullet_color, *marks])
 
@@ -528,9 +560,9 @@ def _draw_list(
         paragraph.alignment = PP_ALIGN.LEFT
         paragraph.line_spacing = 1.05
         if index < len(items) - 1:
-            paragraph.space_after = Pt(size * gap)
-        _bullet_style(paragraph, size, theme.accent_text(), numbered)
-        style = {"size": size, "font": theme.body_font}
+            paragraph.space_after = Pt(_gap_before(items[index + 1], size, gap))
+        _bullet_style(paragraph, size, theme.accent_text(), numbered, point_level(item))
+        style = {"size": _point_size(item, size), "font": theme.body_font}
         label = None if links else _labelled(item)
         if label:
             _add_run(
@@ -603,15 +635,19 @@ def _draw_cards(slide, area: Area, cards, theme: ThemeSpec) -> None:
             font=theme.title_font,
             bold=True,
         )
-        for text in texts:
+        for text, following in zip(texts, [*texts[1:], ""]):
             paragraph = frame.add_paragraph()
             paragraph.alignment = PP_ALIGN.LEFT
             paragraph.line_spacing = 1.05
-            paragraph.space_after = Pt(size * 0.45)
+            paragraph.space_after = Pt(_gap_before(following, size, 0.45))
             if len(texts) > 1:
-                _bullet_style(paragraph, size, theme.accent_text(surface))
+                _bullet_style(paragraph, size, theme.accent_text(surface), level=point_level(text))
             _add_run(
-                paragraph, text, size=size, color=theme.body, font=theme.body_font
+                paragraph,
+                text,
+                size=_point_size(text, size),
+                color=theme.body,
+                font=theme.body_font,
             )
 
 
@@ -967,7 +1003,7 @@ def _draw_content_slide(
     _set_bg(slide, theme.bg)
     title = _sanitize_text(sd.title)
     lead = _sanitize_text(sd.lead)
-    bullets = [text for text in map(_sanitize_text, sd.bullets) if text]
+    bullets = [text for text in map(_sanitize_point, sd.bullets) if text]
 
     if closing and bullets and not sd.has_visuals:
         _draw_split(slide, title, bullets, theme, numbered=True, lead=lead)
@@ -983,7 +1019,7 @@ def _draw_content_slide(
         return
     if bullets and not sd.has_visuals:
         labels = [_labelled(text) for text in bullets]
-        if 2 <= len(bullets) <= 6 and all(labels):
+        if 2 <= len(bullets) <= 6 and all(labels) and not sd.has_sub_points:
             area = _draw_heading(slide, title, theme, section, lead)
             _draw_cards(
                 slide, area, [(a, [b[0].upper() + b[1:]]) for a, b in labels], theme
@@ -999,7 +1035,7 @@ def _draw_content_slide(
     parts = []
     if sd.columns:
         cards = [
-            (_sanitize_text(heading), [_sanitize_text(text) for text in texts])
+            (_sanitize_text(heading), [_sanitize_point(text) for text in texts])
             for heading, texts in sd.columns
         ]
         parts.append(lambda area: _draw_cards(slide, area, cards, theme))

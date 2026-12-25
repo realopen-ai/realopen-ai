@@ -8,7 +8,7 @@ from pptx.util import Inches
 
 from app.prompts import get_prompt
 from app.services.artifacts import pptx_gen, pptx_render
-from app.services.artifacts.pptx_slides import _parse_slides
+from app.services.artifacts.pptx_slides import _parse_slides, point_level
 
 COVER = "# Deck\nA short subtitle\n---\n"
 
@@ -295,3 +295,52 @@ def test_arabic_text_is_measured_wide_enough():
     for text, width in (("سنة", 1.62), ("شبكة الكهرباء", 6.08)):
         assert width <= pptx_render._text_width(text, 72) <= 1.6 * width
     assert pptx_render._text_width("سَنَة", 72) == pptx_render._text_width("سنة", 72)
+
+
+def test_sub_points_keep_their_level():
+    slide, tabs, columns = _parse_slides(
+        "# A\n- One\n  - Two\n    - Three\n      - Four\n  - Five\n- Six\n---\n"
+        "# B\n1. One\n\t- Two\n   - Three\n2. Four\n   more\n---\n"
+        "# C\n### Left\n  - a\n    - b\n### Right\n- c"
+    )
+    assert slide.bullets == ["One", "Two", "Three", "Four", "Five", "Six"]
+    assert [point_level(text) for text in slide.bullets] == [0, 1, 2, 2, 1, 0]
+    assert [point_level(text) for text in tabs.bullets] == [0, 1, 1, 0, 1]
+    assert [[point_level(text) for text in texts] for _, texts in columns.columns] == [[0, 1], [0]]
+
+
+NESTED = "- Cost: rent\n  - Office\n  - **42%** energy\n- Time: none\n  - No commute"
+
+
+@pytest.mark.parametrize("theme", list(pptx_gen.BUILTIN_THEMES))
+@pytest.mark.parametrize(
+    "body",
+    [
+        NESTED,
+        f"An intro line\n{NESTED}\n- Third\n- Fourth",
+        f"### Left\n{NESTED}\n### Right\n- b1",
+        f"{NESTED}\n| H1 | H2 |\n|---|---|\n| c1 | c2 |",
+    ],
+)
+def test_sub_points_are_drawn_below_their_point(tmp_path, theme, body):
+    for title in ("The title", "Key takeaways"):
+        deck = draw(tmp_path, f"{COVER}# Other\n- z\n---\n# {title}\n{body}", theme)
+        found = {
+            paragraph.text: paragraph
+            for shape in deck.slides[2].shapes
+            if shape.has_text_frame
+            for paragraph in shape.text_frame.paragraphs
+        }
+        main, sub = found["Cost: rent"], found["Office"]
+        assert (main.level, sub.level, found["42% energy"].level) == (0, 1, 1)
+        assert int(sub._p.pPr.get("marL")) > int(main._p.pPr.get("marL"))
+        assert sub.runs[0].font.size < main.runs[0].font.size
+
+
+def test_many_sub_points_fit_the_slide():
+    points = _parse_slides("# A\n" + f"- Main\n{'  - ' + 'long words ' * 8}\n" * 9)[0].bullets
+    sizes = (26, 20, 16, 12, 10)
+    size = pptx_render._fit(points, 11.2, 4.6, sizes, gap=0.75)
+    assert pptx_render._text_height(points, size, 11.2, gap=0.75) <= 4.6
+    # The indent leaves less room for the text.
+    assert pptx_render._point_width(points[1], size, 11.2) < 11.2

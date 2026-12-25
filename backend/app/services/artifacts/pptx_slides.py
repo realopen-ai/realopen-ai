@@ -44,6 +44,29 @@ def _sanitize_text(text: Optional[str]) -> str:
     return text.strip()
 
 
+class SubPoint(str):
+    """A bullet under another bullet, one or more levels down."""
+
+    level: int
+
+    def __new__(cls, text: str, level: int = 1):
+        point = super().__new__(cls, text)
+        point.level = level
+        return point
+
+
+def point_level(text: str) -> int:
+    return getattr(text, "level", 0)
+
+
+def _at_level(text: str, level: int) -> str:
+    return SubPoint(text, level) if level else text
+
+
+def _sanitize_point(text: str) -> str:
+    return _at_level(_sanitize_text(text), point_level(text))
+
+
 @dataclass
 class Slide:
     title: str = ""
@@ -62,6 +85,10 @@ class Slide:
     @property
     def has_visuals(self) -> bool:
         return bool(self.columns or self.tables or self.code)
+
+    @property
+    def has_sub_points(self) -> bool:
+        return any(map(point_level, self.bullets))
 
     @property
     def has_content(self) -> bool:
@@ -119,6 +146,10 @@ def _headings(lines: list[str]) -> list[tuple[int, int]]:
     return found
 
 
+# Deeper bullets are drawn like the last of these levels.
+_MAX_LEVEL = 2
+
+
 def _parse_slide(raw: str) -> Slide:
     slide = Slide()
     title_level = 0  # 0 for a title without "#"
@@ -128,6 +159,7 @@ def _parse_slide(raw: str) -> Slide:
     plain: list[int] = []  # positions in marked of lines without a list marker
     table: Optional[list[list[str]]] = None
     code: Optional[list[str]] = None
+    indents: list[int] = []  # of the bullets that the next one can belong to
 
     for line in raw.split("\n"):
         stripped = line.strip()
@@ -155,6 +187,7 @@ def _parse_slide(raw: str) -> Slide:
         if not stripped or _RULE_RE.match(stripped):
             continue
         if heading := _HEADING_RE.match(stripped):
+            indents = []
             level, text = len(heading[1]), heading[2]
             if level < 3 and (not slide.title or not title_level or level < title_level):
                 if slide.title:
@@ -179,13 +212,19 @@ def _parse_slide(raw: str) -> Slide:
             text = _MARKER_RE.sub("", stripped)
             if not _plain(text):
                 continue
+            indent = len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip())
+            while indents and indent < indents[-1] + 2:
+                indents.pop()
+            point = _at_level(_plain(text), min(len(indents), _MAX_LEVEL))
+            if text != stripped:
+                indents.append(indent)
             if slide.columns:
-                slide.columns[-1][1].append(_plain(text))
+                slide.columns[-1][1].append(point)
             else:
                 if text == stripped:
                     plain.append(len(marked))
                 marked.append(text)
-                slide.bullets.append(_plain(text))
+                slide.bullets.append(point)
     if code and any(part.strip() for part in code):
         slide.code.append("\n".join(code))
     slide.tables = [table for table in slide.tables if table]
@@ -198,7 +237,7 @@ def _parse_slide(raw: str) -> Slide:
         slide.columns = []
         marked = slide.bullets
     matches = [_FIGURE_RE.match(text) for text in marked]
-    if 1 <= len(matches) <= 4 and all(
+    if 1 <= len(matches) <= 4 and not slide.has_sub_points and all(
         match and _FIGURE_START_RE.match(match[1]) for match in matches
     ):
         slide.figures = [
