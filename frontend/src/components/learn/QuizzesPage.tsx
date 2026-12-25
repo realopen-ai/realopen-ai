@@ -338,6 +338,7 @@ export function QuizzesList({ recent = false }: { recent?: boolean }) {
               </span>
               <Button
                 size="sm"
+                variant="secondary"
                 onClick={() => navigate(`/learn/quizzes/${quiz.id}/take`)}
               >
                 {t("quiz.take")}
