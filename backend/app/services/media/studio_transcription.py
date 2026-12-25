@@ -22,12 +22,15 @@ from app.services.media import (
 )
 from app.services.video import studio as studio_video
 from app.services.images import diffusion
-from app.voice.asr import create_asr_engine
+from app.voice.asr import AsrError, create_asr_engine
 
 logger = logging.getLogger(__name__)
 PENDING = {"waiting", "running", "cancelling"}
 CHUNK_BYTES = 30 * 16000 * 2
 MAX_TEXT = 1_000_000
+# Waits before a piece is tried again: a speech service that restarts or is busy
+# for a moment must not cost half an hour of finished work.
+RETRY_DELAYS = (2, 10, 30)
 _tasks = {}
 
 
@@ -240,6 +243,43 @@ def joined(text, more, *, lines=False):
     return text + ("\n" if ended else " ") + more
 
 
+async def recognize_once(engine, audio):
+    """Speech in one piece; a cancelled job waits for the running inference."""
+    hardware = None
+    if not settings.VOICE_RUNTIME_URL:
+        hardware = await diffusion._lock()
+    try:
+
+        async def infer():
+            await engine.start_stream()
+            await engine.feed_audio(audio)
+            return await engine.finish_stream()
+
+        inference = asyncio.create_task(infer())
+        try:
+            return await asyncio.shield(inference)
+        except asyncio.CancelledError:
+            with suppress(AsrError):
+                await inference
+            raise
+    finally:
+        try:
+            await engine.cancel()
+        finally:
+            if hardware:
+                hardware.release()
+
+
+async def recognize(engine, audio):
+    for delay in RETRY_DELAYS:
+        try:
+            return await recognize_once(engine, audio)
+        except AsrError as error:
+            logger.warning("Speech recognition failed, trying again in %ss: %s", delay, error)
+        await asyncio.sleep(delay)
+    return await recognize_once(engine, audio)
+
+
 async def run(record, lock):
     directory = folder(record["id"])
     operation = watcher = None
@@ -303,28 +343,7 @@ async def run(record, lock):
                             else [(0, len(data))]
                         )
                         for begin, finish in regions:
-                            hardware = None
-                            if not settings.VOICE_RUNTIME_URL:
-                                hardware = await diffusion._lock()
-                            try:
-
-                                async def recognize():
-                                    await engine.start_stream()
-                                    await engine.feed_audio(data[begin:finish])
-                                    return await engine.finish_stream()
-
-                                inference = asyncio.create_task(recognize())
-                                try:
-                                    text = await asyncio.shield(inference)
-                                except asyncio.CancelledError:
-                                    await inference
-                                    raise
-                            finally:
-                                try:
-                                    await engine.cancel()
-                                finally:
-                                    if hardware:
-                                        hardware.release()
+                            text = await recognize(engine, data[begin:finish])
                             if not isinstance(text, str):
                                 raise ValueError("Invalid ASR response")
                             chunk = {
