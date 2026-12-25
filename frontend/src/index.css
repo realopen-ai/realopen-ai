@@ -110,8 +110,11 @@ html.dark {
   --radius-2xl: 1rem;
 }
 
-* {
-  border-color: var(--color-border);
+/* In the base layer, so border color classes such as border-warning win. */
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
 }
 
 html {
@@ -227,6 +230,21 @@ body,
     cursor: not-allowed;
   }
 
+  input:is([type="checkbox"], [type="radio"]) {
+    border-color: color-mix(
+      in srgb,
+      var(--color-muted-foreground) 80%,
+      transparent
+    );
+  }
+  input:is([type="checkbox"], [type="radio"]):hover:enabled {
+    border-color: var(--color-foreground);
+  }
+  input:is([type="checkbox"], [type="radio"]):checked,
+  input[type="checkbox"]:indeterminate {
+    border-color: var(--color-primary);
+  }
+
   summary {
     list-style: none;
     cursor: pointer;
@@ -274,22 +292,6 @@ body,
       appearance: auto;
     }
   }
-}
-
-/* Outside the layer: the global border color above would win otherwise. */
-input:is([type="checkbox"], [type="radio"]) {
-  border-color: color-mix(
-    in srgb,
-    var(--color-muted-foreground) 80%,
-    transparent
-  );
-}
-input:is([type="checkbox"], [type="radio"]):hover:enabled {
-  border-color: var(--color-foreground);
-}
-input:is([type="checkbox"], [type="radio"]):checked,
-input[type="checkbox"]:indeterminate {
-  border-color: var(--color-primary);
 }
 
 /* Hide scrollbars while keeping scrollability (mobile tab pills) */
