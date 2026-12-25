@@ -15,11 +15,7 @@ import {
   type InstalledModel,
   type ModelInventory,
 } from "@/api/modelManagerClient";
-import {
-  activeModelJob,
-  modelBytes,
-  modelJobProgress,
-} from "@/lib/modelManager";
+import { activeModelJob, modelJobProgress } from "@/lib/modelManager";
 import { useModelManagerStore } from "@/store/modelManagerStore";
 import {
   Dialog,
@@ -38,7 +34,7 @@ import {
 import { LocalModelImport } from "@/components/brain/LocalModelImport";
 import { SectionHeader } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, modelBytes } from "@/lib/format";
 import { jobText } from "@/lib/jobText";
 
 const input =

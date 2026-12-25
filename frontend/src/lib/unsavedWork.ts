@@ -27,6 +27,18 @@ export function transcriptDraft(id: string, base: string) {
   return draft?.base === base ? draft : undefined;
 }
 
+/** Unsaved content of other forms, with the version it changes. */
+export const unsavedForms = new Map<
+  string,
+  { base: string; content: string }
+>();
+
+/** What was left in a form, unless the saved version changed since. */
+export function formDraft<T>(key: string, base: string): T | undefined {
+  const draft = unsavedForms.get(key);
+  return draft?.base === base ? (JSON.parse(draft.content) as T) : undefined;
+}
+
 /** Edits of a deleted workspace can no longer be saved. */
 export function forgetWorkspaceEdits(sandboxId: string) {
   for (const key of unsavedEdits.keys())
@@ -35,6 +47,7 @@ export function forgetWorkspaceEdits(sandboxId: string) {
 
 export const hasUnsavedWork = () =>
   unsavedEdits.size > 0 ||
+  unsavedForms.size > 0 ||
   unsavedNotes.size > 0 ||
   unsavedTranscripts.size > 0 ||
   unsavedSkill.current !== null;

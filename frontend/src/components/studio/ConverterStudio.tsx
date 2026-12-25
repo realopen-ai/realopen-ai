@@ -1,3 +1,4 @@
+import { formatBytes } from "@/lib/format";
 import { errorText } from "@/lib/errorText";
 import {
   Fragment,
@@ -57,10 +58,6 @@ const initial: ConvertOptions = {
   trim_end: null,
   target_mb: null,
 };
-const bytes = (size: number) =>
-  size >= 1024 ** 2
-    ? `${(size / 1024 ** 2).toFixed(1)} MiB`
-    : `${Math.ceil(size / 1024)} KiB`;
 
 export function ConverterStudio({ active = true }: { active?: boolean }) {
   const t = useT();
@@ -931,7 +928,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                     {result.filename}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {resultLabel(result)} · {bytes(result.size)}
+                    {resultLabel(result)} · {formatBytes(result.size)}
                     {savedPercent(result) !== null && (
                       <span className="text-success">
                         {" "}

@@ -2290,6 +2290,7 @@
   "setup.hardware.vram": "ذاكرة الرسوميات",
   "setup.hardware.cores": "الأنوية",
   "setup.hardware.noGpu": "لا يوجد (المعالج فقط)",
+  "setup.hardware.coreCount": "{count} نواة",
   "setup.hardware.gigabytes": "{count} غ.ب",
   "setup.hardware.unified": "موحدة ({size})",
   "setup.hardware.notApplicable": "—",

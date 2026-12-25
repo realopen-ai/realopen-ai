@@ -1,3 +1,4 @@
+import { formatBytes } from "@/lib/format";
 import { chatModelGroups } from "@/lib/chatModels";
 import { textDirection } from "@/lib/textDirection";
 import type { ArtifactChatDraft, PinnedArtifact } from "@/api/artifactsClient";
@@ -288,7 +289,7 @@ function AttachmentPreview({
           {attachment.file.name}
         </p>
         <p className="text-[11px] text-muted-foreground/80">
-          {(attachment.file.size / 1024).toFixed(0)} KB
+          {formatBytes(attachment.file.size)}
         </p>
       </div>
       <button

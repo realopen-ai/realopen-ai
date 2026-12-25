@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   activeModelJob,
-  modelBytes,
   modelInstallName,
   modelJobProgress,
 } from "../src/lib/modelManager.ts";
@@ -20,8 +19,6 @@ test("model progress handles unknown sizes and bounds", () => {
   assert.equal(modelJobProgress(150, 100), 100);
   assert.equal(modelJobProgress(-1, 100), 0);
   assert.equal(modelJobProgress(50, 100), 50);
-  assert.equal(modelBytes(5_200_000_000), "5.2 GB");
-  assert.equal(modelBytes(null), "—");
 });
 test("model names preserve Ollama tags and normalize HF variants", () => {
   assert.equal(modelInstallName("ollama", "qwen3", "8b"), "qwen3:8b");

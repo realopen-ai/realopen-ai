@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   forgetWorkspaceEdits,
+  formDraft,
   hasUnsavedWork,
   transcriptDraft,
   unsavedEdits,
+  unsavedForms,
   unsavedNotes,
   unsavedSkill,
   unsavedTranscripts,
@@ -47,5 +49,15 @@ test("a note left without saving is unsaved work", () => {
   unsavedNotes.set("n", { title: "Tea", content: "" });
   assert.equal(hasUnsavedWork(), true);
   unsavedNotes.clear();
+  assert.equal(hasUnsavedWork(), false);
+});
+
+test("a form gets its unsaved content back, unless it was saved since", () => {
+  unsavedForms.set("project:a", { base: "1", content: '{"name":"Tea"}' });
+  assert.equal(hasUnsavedWork(), true);
+  assert.deepEqual(formDraft("project:a", "1"), { name: "Tea" });
+  assert.equal(formDraft("project:a", "2"), undefined);
+  assert.equal(formDraft("project:b", "1"), undefined);
+  unsavedForms.clear();
   assert.equal(hasUnsavedWork(), false);
 });

@@ -37,7 +37,7 @@ import {
   type Language,
 } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
-import { modelBytes } from "@/lib/modelManager";
+import { modelBytes } from "@/lib/format";
 import {
   Dialog,
   DialogContent,
@@ -950,7 +950,7 @@ function ReviewStep() {
               <Image className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
               <span className="text-[12px] text-foreground">{model.id}</span>
               <span className="text-[11px] text-muted-foreground/70 ms-auto">
-                <bdi dir="ltr">{modelBytes(model.size)}</bdi>
+                <bdi>{modelBytes(model.size)}</bdi>
               </span>
             </div>
           ))}
