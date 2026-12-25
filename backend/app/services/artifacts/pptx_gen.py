@@ -43,6 +43,7 @@ from app.services.artifacts.pptx_render import (
     ThemeSpec,
     _blend,
     _builtin_theme_catalog,
+    _continued,
     _hex,
     _is_dark,
     _luminance,
@@ -660,6 +661,7 @@ def _build_pptx(
     slides: list[Slide], theme: ThemeSpec, topic: str, output_path: Path
 ) -> None:
     """Build the .pptx: render → save → safe post-process → verify."""
+    slides = _continued(slides)
     _render_deck(slides, theme, topic, output_path)
 
     try:
@@ -1005,6 +1007,8 @@ async def _vary_plain_deck(parts: list[str], model: Optional[str]) -> list[str]:
             if 2 <= len(slides[index].bullets) <= 6
             # Cards and tables have no place for sub-points.
             and not slides[index].has_sub_points
+            # Their marks and notes would no longer match.
+            and not slides[index].footnotes
             # "Source: ..." would get a second label.
             and not any(re.match(r"[^:]{2,32}:\s", text) for text in slides[index].bullets)
         ),

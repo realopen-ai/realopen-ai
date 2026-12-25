@@ -390,3 +390,22 @@ def test_a_wide_table_keeps_its_amounts_whole():
     markdown = "\n".join("| " + " | ".join(line) + " |" for line in lines)
     table = next(block for block in markdown_blocks(markdown) if block.type == "table")
     assert all(abs(share - 1 / 12) < 1e-9 for share in table.meta["shares"])
+
+
+def test_tables_and_code_in_a_list_start_under_their_item(tmp_path):
+    table = "| a | b |\n|---|---|\n| 1 | 2 |\n"
+    inner = "\n".join(f"  {line}" for line in table.splitlines())
+    doc = word(
+        tmp_path, f"- One\n\n{inner}\n\n  - Two\n\n    ```\n    code\n    ```\n\nText\n\n{table}\n```\nplain\n```"
+    )
+    nested, normal = doc.tables[-2:]
+    indent = nested._tbl.tblPr.find(qn("w:tblInd"))
+    assert indent.get(qn("w:w")) == "360" and normal._tbl.tblPr.find(qn("w:tblInd")) is None
+    widths = [sum(column.width for column in item.columns) for item in (nested, normal)]
+    assert widths[1] - widths[0] == pytest.approx(18 * 12700, abs=1300)
+    indents = {p.text: p.paragraph_format.left_indent for p in doc.paragraphs}
+    assert indents["code"].pt == 36 and indents["plain"] is None
+
+    arabic = word(tmp_path, "- البند الأول في القائمة\n\n  ```\n  code\n  ```")
+    (code,) = (p.paragraph_format for p in arabic.paragraphs if p.text == "code")
+    assert code.right_indent.pt == 18 and code.left_indent is None
