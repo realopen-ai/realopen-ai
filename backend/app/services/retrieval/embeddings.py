@@ -79,9 +79,11 @@ class Kind:
     certain: float = 0.8
 
 
+# EmbeddingGemma: chats about the subject of a question scored 0.35 to 0.65, and
+# others 0.26 at most, in English, French and Arabic.
 _KINDS = {
     "embeddinggemma": Kind(
-        "title: none | text: ", "task: search result | query: ", related=0.35, certain=0.45
+        "title: none | text: ", "task: search result | query: ", related=0.3, certain=0.4
     )
 }
 

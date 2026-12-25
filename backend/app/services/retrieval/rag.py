@@ -780,6 +780,17 @@ def _normalize_image(image_bytes: bytes, max_dim: int) -> bytes:
     return out.getvalue()
 
 
+def _meaningful(description: str) -> str:
+    """The description without endless repetitions, or nothing when no words are left.
+
+    A small model may write "A, A, A, …" or "!!!IMAGE!!!", which search would
+    then offer as a passage of the document.
+    """
+    description = re.sub(r"(\S+\s+)\1{3,}", r"\1", description).strip()
+    words = {word.lower() for word in re.findall(r"[^\W\d_]{3,}", description)}
+    return description if len(words) >= 3 else ""
+
+
 async def describe_image_with_vision(
     image_bytes: bytes,
     prompt: Optional[str] = None,
@@ -813,6 +824,9 @@ async def describe_image_with_vision(
         "contains text, transcribe it verbatim. Be concise but complete — "
         "this description will be indexed for retrieval."
     )
+    if model.split("/")[-1].startswith("moondream"):
+        # It answers long instructions with noise.
+        default_prompt = "Describe this image."
     final_prompt = prompt or default_prompt
 
     try:
@@ -829,11 +843,13 @@ async def describe_image_with_vision(
                         }
                     ],
                     "stream": False,
+                    # A model that repeats itself would go on for half a minute.
+                    "options": {"num_predict": 500},
                 },
             )
             response.raise_for_status()
             data = response.json()
-            description = data.get("message", {}).get("content", "").strip()
+            description = _meaningful(data.get("message", {}).get("content", ""))
             if not description:
                 _log("vision model returned empty description")
                 return ""
