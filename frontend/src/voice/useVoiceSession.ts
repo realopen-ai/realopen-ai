@@ -32,6 +32,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { dispatchAgentEvent, type StreamCallbacks } from "@/api/stream";
 import { type MessageDTO } from "@/api/client";
 import { dtoToMessage, useChatStore } from "@/store/chatStore";
+import { spokenLanguage, useSettingsStore } from "@/store/settingsStore";
 import { useVoiceStore, type VoiceUiState } from "@/voice/voiceStore";
 import {
   VoiceSessionClient,
@@ -121,6 +122,14 @@ export function useVoiceSession(
   useEffect(() => {
     void useVoiceStore.getState().fetchVoiceStatus();
   }, []);
+
+  // A language chosen during the call applies to the next sentence.
+  const language = useSettingsStore((s) =>
+    s.speechLanguage === "app" ? s.language : s.speechLanguage,
+  );
+  useEffect(() => {
+    clientRef.current?.setLanguage(language);
+  }, [language]);
 
   // ── Voice turn lifecycle ────────────────────────────────────────
 
@@ -431,6 +440,7 @@ export function useVoiceSession(
             .filter((m) => m.role !== "system" && m.content)
             .map(({ role, content }) => ({ role, content }))
         : undefined;
+      client.setLanguage(spokenLanguage());
       await client.connect(convId, history);
       log("voice session ready");
     } catch {

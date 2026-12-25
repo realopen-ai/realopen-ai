@@ -134,6 +134,10 @@ class ScriptedAsr:
         self.cancel_count = 0
         self.start_count = 0
         self.partial_count = 0
+        self.languages: List[Optional[str]] = []
+
+    def set_language(self, language: Optional[str]) -> None:
+        self.languages.append(language)
 
     async def start_stream(self) -> None:
         self.start_count += 1
@@ -346,7 +350,7 @@ def env(monkeypatch):
     )
 
 
-async def start_session(env, ws: FakeWebSocket) -> asyncio.Task:
+async def start_session(env, ws: FakeWebSocket, **extra) -> asyncio.Task:
     """Create a session on ws, run handle() as a task, do the handshake."""
     session = VoiceSession(env.conv_id, ws)
     task = asyncio.create_task(session.handle(ws))
@@ -357,6 +361,7 @@ async def start_session(env, ws: FakeWebSocket) -> asyncio.Task:
             "sample_rate": 16000,
             "channels": 1,
             "format": "pcm_s16le",
+            **extra,
         }
     )
     ok = await wait_until(lambda: "ready" in ws.frame_types(), timeout=5.0)
@@ -1096,4 +1101,19 @@ async def test_a_check_after_the_answer_ended_just_resumes(env):
     ws.client_json({"type": "interrupt", "check": True})
     assert await wait_until(lambda: ws.frames_of("resume"))
     assert env.asr.start_count == 0
+    await finish(task, ws)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "chosen,expected",
+    [("ar", "Arabic"), ("auto", None), (None, "English"), ("klingon", "English"), (["fr"], "English")],
+)
+async def test_the_call_listens_in_the_language_of_the_user(env, chosen, expected):
+    ws = FakeWebSocket()
+    task = await start_session(env, ws, language=chosen)
+    assert env.asr.languages == [expected]
+    # Changed in the middle of the call.
+    ws.client_json({"type": "language", "language": "fr"})
+    assert await wait_until(lambda: env.asr.languages == [expected, "French"])
     await finish(task, ws)

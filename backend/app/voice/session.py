@@ -57,6 +57,7 @@ from app.services.memory.extractor import maybe_run_memory_extraction
 from app.voice import FRAME_FAR, FRAME_MIC, FRAME_TTS, models_store
 from app.voice.aec import create_aec
 from app.voice.asr import AsrError, AsrProvider, create_asr_engine
+from app.voice.asr.languages import spoken_language
 from app.voice.audio import RollingBuffer, split_even_frames
 from app.voice.state import (
     INTERRUPTIBLE_STATES,
@@ -306,6 +307,9 @@ class VoiceSession:
                     await self._send_json({"type": "resume"})
             else:
                 await self._handle_barge_in()
+        elif mtype == "language":
+            if self.asr is not None:
+                self._choose_language(payload)
         elif mtype == "playback_end":
             if str(payload.get("generation_id") or "") == str(self.generation_id or ""):
                 self._playback_done.set()
@@ -313,6 +317,11 @@ class VoiceSession:
             await self._send_json({"type": "pong"})
         else:
             logger.debug("voice: ignoring unknown frame type %r", mtype)
+
+    def _choose_language(self, payload: dict) -> None:
+        """Language the user speaks; it can change during the call."""
+        configured = getattr(settings.get_voice_config().asr, "language", None)
+        self.asr.set_language(spoken_language(payload.get("language"), configured))
 
     async def _handle_start(self, payload: dict) -> None:
         """Handshake: validate, build the pipeline, reply `ready`."""
@@ -414,6 +423,7 @@ class VoiceSession:
 
         try:
             self.asr = create_asr_engine(config.asr)
+            self._choose_language(payload)
             self.tts = create_tts_engine(config.tts)
         except (AsrError, TtsError) as e:
             await self._fatal_close(e.code, e.message)

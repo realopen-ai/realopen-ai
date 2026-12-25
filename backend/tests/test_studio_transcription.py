@@ -90,6 +90,9 @@ class Engine:
         self.chunks = []
         self.cancelled = 0
 
+    def set_language(self, language):
+        self.language = language
+
     async def start_stream(self):
         pass
 
@@ -840,3 +843,46 @@ async def test_cancelling_during_a_piece_that_fails_still_cancels(environment, w
     await asyncio.wait_for(service._tasks[job["id"]], timeout=5)
     assert service.read(job["id"])["state"] == "cancelled"
     assert len(engine.chunks) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("chosen,expected", [("fr", "French"), ("auto", None), (None, "")])
+async def test_a_recording_is_read_in_the_chosen_language(
+    environment, wav, monkeypatch, chosen, expected
+):
+    specs = []
+    monkeypatch.setattr(
+        service, "create_asr_engine", lambda spec: specs.append(spec.language) or Engine()
+    )
+    job = await service.create(
+        upload=UploadFile(io.BytesIO(wav), filename="voice.wav"), language=chosen
+    )
+    await service._tasks[job["id"]]
+    assert specs == [expected]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sent,expected", [("Arabic", "Arabic"), ("", None)])
+async def test_the_host_service_uses_the_language_it_is_sent(environment, sent, expected):
+    import ast
+    from pathlib import Path
+    from fastapi import HTTPException
+
+    code = ast.parse((Path(__file__).parents[2] / "scripts/host-runtime-server.py").read_text())
+    node = next(value for value in code.body if getattr(value, "name", "") == "transcribe")
+    node.decorator_list = []
+    engine = Engine()
+    names = {
+        "asyncio": asyncio,
+        "HTTPException": HTTPException,
+        "Request": object,
+        "asr": engine,
+        "asr_lock": asyncio.Lock(),
+    }
+    exec(compile(ast.Module(body=[node], type_ignores=[]), "native-asr", "exec"), names)
+
+    async def stream():
+        yield b"\x00\x00"
+
+    await names["transcribe"](SimpleNamespace(stream=stream), language=sent)
+    assert engine.language == expected

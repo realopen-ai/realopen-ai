@@ -602,6 +602,7 @@ async def transcribe(request: Request, language: str = "English") -> dict:
         try:
 
             async def recognize():
+                asr.set_language(language or None)  # empty: detect it
                 await asr.start_stream()
                 await asr.feed_audio(bytes(pcm))
                 return await asr.finish_stream()

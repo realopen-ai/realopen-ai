@@ -21,6 +21,7 @@ class RemoteAsrEngine(AsrProvider):
 
     def __init__(self, spec: Any):
         self._spec = spec
+        self._language = str(getattr(spec, "language", None) or "").strip() or None
         self._buffer = bytearray()
 
     async def warm_up(self) -> None:
@@ -50,12 +51,11 @@ class RemoteAsrEngine(AsrProvider):
         self._buffer.clear()
         if not pcm:
             return ""
-        language = str(getattr(self._spec, "language", None) or "")
         try:
             async with httpx.AsyncClient(timeout=getattr(self._spec, "inference_timeout", 45.0)) as client:
                 response = await client.post(
                     f"{_base_url()}/v1/asr",
-                    params={"language": language},
+                    params={"language": self._language or ""},  # empty: detect it
                     content=pcm,
                     headers={"Content-Type": "application/octet-stream"},
                 )

@@ -132,13 +132,14 @@ async def read_aloud(request: ReadAloudRequest):
 
 
 @router.post("/voice/transcribe")
-async def transcribe_dictation(request: Request):
+async def transcribe_dictation(request: Request, language: Optional[str] = None):
     """One-shot dictation using the same configured ASR as voice calls.
 
     Input is mono signed 16-bit little-endian PCM at 16 kHz, max 5 minutes.
     No agent loop or TTS is invoked.
     """
     from app.voice.asr import AsrError, create_asr_engine
+    from app.voice.asr.languages import spoken_language
 
     if not settings.VOICE_ENABLED:
         raise HTTPException(503, "Voice is disabled")
@@ -152,9 +153,12 @@ async def transcribe_dictation(request: Request):
     spec = settings.get_voice_config().asr
     # Minutes of speech, and perhaps loading the model first, need longer than a
     # sentence in a voice call.
-    engine = create_asr_engine(
-        SimpleNamespace(**vars(spec), inference_timeout=DICTATION_TIMEOUT_S) if spec else spec
-    )
+    if spec:
+        spec = SimpleNamespace(
+            **{**vars(spec), "language": spoken_language(language, spec.language)},
+            inference_timeout=DICTATION_TIMEOUT_S,
+        )
+    engine = create_asr_engine(spec)
     try:
         await engine.start_stream()
         await engine.feed_audio(bytes(pcm))
