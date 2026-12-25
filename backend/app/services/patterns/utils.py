@@ -93,6 +93,10 @@ _THOUSANDS_DOT_RE = re.compile(r"-?[1-9]\d{0,2}\.\d{3}")
 _TWO_DECIMALS_RE = re.compile(
     r"€|(?<![^\W\d_])(?:eur|euros?|dhs?|mad)(?![^\W\d_])|درهم", re.IGNORECASE
 )
+# Prices of fuel and energy have three decimals: "1.459 €/L".
+_THREE_DECIMALS_RE = re.compile(
+    r"(?:/|\b(?:per|par|le|the|a)\b)\s*(?:l|lit(?:er|re)|kwh)\b", re.IGNORECASE
+)
 # "4 x 90", "90€ × 4", "4 @ 90", but not the x of a word.
 _TIMES_RE = re.compile(r"(?<![^\W\d_])[x×*@](?![^\W\d_])", re.IGNORECASE)
 _ISO_DATE_RE = re.compile(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:T[\d:.Z+-]*)?$")
@@ -168,7 +172,11 @@ def to_number(value: Any) -> Optional[float]:
             number *= 1_000_000
         elif number is not None and _BILLION_RE.match(text, found[0].end()):
             number *= 1_000_000_000
-        elif _THOUSANDS_DOT_RE.fullmatch(found[0][0]) and _TWO_DECIMALS_RE.search(text):
+        elif (
+            _THOUSANDS_DOT_RE.fullmatch(found[0][0])
+            and _TWO_DECIMALS_RE.search(text)
+            and not _THREE_DECIMALS_RE.search(text)
+        ):
             number *= 1000
         # "-$50": the sign stands before the currency.
         if number and number > 0 and re.match(r"-\s*\D", text):

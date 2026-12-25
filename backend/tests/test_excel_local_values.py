@@ -34,6 +34,9 @@ from app.services.patterns.utils import (
         ("1.234.567", 1234567),
         ("12.500", 12.5),
         ("1.250 €", 1250),
+        ("1.459 €/L", 1.459),
+        ("1.459 € par litre", 1.459),
+        ("1.250 € / lot", 1250),
         ("MAD 12.500", 12500),
         ("$12.500", 12.5),
         ("12.500 DT", 12.5),  # Tunisian dinars have three decimals
