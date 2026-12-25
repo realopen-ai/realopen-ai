@@ -83,7 +83,7 @@ PATTERN_KEYWORDS = (
     "time log",
 )
 
-MAX_PROJECTS = 30
+MAX_PROJECTS = 100
 MIN_PROJECT_ROWS = 8  # blank scaffold rows in template mode
 
 # day-key aliases → index 0..6 (Monday..Sunday)

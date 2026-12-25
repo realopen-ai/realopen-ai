@@ -255,6 +255,7 @@ from app.services.artifacts.excel_formulas import (
 )
 from app.services.artifacts.excel_labels import KEYWORDS as TRANSLATED_KEYWORDS
 from app.services.artifacts.excel_labels import TRANSLATED_PATTERNS
+from app.services.artifacts.excel_left_out import left_out, left_out_warning
 from app.services.artifacts.excel_recalc import calculate, is_error, start_bars_at_zero
 from app.services.artifacts.excel_translate import (
     is_arabic,
@@ -3847,6 +3848,7 @@ async def _try_pattern_spec(
     model: Optional[str] = None,
     evidence=None,
     language: Optional[str] = None,
+    notes: Optional[List[str]] = None,
 ) -> Optional[Tuple[dict, str]]:
     """Route the brief to a deterministic template when one matches.
 
@@ -3976,6 +3978,11 @@ async def _try_pattern_spec(
             "; ".join(errors[:4]),
         )
         return None
+
+    # Drafted starter items are not the user's, so only the request's count.
+    if notes is not None and (missing := left_out(params, spec)):
+        _log("pattern %r left out %d items", pattern, len(missing))
+        notes.append(left_out_warning(missing))
 
     normalized = translate_template(
         _normalize_spec(spec),
@@ -5050,6 +5057,7 @@ async def generate_spreadsheet(
         evidence=evidence,
         # The brief may be an English rewrite of a request in another language.
         language=request_language(user_request or brief),
+        notes=warnings,
     )
     if pattern_result is not None:
         spec, pattern_name = pattern_result
