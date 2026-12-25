@@ -2,6 +2,7 @@
 
 import io
 import zipfile
+import zlib
 from types import SimpleNamespace
 
 import docx
@@ -231,3 +232,30 @@ def test_a_large_blank_picture_or_an_ordinary_table_is_no_reason_to_refuse():
         part = archive.getinfo("xl/worksheets/sheet1.xml")
     assert part.file_size > 50 * 1024**2  # otherwise this proves nothing
     check_file(out.getvalue(), "table.xlsx")
+
+
+def _pdf_with(content: bytes, about: bytes = b"") -> bytes:
+    packed = zlib.compress(content, 9)
+    with pymupdf.open() as document:
+        document.new_page().insert_text((60, 60), "Enough words on this page to be read")
+        data = document.tobytes()
+    part = b"900 0 obj\n<<%s/Length %d/Filter/FlateDecode>>\nstream\n%s\nendstream\nendobj\n"
+    return data + part % (about, len(packed), packed)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("read", [extract, extract_content_async])
+async def test_a_small_pdf_made_to_fill_the_memory_is_not_opened(read):
+    """A PDF of 90 KB took more than 3 GB."""
+    data = _pdf_with(b"(a) Tj " * 2_000_000)
+    assert len(data) < 100_000
+    with pytest.raises(UnreadableFile) as error:
+        await read(data, "report.pdf")
+    assert str(error.value) == UNPACKS_TOO_LARGE
+
+
+def test_a_large_drawing_or_a_blank_scan_is_no_reason_to_refuse_a_pdf():
+    drawing = b"".join(b"%d %d m %d 9 l S\n" % (n, n * 7 % 613, n % 89) for n in range(700_000))
+    assert len(drawing) > 10 * 1024**2  # otherwise this proves nothing
+    check_file(_pdf_with(drawing), "map.pdf")
+    check_file(_pdf_with(b"\xff" * 20_000_000, b"/Type/XObject /Subtype /Image"), "scan.pdf")

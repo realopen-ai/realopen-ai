@@ -13,6 +13,7 @@ import httpx
 from markdownify import MarkdownConverter
 import trafilatura
 
+from app.services.documents.file_check import pdf_unpacks_too_large
 from app.services.documents.pdf_text import pdf_pages
 from app.services.web import wikimedia
 from app.services.web.local_addresses import public_only
@@ -200,6 +201,8 @@ def _decode(body: bytes, content_type: str) -> str:
 
 
 def _pdf_page(body: bytes, url: str, requested_url: str) -> FetchedPage:
+    if pdf_unpacks_too_large(body):
+        raise ValueError("This PDF unpacks to an unusually large size, so it was not read.")
     try:
         pages = pdf_pages(body, MAX_PDF_PAGES + 1)
     except Exception as error:
