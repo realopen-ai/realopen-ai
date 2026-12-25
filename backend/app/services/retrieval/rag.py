@@ -1541,6 +1541,23 @@ def _search_words(query: str) -> List[str]:
     return sorted(words - _CONTENT_STOPWORDS or words)
 
 
+async def _search_thoroughly(db: AsyncSession) -> None:
+    """Make the vector index look on until enough passages passed the filters.
+
+    In a large library, PostgreSQL uses the index, which stops after 40 passages
+    by default and only then drops those of other documents. A project could get
+    no passage at all. Holds until the end of the transaction.
+    """
+    await db.execute(text("SELECT set_config('hnsw.ef_search', '200', true)"))
+    # pgvector 0.8 or later. Older ones refuse the name.
+    await db.execute(
+        text(
+            "SELECT set_config('hnsw.iterative_scan', 'strict_order', true) FROM pg_extension "
+            "WHERE extname = 'vector' AND extversion !~ '^0[.][0-7]([.]|$)'"
+        )
+    )
+
+
 async def search_documents(
     db: AsyncSession,
     query: str,
@@ -1634,6 +1651,7 @@ async def search_documents(
             stmt = stmt.where(Document.scope == "public")
 
         try:
+            await _search_thoroughly(db)
             result = await db.execute(stmt)
             vector_rows = result.all()
         except Exception as e:
