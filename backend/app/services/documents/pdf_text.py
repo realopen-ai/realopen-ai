@@ -5,8 +5,10 @@ from __future__ import annotations
 import ctypes
 import io
 import logging
+import math
 import re
 import threading
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any, List, Optional, Tuple
 
@@ -21,6 +23,8 @@ _ARABIC_RE = re.compile(r"[\u0620-\u064a\u0671-\u06d3]")
 _ALEFS = "اأإآٱ"
 # A longer cell is a page laid out with boxes, not a table.
 _MAX_CELL = 600
+# How many letters of a page are looked at to know which way its text runs.
+_ANGLE_SAMPLES = 400
 
 
 @dataclass
@@ -68,6 +72,32 @@ def _with_form_values(document: Any, number: int) -> Any:
             page.close()
             page = document[number]
     return page
+
+
+def _text_page(page: Any) -> Any:
+    """The page's text, with the lines in reading order.
+
+    PDFium orders lines by how the page is shown. Text that then runs down the
+    page, as on a page turned by mistake, would be read from the last line up.
+    """
+    import pypdfium2.raw as raw
+
+    text_page = page.get_textpage()
+    count = text_page.count_chars()
+    directions: Counter = Counter()
+    for index in range(0, count, max(1, count // _ANGLE_SAMPLES)):
+        if raw.FPDFText_IsGenerated(text_page, index) != 1:
+            angle = math.degrees(raw.FPDFText_GetCharAngle(text_page, index))
+            directions[round(angle / 90) * 90 % 360] += 1
+    if not directions:
+        return text_page
+    direction, _ = directions.most_common(1)[0]
+    upright = -direction % 360
+    if page.get_rotation() != (upright + 90) % 360:
+        return text_page
+    text_page.close()
+    page.set_rotation(upright)
+    return page.get_textpage()
 
 
 def _has_drawings(page: Any) -> bool:
@@ -234,7 +264,7 @@ def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
             for number in range(min(len(document), limit or len(document))):
                 try:
                     page = _with_form_values(document, number)
-                    text_page = page.get_textpage()
+                    text_page = _text_page(page)
                     contents.append(_order_arabic(_chars(page, text_page)))
                     if _has_drawings(page):
                         drawn.add(number)
