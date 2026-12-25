@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import re
 import shutil
+import unicodedata
 import zipfile
 from pathlib import Path, PurePosixPath
 
@@ -19,6 +21,8 @@ VALID_ROLES = {"general", "coder", "voice"}
 MAX_IMPORT_BYTES = 10 * 1024 * 1024
 MAX_FILES = 200
 MAX_INSTRUCTIONS = 200_000
+MAX_DESCRIPTION = 1024
+MAX_ROUTING_DESCRIPTION = 500
 SKILLS_DIR = settings.get_data_dir() / "skills"
 
 
@@ -37,22 +41,35 @@ def skills_root() -> Path:
 
 
 def slugify(value: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")[:64]
-    if not slug:
+    letters = unicodedata.normalize("NFKD", value.casefold())
+    if not any(char.isalnum() for char in letters):
         raise ValueError("Skill name must contain letters or numbers")
-    return slug
+    plain = "".join(char for char in letters if not unicodedata.combining(char))
+    slug = re.sub(r"[^a-z0-9]+", "-", plain).strip("-")
+    if any(char.isalpha() and not char.isascii() for char in plain):
+        # Other alphabets have no spelling here: a short code keeps names apart.
+        code = hashlib.sha256(plain.strip().encode("utf-8")).hexdigest()[:8]
+        slug = f"{slug[:50].strip('-') or 'skill'}-{code}"
+    return slug[:64].strip("-")
 
 
 def _frontmatter(text: str) -> tuple[dict, str]:
-    if not text.startswith("---\n"):
+    text = text.removeprefix("\ufeff").replace("\r\n", "\n")
+    if not re.match(r"---[ \t]*\n", text):
         raise ValueError("SKILL.md must start with YAML frontmatter")
-    marker = text.find("\n---\n", 4)
-    if marker < 0:
+    start = text.index("\n")
+    closing = re.compile(r"\n---[ \t]*(?:\n|\Z)").search(text, start)
+    if closing is None:
         raise ValueError("SKILL.md frontmatter is not closed")
-    meta = yaml.safe_load(text[4:marker]) or {}
+    try:
+        meta = yaml.safe_load(text[start : closing.start()]) or {}
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        where = f" on line {mark.line + 1}" if mark else ""
+        raise ValueError(f"SKILL.md frontmatter is not valid YAML{where}") from exc
     if not isinstance(meta, dict):
         raise ValueError("Skill frontmatter must be a mapping")
-    return meta, text[marker + 5 :]
+    return meta, text[closing.end() :]
 
 
 def _normalize(meta: dict, fallback: str) -> dict:
@@ -69,7 +86,7 @@ def _normalize(meta: dict, fallback: str) -> dict:
         raise ValueError(f"Unknown skill roles: {', '.join(sorted(invalid))}")
     return {
         "name": name[:100],
-        "description": description[:500],
+        "description": description[:MAX_DESCRIPTION],
         "roles": roles,
         "enabled": bool(meta.get("enabled", True)),
     }
@@ -163,11 +180,24 @@ def delete_skill(slug: str) -> None:
         shutil.rmtree(directory)
 
 
+def _system_file(path: PurePosixPath) -> bool:
+    """Files that macOS and Windows add to folders and archives on their own."""
+    return (
+        "__MACOSX" in path.parts
+        or path.name in {".DS_Store", "Thumbs.db", "desktop.ini"}
+        or path.name.startswith("._")
+    )
+
+
 def import_zip(data: bytes) -> dict:
     if len(data) > MAX_IMPORT_BYTES:
         raise ValueError("Skill archive exceeds 10 MB")
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        infos = [item for item in archive.infolist() if not item.is_dir()]
+        infos = [
+            item
+            for item in archive.infolist()
+            if not item.is_dir() and not _system_file(PurePosixPath(item.filename))
+        ]
         if len(infos) > MAX_FILES:
             raise ValueError("Skill archive contains too many files")
         if sum(item.file_size for item in infos) > MAX_IMPORT_BYTES:
@@ -230,7 +260,7 @@ def routing_catalog(role: str) -> str:
     if not items:
         return ""
     lines = ["Available skills (load one only when relevant):"]
-    lines.extend(f"- {item['id']}: {item['description']}" for item in items)
+    lines.extend(f"- {item['id']}: {item['description'][:MAX_ROUTING_DESCRIPTION]}" for item in items)
     lines.append("Use load_skill with the skill id before following its instructions.")
     return "\n".join(lines)
 
@@ -266,7 +296,6 @@ def load_for_agent(slug: str, role: str, resource: str | None = None) -> str:
     item = get_skill(slug)
     if not item["enabled"] or (item["roles"] and role not in item["roles"]):
         raise ValueError("Skill is disabled or unavailable for this agent role")
-    print(f"Loading skill {slug} for role {role} with resource={resource}")
     if resource:
         return read_resource(slug, resource)
     if len(item["markdown"]) > MAX_INSTRUCTIONS:

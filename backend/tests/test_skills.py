@@ -173,3 +173,63 @@ def test_skills_api_previews_text_resources():
     response = client.get("/api/skills/preview/resources/references/example.md")
     assert response.status_code == 200
     assert response.text == "# Example\n\nHello"
+
+
+SKILL = "---\nname: {name}\ndescription: Does things\n---\n\nFirst line\n"
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        SKILL.format(name="Demo").replace("\n", "\r\n").encode(),
+        b"\xef\xbb\xbf" + SKILL.format(name="Demo").encode(),
+        SKILL.format(name="Demo").replace("---\n", "--- \n").encode(),
+    ],
+    ids=["windows", "byte-order-mark", "trailing-space"],
+)
+def test_import_accepts_files_saved_by_other_editors(data):
+    imported = skills.import_files([("demo/SKILL.md", data)])
+    assert (imported["id"], imported["content"]) == ("demo", "First line")
+    assert [item["id"] for item in skills.list_skills()] == ["demo"]
+
+
+def test_import_reports_the_line_of_a_yaml_mistake():
+    text = b"---\nname: Demo\ndescription: Use when: asked\n---\nBody"
+    with pytest.raises(ValueError, match="not valid YAML on line 3"):
+        skills.import_files([("demo/SKILL.md", text)])
+
+
+def test_import_leaves_out_files_added_by_the_system():
+    imported = skills.import_files(
+        [
+            ("SKILL.md", SKILL.format(name="Demo").encode()),
+            ("notes.txt", b"kept"),
+            (".DS_Store", b"x"),
+            ("__MACOSX/._SKILL.md", b"x"),
+        ]
+    )
+    assert imported["files"] == ["SKILL.md", "notes.txt"]
+
+
+def test_names_in_any_language_give_distinct_identifiers():
+    assert skills.slugify("PDF Report 2") == "pdf-report-2"
+    assert skills.slugify("Évaluation d’été") == "evaluation-d-ete"
+    names = ["تلخيص التقارير", "تلخيص الرسائل", "总结", "تقرير PDF", "عقد PDF", "ا" * 200]
+    slugs = [skills.slugify(name) for name in names]
+    assert len(set(slugs)) == len(names)
+    for name, slug in zip(names, slugs):
+        saved = skills.save_skill(
+            name=name, description="d", roles=[], enabled=True, content="Body"
+        )
+        assert saved["id"] == slug and saved["name"] == name[:100]
+    with pytest.raises(ValueError, match="letters or numbers"):
+        skills.slugify("!!!")
+
+
+def test_long_descriptions_survive_an_edit_but_stay_short_for_routing():
+    saved = skills.save_skill(
+        name="Long", description="d" * 900, roles=[], enabled=True, content="Body"
+    )
+    assert saved["description"] == "d" * 900
+    assert "d" * 500 in skills.routing_catalog("general")
+    assert "d" * 501 not in skills.routing_catalog("general")
