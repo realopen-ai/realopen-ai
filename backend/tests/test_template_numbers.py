@@ -8,6 +8,7 @@ from app.services.documents import libreoffice
 from app.services.patterns import (
     PATTERN_BUILDERS,
     gradebook,
+    invoice,
     net_worth,
     payroll,
     receivables,
@@ -152,3 +153,37 @@ def test_other_cycles_are_offered_when_used(word, cycle, monthly, yearly):
     assert row[3] == cycle
     assert f'IF($D4="{cycle}",{monthly},1)' in row[6]
     assert f'IF($D4="{cycle}",{yearly},12)' in row[7]
+
+
+@pytest.mark.parametrize(
+    "item,line",
+    [
+        ({"quantity": 1, "unit_price": -100}, [1, -100]),
+        ({"quantity": -2, "unit_price": 30}, [2, -30]),
+        ({"quantity": 3, "total": 300}, [3, 100]),
+        ({"amount": "50 €"}, [1, 50]),
+        ({"quantity": 2, "unit_price": 10, "total": 20}, [2, 10]),
+        ({"unit_price": 10}, [1, 10]),
+    ],
+)
+def test_invoice_lines(item, line):
+    spec = invoice.build_invoice_spec({"client": "A", "items": [{"description": "x", **item}]})
+    assert spec["sheets"][0]["tables"][0]["rows"][0][1:3] == line
+
+
+@pytest.mark.parametrize(
+    "discount,expected",
+    [
+        ({"discount": -50}, (False, 50)),
+        ({"discount": 50}, (False, 50)),
+        ({"discount": "-10%"}, (True, 0.1)),
+        ({"discount_percent": 10}, (True, 0.1)),
+        ({"discount": 10, "discount_type": "percent"}, (True, 0.1)),
+    ],
+)
+def test_invoice_discounts(discount, expected):
+    items = [{"description": "x", "quantity": 1, "unit_price": 200}]
+    sheet = invoice.build_invoice_spec({"items": items, **discount})["sheets"][0]
+    percent, amount = expected
+    blocks = str(sheet["text_blocks"])
+    assert (f"{amount}" in blocks) and ("%" in blocks) is percent

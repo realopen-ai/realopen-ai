@@ -76,6 +76,9 @@ def _coerce_line_items(
             desc = _pick(entry, *label_keys)
             qty = to_number(_pick(entry, "quantity", "qty", "count")) or 1.0
             price = to_number(_pick(entry, "unit_price", "price", "rate"))
+            if price is None:  # only the total of the line was given
+                total = to_number(_pick(entry, "total", "line_total", "amount"))
+                price = total / abs(qty) if total is not None else None
         elif isinstance(entry, list) and len(entry) >= 2:
             desc = entry[0]
             qty = (
@@ -91,10 +94,10 @@ def _coerce_line_items(
         desc = str(desc).strip()
         if not desc:
             continue
-        if qty is None or qty <= 0:
-            qty = 1.0
-        if price < 0:
-            price = 0.0
+        # A minus sign is a credit: a discount line or a returned item.
+        if (qty or 0) < 0 or price < 0:
+            price = -abs(price)
+        qty = abs(qty or 1.0)
         items.append((desc, qty, price))
     if not items:
         raise ValueError("no usable line items")
@@ -190,6 +193,8 @@ def _discount_is_percentage(params: dict, raw_discount: Any) -> bool:
     flag = _pick(params, "discount_is_percentage", "is_percentage_discount")
     if isinstance(flag, bool):
         return flag
+    if _pick(params, "discount", "discount_amount") is None:
+        return True  # given as discount_percent
     return isinstance(raw_discount, str) and "%" in raw_discount
 
 
@@ -217,11 +222,11 @@ def build_invoice_spec(params: dict) -> dict:
     )
     disc_is_pct = _discount_is_percentage(params, raw_discount)
     if disc_is_pct:
-        discount = to_rate(raw_discount) or 0.0
-        discount = min(max(discount, 0.0), 1.0)
+        rate = to_number(raw_discount)
+        discount = to_rate(abs(rate) if rate and rate < 0 else raw_discount) or 0.0
+        discount = min(discount, 1.0)
     else:
-        discount = to_number(raw_discount) or 0.0
-        discount = max(discount, 0.0)
+        discount = abs(to_number(raw_discount) or 0.0)
 
     inv_number = _pick(params, "invoice_number", "number", "invoice_no", "id")
     inv_number = str(inv_number).strip() if inv_number is not None else ""
