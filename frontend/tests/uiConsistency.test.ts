@@ -28,6 +28,13 @@ test("choices use ui/select, not the system menu", () => {
   assert.deepEqual(offenders(/<(select|datalist)\b/), []);
 });
 
+test("dates, times and colors use the app's own controls", () => {
+  assert.deepEqual(
+    offenders(/type="(date|time|datetime-local|month|week|color)"/),
+    [],
+  );
+});
+
 test("search fields use SearchField from ui/Toolbar", () => {
   assert.deepEqual(
     // The media picker and the global search are dialogs of their own.

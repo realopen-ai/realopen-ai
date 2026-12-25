@@ -1,3 +1,4 @@
+import { DateTimeField } from "@/components/ui/DateTimeField";
 import { cn } from "@/lib/utils";
 import { fieldClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
@@ -170,7 +171,7 @@ export function AutomationEditor({
               ]}
             />
           </label>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-3">
             <label className="block space-y-1.5 text-sm">
               <span className="block">{t("automations.repeat")}</span>
               <Select
@@ -182,19 +183,15 @@ export function AutomationEditor({
                 }))}
               />
             </label>
-            <label className="block space-y-1.5 text-sm">
-              <span>{t("automations.firstRun")}</span>
-              <input
-                className={input}
-                type="datetime-local"
-                step="1"
-                required
+            <div className="space-y-1.5 text-sm">
+              <span className="block">{t("automations.firstRun")}</span>
+              <DateTimeField
+                label={t("automations.firstRun")}
+                disabled={busy}
                 value={draft.starts_at}
-                onChange={(event) =>
-                  setDraft({ ...draft, starts_at: event.target.value })
-                }
+                onChange={(starts_at) => setDraft({ ...draft, starts_at })}
               />
-            </label>
+            </div>
           </div>
           <label className="block space-y-1.5 text-sm">
             <span>{t("automations.timezone")}</span>

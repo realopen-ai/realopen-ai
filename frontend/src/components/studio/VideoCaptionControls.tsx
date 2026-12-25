@@ -1,3 +1,4 @@
+import { ColorField } from "@/components/ui/ColorField";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
 import { Upload } from "lucide-react";
@@ -223,20 +224,18 @@ export function VideoCaptionControls({
                   }}
                 />
               </label>
-              <label className="text-xs">
+              <div className="text-xs">
                 {t("videoCaptions.color")}
-                <input
-                  className={`${field} h-9`}
-                  type="color"
+                <ColorField
+                  className="mt-1"
+                  label={t("videoCaptions.color")}
                   value={value.style.color}
                   disabled={busy}
-                  onChange={(event) => {
-                    const color = event.target.value;
-                    if (/^#[0-9a-fA-F]{6}$/.test(color))
-                      onChange({ ...value, style: { ...value.style, color } });
-                  }}
+                  onChange={(color) =>
+                    onChange({ ...value, style: { ...value.style, color } })
+                  }
                 />
-              </label>
+              </div>
               <label className="text-xs">
                 {t("videoCaptions.position")}
                 <Select
