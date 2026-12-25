@@ -59,9 +59,9 @@ function fileExt(name: string): string {
 const TYPE_GROUPS: { key: string; label: string; exts: string[] }[] = [
   { key: "all", label: "All", exts: [] },
   { key: "pdf", label: "PDF", exts: ["pdf"] },
-  { key: "word", label: "Word", exts: ["docx", "doc"] },
-  { key: "excel", label: "Excel", exts: ["xlsx", "xls"] },
-  { key: "slides", label: "Slides", exts: ["pptx", "ppt"] },
+  { key: "word", label: "Word", exts: ["docx", "doc", "docm", "odt", "rtf"] },
+  { key: "excel", label: "Excel", exts: ["xlsx", "xls", "xlsm", "ods"] },
+  { key: "slides", label: "Slides", exts: ["pptx", "ppt", "pptm", "odp"] },
   { key: "text", label: "Text", exts: ["txt", "md", "markdown"] },
   { key: "data", label: "Data", exts: ["csv", "tsv"] },
 ];

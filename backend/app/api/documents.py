@@ -73,8 +73,8 @@ def _parse_optional_uuid(s: Optional[str]) -> Optional[uuid.UUID]:
 
 
 # Acceptable upload extensions. Any type the RAG pipeline can digest AND
-# the preview renderer can rasterize. Legacy .doc/.xls/.ppt are converted
-# to their modern equivalents by LibreOffice at digestion time.
+# the preview renderer can rasterize. Old Office, OpenDocument and RTF files
+# are converted to their modern equivalents by LibreOffice at digestion time.
 _ALLOWED_EXTENSIONS = {
     "txt",
     "md",
@@ -88,6 +88,13 @@ _ALLOWED_EXTENSIONS = {
     "xls",
     "pptx",
     "ppt",
+    "docm",
+    "odt",
+    "rtf",
+    "xlsm",
+    "ods",
+    "pptm",
+    "odp",
 }
 
 

@@ -4,6 +4,9 @@ import io
 import zipfile
 from types import SimpleNamespace
 
+import docx
+import openpyxl
+import pptx
 import pymupdf
 import pytest
 from fastapi import HTTPException, UploadFile
@@ -15,7 +18,9 @@ from app.services.documents.file_check import (
     DAMAGED,
     EMPTY,
     LOCKED,
+    NEEDS_LIBREOFFICE,
     OLD_FORMAT,
+    READ_AS,
     UnreadableFile,
 )
 from app.services.retrieval.rag import extract_content_async
@@ -103,3 +108,89 @@ async def test_a_temporary_chat_names_the_file_at_fault():
     assert (error.value.status_code, error.value.detail) == (422, EMPTY)
     assert error.value.filename == "empty.txt"
     assert chat.attachments == []
+
+
+def _retyped(data: bytes, old: str, new: str) -> bytes:
+    """The same Office file with the content type of one that holds macros."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(out, "w") as target:
+        for name in source.namelist():
+            content = source.read(name)
+            if name == "[Content_Types].xml":
+                assert old.encode() in content
+                content = content.replace(old.encode(), new.encode())
+            target.writestr(name, content)
+    return out.getvalue()
+
+
+def _with_macros(kind: str) -> bytes:
+    office = "application/vnd.openxmlformats-officedocument."
+    out = io.BytesIO()
+    if kind == "docm":
+        document = docx.Document()
+        document.add_paragraph("Rain falls")
+        document.save(out)
+        types = f"{office}wordprocessingml.document", "application/vnd.ms-word.document"
+    elif kind == "xlsm":
+        workbook = openpyxl.Workbook()
+        workbook.active.title = "Weather"
+        workbook.active["A1"] = "Rain falls"
+        workbook.save(out)
+        types = f"{office}spreadsheetml.sheet", "application/vnd.ms-excel.sheet"
+    else:
+        deck = pptx.Presentation()
+        slide = deck.slides.add_slide(deck.slide_layouts[5])
+        slide.shapes.title.text = "Rain falls"
+        deck.save(out)
+        types = (
+            f"{office}presentationml.presentation",
+            "application/vnd.ms-powerpoint.presentation",
+        )
+    return _retyped(out.getvalue(), f"{types[0]}.main+xml", f"{types[1]}.macroEnabled.main+xml")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("kind", "place"),
+    [("docm", {}), ("xlsm", {"sheet": "Weather"}), ("pptm", {"slide": 1})],
+)
+async def test_files_with_macros_are_read_without_libreoffice(monkeypatch, kind, place):
+    monkeypatch.setattr(libreoffice, "is_available", lambda: False)
+    _, snapshot = await extract(_with_macros(kind), f"a.{kind}")
+    section = snapshot["sections"][0]
+    assert "Rain falls" in section["title"] + section["content"]
+    assert place.items() <= section.items()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("name", "data"),
+    [("a.odt", _zip()), ("a.ods", _zip()), ("a.odp", b"x"), ("a.rtf", b"{\\rtf1 Rain}")],
+)
+@pytest.mark.parametrize("installed,message", [(False, NEEDS_LIBREOFFICE), (True, DAMAGED)])
+async def test_open_documents_are_never_read_as_text(monkeypatch, name, data, installed, message):
+    async def not_converted(*args):
+        return None
+
+    monkeypatch.setattr(libreoffice, "is_available", lambda: installed)
+    monkeypatch.setattr(libreoffice, "convert_legacy_document", not_converted)
+    with pytest.raises(UnreadableFile) as error:
+        await extract_content_async(data, name)
+    assert str(error.value) == message
+
+
+@pytest.mark.asyncio
+async def test_a_locked_open_document_is_explained():
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr("META-INF/manifest.xml", "<manifest:encryption-data/>")
+    with pytest.raises(UnreadableFile) as error:
+        await extract_content_async(out.getvalue(), "a.odt")
+    assert str(error.value) == LOCKED
+
+
+def test_every_document_type_of_the_app_is_accepted_and_shown():
+    from app.api.documents import _ALLOWED_EXTENSIONS
+    from app.services.documents.preview_cache import DOCUMENT_PREVIEW_FORMATS
+
+    assert set(READ_AS) <= _ALLOWED_EXTENSIONS == DOCUMENT_PREVIEW_FORMATS

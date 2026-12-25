@@ -283,6 +283,11 @@ class TemporaryChat:
                 "docx",
                 "ppt",
                 "pptx",
+                "docm",
+                "odt",
+                "rtf",
+                "pptm",
+                "odp",
             }:
                 # Reuse the saved attachment bytes at promotion time. Temporary
                 # chats only keep text chunks while they are staged.
