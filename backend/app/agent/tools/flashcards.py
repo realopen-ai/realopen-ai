@@ -160,7 +160,8 @@ class CreateFlashcardDeckTool(BaseTool):
                 {
                     **artifact,
                     "message": "Saved in Learn. The user can study via the deck card. Do not repeat the cards.",
-                }
+                },
+                ensure_ascii=False,
             )
         except (ValidationError, ValueError, HTTPException) as exc:
             failure_kind = (

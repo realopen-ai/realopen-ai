@@ -83,4 +83,4 @@ async def execute(
     }
     if refresh_project or not known or configuration_changed(event):
         event["project_facts"] = await project_snapshot(sandbox)
-    return json.dumps(result)[:80_000], event
+    return json.dumps(result, ensure_ascii=False)[:80_000], event
