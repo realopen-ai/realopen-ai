@@ -9,6 +9,8 @@ import pytest
 from app.agent.argument_repair import (
     apply_corrections,
     correction_token_limit,
+    add_requested_count,
+    drop_extra_items,
     native_rebuild,
     parse_rebuild,
     rebuild_view,
@@ -810,6 +812,29 @@ def test_quiz_drops_invented_sources_and_keeps_real_ones():
     assert "source_page" not in result["questions"][1]
 
 
+@pytest.mark.parametrize(
+    ("request_text", "kept"),
+    [
+        ("a quiz with 2 questions", 2),
+        ("اختبار من ٢ أسئلة", 2),
+        ("a quiz with two questions", 3),  # the count is only the model's
+        ("a quiz about 1920", 3),
+    ],
+)
+def test_extra_items_are_dropped_when_the_user_gave_the_count(request_text, kept):
+    arguments = {"title": "t", "requested_count": 2, "questions": [{"prompt": p} for p in "abc"]}
+    result = drop_extra_items(CreateQuizTool(), arguments, request_text)
+    assert [item["prompt"] for item in result["questions"]] == list("abc")[:kept]
+    assert len(arguments["questions"]) == 3
+
+
+def test_nothing_is_dropped_without_a_smaller_count():
+    questions = [{"prompt": "a"}, {"prompt": "b"}]
+    for count in (None, 0, 2, 5, "1"):
+        arguments = {"requested_count": count, "questions": questions}
+        assert drop_extra_items(CreateQuizTool(), arguments, "0 1 2 5") is arguments
+
+
 QUESTIONS_SCHEMA = CreateQuizTool().get_parameters()["questions"]
 
 
@@ -874,3 +899,29 @@ def test_options_joined_into_one_are_split(options, correct, result):
     question = {"type": "multiple_choice", "options": options, "correct_option": correct}
     (found,) = CreateQuizTool().normalize_arguments({"questions": [question]})["questions"]
     assert found["options"] == (result or options)
+
+
+@pytest.mark.parametrize(
+    ("request_text", "count"),
+    [
+        ("i wanna be tested in advanced `numpy` knowledge, give me a quiz with 10 questions", 10),
+        ("Create a quiz with 3 multiple-choice questions about the water cycle.", 3),
+        ("a 5-question quiz", 5),
+        ("Make 8 flashcards about mitosis", 8),
+        ("Fais un quiz de 12 questions difficiles", 12),
+        ("أنشئ اختبارا من ١٠ أسئلة", 10),
+        ("a quiz about chapter 3", None),
+        ("a quiz about the 1920 questions of law", None),
+        ("5 easy questions and 3 hard questions", None),
+        ("a quiz with 100 questions", None),
+        ("level 2.5 questions", None),
+    ],
+)
+def test_the_count_is_read_from_the_request(request_text, count):
+    arguments = add_requested_count(CreateQuizTool(), {"questions": []}, request_text)
+    assert arguments.get("requested_count") == count
+
+
+def test_the_count_of_the_model_is_kept():
+    arguments = {"requested_count": 4, "questions": []}
+    assert add_requested_count(CreateQuizTool(), arguments, "10 questions") is arguments

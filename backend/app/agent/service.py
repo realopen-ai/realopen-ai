@@ -39,6 +39,8 @@ from app.agent.argument_repair import (
     apply_corrections,
     keep_valid_items,
     correction_token_limit,
+    add_requested_count,
+    drop_extra_items,
     missing_items,
     field_repair,
     rebuild_view,
@@ -2559,6 +2561,7 @@ async def run_agent_stream(
                 messages.append(tool_result_message(call, feedback))
                 continue
 
+            tool_args = add_requested_count(tool, tool_args, original_user_message)
             # Ask once for missing items, only while a repair round is left.
             # Whatever comes back, the items already written are saved.
             incomplete = None
@@ -2587,6 +2590,8 @@ async def run_agent_stream(
                 )
                 messages.append(tool_result_message(call, feedback))
                 continue
+
+            tool_args = drop_extra_items(tool, tool_args, original_user_message)
 
             if tool_name == "delegate_to_coder":
                 coder_attempted = True
