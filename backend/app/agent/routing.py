@@ -64,7 +64,16 @@ _TRANSLATED_KEYWORDS = {
         "جدول بيانات",
         "إكسل",
     ),
-    "use_websearch": ("sur le web", "sur internet", "على الإنترنت", "في الإنترنت"),
+    "use_websearch": (
+        "sur le web",
+        "sur internet",
+        "على الإنترنت",
+        "في الإنترنت",
+        "على الويب",
+        "في الويب",
+    ),
+    # Not "برنامج" alone: it is also a training or TV programme.
+    "use_code_exec": ("بايثون", "كود", "الكود", "كودا", "شيفرة", "الشيفرة", "احسب"),
 }
 
 NOTEBOOK_TOOLS = frozenset(
@@ -82,6 +91,8 @@ NOTEBOOK_TOOLS = frozenset(
 )
 
 
+# Optional Arabic vowel marks and the stretching character split or change words.
+_ARABIC_MARKS_RE = re.compile("[\u0640\u064b-\u0652\u0670]")
 _LINK_RE = re.compile(r"https?://\w", re.IGNORECASE)
 
 
@@ -241,6 +252,10 @@ def select_tools(query, registry, configs, *, limit=4):
     Explicit/custom keyword matches remain mandatory. User-configured
     always-load tools are a separate baseline, not competitors for that budget.
     """
+    # Keep the original too: a mark before a final alef ends the bare word.
+    unmarked = _ARABIC_MARKS_RE.sub("", query)
+    if unmarked != query:
+        query = f"{query}\n{unmarked}"
     available = enabled_tools(registry, configs)
     tags_by_name = {}
     customized_tools = set()
