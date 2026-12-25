@@ -682,7 +682,10 @@ async def test_pull_models_sse_happy_path(client, data_dir, monkeypatch, fake_ol
     assert progress["total_models"] == 2
 
     # Only the mocked Ollama endpoints were "contacted"
-    assert all("11434" in url for url in FakeAsyncClient.seen_urls)
+    assert FakeAsyncClient.seen_urls
+    assert all(
+        url.startswith(setup_api.settings.OLLAMA_BASE_URL) for url in FakeAsyncClient.seen_urls
+    )
 
 
 @pytest.mark.asyncio

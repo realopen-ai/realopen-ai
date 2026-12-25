@@ -31,7 +31,8 @@ from sqlalchemy.engine import Engine
 # production driver) — create_async_engine is lazy, so it won't actually
 # try to connect until a session is opened (which our tests never do).
 os.environ["DATABASE_URL"] = "postgresql+asyncpg://test:test@localhost:5432/test"
-os.environ.setdefault("OLLAMA_BASE_URL", "http://localhost:11434")
+# A port that nothing uses: tests must not reach the models of a running Ollama.
+os.environ["OLLAMA_BASE_URL"] = "http://127.0.0.1:9"
 os.environ.setdefault("HARDWARE_PROFILE", "cpu_small")
 
 # Make sure the backend app package is importable when running tests
