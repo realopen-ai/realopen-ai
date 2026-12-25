@@ -257,6 +257,7 @@ def test_footnotes_in_titles(tmp_path):
 def shown(markdown):
     """A paragraph as text, with ^{ } and _{ } for raised and lowered parts."""
     page = markdown_to_html(markdown).strip().removeprefix("<p>").removesuffix("</p>")
+    page = re.sub(r'<span class="formula">(.*?)</span>', r"\1", page)
     page = re.sub(r"<sup>(.*?)</sup>", r"^{\1}", page)
     return html.unescape(re.sub(r"<sub>(.*?)</sub>", r"_{\1}", page))
 

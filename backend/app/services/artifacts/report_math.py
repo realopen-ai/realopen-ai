@@ -367,12 +367,18 @@ def _formula_rule(state: StateInline, silent: bool) -> bool:
                 if number:
                     state.push("hardbreak", "br", 0)
                 state.push("text", "", 0).content = line
-        for piece in pieces or []:
+            pieces = []
+        else:
+            # Kept in one piece, or an Arabic page would start with its end.
+            state.push("formula_open", "span", 1).attrs = {"class": "formula"}
+        for piece in pieces:
             if piece.position:
                 state.push(f"{piece.position}_open", piece.position, 1)
             state.push("text", "", 0).content = piece.text
             if piece.position:
                 state.push(f"{piece.position}_close", piece.position, -1)
+        if pieces:
+            state.push("formula_close", "span", -1)
     state.pos = end + len(opening)
     return True
 

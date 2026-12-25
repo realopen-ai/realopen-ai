@@ -131,6 +131,7 @@ ul, ol { padding-left: 0; padding-right: 18pt; }
 .toc-list { padding-right: 0; }
 thead th { text-align: right; }
 pre, code { direction: ltr; text-align: left; }
+.formula { display: inline-block; direction: ltr; }
 """
 
 
