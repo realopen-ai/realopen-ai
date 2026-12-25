@@ -244,14 +244,14 @@ export function AppLayout() {
           </div>
         )}
         {showProjectsPage && (
-          <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
+          <div className="absolute inset-0 z-30 overflow-y-auto bg-background [scrollbar-gutter:stable]">
             <ErrorBoundary resetKey={pathname}>
               <ProjectsPage />
             </ErrorBoundary>
           </div>
         )}
         {showAutomationsPage && (
-          <div className="absolute inset-0 z-30 overflow-y-auto bg-background">
+          <div className="absolute inset-0 z-30 overflow-y-auto bg-background [scrollbar-gutter:stable]">
             <ErrorBoundary resetKey={pathname}>
               <AutomationsPage />
             </ErrorBoundary>

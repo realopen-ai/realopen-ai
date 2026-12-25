@@ -98,8 +98,8 @@ export function ImagesSection() {
   }, [busy, reference, result, submitted]);
 
   return (
-    <section className="h-full overflow-y-auto px-6 pb-12 pt-5 lg:px-10">
-      <div className="mx-auto max-w-300 space-y-4">
+    <section className="h-full overflow-y-auto [scrollbar-gutter:stable]">
+      <div className="mx-auto w-full max-w-300 space-y-4 px-6 pb-16 pt-5 lg:px-10">
         <form
           className="flex flex-wrap items-center gap-2"
           onSubmit={(event) => {

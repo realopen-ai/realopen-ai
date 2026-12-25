@@ -108,8 +108,8 @@ export function TemplatesSection() {
     <div className="flex h-full">
       {/* Left: grid */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="shrink-0 px-6 pt-5 lg:px-10">
-          <div className="mx-auto flex w-full max-w-300 items-center justify-between gap-3">
+        <div className="shrink-0 overflow-hidden pb-1 pt-5 [scrollbar-gutter:stable]">
+          <div className="mx-auto flex w-full max-w-300 items-center justify-between gap-3 px-6 lg:px-10">
             <p className="text-xs text-muted-foreground">
               {t(
                 templates.length === 1
@@ -124,7 +124,7 @@ export function TemplatesSection() {
             </Button>
           </div>
         </div>
-        <ScrollArea className="min-h-0 flex-1">
+        <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
           <div className="mx-auto w-full max-w-300 px-6 pb-16 pt-4 lg:px-10">
             {error && (
               <div
@@ -245,7 +245,7 @@ export function TemplatesSection() {
               </div>
             )}
           </div>
-        </ScrollArea>
+        </div>
       </div>
 
       {/* Right: split panel (view/edit/add) */}

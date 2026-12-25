@@ -10,7 +10,6 @@ import {
   Eye,
   FileImage,
 } from "lucide-react";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { EmptyState, FilterChip } from "@/components/ui/primitives";
 import { useLibreOffice } from "@/lib/useLibreOffice";
 import {
@@ -181,8 +180,8 @@ export function GeneratedFilesSection({
   return (
     <div className="flex h-full flex-col">
       {/* Filter bar */}
-      <div className="shrink-0 px-6 pt-5 lg:px-10">
-        <div className="mx-auto flex w-full max-w-300 flex-wrap items-center gap-2">
+      <div className="shrink-0 overflow-hidden pb-1 pt-5 [scrollbar-gutter:stable]">
+        <div className="mx-auto flex w-full max-w-300 flex-wrap items-center gap-2 px-6 lg:px-10">
           <div className="flex flex-wrap gap-1">
             {filterButtons.map((btn) => (
               <FilterChip
@@ -210,7 +209,7 @@ export function GeneratedFilesSection({
       </div>
 
       {/* File list */}
-      <ScrollArea className="min-h-0 flex-1">
+      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <div className="mx-auto w-full max-w-300 px-6 pb-16 pt-4 lg:px-10">
           {error && !isLoading && (
             <div
@@ -354,7 +353,7 @@ export function GeneratedFilesSection({
             </div>
           )}
         </div>
-      </ScrollArea>
+      </div>
 
       {/* Document Viewer Modal (PPTX / PDF / DOCX / XLSX) */}
       {viewingPptx && (

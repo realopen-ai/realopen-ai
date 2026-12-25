@@ -24,7 +24,6 @@ import {
   FolderOpen,
   Files,
 } from "lucide-react";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { EmptyState, FilterChip } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
@@ -869,8 +868,8 @@ export function DocumentsSection() {
   return (
     <div className="flex h-full flex-col">
       {/* Toolbar */}
-      <div className="shrink-0 px-6 pt-5 lg:px-10">
-        <div className="mx-auto w-full max-w-300 space-y-3">
+      <div className="shrink-0 overflow-hidden pb-1 pt-5 [scrollbar-gutter:stable]">
+        <div className="mx-auto w-full max-w-300 space-y-3 px-6 lg:px-10">
           <div className="flex flex-wrap items-center gap-2">
             {/* Search */}
             <div className="relative min-w-45 flex-1">
@@ -941,7 +940,7 @@ export function DocumentsSection() {
       </div>
 
       {/* Document card grid */}
-      <ScrollArea className="min-h-0 flex-1">
+      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <div className="mx-auto w-full max-w-300 px-6 pb-16 pt-4 lg:px-10">
           {(error || loadError) && (
             <div
@@ -1006,7 +1005,7 @@ export function DocumentsSection() {
             </div>
           )}
         </div>
-      </ScrollArea>
+      </div>
 
       {/* Detail modal */}
       {detailDoc && (

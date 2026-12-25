@@ -123,12 +123,12 @@ function SectionShell({
   const t = useT();
   return (
     <div className="flex h-full w-full flex-col bg-background">
-      <div className="shrink-0 px-6 pt-7 lg:px-10 lg:pt-8">
-        <div className="mx-auto flex w-full max-w-300 items-start gap-2">
+      <div className="shrink-0 overflow-hidden pt-8 lg:pt-10 [scrollbar-gutter:stable]">
+        <div className="mx-auto flex w-full max-w-300 items-start gap-2 px-6 lg:px-10">
           <button
             onClick={onBack}
             aria-label={t("workspace.back")}
-            className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="-ms-1.5 -mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
           >
             <ChevronLeft className="rtl:rotate-180 h-5 w-5" />
           </button>

@@ -70,8 +70,8 @@ export function SandboxesSection() {
   };
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-300 px-6 pb-16 pt-6 lg:px-10">
+    <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
+      <div className="mx-auto w-full max-w-300 px-6 pb-16 pt-5 lg:px-10">
         <div className="mb-5 flex items-center justify-between gap-3">
           <p className="text-xs text-muted-foreground">
             {t("workspace.count", { count: sandboxes.length })}
