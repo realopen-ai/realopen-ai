@@ -85,6 +85,18 @@ def test_trades_of_one_symbol_are_one_position():
     assert [row[:3] for row in holdings["tables"][0]["rows"]] == [["IAM", "IAM", 12]]
 
 
+# ── Price list ──
+
+
+@needs_libreoffice
+@pytest.mark.asyncio
+async def test_products_without_a_category_are_counted(tmp_path):
+    products = [{"name": "Bread", "price": 3}, {"name": "Cake", "category": "Sweet", "price": 10}]
+    results = await _calculated(tmp_path, "price_list", {"products": products})
+    assert results["Categories", "B4"] == 1
+    assert results["Categories", "D6"] == results["Pricing", "E7"] == 13
+
+
 # ── Gradebook ──
 
 

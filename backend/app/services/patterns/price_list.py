@@ -237,7 +237,7 @@ def build_price_list_spec(params: dict) -> dict:
         row: List[Any] = [
             prod["sku"],
             prod["name"],
-            prod["category"],
+            prod["category"] or "Uncategorized",  # counted on the Categories sheet
             prod["cost"],
             prod["price"],
             f'=IF(AND(D{r}>0,E{r}<>""),(E{r}-D{r})/D{r},"n/a")',
