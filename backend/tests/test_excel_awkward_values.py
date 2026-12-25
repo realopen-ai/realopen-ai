@@ -145,3 +145,12 @@ async def test_one_category_with_two_spellings_keeps_its_weight(tmp_path):
         "weights": {"Exam": 1},
     }
     assert (await _calculated(tmp_path, "gradebook", params))["Gradebook", "E5"] == 0.75
+
+
+# ── KPI report ──
+
+
+def test_small_percentages_are_not_multiplied():
+    kpis = [{"name": "Conversion", "target": "0,5 %", "actual": "0.8%", "unit": "percent"}]
+    row = PATTERN_BUILDERS["kpi_report"]({"kpis": kpis})["sheets"][0]["tables"][0]["rows"][0]
+    assert row[1:3] == [pytest.approx(0.005), pytest.approx(0.008)]
