@@ -1,3 +1,4 @@
+import { FileButton } from "@/components/ui/FileButton";
 import { digestText } from "@/lib/digestProgress";
 import { errorText } from "@/lib/errorText";
 import { confirmDialog } from "@/lib/appDialogs";
@@ -441,16 +442,21 @@ function UploadDialog({
       <div className="max-h-[70vh] space-y-4 overflow-y-auto px-4 py-4">
         {/* File picker */}
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-foreground">
+          <p className="mb-1.5 text-xs font-medium text-foreground">
             {t("workspace.documents.file")}
-          </label>
-          <input
-            type="file"
-            accept={ACCEPTED_EXTS}
-            onChange={onFileSelect}
-            disabled={isUploading}
-            className="w-full text-[12px] file:me-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-primary-foreground file:transition-colors hover:file:bg-primary/90"
-          />
+          </p>
+          <div className="flex min-w-0 items-center gap-3">
+            <FileButton
+              accept={ACCEPTED_EXTS}
+              onChange={onFileSelect}
+              disabled={isUploading}
+            />
+            {file && (
+              <bdi className="min-w-0 truncate text-xs text-muted-foreground">
+                {file.name}
+              </bdi>
+            )}
+          </div>
           <p className="mt-1 text-[11px] text-muted-foreground">
             {t("workspace.documents.accepted")}
           </p>

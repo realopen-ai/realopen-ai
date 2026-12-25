@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Trash2 } from "lucide-react";
 import type { ImageReference, ImageGeneration } from "@/api/imagesClient";
 import { useT } from "@/store/settingsStore";
 import { Button } from "@/components/ui/button";
+import { FileButton } from "@/components/ui/FileButton";
 
 export function referenceUrl(ref: ImageReference) {
   return ref.image
@@ -111,63 +112,56 @@ export function ReferenceImages({
       </div>
       {value.length < 3 && (
         <>
-          <label className="block text-xs font-medium">
-            {t("images.addReferences")}
-            <input
-              type="file"
-              multiple
-              accept="image/png,image/jpeg,image/webp"
-              disabled={blocked}
-              className="mt-2 block w-full text-xs file:me-2 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-foreground"
-              onChange={async (event) => {
-                const files = Array.from(event.currentTarget.files || []);
-                event.currentTarget.value = "";
-                if (!files.length) return;
-                if (files.length + value.length > 3) {
-                  onError(t("images.referencesLimit"));
-                  return;
+          <FileButton
+            label={t("images.addReferences")}
+            multiple
+            accept="image/png,image/jpeg,image/webp"
+            disabled={blocked}
+            onChange={async (event) => {
+              const files = Array.from(event.currentTarget.files || []);
+              event.currentTarget.value = "";
+              if (!files.length) return;
+              if (files.length + value.length > 3) {
+                onError(t("images.referencesLimit"));
+                return;
+              }
+              if (
+                files.some(
+                  (file) =>
+                    !["image/png", "image/jpeg", "image/webp"].includes(
+                      file.type,
+                    ) || file.size > 10 * 1024 * 1024,
+                )
+              ) {
+                onError(t("images.referenceFileLimit"));
+                return;
+              }
+              const current = ++version.current;
+              onReading(true);
+              try {
+                const refs: ImageReference[] = [];
+                for (const file of files) {
+                  const data = await new Promise<string>((resolve, reject) => {
+                    const fr = new FileReader();
+                    reader.current = fr;
+                    fr.onload = () => resolve(String(fr.result).split(",")[1]);
+                    fr.onerror = () =>
+                      reject(new Error(t("images.sourceFailed")));
+                    fr.onabort = () => reject(new Error("aborted"));
+                    fr.readAsDataURL(file);
+                  });
+                  refs.push({ image: data });
                 }
-                if (
-                  files.some(
-                    (file) =>
-                      !["image/png", "image/jpeg", "image/webp"].includes(
-                        file.type,
-                      ) || file.size > 10 * 1024 * 1024,
-                  )
-                ) {
-                  onError(t("images.referenceFileLimit"));
-                  return;
-                }
-                const current = ++version.current;
-                onReading(true);
-                try {
-                  const refs: ImageReference[] = [];
-                  for (const file of files) {
-                    const data = await new Promise<string>(
-                      (resolve, reject) => {
-                        const fr = new FileReader();
-                        reader.current = fr;
-                        fr.onload = () =>
-                          resolve(String(fr.result).split(",")[1]);
-                        fr.onerror = () =>
-                          reject(new Error(t("images.sourceFailed")));
-                        fr.onabort = () => reject(new Error("aborted"));
-                        fr.readAsDataURL(file);
-                      },
-                    );
-                    refs.push({ image: data });
-                  }
-                  if (current === version.current)
-                    onChange([...value, ...refs]);
-                } catch (error) {
-                  if (current === version.current)
-                    onError(errorText(error, t("images.sourceFailed")));
-                } finally {
-                  if (current === version.current) onReading(false);
-                }
-              }}
-            />
-          </label>
+                if (current === version.current) onChange([...value, ...refs]);
+              } catch (error) {
+                if (current === version.current)
+                  onError(errorText(error, t("images.sourceFailed")));
+              } finally {
+                if (current === version.current) onReading(false);
+              }
+            }}
+          />
+
           {history.length > 0 && (
             <select
               aria-label={t("images.referenceFromHistory")}

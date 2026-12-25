@@ -2150,6 +2150,7 @@
   "studio.video.generatedModelInfo": "{model} · 8-bit · {steps} steps · Lanczos 720p",
   "studio.video.extendTrimFirst": "This video cannot be extended yet. Use Edit to trim it to leave room within 30 seconds; keep at least 17 frames.",
   "common.cancel": "Cancel",
+  "common.chooseFile": "Choose a file",
   "studio.video.addToQueue": "Add to queue",
   "studio.video.frameSnapshot": "Frame snapshot",
   "transcribe.title": "Transcribe",
