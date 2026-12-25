@@ -5,6 +5,7 @@ import pytest
 from app.services.artifacts import excel_gen, excel_recalc
 from app.services.documents import libreoffice
 from app.services.patterns import PATTERN_BUILDERS
+from app.services.patterns.cashflow_forecast import coerce_cashflow_forecast_params
 
 needs_libreoffice = pytest.mark.skipif(
     not libreoffice.is_available(), reason="LibreOffice is not installed"
@@ -167,3 +168,17 @@ def test_a_task_at_100_percent_is_completed():
     ]
     plan = PATTERN_BUILDERS["project_plan"]({"tasks": tasks})["sheets"][0]["tables"][0]
     assert [row[7] for row in plan["rows"][:3]] == ["Completed", "Blocked", None]
+
+
+# ── Cash flow ──
+
+
+def test_named_months_place_one_off_items():
+    extras = [
+        {"month": month, "description": "Tax", "amount": 70}
+        for month in ("décembre 2026", "March 2027", "February", 2)
+    ]
+    params = {"start_month": "novembre 2026", "months": 12, "extra_items": extras}
+    result = coerce_cashflow_forecast_params(params)
+    assert result["start_month"] == (2026, 11)
+    assert [item[0] for item in result["extra_items"]] == [2, 5, 4, 2]
