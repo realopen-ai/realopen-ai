@@ -298,6 +298,9 @@ function SpeechStudio({
               </Button>
             </div>
           )}
+          <p className="text-xs text-muted-foreground">
+            {t("studio.audioQueueHint")}
+          </p>
           <div className="sticky bottom-0 z-10 bg-background pb-3 pt-2">
             {" "}
             <Button
@@ -313,9 +316,6 @@ function SpeechStudio({
               {t(active ? "images.addToQueue" : "studio.generateAudio")}
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">
-            {t("studio.audioQueueHint")}
-          </p>
           {!!jobs.length && (
             <Button
               type="button"
