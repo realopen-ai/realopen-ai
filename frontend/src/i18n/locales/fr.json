@@ -512,6 +512,7 @@
   "errors.fileOldFormat": "C’est un ancien format Office. Enregistrez le fichier en docx, xlsx ou pptx, ou installez LibreOffice dans les paramètres, puis ajoutez-le à nouveau.",
   "errors.fileNeedsLibreOffice": "Ce type de fichier nécessite LibreOffice. Installez-le dans les paramètres, ou enregistrez le fichier en docx, xlsx ou pptx, puis ajoutez-le à nouveau.",
   "errors.fileDamaged": "Ce fichier est endommagé ou ne correspond pas à son extension. Enregistrez-en une nouvelle copie, puis ajoutez-la.",
+  "errors.fileUnpacksTooLarge": "Une fois décompressé, ce fichier devient anormalement volumineux ; il n’a donc pas été ouvert. Enregistrez-en une nouvelle copie, puis ajoutez-la.",
   "errors.documentFailed": "Ce document n’a pas pu être traité. Réessayez.",
   "errors.documentInterrupted": "Le traitement a été interrompu. Réindexez ce document pour le terminer.",
   "errors.uploadExpired": "Cet envoi a expiré. Choisissez à nouveau le fichier.",

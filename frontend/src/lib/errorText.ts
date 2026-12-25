@@ -244,6 +244,8 @@ const SERVER_MESSAGES = new Map(
       "errors.fileNeedsLibreOffice",
     "This file is damaged or has the wrong type. Save a new copy, then add it again.":
       "errors.fileDamaged",
+    "This file unpacks to an unusually large size, so it was not opened. Save a new copy, then add it again.":
+      "errors.fileUnpacksTooLarge",
     "Document processing failed. Check server logs.": "errors.documentFailed",
     "Processing was interrupted. Re-index this document to finish.":
       "errors.documentInterrupted",
