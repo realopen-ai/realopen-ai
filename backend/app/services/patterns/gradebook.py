@@ -52,6 +52,7 @@ from app.services.patterns.utils import (
     PCT_FMT,
     _pick,
     to_number,
+    without_accents,
 )
 
 # Registry key — must match the pattern stanza in
@@ -134,7 +135,7 @@ def _normalize_assessment(entry: Any) -> Optional[dict]:
     }
 
 
-def _normalize_student(entry: Any, n_assessments: int) -> Optional[dict]:
+def _normalize_student(entry: Any, assessment_names: List[str]) -> Optional[dict]:
     """One students entry → {name, scores[None|float]} or None.
 
     scores are aligned positionally to the assessments array (same
@@ -147,14 +148,19 @@ def _normalize_student(entry: Any, n_assessments: int) -> Optional[dict]:
     elif isinstance(entry, dict):
         name = _clean_name(_pick(entry, "name", "student", "full_name"), 60)
         raw = _pick(entry, "scores", "score_list", "grades", "marks")
+        if isinstance(raw, dict):  # scores by assessment name
+            by_name = {without_accents(str(key)): value for key, value in raw.items()}
+            raw = [by_name.get(without_accents(title)) for title in assessment_names]
         raw_scores = list(raw) if isinstance(raw, list) else []
     else:
         return None
     if not name:
         return None
     scores: List[Optional[float]] = []
-    for i in range(n_assessments):
+    for i in range(len(assessment_names)):
         raw = raw_scores[i] if i < len(raw_scores) else None
+        if isinstance(raw, str):  # "15/20"
+            raw = raw.split("/")[0]
         n = to_number(raw)
         scores.append(n if n is not None and n >= 0 else None)
     return {"name": name, "scores": scores}
@@ -180,13 +186,14 @@ def coerce_gradebook_params(params: dict) -> dict:
             if normalized is not None:
                 assessments.append(normalized)
 
+    names = [assessment["name"] for assessment in assessments]
     raw_students = _pick(params, "students", "student_list", "roster")
     students: List[dict] = []
     if raw_students is not None:
         if not isinstance(raw_students, list):
             raise ValueError("students must be an array")
         for entry in raw_students[:MAX_STUDENTS]:
-            normalized = _normalize_student(entry, len(assessments))
+            normalized = _normalize_student(entry, names)
             if normalized is not None:
                 students.append(normalized)
 
@@ -208,9 +215,9 @@ def coerce_gradebook_params(params: dict) -> dict:
     raw_weights = _pick(params, "weights", "category_weights", "weight_by_category")
     weights: Dict[str, float] = {}
     if isinstance(raw_weights, dict):
-        lower_map = {c.lower(): c for c in categories}
+        lower_map = {without_accents(c): c for c in categories}
         for key, value in raw_weights.items():
-            cat = lower_map.get(str(key).strip().lower())
+            cat = lower_map.get(without_accents(str(key)))
             n = to_number(value)
             if cat is None or n is None or n <= 0:
                 continue
