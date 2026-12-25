@@ -20,11 +20,27 @@ import {
 import { AudioQueuePanel } from "./AudioQueuePanel";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/primitives";
+import {
+  studioColumns,
+  StudioEmpty,
+  StudioError,
+  studioPanelTitle,
+  StudioPreviewHeader,
+  StudioScroll,
+  StudioToolbar,
+  StudioViewSwitch,
+} from "./StudioFrame";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
 
-function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
+function SpeechStudio({
+  active: pageActive = true,
+  onReadyChange,
+}: {
+  active?: boolean;
+  onReadyChange: (ready: boolean) => void;
+}) {
   const t = useT();
   const [params, setParams] = useSearchParams();
   const [text, setText] = useState(() => {
@@ -37,6 +53,7 @@ function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
   const [voice, setVoice] = useState("");
   const [voices, setVoices] = useState<{ id: string; name: string }[]>([]);
   const [ready, setReady] = useState(false);
+  useEffect(() => onReadyChange(ready), [ready, onReadyChange]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [clips, setClips] = useState<AudioClip[]>([]);
@@ -171,288 +188,258 @@ function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
     voices.some((item) => item.id === voice) &&
     jobs.filter(isAudioPending).length < AUDIO_QUEUE_LIMIT;
   return (
-    <div className="h-full min-h-0 overflow-y-auto">
-      <div className="mx-auto max-w-360 space-y-3 px-4 py-4 sm:px-6">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="ms-auto">
-            {t(ready ? "studio.audioReady" : "studio.audioUnavailable")}
-          </span>
-        </div>
-        <div className="flex gap-1 lg:hidden">
-          {(["create", "results"] as const).map((view) => (
-            <Button
-              key={view}
-              variant={mobileView === view ? "secondary" : "ghost"}
-              size="sm"
-              onClick={() => setMobileView(view)}
+    <StudioScroll>
+      <StudioViewSwitch
+        label={t("studio.view")}
+        value={mobileView}
+        onChange={setMobileView}
+        aside={t(ready ? "studio.audioReady" : "studio.audioUnavailable")}
+        options={(["create", "results"] as const).map((value) => ({
+          value,
+          label: t(`studio.${value}`),
+        }))}
+      />
+      {error && <StudioError>{error}</StudioError>}
+      <div className={studioColumns}>
+        <form
+          className={cn(
+            "space-y-3 lg:block",
+            mobileView === "results" && "hidden",
+          )}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!canRun) return;
+            try {
+              audioQueue.enqueue(
+                { text: text.trim(), voice },
+                voices.find((item) => item.id === voice)?.name,
+              );
+              setError("");
+            } catch (reason) {
+              setError(errorText(reason, t("studio.audioUnavailable")));
+            }
+          }}
+        >
+          <section className="rounded-2xl border border-border/70 bg-card p-4">
+            <label htmlFor="studio-script" className={studioPanelTitle}>
+              {t("studio.script")}
+            </label>
+            <textarea
+              dir={textDirection(text)}
+              id="studio-script"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              maxLength={4000}
+              rows={10}
+              placeholder={t("studio.scriptPlaceholder")}
+              className="mt-3 w-full resize-y rounded-xl border border-border bg-background p-3 text-sm focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            <p className="mt-1 text-end text-[11px] text-muted-foreground">
+              {formatNumber(text.length)} / {formatNumber(4000)}
+            </p>
+          </section>
+          <section className="space-y-3 rounded-2xl border border-border/70 bg-card p-4">
+            <label htmlFor="studio-voice" className="block text-sm font-medium">
+              {t("studio.voice")}
+            </label>
+            <select
+              id="studio-voice"
+              value={voice}
+              onChange={(event) => setVoice(event.target.value)}
+              disabled={loading}
+              className="w-full rounded-lg border border-border bg-background p-2 text-sm"
             >
-              {t(`studio.${view}`)}
-            </Button>
-          ))}
-        </div>
-        {error && (
-          <p
-            role="alert"
-            className="rounded-xl border border-danger/30 p-3 text-sm text-danger"
-          >
-            {error}
-          </p>
-        )}
-        <div className="grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_220px]">
-          <form
-            className={cn(
-              "space-y-3 lg:block",
-              mobileView === "results" && "hidden",
-            )}
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!canRun) return;
-              try {
-                audioQueue.enqueue(
-                  { text: text.trim(), voice },
-                  voices.find((item) => item.id === voice)?.name,
-                );
-                setError("");
-              } catch (reason) {
-                setError(errorText(reason, t("studio.audioUnavailable")));
+              {voices.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+            <VoicePreview
+              voice={voice}
+              active={pageActive}
+              disabled={loading || !ready}
+            />
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent("realopen-open-settings", {
+                    detail: "voice",
+                  }),
+                )
               }
-            }}
-          >
-            <section className="rounded-2xl border border-border/70 bg-card p-4">
-              <label htmlFor="studio-script" className="text-sm font-medium">
-                {t("studio.script")}
-              </label>
-              <textarea
-                dir={textDirection(text)}
-                id="studio-script"
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                maxLength={4000}
-                rows={10}
-                placeholder={t("studio.scriptPlaceholder")}
-                className="mt-3 w-full resize-y rounded-xl border border-border bg-background p-3 text-sm focus-visible:ring-2 focus-visible:ring-ring"
-              />
-              <p className="mt-1 text-end text-[11px] text-muted-foreground">
-                {formatNumber(text.length)} / {formatNumber(4000)}
-              </p>
-            </section>
-            <section className="space-y-3 rounded-2xl border border-border/70 bg-card p-4">
-              <label
-                htmlFor="studio-voice"
-                className="block text-sm font-medium"
-              >
-                {t("studio.voice")}
-              </label>
-              <select
-                id="studio-voice"
-                value={voice}
-                onChange={(event) => setVoice(event.target.value)}
-                disabled={loading}
-                className="w-full rounded-lg border border-border bg-background p-2 text-sm"
-              >
-                {voices.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-              <VoicePreview
-                voice={voice}
-                active={pageActive}
-                disabled={loading || !ready}
-              />
+            >
+              {t("settings.voice.openSettings")}
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              {t("studio.englishHint")}
+            </p>
+            <details className="text-xs text-muted-foreground">
+              <summary className="cursor-pointer">{t("images.model")}</summary>
+              <p className="mt-2">Pocket TTS</p>
+            </details>
+          </section>
+          {!ready && !loading && (
+            <div className="space-y-2 rounded-xl border border-border p-3 text-xs">
+              <p>{t("studio.audioSetup")}</p>
+              <Button type="button" size="xs" variant="outline" asChild>
+                <Link to="/brain/models">{t("studio.manageModels")}</Link>
+              </Button>
               <Button
                 type="button"
                 size="xs"
                 variant="ghost"
-                onClick={() =>
-                  window.dispatchEvent(
-                    new CustomEvent("realopen-open-settings", {
-                      detail: "voice",
-                    }),
-                  )
-                }
+                onClick={() => setRetry((value) => value + 1)}
               >
-                {t("settings.voice.openSettings")}
-              </Button>
-              <p className="text-xs text-muted-foreground">
-                {t("studio.englishHint")}
-              </p>
-              <details className="text-xs text-muted-foreground">
-                <summary className="cursor-pointer">
-                  {t("images.model")}
-                </summary>
-                <p className="mt-2">Pocket TTS</p>
-              </details>
-            </section>
-            {!ready && !loading && (
-              <div className="space-y-2 rounded-xl border border-border p-3 text-xs">
-                <p>{t("studio.audioSetup")}</p>
-                <Button type="button" size="xs" variant="outline" asChild>
-                  <Link to="/brain/models">{t("studio.manageModels")}</Link>
-                </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => setRetry((value) => value + 1)}
-                >
-                  {t("studio.refresh")}
-                </Button>
-              </div>
-            )}
-            <div className="sticky bottom-0 z-10 bg-background pb-3 pt-2">
-              {" "}
-              <Button
-                type="submit"
-                className="h-10 w-full disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100"
-                disabled={!canRun}
-              >
-                {loading ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Mic2 className="size-4" />
-                )}
-                {t(active ? "images.addToQueue" : "studio.generateAudio")}
+                {t("studio.refresh")}
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">
-              {t("studio.audioQueueHint")}
-            </p>
-            {!!jobs.length && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="w-full lg:hidden"
-                onClick={() => setMobileView("results")}
-              >
-                {t("studio.audioQueue")} · {jobs.filter(isAudioPending).length}
-              </Button>
-            )}
-            {jobs.filter(isAudioPending).length >= AUDIO_QUEUE_LIMIT && (
-              <p role="status" className="text-xs text-muted-foreground">
-                {t("studio.audioQueueFull")}
-              </p>
-            )}
-          </form>
-          <div
-            className={cn(
-              "min-w-0 space-y-3 lg:block",
-              mobileView === "create" && "hidden",
-            )}
-          >
-            <AudioQueuePanel onChoose={choose} />
-            <section className="overflow-hidden rounded-2xl border border-border/70 bg-card">
-              <div className="flex items-center justify-between border-b border-border px-4 py-3 text-sm font-medium">
-                {t("images.preview")}
-                {selected && (
-                  <span className="text-xs text-muted-foreground">
-                    {selected.duration.toFixed(1)}s · WAV
-                  </span>
-                )}
-              </div>
-              {active && (
-                <div
-                  role="status"
-                  className="flex items-center gap-2 border-b border-border px-4 py-2 text-xs text-muted-foreground"
-                >
-                  <Loader2 className="size-3 animate-spin" />
-                  {t(`images.job.${active.state}`)}
-                </div>
-              )}
-              {selected ? (
-                <div className="space-y-4 p-5">
-                  <AudioPlayer
-                    shortcutsEnabled={pageActive}
-                    key={selected.id}
-                    src={selected.audio_url}
-                    duration={selected.duration}
-                    label={t("studio.audioPreview")}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {voices.find((value) => value.id === selected.voice)
-                      ?.name ||
-                      (selected.voice.startsWith("custom:")
-                        ? t("settings.voice.customVoice")
-                        : selected.voice.replace(/_/g, " "))}
-                  </p>
-                  <p className="max-h-52 overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed">
-                    {selected.text}
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <AudioExportMenu key={selected.id} clipId={selected.id} />
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setText(selected.text);
-                        setVoice(selected.voice);
-                        setMobileView("create");
-                      }}
-                    >
-                      {t("images.reuseSettings")}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={deleting}
-                      onClick={async () => {
-                        if (
-                          !(await confirmDialog(
-                            t("studio.deleteAudioConfirm"),
-                            {
-                              confirmLabel: t("images.deleteGeneration"),
-                              danger: true,
-                            },
-                          ))
-                        )
-                          return;
-                        setDeleting(true);
-                        try {
-                          await audioClient.delete(selected.id);
-                          setClips((prev) =>
-                            prev.filter((clip) => clip.id !== selected.id),
-                          );
-                          setSelected(null);
-                          const next = new URLSearchParams(params);
-                          next.delete("clip");
-                          setParams(next, { replace: true });
-                        } catch (reason) {
-                          setError(
-                            errorText(reason, t("studio.audioUnavailable")),
-                          );
-                        } finally {
-                          setDeleting(false);
-                        }
-                      }}
-                    >
-                      {t("images.deleteGeneration")}
-                    </Button>
-                  </div>
-                </div>
+          )}
+          <div className="sticky bottom-0 z-10 bg-background pb-3 pt-2">
+            {" "}
+            <Button
+              type="submit"
+              className="h-10 w-full disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100"
+              disabled={!canRun}
+            >
+              {loading ? (
+                <Loader2 className="size-4 animate-spin" />
               ) : (
-                <div className="flex min-h-80 flex-col items-center justify-center gap-3 p-8 text-center">
-                  <Headphones className="size-9 text-muted-foreground" />
-                  <h2 className="text-[15px] font-medium">
-                    {t("studio.audioCanvas")}
-                  </h2>
-                  <p className="max-w-sm text-sm text-muted-foreground">
-                    {t("studio.audioCanvasHint")}
-                  </p>
-                </div>
+                <Mic2 className="size-4" />
               )}
-            </section>
-            <div className="xl:hidden">
-              <AudioRecent clips={clips} onChoose={choose} voices={voices} />
-            </div>
+              {t(active ? "images.addToQueue" : "studio.generateAudio")}
+            </Button>
           </div>
-          <aside className="hidden xl:block">
+          <p className="text-xs text-muted-foreground">
+            {t("studio.audioQueueHint")}
+          </p>
+          {!!jobs.length && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="w-full lg:hidden"
+              onClick={() => setMobileView("results")}
+            >
+              {t("studio.audioQueue")} · {jobs.filter(isAudioPending).length}
+            </Button>
+          )}
+          {jobs.filter(isAudioPending).length >= AUDIO_QUEUE_LIMIT && (
+            <p role="status" className="text-xs text-muted-foreground">
+              {t("studio.audioQueueFull")}
+            </p>
+          )}
+        </form>
+        <div
+          className={cn(
+            "min-w-0 space-y-3 lg:block",
+            mobileView === "create" && "hidden",
+          )}
+        >
+          <AudioQueuePanel onChoose={choose} />
+          <section className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+            <StudioPreviewHeader title={t("images.preview")}>
+              {selected && (
+                <span className="ms-auto text-xs text-muted-foreground">
+                  {selected.duration.toFixed(1)}s · WAV
+                </span>
+              )}
+            </StudioPreviewHeader>
+            {active && (
+              <div
+                role="status"
+                className="flex items-center gap-2 border-b border-border px-4 py-2 text-xs text-muted-foreground"
+              >
+                <Loader2 className="size-3 animate-spin" />
+                {t(`images.job.${active.state}`)}
+              </div>
+            )}
+            {selected ? (
+              <div className="space-y-4 p-5">
+                <AudioPlayer
+                  shortcutsEnabled={pageActive}
+                  key={selected.id}
+                  src={selected.audio_url}
+                  duration={selected.duration}
+                  label={t("studio.audioPreview")}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {voices.find((value) => value.id === selected.voice)?.name ||
+                    (selected.voice.startsWith("custom:")
+                      ? t("settings.voice.customVoice")
+                      : selected.voice.replace(/_/g, " "))}
+                </p>
+                <p className="max-h-52 overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed">
+                  {selected.text}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <AudioExportMenu key={selected.id} clipId={selected.id} />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setText(selected.text);
+                      setVoice(selected.voice);
+                      setMobileView("create");
+                    }}
+                  >
+                    {t("images.reuseSettings")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={deleting}
+                    onClick={async () => {
+                      if (
+                        !(await confirmDialog(t("studio.deleteAudioConfirm"), {
+                          confirmLabel: t("images.deleteGeneration"),
+                          danger: true,
+                        }))
+                      )
+                        return;
+                      setDeleting(true);
+                      try {
+                        await audioClient.delete(selected.id);
+                        setClips((prev) =>
+                          prev.filter((clip) => clip.id !== selected.id),
+                        );
+                        setSelected(null);
+                        const next = new URLSearchParams(params);
+                        next.delete("clip");
+                        setParams(next, { replace: true });
+                      } catch (reason) {
+                        setError(
+                          errorText(reason, t("studio.audioUnavailable")),
+                        );
+                      } finally {
+                        setDeleting(false);
+                      }
+                    }}
+                  >
+                    {t("images.deleteGeneration")}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <StudioEmpty
+                icon={Headphones}
+                title={t("studio.audioCanvas")}
+                hint={t("studio.audioCanvasHint")}
+              />
+            )}
+          </section>
+          <div className="xl:hidden">
             <AudioRecent clips={clips} onChoose={choose} voices={voices} />
-          </aside>
+          </div>
         </div>
+        <aside className="hidden xl:block">
+          <AudioRecent clips={clips} onChoose={choose} voices={voices} />
+        </aside>
       </div>
-    </div>
+    </StudioScroll>
   );
 }
 function AudioRecent({
@@ -466,8 +453,8 @@ function AudioRecent({
 }) {
   const t = useT();
   return (
-    <section className="rounded-2xl border border-border/70 bg-card p-3">
-      <h2 className="mb-2 text-sm font-medium">{t("images.history")}</h2>
+    <section className="rounded-2xl border border-border/70 bg-card p-4">
+      <h2 className={cn("mb-2", studioPanelTitle)}>{t("images.history")}</h2>
       <div className="max-h-[65dvh] space-y-2 overflow-y-auto">
         {!clips.length && (
           <p className="p-2 text-xs text-muted-foreground">
@@ -503,6 +490,7 @@ export function AudioStudio({ active = true }: { active?: boolean }) {
   const transcribing = mode === "transcribe";
   const enhancing = mode === "enhance";
   const [visited, setVisited] = useState(transcribing);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     if (transcribing) setVisited(true);
   }, [transcribing]);
@@ -516,8 +504,15 @@ export function AudioStudio({ active = true }: { active?: boolean }) {
   }
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="mx-auto w-full max-w-360 px-4 pt-4 sm:px-6">
+      <StudioToolbar
+        aside={
+          !transcribing &&
+          !enhancing &&
+          t(ready ? "studio.audioReady" : "studio.audioUnavailable")
+        }
+      >
         <SegmentedControl
+          className="scrollbar-none overflow-x-auto"
           ariaLabel={t("studio.audio")}
           value={enhancing ? "enhance" : transcribing ? "transcribe" : "speech"}
           onChange={(value) => {
@@ -529,12 +524,21 @@ export function AudioStudio({ active = true }: { active?: boolean }) {
             { value: "enhance", label: t("enhance.title") },
           ]}
         />
-      </div>
-      <div hidden={transcribing || enhancing} className="min-h-0 flex-1">
-        <SpeechStudio active={active && !transcribing && !enhancing} />
+      </StudioToolbar>
+      <div
+        hidden={transcribing || enhancing}
+        className="min-h-0 flex-1 [&:not([hidden])]:flex [&:not([hidden])]:flex-col"
+      >
+        <SpeechStudio
+          active={active && !transcribing && !enhancing}
+          onReadyChange={setReady}
+        />
       </div>
       {visited && (
-        <div hidden={!transcribing} className="min-h-0 flex-1">
+        <div
+          hidden={!transcribing}
+          className="min-h-0 flex-1 [&:not([hidden])]:flex [&:not([hidden])]:flex-col"
+        >
           <TranscriptionStudio active={active && transcribing} />
         </div>
       )}

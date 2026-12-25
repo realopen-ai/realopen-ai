@@ -1,6 +1,6 @@
 import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Upload, WandSparkles } from "lucide-react";
+import { Loader2, Upload, WandSparkles, AudioLines } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import {
   audioClient,
@@ -11,6 +11,12 @@ import {
 } from "@/api/audioClient";
 import { AudioPlayer } from "@/components/ui/AudioPlayer";
 import { Button } from "@/components/ui/button";
+import {
+  StudioEmpty,
+  StudioPreviewHeader,
+  StudioScroll,
+  studioWideColumns,
+} from "./StudioFrame";
 import { useT } from "@/store/settingsStore";
 import { AudioExportMenu } from "./AudioExportMenu";
 
@@ -206,8 +212,8 @@ export function AudioEnhanceStudio() {
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto grid w-full max-w-360 content-start gap-4 px-4 py-4 sm:px-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+    <StudioScroll>
+      <div className={studioWideColumns}>
         <form
           className={panel}
           onSubmit={(event) => {
@@ -374,30 +380,34 @@ export function AudioEnhanceStudio() {
             </p>
           )}
         </form>
-        {(result?.original_url || restoring) && (
-          <section className={panel}>
-            <h2 className="text-sm font-medium">{t("enhance.compare")}</h2>
-            {restoring && (
-              <Loader2
-                aria-label={t("enhance.loading")}
-                className="size-4 animate-spin"
-              />
-            )}
-            {result?.original_url && (
-              <Comparison
-                key={result.id}
-                clip={result}
-                originalUrl={result.original_url}
-              />
-            )}
-            {skipped && (
-              <p className="text-sm text-muted-foreground">
-                {t("enhance.normalizationSkipped")}
-              </p>
-            )}
-          </section>
-        )}
+        <section className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+          <StudioPreviewHeader title={t("enhance.compare")} />
+          {result?.original_url || restoring ? (
+            <div className="space-y-4 p-4">
+              {restoring && (
+                <Loader2
+                  aria-label={t("enhance.loading")}
+                  className="size-4 animate-spin"
+                />
+              )}
+              {result?.original_url && (
+                <Comparison
+                  key={result.id}
+                  clip={result}
+                  originalUrl={result.original_url}
+                />
+              )}
+              {skipped && (
+                <p className="text-sm text-muted-foreground">
+                  {t("enhance.normalizationSkipped")}
+                </p>
+              )}
+            </div>
+          ) : (
+            <StudioEmpty icon={AudioLines} hint={t("enhance.empty")} />
+          )}
+        </section>
       </div>
-    </div>
+    </StudioScroll>
   );
 }

@@ -1900,6 +1900,8 @@
   "studio.mediaModes": "Studio media modes",
   "studio.create": "Create",
   "studio.results": "Results",
+  "studio.view": "Create or results",
+  "enhance.empty": "Enhance a recording to compare it with the original here.",
   "studio.createImage": "Create an image",
   "studio.editImage": "Edit an image",
   "studio.queueHint": "Keep this tab open for image and speech jobs. Video and transcription jobs continue in the background. Completed results stay saved.",

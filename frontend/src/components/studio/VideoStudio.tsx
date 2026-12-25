@@ -45,6 +45,15 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/primitives";
 import { TrimControls } from "./TrimControls";
 import { VideoCropEditor } from "./VideoCropEditor";
+import {
+  studioColumns,
+  StudioEmpty,
+  StudioError,
+  StudioPreviewHeader,
+  StudioScroll,
+  StudioToolbar,
+  StudioViewSwitch,
+} from "./StudioFrame";
 import { useT } from "@/store/settingsStore";
 const field =
   "w-full min-w-0 rounded-lg border border-border/70 bg-background/70 px-3 py-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -476,27 +485,9 @@ export function VideoStudio({ active }: { active: boolean }) {
     setImageId("");
   }
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-360 space-y-3 px-4 py-4 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="sr-only">{t("studio.video.title")}</h2>
-            <SegmentedControl
-              ariaLabel={t("studio.video.title")}
-              value={workspace}
-              onChange={(mode) => {
-                if (mode === "extend" && selected && canExtendVideo(selected))
-                  beginExtension(selected);
-                else {
-                  setWorkspace(mode);
-                  if (mode === "extend") setMobile("controls");
-                }
-              }}
-              options={(["generate", "extend", "edit"] as const).map(
-                (value) => ({ value, label: t(`studio.video.${value}`) }),
-              )}
-            />
-          </div>
+    <div className="flex h-full min-h-0 flex-col">
+      <StudioToolbar
+        aside={
           <Button
             size="xs"
             variant="ghost"
@@ -506,28 +497,38 @@ export function VideoStudio({ active }: { active: boolean }) {
             <RefreshCw />
             {t("studio.refresh")}
           </Button>
-        </div>
-        {error && (
-          <p
-            role="alert"
-            className="rounded-xl border border-danger/30 p-3 text-xs text-danger"
-          >
-            {error}
-          </p>
-        )}
-        <div className="flex gap-1 lg:hidden">
-          {(["controls", "preview"] as const).map((tab) => (
-            <Button
-              key={tab}
-              variant={mobile === tab ? "secondary" : "ghost"}
-              size="sm"
-              onClick={() => setMobile(tab)}
-            >
-              {t(`studio.video.${tab}`)}
-            </Button>
-          ))}
-        </div>
-        <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_220px]">
+        }
+      >
+        <h2 className="sr-only">{t("studio.video.title")}</h2>
+        <SegmentedControl
+          ariaLabel={t("studio.video.title")}
+          value={workspace}
+          onChange={(mode) => {
+            if (mode === "extend" && selected && canExtendVideo(selected))
+              beginExtension(selected);
+            else {
+              setWorkspace(mode);
+              if (mode === "extend") setMobile("controls");
+            }
+          }}
+          options={(["generate", "extend", "edit"] as const).map((value) => ({
+            value,
+            label: t(`studio.video.${value}`),
+          }))}
+        />
+      </StudioToolbar>
+      <StudioScroll>
+        <StudioViewSwitch
+          label={t("studio.view")}
+          value={mobile}
+          onChange={setMobile}
+          options={(["controls", "preview"] as const).map((value) => ({
+            value,
+            label: t(`studio.video.${value}`),
+          }))}
+        />
+        {error && <StudioError>{error}</StudioError>}
+        <div className={studioColumns}>
           <div
             className={`${mobile === "preview" ? "hidden" : ""} space-y-3 lg:block`}
           >
@@ -1217,20 +1218,17 @@ export function VideoStudio({ active }: { active: boolean }) {
           <div
             className={`${mobile === "controls" ? "hidden" : ""} min-w-0 space-y-3 lg:block`}
           >
-            <section className={`${panel} min-h-72`}>
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-medium">
-                  {t("studio.video.preview")}
-                </h3>
+            <section className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+              <StudioPreviewHeader title={t("studio.video.preview")}>
                 {selected && (
-                  <span className="text-[11px] tabular-nums text-muted-foreground">
+                  <span className="ms-auto text-[11px] tabular-nums text-muted-foreground">
                     {selected.width} × {selected.height} ·{" "}
                     {selected.duration.toFixed(2)}s
                   </span>
                 )}
-              </div>
+              </StudioPreviewHeader>
               {selected ? (
-                <>
+                <div className="space-y-3 p-4">
                   {crop ? (
                     <VideoCropEditor
                       asset={selected}
@@ -1376,16 +1374,13 @@ export function VideoStudio({ active }: { active: boolean }) {
                       {String(selected.recipe.seed ?? "")}
                     </p>
                   )}
-                </>
+                </div>
               ) : (
-                <div className="flex min-h-60 flex-col items-center justify-center gap-3 text-center">
-                  <Film className="size-9 text-muted-foreground" />
-                  <h3 className="text-sm font-medium">
-                    {t("studio.video.emptyTitle")}
-                  </h3>
-                  <p className="max-w-sm text-xs text-muted-foreground">
-                    {t("studio.video.emptyHint")}
-                  </p>
+                <StudioEmpty
+                  icon={Film}
+                  title={t("studio.video.emptyTitle")}
+                  hint={t("studio.video.emptyHint")}
+                >
                   {workspace === "generate" && imagePreview && (
                     <img
                       src={imagePreview}
@@ -1393,7 +1388,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                       className="max-h-44 rounded-lg"
                     />
                   )}
-                </div>
+                </StudioEmpty>
               )}
             </section>
             {pending.length > 0 && (
@@ -1492,7 +1487,7 @@ export function VideoStudio({ active }: { active: boolean }) {
             )}
           </aside>
         </div>
-      </div>
+      </StudioScroll>
     </div>
   );
 }

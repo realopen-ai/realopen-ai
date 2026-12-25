@@ -1900,6 +1900,8 @@
   "studio.mediaModes": "Modes du Studio",
   "studio.create": "Créer",
   "studio.results": "Résultats",
+  "studio.view": "Création ou résultats",
+  "enhance.empty": "Améliorez un enregistrement pour le comparer ici à l’original.",
   "studio.createImage": "Créer une image",
   "studio.editImage": "Modifier une image",
   "studio.queueHint": "Gardez cet onglet ouvert pour les images et la synthèse vocale. Les vidéos et les transcriptions continuent en arrière-plan. Les résultats terminés restent enregistrés.",

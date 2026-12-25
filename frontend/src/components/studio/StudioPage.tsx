@@ -33,7 +33,6 @@ import {
   SlidersHorizontal,
   Sparkles,
   Square,
-  Type,
   Trash2,
 } from "lucide-react";
 import {
@@ -49,6 +48,16 @@ import { ReferenceImages } from "./ReferenceImages";
 import { MaskEditor } from "@/components/workspace/MaskEditor";
 import { PromptEnhancer } from "@/components/workspace/PromptEnhancer";
 import { useImageViewerStore } from "@/store/imageViewerStore";
+import {
+  studioColumns,
+  StudioEmpty,
+  StudioError,
+  studioGutter,
+  StudioPreviewHeader,
+  StudioScroll,
+  StudioToolbar,
+  StudioViewSwitch,
+} from "./StudioFrame";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -186,7 +195,7 @@ export function StudioPage() {
   }
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
-      <header className="shrink-0">
+      <header className={cn("shrink-0", studioGutter)}>
         <div className="mx-auto max-w-360 px-4 pt-5 sm:px-6 lg:pt-7">
           <PageHeader
             title={t("studio.title")}
@@ -804,9 +813,9 @@ function CreateImages({
       : {}),
   });
   const recentImages = (
-    <section className="rounded-2xl border border-border/70 bg-card p-3.5">
+    <section className="rounded-2xl border border-border/70 bg-card p-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h2 className="text-[13px] font-medium text-foreground">
+        <h2 className="text-[13.5px] font-medium text-foreground">
           {t("images.history")}
         </h2>
         {history.length > 0 && (
@@ -863,24 +872,64 @@ function CreateImages({
       )}
     </section>
   );
+  const modelStatus = (
+    <StatusDot
+      tone={config?.module_enabled && modelReady ? "success" : "neutral"}
+      label={t(
+        model?.available === false && model.installed
+          ? "images.backendUnavailable"
+          : config?.module_enabled && modelReady
+            ? "images.ready"
+            : "images.notInstalled",
+      )}
+    />
+  );
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
-      <div className="mx-auto flex w-full max-w-360 items-center gap-2 px-4 pt-3 text-xs sm:px-6">
-        <span className="text-muted-foreground">
-          {t(draft.imageMode ? "studio.editImage" : "studio.createImage")}
-        </span>
-        <StatusDot
-          className="ms-auto"
-          tone={config?.module_enabled && modelReady ? "success" : "neutral"}
-          label={t(
-            model?.available === false && model.installed
-              ? "images.backendUnavailable"
-              : config?.module_enabled && modelReady
-                ? "images.ready"
-                : "images.notInstalled",
-          )}
+      <StudioToolbar aside={modelStatus}>
+        <SegmentedControl
+          ariaLabel={t("images.generationMode")}
+          className="scrollbar-none overflow-x-auto"
+          value={
+            draft.referenceMode
+              ? "references"
+              : draft.imageMode
+                ? "image"
+                : "text"
+          }
+          onChange={(value) =>
+            patch(
+              value === "references"
+                ? {
+                    referenceMode: true,
+                    imageMode: false,
+                    inpaint: false,
+                  }
+                : {
+                    imageMode: value === "image",
+                    referenceMode: false,
+                  },
+            )
+          }
+          options={[
+            {
+              value: "text",
+              label: t("studio.createImage"),
+              disabled: readingReferences,
+            },
+            {
+              value: "image",
+              label: t("studio.editImage"),
+              disabled: !model?.img2img,
+            },
+            {
+              value: "references",
+              label: t("images.references"),
+              disabled: readingReferences || !model?.multi_reference,
+            },
+          ]}
         />
-      </div>
+      </StudioToolbar>
       <Sheet open={queueOpen} onOpenChange={onQueueOpenChange}>
         <SheetContent
           aria-describedby={undefined}
@@ -950,157 +999,99 @@ function CreateImages({
           />
         </SheetContent>
       </Sheet>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-360 px-4 pb-10 pt-4 sm:px-6">
-          {error && (
-            <p
-              role="alert"
-              className="mb-3 rounded-xl border border-danger/30 bg-danger/5 px-3 py-2 text-[12.5px] text-danger"
-            >
-              {error}
-            </p>
-          )}
-          <div className="mb-3 flex gap-1 lg:hidden">
-            {(["create", "results"] as const).map((view) => (
-              <Button
-                key={view}
-                size="sm"
-                variant={mobileView === view ? "secondary" : "ghost"}
-                onClick={() => setMobileView(view)}
-              >
-                {t(`studio.${view}`)}
-              </Button>
-            ))}
-          </div>
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(300px,340px)_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_220px] xl:gap-5">
-            <form
-              className={cn(
-                "space-y-3 lg:sticky lg:top-3 lg:block",
-                mobileView === "results" && "hidden",
-              )}
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (canRun) void start();
-              }}
-            >
-              {/* Prompt */}
-              <section className="rounded-2xl border border-border/70 bg-card p-4">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="studio-prompt"
-                    className="text-[13px] font-medium text-foreground"
-                  >
-                    {t("images.prompt")}
-                  </label>
-                  <span className="text-[11px] tabular-nums text-muted-foreground">
-                    {formatNumber(draft.prompt.length)} / {formatNumber(4000)}
-                  </span>
-                </div>
-                <textarea
-                  dir={textDirection(draft.prompt)}
-                  id="studio-prompt"
-                  className={cn(
-                    field,
-                    "min-h-24 resize-y bg-background/60 leading-relaxed",
-                  )}
-                  maxLength={4000}
-                  value={draft.prompt}
-                  disabled={readingReferences}
-                  placeholder={t("images.promptPlaceholder")}
-                  onChange={(event) => patch({ prompt: event.target.value })}
-                  onKeyDown={(event) => {
-                    if (
-                      (event.metaKey || event.ctrlKey) &&
-                      event.key === "Enter" &&
-                      canRun
-                    ) {
-                      event.preventDefault();
-                      void start();
-                    }
-                  }}
-                />
-                <div className="mt-2">
-                  <PromptEnhancer
-                    prompt={draft.prompt}
-                    disabled={busy || readingReferences}
-                    onApply={(prompt) => patch({ prompt })}
-                    onBusyChange={setEnhancingPrompt}
-                  />
-                </div>
-                {history.length > 0 && (
-                  <select
-                    aria-label={t("images.recentPrompts")}
-                    className={cn(field, "mt-2 h-8 py-0 text-xs")}
-                    value=""
-                    disabled={readingReferences}
-                    onChange={(event) => {
-                      const value = history.find(
-                        (row) => row.id === event.target.value,
-                      );
-                      if (value) patch({ prompt: value.prompt });
-                    }}
-                  >
-                    <option value="">{t("images.choosePrompt")}</option>
-                    {history.map((row) => (
-                      <option key={row.id} value={row.id}>
-                        {row.prompt.slice(0, 80)}
-                      </option>
-                    ))}
-                  </select>
+      <StudioScroll>
+        {error && <StudioError>{error}</StudioError>}
+        <StudioViewSwitch
+          label={t("studio.view")}
+          value={mobileView}
+          onChange={setMobileView}
+          aside={modelStatus}
+          options={(["create", "results"] as const).map((value) => ({
+            value,
+            label: t(`studio.${value}`),
+          }))}
+        />
+        <div className={studioColumns}>
+          <form
+            className={cn(
+              "space-y-3 lg:block",
+              mobileView === "results" && "hidden",
+            )}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (canRun) void start();
+            }}
+          >
+            {/* Prompt */}
+            <section className="rounded-2xl border border-border/70 bg-card p-4">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <label
+                  htmlFor="studio-prompt"
+                  className="text-[13.5px] font-medium text-foreground"
+                >
+                  {t("images.prompt")}
+                </label>
+                <span className="text-[11px] tabular-nums text-muted-foreground">
+                  {formatNumber(draft.prompt.length)} / {formatNumber(4000)}
+                </span>
+              </div>
+              <textarea
+                dir={textDirection(draft.prompt)}
+                id="studio-prompt"
+                className={cn(
+                  field,
+                  "min-h-24 resize-y bg-background/60 leading-relaxed",
                 )}
-              </section>
+                maxLength={4000}
+                value={draft.prompt}
+                disabled={readingReferences}
+                placeholder={t("images.promptPlaceholder")}
+                onChange={(event) => patch({ prompt: event.target.value })}
+                onKeyDown={(event) => {
+                  if (
+                    (event.metaKey || event.ctrlKey) &&
+                    event.key === "Enter" &&
+                    canRun
+                  ) {
+                    event.preventDefault();
+                    void start();
+                  }
+                }}
+              />
+              <div className="mt-2">
+                <PromptEnhancer
+                  prompt={draft.prompt}
+                  disabled={busy || readingReferences}
+                  onApply={(prompt) => patch({ prompt })}
+                  onBusyChange={setEnhancingPrompt}
+                />
+              </div>
+              {history.length > 0 && (
+                <select
+                  aria-label={t("images.recentPrompts")}
+                  className={cn(field, "mt-2 h-8 py-0 text-xs")}
+                  value=""
+                  disabled={readingReferences}
+                  onChange={(event) => {
+                    const value = history.find(
+                      (row) => row.id === event.target.value,
+                    );
+                    if (value) patch({ prompt: value.prompt });
+                  }}
+                >
+                  <option value="">{t("images.choosePrompt")}</option>
+                  {history.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.prompt.slice(0, 80)}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </section>
 
-              {/* Source */}
+            {/* Source, only when the picture starts from another one */}
+            {(draft.referenceMode || draft.imageMode) && (
               <section className="rounded-2xl border border-border/70 bg-card p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[13px] font-medium text-foreground">
-                    {t("images.generationMode")}
-                  </span>
-                  <SegmentedControl
-                    ariaLabel={t("images.generationMode")}
-                    className="w-full"
-                    value={
-                      draft.referenceMode
-                        ? "references"
-                        : draft.imageMode
-                          ? "image"
-                          : "text"
-                    }
-                    onChange={(value) =>
-                      patch(
-                        value === "references"
-                          ? {
-                              referenceMode: true,
-                              imageMode: false,
-                              inpaint: false,
-                            }
-                          : {
-                              imageMode: value === "image",
-                              referenceMode: false,
-                            },
-                      )
-                    }
-                    options={[
-                      {
-                        value: "text",
-                        label: t("images.fromText"),
-                        icon: <Type />,
-                        disabled: readingReferences,
-                      },
-                      {
-                        value: "image",
-                        label: t("images.fromImage"),
-                        icon: <ImagePlus />,
-                        disabled: !model?.img2img,
-                      },
-                      {
-                        value: "references",
-                        label: t("images.references"),
-                        disabled: readingReferences || !model?.multi_reference,
-                      },
-                    ]}
-                  />
-                </div>
                 {draft.referenceMode && (
                   <ReferenceImages
                     value={draft.references || []}
@@ -1112,13 +1103,8 @@ function CreateImages({
                     history={history}
                   />
                 )}
-                {!model?.multi_reference && !draft.imageMode && (
-                  <p className="mt-2 text-[11px] text-muted-foreground">
-                    {t("images.referencesChooseModel")}
-                  </p>
-                )}
                 {draft.imageMode && !draft.referenceMode && (
-                  <div className="mt-3 space-y-2.5 border-t border-border/60 pt-3">
+                  <div className="space-y-2.5">
                     <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-border/80 bg-background/40 px-3 py-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
                       <ImagePlus className="size-3.5" />
                       <span className="truncate">
@@ -1303,618 +1289,604 @@ function CreateImages({
                   </div>
                 )}
               </section>
+            )}
 
-              {/* Settings */}
-              <section className="space-y-3 rounded-2xl border border-border/70 bg-card p-4">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11.5px] font-medium text-muted-foreground">
-                      {t("images.model")}
-                    </span>
-                  </div>
-                  <div className="flex gap-1.5">
-                    <select
-                      className={cn(field, "h-9 py-0 text-xs")}
-                      disabled={!config?.models.length}
-                      value={draft.model}
-                      onChange={(event) => {
-                        const value = config?.models.find(
-                          (row) => row.id === event.target.value,
-                        );
-                        if (value)
-                          patch({
-                            model: value.id,
-                            ...value.defaults,
-                            referenceMode:
-                              !!value.multi_reference && !!draft.referenceMode,
-                            inpaint: !!value.inpainting && draft.inpaint,
-                            imageMode: !!value.img2img && draft.imageMode,
-                          });
-                      }}
-                    >
-                      {!model && draft.model && (
-                        <option value={draft.model} disabled>
-                          {draft.model} · {t("images.backendUnavailable")}
-                        </option>
-                      )}
-                      {config?.models.map((value) => (
-                        <option key={value.id} value={value.id}>
-                          {value.title}
-                        </option>
-                      ))}
-                    </select>
-                    {model && (!model.installed || !config?.module_enabled) && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        aria-label={t("images.install")}
-                        title={t("images.install")}
-                        disabled={installing || busy}
-                        onClick={() => void install()}
-                      >
-                        {installing ? (
-                          <Loader2 className="size-4 animate-spin" />
-                        ) : (
-                          <Download className="size-4" />
-                        )}
-                      </Button>
-                    )}
-                  </div>
-                  {!model && draft.model && (
-                    <p
-                      role="status"
-                      className="text-[11px] leading-relaxed text-muted-foreground"
-                    >
-                      {t("images.selectedModelUnavailable")}
-                    </p>
-                  )}
-                  {model?.backend && (
-                    <details className="text-[11px] text-muted-foreground">
-                      <summary className="cursor-pointer">
-                        {t("studio.modelDetails")}
-                      </summary>
-                      <p className="mt-1">
-                        {t("images.backend")}:{" "}
-                        {
-                          {
-                            ollama: "Ollama",
-                            mlx: "MLX",
-                            diffusers: "Diffusers",
-                          }[model.backend]
-                        }
-                      </p>
-                    </details>
-                  )}
-                  {model?.unavailable_reason && (
-                    <p
-                      role="status"
-                      className="text-[11px] leading-relaxed text-muted-foreground"
-                    >
-                      {errorText(model.unavailable_reason)}
-                    </p>
-                  )}
-                  {config && !config.models.length && (
-                    <p className="text-[11px] leading-relaxed text-muted-foreground">
-                      {t("images.unavailable")}
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-medium text-muted-foreground">
-                      {t("images.dimensions")}
-                    </span>
-                    <span className="tabular-nums text-muted-foreground">
-                      {draft.width} × {draft.height}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(["square", "portrait", "landscape"] as const).map(
-                      (kind) => {
-                        const { width, height } = model
-                          ? dimensionPreset(model, kind)
-                          : initial;
-                        const chosen =
-                          draft.width === width && draft.height === height;
-                        const Icon =
-                          kind === "square"
-                            ? Square
-                            : kind === "portrait"
-                              ? RectangleVertical
-                              : RectangleHorizontal;
-                        return (
-                          <button
-                            key={kind}
-                            type="button"
-                            aria-pressed={chosen}
-                            disabled={!model}
-                            className={cn(
-                              "relative flex min-h-9 items-center justify-center gap-1.5 rounded-lg border text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-                              chosen
-                                ? "border-primary bg-primary/10 font-medium text-foreground"
-                                : "border-border/70 text-muted-foreground hover:border-border hover:bg-secondary/50",
-                            )}
-                            onClick={() => patch({ width, height })}
-                          >
-                            <Icon className="size-3.5" strokeWidth={1.6} />
-                            {t(`images.${kind}`)}
-                          </button>
-                        );
-                      },
-                    )}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(["width", "height"] as const).map((key) => (
-                      <label
-                        key={key}
-                        className="block space-y-1 text-[11px] text-muted-foreground"
-                      >
-                        <span>{t(`images.${key}`)}</span>
-                        <input
-                          className={cn(field, "h-9 py-0 text-xs tabular-nums")}
-                          type="number"
-                          min={model?.min_dimension}
-                          max={model?.max_dimension}
-                          step={model?.dimension_step}
-                          disabled={!model}
-                          value={Number.isFinite(draft[key]) ? draft[key] : ""}
-                          onChange={(event) =>
-                            patch({ [key]: event.target.valueAsNumber })
-                          }
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <label className="block space-y-1.5">
+            {/* Settings */}
+            <section className="space-y-3 rounded-2xl border border-border/70 bg-card p-4">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-[11.5px] font-medium text-muted-foreground">
-                    {t("images.enhancement")}
+                    {t("images.model")}
                   </span>
+                </div>
+                <div className="flex gap-1.5">
                   <select
                     className={cn(field, "h-9 py-0 text-xs")}
-                    disabled={!model}
-                    value={draft.upscaler}
-                    onChange={(event) =>
-                      patch({
-                        upscaler: event.target
-                          .value as ImageOptions["upscaler"],
-                      })
-                    }
+                    disabled={!config?.models.length}
+                    value={draft.model}
+                    onChange={(event) => {
+                      const value = config?.models.find(
+                        (row) => row.id === event.target.value,
+                      );
+                      if (value)
+                        patch({
+                          model: value.id,
+                          ...value.defaults,
+                          referenceMode:
+                            !!value.multi_reference && !!draft.referenceMode,
+                          inpaint: !!value.inpainting && draft.inpaint,
+                          imageMode: !!value.img2img && draft.imageMode,
+                        });
+                    }}
                   >
-                    {model?.upscalers.map((value) => (
-                      <option key={value} value={value}>
-                        {value === "none"
-                          ? t("images.originalOnly")
-                          : value === "span"
-                            ? "SPAN 4×"
-                            : "RealESRGAN 4×"}
+                    {!model && draft.model && (
+                      <option value={draft.model} disabled>
+                        {draft.model} · {t("images.backendUnavailable")}
+                      </option>
+                    )}
+                    {config?.models.map((value) => (
+                      <option key={value.id} value={value.id}>
+                        {value.title}
                       </option>
                     ))}
                   </select>
-                </label>
-
-                <details className="group/advanced overflow-hidden rounded-xl border border-border/60 bg-background/40">
-                  <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-2 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-                    <SlidersHorizontal className="size-3.5" />
-                    <span className="flex-1">{t("images.advanced")}</span>
-                    <span className="text-[11px] tabular-nums">
-                      {draft.steps} ·{" "}
-                      {draft.random ? t("images.randomSeed") : draft.seed}
-                    </span>
-                    <ChevronDown className="size-3.5 transition-transform group-open/advanced:rotate-180" />
-                  </summary>
-                  <fieldset
-                    disabled={!model}
-                    className="space-y-2 border-t border-border/60 px-2.5 py-2.5"
+                  {model && (!model.installed || !config?.module_enabled) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label={t("images.install")}
+                      title={t("images.install")}
+                      disabled={installing || busy}
+                      onClick={() => void install()}
+                    >
+                      {installing ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        <Download className="size-4" />
+                      )}
+                    </Button>
+                  )}
+                </div>
+                {!model && draft.model && (
+                  <p
+                    role="status"
+                    className="text-[11px] leading-relaxed text-muted-foreground"
                   >
-                    <label className="block space-y-1 text-[11px] text-muted-foreground">
-                      <span>{t("images.steps")}</span>
+                    {t("images.selectedModelUnavailable")}
+                  </p>
+                )}
+                {model?.backend && (
+                  <details className="text-[11px] text-muted-foreground">
+                    <summary className="cursor-pointer">
+                      {t("studio.modelDetails")}
+                    </summary>
+                    <p className="mt-1">
+                      {t("images.backend")}:{" "}
+                      {
+                        {
+                          ollama: "Ollama",
+                          mlx: "MLX",
+                          diffusers: "Diffusers",
+                        }[model.backend]
+                      }
+                    </p>
+                  </details>
+                )}
+                {model?.unavailable_reason && (
+                  <p
+                    role="status"
+                    className="text-[11px] leading-relaxed text-muted-foreground"
+                  >
+                    {errorText(model.unavailable_reason)}
+                  </p>
+                )}
+                {config && !config.models.length && (
+                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                    {t("images.unavailable")}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-medium text-muted-foreground">
+                    {t("images.dimensions")}
+                  </span>
+                  <span className="tabular-nums text-muted-foreground">
+                    {draft.width} × {draft.height}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(["square", "portrait", "landscape"] as const).map(
+                    (kind) => {
+                      const { width, height } = model
+                        ? dimensionPreset(model, kind)
+                        : initial;
+                      const chosen =
+                        draft.width === width && draft.height === height;
+                      const Icon =
+                        kind === "square"
+                          ? Square
+                          : kind === "portrait"
+                            ? RectangleVertical
+                            : RectangleHorizontal;
+                      return (
+                        <button
+                          key={kind}
+                          type="button"
+                          aria-pressed={chosen}
+                          disabled={!model}
+                          className={cn(
+                            "relative flex min-h-9 items-center justify-center gap-1.5 rounded-lg border text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                            chosen
+                              ? "border-primary bg-primary/10 font-medium text-foreground"
+                              : "border-border/70 text-muted-foreground hover:border-border hover:bg-secondary/50",
+                          )}
+                          onClick={() => patch({ width, height })}
+                        >
+                          <Icon className="size-3.5" strokeWidth={1.6} />
+                          {t(`images.${kind}`)}
+                        </button>
+                      );
+                    },
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {(["width", "height"] as const).map((key) => (
+                    <label
+                      key={key}
+                      className="block space-y-1 text-[11px] text-muted-foreground"
+                    >
+                      <span>{t(`images.${key}`)}</span>
                       <input
                         className={cn(field, "h-9 py-0 text-xs tabular-nums")}
                         type="number"
-                        min={model?.min_steps}
-                        max={model?.max_steps}
-                        value={Number.isFinite(draft.steps) ? draft.steps : ""}
+                        min={model?.min_dimension}
+                        max={model?.max_dimension}
+                        step={model?.dimension_step}
+                        disabled={!model}
+                        value={Number.isFinite(draft[key]) ? draft[key] : ""}
                         onChange={(event) =>
-                          patch({ steps: event.target.valueAsNumber })
+                          patch({ [key]: event.target.valueAsNumber })
                         }
                       />
                     </label>
-                    <label className="flex items-center gap-2 text-[11px] text-foreground">
-                      <input
-                        className="accent-primary"
-                        type="checkbox"
-                        checked={draft.random}
-                        onChange={(event) =>
-                          patch({ random: event.target.checked })
-                        }
-                      />
-                      {t("images.randomSeed")}
-                    </label>
-                    <div className="flex gap-1.5">
-                      <input
-                        className={cn(
-                          field,
-                          "h-9 py-0 font-mono text-xs tabular-nums",
-                        )}
-                        type="text"
-                        inputMode="numeric"
-                        aria-label={t("images.seed")}
-                        disabled={draft.random}
-                        value={draft.seed}
-                        onChange={(event) =>
-                          patch({ seed: event.target.value })
-                        }
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        aria-label={t("images.randomSeed")}
-                        onClick={() =>
-                          patch({
-                            random: false,
-                            seed: String(
-                              crypto.getRandomValues(new Uint32Array(1))[0],
-                            ),
-                          })
-                        }
-                      >
-                        <Shuffle className="size-4" />
-                      </Button>
-                    </div>
-                  </fieldset>
-                </details>
-                <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                  {t("images.batchCount")}
-                  <select
-                    className={cn(field, "w-20 py-1 text-foreground")}
-                    value={batchCount}
-                    onChange={(event) =>
-                      setBatchCount(Number(event.target.value))
-                    }
-                  >
-                    {[1, 2, 3, 4].map((count) => (
-                      <option key={count} value={count}>
-                        {count}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <p className="text-[11px] leading-relaxed text-muted-foreground">
-                  {t("images.batchHint")}
-                </p>
-              </section>
-
-              {/* Stays in reach while the form scrolls. The solid page color
-                  keeps fields from showing through. */}
-              <div className="sticky bottom-0 z-10 bg-background pb-3 pt-2">
-                {invalid && (
-                  <p
-                    role="alert"
-                    className="mb-2 text-[11px] leading-relaxed text-danger"
-                  >
-                    {invalid}
-                  </p>
-                )}
-                <Button
-                  type="submit"
-                  className="h-10 w-full disabled:opacity-100 disabled:bg-secondary disabled:text-muted-foreground"
-                  disabled={!canRun}
-                >
-                  <Sparkles className="size-4" />
-                  {t(busy ? "images.addToQueue" : "images.generate")}
-                  <kbd className="ms-1 font-sans text-[11px] font-normal opacity-80">
-                    ⌘/Ctrl ↵
-                  </kbd>
-                </Button>
+                  ))}
+                </div>
               </div>
-            </form>
 
-            <div
-              className={cn(
-                "min-w-0 space-y-3 lg:block",
-                mobileView === "create" && "hidden",
+              <label className="block space-y-1.5">
+                <span className="text-[11.5px] font-medium text-muted-foreground">
+                  {t("images.enhancement")}
+                </span>
+                <select
+                  className={cn(field, "h-9 py-0 text-xs")}
+                  disabled={!model}
+                  value={draft.upscaler}
+                  onChange={(event) =>
+                    patch({
+                      upscaler: event.target.value as ImageOptions["upscaler"],
+                    })
+                  }
+                >
+                  {model?.upscalers.map((value) => (
+                    <option key={value} value={value}>
+                      {value === "none"
+                        ? t("images.originalOnly")
+                        : value === "span"
+                          ? "SPAN 4×"
+                          : "RealESRGAN 4×"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <details className="group/advanced overflow-hidden rounded-xl border border-border/60 bg-background/40">
+                <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-2 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                  <SlidersHorizontal className="size-3.5" />
+                  <span className="flex-1">{t("images.advanced")}</span>
+                  <span className="text-[11px] tabular-nums">
+                    {draft.steps} ·{" "}
+                    {draft.random ? t("images.randomSeed") : draft.seed}
+                  </span>
+                  <ChevronDown className="size-3.5 transition-transform group-open/advanced:rotate-180" />
+                </summary>
+                <fieldset
+                  disabled={!model}
+                  className="space-y-2 border-t border-border/60 px-2.5 py-2.5"
+                >
+                  <label className="block space-y-1 text-[11px] text-muted-foreground">
+                    <span>{t("images.steps")}</span>
+                    <input
+                      className={cn(field, "h-9 py-0 text-xs tabular-nums")}
+                      type="number"
+                      min={model?.min_steps}
+                      max={model?.max_steps}
+                      value={Number.isFinite(draft.steps) ? draft.steps : ""}
+                      onChange={(event) =>
+                        patch({ steps: event.target.valueAsNumber })
+                      }
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 text-[11px] text-foreground">
+                    <input
+                      className="accent-primary"
+                      type="checkbox"
+                      checked={draft.random}
+                      onChange={(event) =>
+                        patch({ random: event.target.checked })
+                      }
+                    />
+                    {t("images.randomSeed")}
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      className={cn(
+                        field,
+                        "h-9 py-0 font-mono text-xs tabular-nums",
+                      )}
+                      type="text"
+                      inputMode="numeric"
+                      aria-label={t("images.seed")}
+                      disabled={draft.random}
+                      value={draft.seed}
+                      onChange={(event) => patch({ seed: event.target.value })}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label={t("images.randomSeed")}
+                      onClick={() =>
+                        patch({
+                          random: false,
+                          seed: String(
+                            crypto.getRandomValues(new Uint32Array(1))[0],
+                          ),
+                        })
+                      }
+                    >
+                      <Shuffle className="size-4" />
+                    </Button>
+                  </div>
+                </fieldset>
+              </details>
+              <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                {t("images.batchCount")}
+                <select
+                  className={cn(field, "w-20 py-1 text-foreground")}
+                  value={batchCount}
+                  onChange={(event) =>
+                    setBatchCount(Number(event.target.value))
+                  }
+                >
+                  {[1, 2, 3, 4].map((count) => (
+                    <option key={count} value={count}>
+                      {count}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!model?.multi_reference && !draft.imageMode && (
+                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                  {t("images.referencesChooseModel")}
+                </p>
               )}
-            >
-              <section className="overflow-hidden rounded-2xl border border-border/70 bg-card">
-                <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3.5 py-2.5">
-                  <span className="text-[13px] font-medium text-foreground">
-                    {t("images.preview")}
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                {t("images.batchHint")}
+              </p>
+            </section>
+
+            {/* Stays in reach while the form scrolls. The solid page color
+                  keeps fields from showing through. */}
+            <div className="sticky bottom-0 z-10 bg-background pb-3 pt-2">
+              {invalid && (
+                <p
+                  role="alert"
+                  className="mb-2 text-[11px] leading-relaxed text-danger"
+                >
+                  {invalid}
+                </p>
+              )}
+              <Button
+                type="submit"
+                className="h-10 w-full disabled:opacity-100 disabled:bg-secondary disabled:text-muted-foreground"
+                disabled={!canRun}
+              >
+                <Sparkles className="size-4" />
+                {t(busy ? "images.addToQueue" : "images.generate")}
+                <kbd className="ms-1 font-sans text-[11px] font-normal opacity-80">
+                  ⌘/Ctrl ↵
+                </kbd>
+              </Button>
+            </div>
+          </form>
+
+          <div
+            className={cn(
+              "min-w-0 space-y-3 lg:block",
+              mobileView === "create" && "hidden",
+            )}
+          >
+            <section className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+              <StudioPreviewHeader title={t("images.preview")}>
+                <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
+                  {selected
+                    ? `${selected.width} × ${selected.height}`
+                    : `${draft.width} × ${draft.height}`}
+                </span>
+                {selected && (
+                  <div className="ms-auto flex items-center gap-1.5">
+                    <SegmentedControl
+                      ariaLabel={t("images.preview")}
+                      value={mode}
+                      onChange={setMode}
+                      options={(
+                        ["original", "enhanced", "compare"] as const
+                      ).map((value) => ({
+                        value,
+                        label: t(`images.${value}`),
+                      }))}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("images.zoom")}
+                      title={t("images.zoom")}
+                      onClick={(event) =>
+                        openViewer(
+                          [
+                            {
+                              src: displayed,
+                              originalSrc: selected.original_url,
+                              filename: `image-${selected.id.slice(0, 8)}.png`,
+                            },
+                          ],
+                          0,
+                          event.currentTarget,
+                        )
+                      }
+                    >
+                      <Expand />
+                    </Button>
+                    <Button
+                      asChild
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("images.download")}
+                      title={t("images.download")}
+                    >
+                      <a
+                        href={`${mode === "original" ? selected.original_url : selected.image_url}${mode === "original" ? "&" : "?"}download=true`}
+                        download
+                      >
+                        <Download />
+                      </a>
+                    </Button>
+                  </div>
+                )}
+              </StudioPreviewHeader>
+
+              {(busy || installing || status) && (
+                <div
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border/60 bg-secondary/20 px-3.5 py-2 text-[11.5px]"
+                  role="status"
+                  aria-live="polite"
+                >
+                  {(busy || installing) && (
+                    <Loader2 className="size-3.5 animate-spin text-primary" />
+                  )}
+                  <span className="min-w-0 flex-1 break-words text-muted-foreground">
+                    {jobText(currentJob?.message ?? "") ||
+                      (busy ? t("images.preparing") : status)}
                   </span>
-                  <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
-                    {selected
-                      ? `${selected.width} × ${selected.height}`
-                      : `${draft.width} × ${draft.height}`}
-                  </span>
-                  {selected && (
-                    <div className="ms-auto flex items-center gap-1.5">
-                      <SegmentedControl
-                        ariaLabel={t("images.preview")}
-                        value={mode}
-                        onChange={setMode}
-                        options={(
-                          ["original", "enhanced", "compare"] as const
-                        ).map((value) => ({
-                          value,
-                          label: t(`images.${value}`),
-                        }))}
+                  {busy && (
+                    <span className="tabular-nums text-muted-foreground">
+                      {elapsed}s
+                    </span>
+                  )}
+                  {progress.total > 0 && busy && (
+                    <div className="flex w-full items-center gap-2">
+                      <progress
+                        className="h-1 w-full"
+                        max={progress.total}
+                        value={progress.done}
                       />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("images.zoom")}
-                        title={t("images.zoom")}
-                        onClick={(event) =>
-                          openViewer(
-                            [
-                              {
-                                src: displayed,
-                                originalSrc: selected.original_url,
-                                filename: `image-${selected.id.slice(0, 8)}.png`,
-                              },
-                            ],
-                            0,
-                            event.currentTarget,
-                          )
-                        }
-                      >
-                        <Expand />
-                      </Button>
-                      <Button
-                        asChild
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("images.download")}
-                        title={t("images.download")}
-                      >
-                        <a
-                          href={`${mode === "original" ? selected.original_url : selected.image_url}${mode === "original" ? "&" : "?"}download=true`}
-                          download
-                        >
-                          <Download />
-                        </a>
-                      </Button>
+                      <span className="shrink-0 tabular-nums text-muted-foreground">
+                        {progress.done}/{progress.total}
+                      </span>
                     </div>
                   )}
                 </div>
+              )}
 
-                {(busy || installing || status) && (
+              {selected ? (
+                <>
                   <div
-                    className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border/60 bg-secondary/20 px-3.5 py-2 text-[11.5px]"
-                    role="status"
-                    aria-live="polite"
+                    className="relative mx-auto w-full bg-secondary/20"
+                    style={{
+                      aspectRatio: `${selected.width}/${selected.height}`,
+                      maxHeight: "min(58dvh, 680px)",
+                    }}
                   >
-                    {(busy || installing) && (
-                      <Loader2 className="size-3.5 animate-spin text-primary" />
-                    )}
-                    <span className="min-w-0 flex-1 break-words text-muted-foreground">
-                      {jobText(currentJob?.message ?? "") ||
-                        (busy ? t("images.preparing") : status)}
-                    </span>
-                    {busy && (
-                      <span className="tabular-nums text-muted-foreground">
-                        {elapsed}s
-                      </span>
-                    )}
-                    {progress.total > 0 && busy && (
-                      <div className="flex w-full items-center gap-2">
-                        <progress
-                          className="h-1 w-full"
-                          max={progress.total}
-                          value={progress.done}
-                        />
-                        <span className="shrink-0 tabular-nums text-muted-foreground">
-                          {progress.done}/{progress.total}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {selected ? (
-                  <>
-                    <div
-                      className="relative mx-auto w-full bg-secondary/20"
-                      style={{
-                        aspectRatio: `${selected.width}/${selected.height}`,
-                        maxHeight: "min(58dvh, 680px)",
-                      }}
-                    >
-                      <StudioImage
-                        src={displayed}
-                        alt={selected.prompt}
-                        className="h-full w-full object-contain"
-                        style={{ maxHeight: "min(58dvh, 680px)" }}
-                      />
-                      {mode === "compare" && (
-                        <div
-                          className="pointer-events-none absolute inset-0"
-                          style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
-                        >
-                          <StudioImage
-                            src={selected.original_url}
-                            alt=""
-                            className="h-full w-full object-contain"
-                          />
-                        </div>
-                      )}
-                      {mode === "compare" && (
-                        <div
-                          aria-hidden
-                          className="pointer-events-none absolute inset-y-0 w-px bg-white/80 shadow-[0_0_0_1px_#0003]"
-                          style={{ left: `${split}%` }}
-                        />
-                      )}
-                    </div>
+                    <StudioImage
+                      src={displayed}
+                      alt={selected.prompt}
+                      className="h-full w-full object-contain"
+                      style={{ maxHeight: "min(58dvh, 680px)" }}
+                    />
                     {mode === "compare" && (
-                      <div dir="ltr" className="space-y-1 px-3.5 py-2.5">
-                        <input
-                          className="image-compare-slider"
-                          style={
-                            {
-                              "--compare-position": `${split}%`,
-                            } as CSSProperties
-                          }
-                          type="range"
-                          min={0}
-                          max={100}
-                          value={split}
-                          aria-label={t("images.compare")}
-                          onChange={(event) =>
-                            setSplit(Number(event.target.value))
-                          }
+                      <div
+                        className="pointer-events-none absolute inset-0"
+                        style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
+                      >
+                        <StudioImage
+                          src={selected.original_url}
+                          alt=""
+                          className="h-full w-full object-contain"
                         />
-                        <div className="flex justify-between text-[11px] text-muted-foreground">
-                          <span>{t("images.original")}</span>
-                          <span>{t("images.enhanced")}</span>
-                        </div>
                       </div>
                     )}
-                    <div className="flex flex-wrap items-center gap-2 border-t border-border/60 px-3.5 py-2.5">
-                      <details className="group/result min-w-0 flex-1">
-                        <summary className="flex cursor-pointer list-none items-center gap-2 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
-                          <span className="flex-1 truncate">
-                            {t("images.details")}
-                          </span>
-                          <span className="tabular-nums">
-                            {Math.round(selected.elapsed_seconds)}s
-                          </span>
-                          <ChevronDown className="size-3.5 transition-transform group-open/result:rotate-180" />
-                        </summary>
-                        <p className="my-2.5 whitespace-pre-wrap break-words text-[11.5px] leading-relaxed text-muted-foreground">
-                          {selected.prompt}
-                        </p>
-                        <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] text-muted-foreground sm:grid-cols-4">
-                          <div>
-                            <dt>{t("images.model")}</dt>
-                            <dd className="truncate text-foreground">
-                              {config?.models.find(
-                                (m) => m.id === selected.model,
-                              )?.title || selected.model}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt>{t("images.seed")}</dt>
-                            <dd className="text-foreground">{selected.seed}</dd>
-                          </div>
-                          <div>
-                            <dt>{t("images.dimensions")}</dt>
-                            <dd>
-                              {selected.parameters.width} ×{" "}
-                              {selected.parameters.height} → {selected.width} ×{" "}
-                              {selected.height}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt>{t("images.steps")}</dt>
-                            <dd>
-                              {selected.parameters.steps} ·{" "}
-                              {selected.parameters.upscaler}
-                            </dd>
-                          </div>
-                        </dl>
-                      </details>
-                      <div className="flex items-center gap-1.5">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          disabled={!canStart(inputFor(selected))}
-                          onClick={() => void start(inputFor(selected))}
-                          title={t("images.rerun")}
-                        >
-                          <RotateCcw className="size-3.5" />
-                          <span className="hidden sm:inline">
-                            {t("images.rerun")}
-                          </span>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          disabled={!canStart(inputFor(selected, true))}
-                          onClick={() => void start(inputFor(selected, true))}
-                          title={t("images.variation")}
-                        >
-                          <Shuffle className="size-3.5" />
-                          <span className="hidden sm:inline">
-                            {t("images.variation")}
-                          </span>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          disabled={busy || installing || deleting}
-                          onClick={() => void deleteSelected()}
-                          title={t("images.deleteGeneration")}
-                        >
-                          <Trash2 className="size-3.5" />
-                          <span className="sr-only">
-                            {t("images.deleteGeneration")}
-                          </span>
-                        </Button>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="flex min-h-[min(44dvh,360px)] flex-col items-center justify-center gap-4 bg-secondary/10 px-5 py-12 text-center">
-                    <div className="flex size-14 items-center justify-center rounded-2xl bg-secondary text-muted-foreground">
-                      {busy ? (
-                        <Loader2 className="size-6 animate-spin" />
-                      ) : (
-                        <Sparkles className="size-6" strokeWidth={1.4} />
-                      )}
-                    </div>
-                    <div className="max-w-sm space-y-1.5">
-                      <h2 className="text-[15px] font-medium tracking-tight text-foreground">
-                        {t(
-                          busy
-                            ? "images.generatingTitle"
-                            : "images.canvasTitle",
-                        )}
-                      </h2>
-                      <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                        {t("images.emptyCanvas")}
-                      </p>
-                    </div>
-                    {!busy && (
-                      <div className="flex flex-wrap items-center justify-center gap-1.5">
-                        <span className="text-[11px] text-muted-foreground">
-                          {t("images.tryPrompt")}
-                        </span>
-                        {["photo", "illustration", "design"].map((kind) => (
-                          <button
-                            key={kind}
-                            type="button"
-                            className="rounded-full border border-border/70 bg-background px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            onClick={() => {
-                              patch({ prompt: t(`images.example.${kind}`) });
-                              document.getElementById("studio-prompt")?.focus();
-                            }}
-                          >
-                            {t(`images.style.${kind}`)}
-                          </button>
-                        ))}
-                      </div>
+                    {mode === "compare" && (
+                      <div
+                        aria-hidden
+                        className="pointer-events-none absolute inset-y-0 w-px bg-white/80 shadow-[0_0_0_1px_#0003]"
+                        style={{ left: `${split}%` }}
+                      />
                     )}
                   </div>
-                )}
-              </section>
+                  {mode === "compare" && (
+                    <div dir="ltr" className="space-y-1 px-3.5 py-2.5">
+                      <input
+                        className="image-compare-slider"
+                        style={
+                          {
+                            "--compare-position": `${split}%`,
+                          } as CSSProperties
+                        }
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={split}
+                        aria-label={t("images.compare")}
+                        onChange={(event) =>
+                          setSplit(Number(event.target.value))
+                        }
+                      />
+                      <div className="flex justify-between text-[11px] text-muted-foreground">
+                        <span>{t("images.original")}</span>
+                        <span>{t("images.enhanced")}</span>
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 border-t border-border/60 px-3.5 py-2.5">
+                    <details className="group/result min-w-0 flex-1">
+                      <summary className="flex cursor-pointer list-none items-center gap-2 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+                        <span className="flex-1 truncate">
+                          {t("images.details")}
+                        </span>
+                        <span className="tabular-nums">
+                          {Math.round(selected.elapsed_seconds)}s
+                        </span>
+                        <ChevronDown className="size-3.5 transition-transform group-open/result:rotate-180" />
+                      </summary>
+                      <p className="my-2.5 whitespace-pre-wrap break-words text-[11.5px] leading-relaxed text-muted-foreground">
+                        {selected.prompt}
+                      </p>
+                      <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] text-muted-foreground sm:grid-cols-4">
+                        <div>
+                          <dt>{t("images.model")}</dt>
+                          <dd className="truncate text-foreground">
+                            {config?.models.find((m) => m.id === selected.model)
+                              ?.title || selected.model}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>{t("images.seed")}</dt>
+                          <dd className="text-foreground">{selected.seed}</dd>
+                        </div>
+                        <div>
+                          <dt>{t("images.dimensions")}</dt>
+                          <dd>
+                            {selected.parameters.width} ×{" "}
+                            {selected.parameters.height} → {selected.width} ×{" "}
+                            {selected.height}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>{t("images.steps")}</dt>
+                          <dd>
+                            {selected.parameters.steps} ·{" "}
+                            {selected.parameters.upscaler}
+                          </dd>
+                        </div>
+                      </dl>
+                    </details>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        disabled={!canStart(inputFor(selected))}
+                        onClick={() => void start(inputFor(selected))}
+                        title={t("images.rerun")}
+                      >
+                        <RotateCcw className="size-3.5" />
+                        <span className="hidden sm:inline">
+                          {t("images.rerun")}
+                        </span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        disabled={!canStart(inputFor(selected, true))}
+                        onClick={() => void start(inputFor(selected, true))}
+                        title={t("images.variation")}
+                      >
+                        <Shuffle className="size-3.5" />
+                        <span className="hidden sm:inline">
+                          {t("images.variation")}
+                        </span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        disabled={busy || installing || deleting}
+                        onClick={() => void deleteSelected()}
+                        title={t("images.deleteGeneration")}
+                      >
+                        <Trash2 className="size-3.5" />
+                        <span className="sr-only">
+                          {t("images.deleteGeneration")}
+                        </span>
+                      </Button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <StudioEmpty
+                  icon={busy ? Loader2 : Sparkles}
+                  spinning={busy}
+                  title={t(
+                    busy ? "images.generatingTitle" : "images.canvasTitle",
+                  )}
+                  hint={t("images.emptyCanvas")}
+                >
+                  {!busy && (
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                      <span className="text-[11px] text-muted-foreground">
+                        {t("images.tryPrompt")}
+                      </span>
+                      {["photo", "illustration", "design"].map((kind) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          className="rounded-full border border-border/70 bg-background px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          onClick={() => {
+                            patch({ prompt: t(`images.example.${kind}`) });
+                            document.getElementById("studio-prompt")?.focus();
+                          }}
+                        >
+                          {t(`images.style.${kind}`)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </StudioEmpty>
+              )}
+            </section>
 
-              <div className="xl:hidden">{recentImages}</div>
-            </div>
-            <aside className="hidden max-h-[75dvh] overflow-y-auto xl:block">
-              {recentImages}
-            </aside>
+            <div className="xl:hidden">{recentImages}</div>
           </div>
+          <aside className="hidden max-h-[75dvh] overflow-y-auto xl:block">
+            {recentImages}
+          </aside>
         </div>
-      </div>
+      </StudioScroll>
     </div>
   );
 }

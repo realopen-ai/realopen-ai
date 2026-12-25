@@ -13,6 +13,7 @@ import {
   FileText,
   FileUp,
   Loader2,
+  RefreshCw,
 } from "lucide-react";
 import {
   converterClient,
@@ -42,6 +43,15 @@ import { ConvertedResultCards } from "./ConvertedResultCards";
 import { ConverterBatchList } from "./ConverterBatchList";
 import { ConverterPresets } from "./ConverterPresets";
 import { Button } from "@/components/ui/button";
+import {
+  StudioCanvas,
+  StudioError,
+  studioPanelTitle,
+  StudioPreviewHeader,
+  StudioScroll,
+  StudioToolbar,
+  studioWideColumns,
+} from "./StudioFrame";
 import { useT } from "@/store/settingsStore";
 const field =
   "mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring";
@@ -277,32 +287,27 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
     }
   }
   return (
-    <div className="h-full min-h-0 overflow-y-auto">
-      <div className="mx-auto max-w-360 space-y-3 px-4 py-4 sm:px-6">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-[15px] font-medium">
-            {t("studio.convert.title")}
-          </h2>
-          <span className="ms-auto text-xs text-muted-foreground">
-            {t("studio.convert.local")}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={anyBusy || refreshing}
-            onClick={() => setRetry((value) => value + 1)}
-          >
-            {t("studio.refresh")}
-          </Button>
-        </div>
-        {error && (
-          <p
-            role="alert"
-            className="rounded-xl border border-danger/30 p-3 text-sm text-danger"
-          >
-            {error}
-          </p>
-        )}
+    <div className="flex h-full min-h-0 flex-col">
+      <StudioToolbar
+        aside={
+          <>
+            <span className="truncate">{t("studio.convert.local")}</span>
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={anyBusy || refreshing}
+              onClick={() => setRetry((value) => value + 1)}
+            >
+              <RefreshCw />
+              {t("studio.refresh")}
+            </Button>
+          </>
+        }
+      >
+        <h2 className={studioPanelTitle}>{t("studio.convert.title")}</h2>
+      </StudioToolbar>
+      <StudioScroll>
+        {error && <StudioError>{error}</StudioError>}
         {!config?.ready && (
           <section className="rounded-2xl border border-border/70 bg-card p-4 text-sm">
             <p>
@@ -393,8 +398,8 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
             </Button>
           </div>
         )}
-        <div className="grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-          <div className="space-y-4">
+        <div className={studioWideColumns}>
+          <div className="space-y-3">
             <section className="rounded-2xl border border-border/70 bg-card p-4">
               <input
                 ref={input}
@@ -884,15 +889,15 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
               </form>
             )}
           </div>
-          <section className="flex min-h-96 flex-col rounded-2xl border border-border/70 bg-card p-5">
-            <h3 className="text-sm font-medium">
-              {t(
+          <section className="overflow-hidden rounded-2xl border border-border/70 bg-card">
+            <StudioPreviewHeader
+              title={t(
                 jobs.length > 1
                   ? "studio.batch.results"
                   : "studio.convert.result",
               )}
-            </h3>
-            <div className="flex flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
+            />
+            <StudioCanvas className="gap-4">
               {showResultCards ? (
                 <ConvertedResultCards
                   jobs={jobs}
@@ -961,8 +966,11 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                 </>
               ) : (
                 <>
-                  <ArrowRightLeft className="size-10 text-muted-foreground" />
-                  <p className="max-w-sm text-sm text-muted-foreground">
+                  <ArrowRightLeft
+                    className="size-9 text-muted-foreground"
+                    strokeWidth={1.5}
+                  />
+                  <p className="max-w-sm text-[13px] leading-relaxed text-muted-foreground">
                     {t(
                       phase === "cancelled"
                         ? "studio.convert.cancelled"
@@ -971,13 +979,13 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   </p>
                 </>
               )}
-            </div>
-            <p className="text-center text-xs text-muted-foreground">
-              {t("studio.convert.expiry")}
-            </p>
+              <p className="text-xs text-muted-foreground">
+                {t("studio.convert.expiry")}
+              </p>
+            </StudioCanvas>
           </section>
         </div>
-      </div>
+      </StudioScroll>
     </div>
   );
 }
