@@ -154,3 +154,16 @@ def test_small_percentages_are_not_multiplied():
     kpis = [{"name": "Conversion", "target": "0,5 %", "actual": "0.8%", "unit": "percent"}]
     row = PATTERN_BUILDERS["kpi_report"]({"kpis": kpis})["sheets"][0]["tables"][0]["rows"][0]
     assert row[1:3] == [pytest.approx(0.005), pytest.approx(0.008)]
+
+
+# ── Project plan ──
+
+
+def test_a_task_at_100_percent_is_completed():
+    tasks = [
+        {"name": "A", "end_date": "2026-01-01", "progress": 100},
+        {"name": "B", "progress": 100, "status": "Blocked"},
+        {"name": "C", "progress": 50},
+    ]
+    plan = PATTERN_BUILDERS["project_plan"]({"tasks": tasks})["sheets"][0]["tables"][0]
+    assert [row[7] for row in plan["rows"][:3]] == ["Completed", "Blocked", None]

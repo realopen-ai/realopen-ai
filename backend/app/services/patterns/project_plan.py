@@ -204,6 +204,10 @@ def _normalize_task_entry(entry: Any) -> Optional[dict]:
         if not (0 < progress < 1 or (progress == 1 and done)):
             progress = min(max(progress, 0.0), 100.0) / 100.0
 
+    status = _normalize_status(_pick(entry, "status", "state"))
+    if status is None and progress == 1:
+        status = "Completed"  # or it would be counted as overdue
+
     owner = str(
         _pick(entry, "owner", "assigned_to", "assignee", "responsible", "who") or ""
     ).strip()
@@ -216,7 +220,7 @@ def _normalize_task_entry(entry: Any) -> Optional[dict]:
             _pick(entry, "end_date", "end", "due_date", "finish", "target")
         ),
         "progress": progress,
-        "status": _normalize_status(_pick(entry, "status", "state")),
+        "status": status,
         "milestone": _truthy(
             _pick(entry, "milestone", "is_milestone", "milestone_flag")
         ),
