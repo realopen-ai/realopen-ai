@@ -292,7 +292,7 @@ def test_external_services_skip_linux_service_packages(tmp_path, monkeypatch):
     monkeypatch.setattr(installer, "node", lambda: None)
     installer.system()
     assert "ffmpeg" in packages
-    assert "tesseract-ocr-eng" in packages
+    assert {f"tesseract-ocr-{name}" for name in ("eng", "fra", "ara")} <= set(packages)
     assert not any(
         name.startswith(("postgresql", "redis", "valkey", "ollama"))
         for name in packages
