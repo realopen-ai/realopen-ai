@@ -43,6 +43,7 @@ from app.services.artifacts.pptx_render import (
     ThemeSpec,
     _blend,
     _builtin_theme_catalog,
+    _continued,
     _hex,
     _is_dark,
     _luminance,
@@ -660,6 +661,7 @@ def _build_pptx(
     slides: list[Slide], theme: ThemeSpec, topic: str, output_path: Path
 ) -> None:
     """Build the .pptx: render → save → safe post-process → verify."""
+    slides = _continued(slides)
     _render_deck(slides, theme, topic, output_path)
 
     try:

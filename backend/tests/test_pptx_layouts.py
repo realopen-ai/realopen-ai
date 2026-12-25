@@ -406,3 +406,30 @@ def test_formulas_on_their_own_lines_are_text(formula):
     assert slide.bullets == ["One", "xᵢ = 100", "Two"]
     (code,) = _parse_slides(f"# A\n```\n{formula}\n[^1]: x\n```")
     assert code.code == [f"{formula}\n[^1]: x"]
+
+
+def test_lists_and_tables_too_long_for_a_slide_go_on_to_the_next(tmp_path):
+    items = "".join(f"- Point number {n} with some words\n" for n in range(41))
+    rows = "".join(f"| Row {n} | {n} |\n" for n in range(41))
+    deck = draw(
+        tmp_path,
+        f"{COVER}# List\nIntro.\n{items}\n> Say this\n---\n"
+        f"# Table\n| Name | Value |\n|---|---|\n{rows}",
+    )
+    slides = list(deck.slides)
+    assert [texts(slide).split("\n")[0] for slide in slides[1:]] == ["List"] * 2 + ["Table"] * 2
+    shown = "\n".join(texts(slide) for slide in slides).split("\n")
+    assert [line for line in shown if line.startswith("Point")] == [
+        f"Point number {n} with some words" for n in range(41)
+    ]
+    assert [line for line in shown if line.startswith("Row")] == [f"Row {n}" for n in range(41)]
+    assert [slide.has_notes_slide for slide in slides[1:3]] == [True, False]
+    for slide in slides[3:]:
+        for table in (shape for shape in slide.shapes if shape.has_table):
+            assert table.table.cell(0, 0).text == "Name"
+            assert table.top + sum(row.height for row in table.table.rows) <= Inches(6.6)
+
+
+def test_a_list_that_fits_stays_on_one_slide(tmp_path):
+    items = "".join(f"- Point {n}\n" for n in range(24))
+    assert len(draw(tmp_path, f"{COVER}# List\n{items}").slides) == 2
