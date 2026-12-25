@@ -78,7 +78,7 @@ async def test_words_still_find_passages_without_a_vector_match(mock_db, embeddi
         [found] = await rag.search_documents(mock_db, "What is the rent in the lease?")
     assert (found.document_filename, found.page_number, found.text) == ("lease.pdf", 2, "Rent: 950")
     params = mock_db.execute.call_args_list[-1].args[0].compile().params
-    assert "'rent'" in params["q"] and "'the'" not in params["q"] and "'in'" not in params["q"]
+    assert (params["words"], params["list"]) == ("'lease' | 'rent' | 'what'", "lease rent what")
 
 
 @pytest.mark.asyncio
@@ -390,3 +390,18 @@ async def test_the_index_is_told_to_look_on_before_the_search(mock_db, index_set
     assert "'hnsw.ef_search', '200', true" in wide
     assert "'hnsw.iterative_scan', 'strict_order', true" in further
     assert "extversion" in further  # older versions refuse the setting
+
+
+@pytest.mark.asyncio
+async def test_the_right_words_win_over_a_slightly_closer_vector(mock_db):
+    """The vectors of one book are all alike; a rare word is a clear sign."""
+    near = _make_row(distance=0.30, filename="near.pdf")
+    named = _make_row(distance=0.34, filename="named.pdf")
+    far = _make_row(distance=0.45, filename="far.pdf")
+    vectors = MagicMock()
+    vectors.all.return_value = [near, named, far]
+    words = [(named.id, named.document_id, *[None] * 7, 5.0)]
+    mock_db.execute.side_effect = [vectors, words]
+    with patch("app.services.retrieval.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
+        found = await rag.search_documents(mock_db, "amiodarone")
+    assert [source.document_filename for source in found] == ["named.pdf", "near.pdf", "far.pdf"]

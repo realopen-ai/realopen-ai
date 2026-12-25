@@ -83,6 +83,7 @@ from app.services.chat.session_search import excerpt
 from app.services.memory.store import _CONTENT_STOPWORDS
 from app.services.retrieval.chunking import split_page
 from app.services.retrieval.embeddings import get_embedding, get_embeddings
+from app.services.retrieval.words import RANKED, stems
 from app.services.inference import model_prefs
 from app.services.inference import providers
 from app.prompts import get_prompt
@@ -1719,24 +1720,20 @@ async def search_documents(
             _log("vector search query failed: %s", e)
             return []
 
-    # ── Step 2: BM25 keyword search — catch keyword-only matches ────────
-    # Previously BM25 was only scored on the vector candidates, so a chunk
-    # with great keyword overlap but mediocre vector similarity never got
-    # a chance. Now we run a separate tsvector query to fetch keyword-only
-    # candidates and merge them with the vector candidates.
+    # ── Step 2: search by words ─────────────────────────────────────────
+    # Finds the passages that say it in the same words, which the vectors often
+    # miss: names, codes, and languages the embedding model knows less well.
     bm25_scores: Dict[str, float] = {}
-    keyword_only_rows: Dict[str, Any] = {}  # chunk_id_str -> row-like dict
+    keyword_only_rows: Dict[str, Any] = {}  # chunk_id_str -> row
 
     try:
-        # Build a tsquery from query tokens — OR them so any match contributes.
-        tokens = _search_words(query)
-        if tokens:
-            tsquery = " | ".join(f"'{t}'" for t in tokens)
-            # Fetch keyword matches that AREN'T already in the vector set
-            # (those we already have). We also get their text + metadata
-            # so we can include them as candidates.
-            scope_clause = ""
-            params = {"q": tsquery, "lim": fetch_k}
+        wanted = sorted(set(stems(" ".join(_search_words(query)))))
+        if wanted:
+            params: Dict[str, Any] = {
+                "words": " | ".join(f"'{word}'" for word in wanted),
+                "list": " ".join(wanted),
+                "lim": fetch_k,
+            }
             if document_ids is not None:
                 scope_clause = "AND d.id = ANY(CAST(:document_ids AS uuid[]))"
                 params["document_ids"] = [str(identifier) for identifier in document_ids]
@@ -1748,45 +1745,14 @@ async def search_documents(
                 params["cid"] = str(conversation_id)
             else:
                 scope_clause = "AND d.scope = 'public'"
-
-            kw_sql = text(f"""
-                SELECT dc.id, dc.document_id, dc.text, dc.page_number,
-                       dc.line_start, dc.line_end, dc.chunk_type, dc.image_path,
-                       d.filename AS doc_filename,
-                       ts_rank_cd(dc.search_vector, to_tsquery('simple', :q)) AS rank
-                FROM document_chunks dc
-                JOIN documents d ON d.id = dc.document_id
-                WHERE dc.search_vector @@ to_tsquery('simple', :q)
-                  AND d.digestion_status = 'ready'
-                  {scope_clause}
-                ORDER BY rank DESC
-                LIMIT :lim
-            """).bindparams(**params)
-            kw_result = await db.execute(kw_sql)
-            for row in kw_result:
-                cid_str = str(row[0])
-                bm25_scores[cid_str] = float(row[9] or 0.0)
-                # If this chunk isn't in the vector results, add it as a
-                # keyword-only candidate (with distance=None so vec_sim=0).
-                if cid_str not in {str(r.id) for r in vector_rows}:
-                    keyword_only_rows[cid_str] = row
-
-            # Also score the vector candidates that match keywords
-            existing_ids = {str(r.id) for r in vector_rows}
-            if existing_ids:
-                id_list = ",".join(f"'{cid}'" for cid in existing_ids)
-                rank_sql = text(f"""
-                    SELECT id,
-                           ts_rank_cd(search_vector, to_tsquery('simple', :q)) AS rank
-                    FROM document_chunks
-                    WHERE search_vector @@ to_tsquery('simple', :q)
-                      AND id IN ({id_list})
-                """).bindparams(q=tsquery)
-                rank_result = await db.execute(rank_sql)
-                for row in rank_result:
-                    bm25_scores[str(row[0])] = float(row[1] or 0.0)
+            statement = text(RANKED.format(scope=scope_clause)).bindparams(**params)
+            in_vectors = {str(r.id) for r in vector_rows}
+            for row in await db.execute(statement):
+                bm25_scores[str(row[0])] = float(row[9] or 0.0)
+                if str(row[0]) not in in_vectors:
+                    keyword_only_rows[str(row[0])] = row
     except Exception as e:
-        _log("BM25 query failed, using vector-only: %s", e)
+        _log("search by words failed, using vectors only: %s", e)
         bm25_scores = {}
 
     # ── Step 3: merge vector + keyword-only candidates ──────────────────
@@ -1802,6 +1768,13 @@ async def search_documents(
     if max_bm25 <= 0:
         max_bm25 = 6.0  # default normalizer (matches memory system)
 
+    # Similarities lie close together, 0.6 to 0.75 for a whole book: what counts
+    # is the place between the least and the most similar candidate.
+    similarities = [1.0 - r.distance for r in vector_rows if r.distance is not None]
+    highest = max(similarities, default=1.0)
+    lowest = min(similarities) if len(similarities) >= fetch_k else cutoff
+    spread = max(highest - lowest, 0.05)
+
     # Vector candidates
     for r in vector_rows:
         vec_sim = 1.0 - (1.0 if r.distance is None else r.distance)
@@ -1809,23 +1782,23 @@ async def search_documents(
             continue  # below cutoff AND no keyword match — skip
         bm25_raw = bm25_scores.get(str(r.id), 0.0)
         bm25_norm = min(bm25_raw / max_bm25, 1.0)
-        score = w_vec * vec_sim + w_bm25 * bm25_norm
-        all_candidates.append((score, vec_sim, bm25_norm, r))
+        closeness = min(max((vec_sim - lowest) / spread, 0.0), 1.0)
+        place = w_vec * closeness + w_bm25 * bm25_norm
+        all_candidates.append((place, vec_sim, bm25_norm, r))
 
     # Keyword-only candidates (not in vector results)
     for cid_str, row in keyword_only_rows.items():
         bm25_raw = bm25_scores.get(cid_str, 0.0)
         bm25_norm = min(bm25_raw / max_bm25, 1.0)
         vec_sim = 0.0  # no vector match
-        score = w_bm25 * bm25_norm  # keyword-only score
-        all_candidates.append((score, vec_sim, bm25_norm, row))
+        all_candidates.append((w_bm25 * bm25_norm, vec_sim, bm25_norm, row))
 
     all_candidates.sort(key=lambda x: x[0], reverse=True)
 
     # ── Step 4: per-doc selection ───────────────────────────────────────
     per_doc_count: Dict[str, int] = {}
     final: List[RetrievedSource] = []
-    for score, vec_sim, bm25_norm, r in all_candidates:
+    for _, vec_sim, bm25_norm, r in all_candidates:
         doc_id_str = str(r.document_id)
         if per_doc_count.get(doc_id_str, 0) >= k_per_doc:
             continue
@@ -1840,7 +1813,8 @@ async def search_documents(
                 line_start=r.line_start,
                 line_end=r.line_end,
                 chunk_type=r.chunk_type,
-                score=round(score, 4),
+                # Shown to the user, so not relative to the other candidates.
+                score=round(w_vec * vec_sim + w_bm25 * bm25_norm, 4),
                 vector_sim=round(vec_sim, 4),
                 bm25_score=round(bm25_norm, 4),
                 image_path=r.image_path,

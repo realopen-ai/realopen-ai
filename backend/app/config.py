@@ -711,8 +711,8 @@ class Settings(BaseSettings):
     RAG_SIMILARITY_CUTOFF: float = 0.20
     # Hybrid retrieval weights (vector + BM25). Recency is irrelevant for
     # documents so it's omitted (unlike the memory system).
-    RAG_RETRIEVAL_VECTOR_WEIGHT: float = 0.65
-    RAG_RETRIEVAL_BM25_WEIGHT: float = 0.35
+    RAG_RETRIEVAL_VECTOR_WEIGHT: float = 0.5
+    RAG_RETRIEVAL_BM25_WEIGHT: float = 0.5
 
     # Max image size (pixels per side) sent to the vision model. Larger
     # images are downscaled to keep vision-LLM latency reasonable.

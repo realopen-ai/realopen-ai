@@ -15,11 +15,14 @@ DATABASE_URL pointing at a SQLite file (from a sibling project) that
 asyncpg can't parse.
 """
 
+import sqlite3
 import os
 import sys
 from pathlib import Path
 
 import pytest
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 
 # Force a placeholder DATABASE_URL so create_async_engine doesn't blow up
 # at import time. The tests that need a real DB session mock
@@ -74,3 +77,10 @@ def excel_calculation():
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(excel_recalc, "convert_legacy_document", unavailable)
         yield real
+
+
+@event.listens_for(Engine, "connect")
+def _word_stems_in_sqlite(connection, record):
+    """Passages are saved with a PostgreSQL function that SQLite does not have."""
+    if isinstance(connection, sqlite3.Connection):
+        connection.create_function("to_tsvector", 2, lambda config, words: words)
