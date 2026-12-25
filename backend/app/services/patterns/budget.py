@@ -16,7 +16,7 @@ from app.services.patterns.utils import (
     MONEY_FMT,
     _currency_fmt,
     _pick,
-    to_number,
+    to_amount,
 )
 
 # Registry key — must match the pattern stanza in
@@ -57,12 +57,12 @@ def _coerce_budget_lines(
     for entry in raw[:MAX_BUDGET_LINES]:
         if isinstance(entry, dict):
             label = _pick(entry, *label_keys)
-            amount = to_number(
+            amount = to_amount(
                 _pick(entry, "amount", "value", "monthly_amount", "planned")
             )
         elif isinstance(entry, list) and len(entry) >= 2:
             label = entry[0]
-            amount = to_number(entry[1])
+            amount = to_amount(entry[1])
         else:
             continue
         if label is None or amount is None:

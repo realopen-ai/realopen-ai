@@ -49,7 +49,7 @@ from app.services.patterns.utils import (
     _currency_fmt,
     _pick,
     to_iso_date,
-    to_number,
+    to_amount,
 )
 
 # Registry key — must match the pattern stanza in
@@ -142,7 +142,7 @@ def _normalize_expense(entry: Any) -> Optional[dict]:
         description = _clean_text(
             _pick(entry, "description", "desc", "detail", "details", "item"), 200
         )
-        amount = to_number(_pick(entry, "amount", "value", "cost", "price", "total"))
+        amount = to_amount(_pick(entry, "amount", "value", "cost", "price", "total"))
         paid_by = _pick(
             entry, "paid_by", "payer", "paid_with", "payment_method", "paid"
         )
@@ -154,11 +154,11 @@ def _normalize_expense(entry: Any) -> Optional[dict]:
         if len(entry) >= 4:
             category = _clean_text(entry[1], 80)
             description = _clean_text(entry[2], 200)
-            amount = to_number(entry[3])
+            amount = to_amount(entry[3])
         else:
             category = ""
             description = _clean_text(entry[1], 200)
-            amount = to_number(entry[2])
+            amount = to_amount(entry[2])
         paid_by = None
         billable = None
         receipt = None

@@ -15,6 +15,7 @@ every pattern (current and future) can rely on it.
 
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 from datetime import date, timedelta
@@ -87,6 +88,8 @@ _NUMBER_RE = re.compile(r"-?\d+(?:[.,'’]\d+|\s\d{3}(?!\d))*|-?[.,]\d+")
 _THOUSAND_RE = re.compile(r"\s*k(?![a-z])", re.IGNORECASE)
 _MILLION_RE = re.compile(r"\s*(?:M(?![A-Za-z])|(?i:millions?|mn)(?![A-Za-z])|مليون|ملايين)")
 _BILLION_RE = re.compile(r"\s*(?:(?i:billions?|bn|milliards?)(?![A-Za-z])|مليار)")
+# "4 x 90", "90€ × 4", "4 @ 90", but not the x of a word.
+_TIMES_RE = re.compile(r"(?<![^\W\d_])[x×*@](?![^\W\d_])", re.IGNORECASE)
 _ISO_DATE_RE = re.compile(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:T[\d:.Z+-]*)?$")
 _NUMERIC_DATE_RE = re.compile(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$")
 _NAMED_DATE_RE = re.compile(
@@ -165,6 +168,21 @@ def to_number(value: Any) -> Optional[float]:
             number = -number
         return number
     return None
+
+
+def to_amount(value: Any) -> Optional[float]:
+    """A total sum of money, also written as a multiplication: "4 nights x 90 €" is 360.
+
+    For totals only: in a unit price, a count or "3 x 10" repetitions the parts
+    mean something else.
+    """
+    number = to_number(value)
+    if number is not None or not isinstance(value, str) or "%" in value.translate(_DIGITS):
+        return number
+    parts = [to_number(part) for part in _TIMES_RE.split(value)]
+    if len(parts) < 2 or None in parts:
+        return None
+    return round(math.prod(parts), 2)
 
 
 def to_rate(value: Any) -> Optional[float]:

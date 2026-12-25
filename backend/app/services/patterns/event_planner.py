@@ -37,6 +37,7 @@ from app.services.patterns.utils import (
     _currency_fmt,
     _pick,
     to_iso_date,
+    to_amount,
     to_number,
 )
 
@@ -160,8 +161,8 @@ def _normalize_vendor(entry: Any) -> Optional[dict]:
     category = _clean_text(_pick(entry, "category", "type", "service"), 60)
     if not name and not category:
         return None
-    cost = to_number(_pick(entry, "cost", "price", "amount", "total"))
-    deposit = to_number(_pick(entry, "deposit_paid", "deposit", "paid", "paid_amount"))
+    cost = to_amount(_pick(entry, "cost", "price", "amount", "total"))
+    deposit = to_amount(_pick(entry, "deposit_paid", "deposit", "paid", "paid_amount"))
     status = _clean_text(_pick(entry, "status", "state"), 40)
     return {
         "name": name or category,  # row identity: name, else its category
@@ -234,7 +235,7 @@ def coerce_event_planner_params(params: dict) -> dict:
     guest_count = _to_count(
         _pick(params, "guest_count", "attendees", "headcount", "invitees")
     )
-    budget_total = to_number(_pick(params, "budget_total", "budget", "total_budget"))
+    budget_total = to_amount(_pick(params, "budget_total", "budget", "total_budget"))
     if budget_total is not None:
         budget_total = max(0.0, budget_total)
 
