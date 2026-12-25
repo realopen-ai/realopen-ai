@@ -1,5 +1,10 @@
 """Other websites open in the browser must not control the app."""
 
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
@@ -127,3 +132,30 @@ def test_a_website_that_points_its_name_here_gets_nothing(client, headers):
     with pytest.raises(WebSocketDisconnect), client.websocket_connect("/terminal", headers=page):
         pass
     assert client.done == []
+
+
+def test_the_host_runtime_is_protected(tmp_path):
+    """In a process of its own: importing it prepares the voice engines."""
+    script = Path(__file__).resolve().parents[2] / "scripts/host-runtime-server.py"
+    check = f"""
+import runpy, sys
+sys.path.insert(0, {str(script.parent)!r})
+app = runpy.run_path({str(script)!r}, run_name="host_runtime")["app"]
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+client = TestClient(app, base_url="http://host.docker.internal:8766")
+evil = {{"origin": "https://evil.example"}}
+assert client.get("/health").status_code == 200
+assert client.post("/v1/sandboxes/status", json={{}}).status_code == 422
+assert client.post("/v1/sandboxes/status", json={{}}, headers=evil).status_code == 403
+try:
+    with client.websocket_connect("/v1/sandboxes/any/terminal", headers=evil):
+        print("OPENED")
+except WebSocketDisconnect:
+    print("REFUSED")
+"""
+    env = {**os.environ, "REALOPEN_DATA_DIR": str(tmp_path)}
+    result = subprocess.run(
+        [sys.executable, "-c", check], env=env, capture_output=True, text=True, timeout=60
+    )
+    assert result.stdout.split()[-1:] == ["REFUSED"], result.stderr[-2000:]

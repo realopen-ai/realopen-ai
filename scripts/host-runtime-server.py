@@ -35,6 +35,7 @@ import httpx  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
 from app.config import settings  # noqa: E402
+from app.core.same_site import SameSiteMiddleware  # noqa: E402
 from app.voice.asr import create_asr_engine  # noqa: E402
 from app.voice.tts import create_tts_engine  # noqa: E402
 from app.voice.hf_cache import online_hub  # noqa: E402
@@ -82,6 +83,9 @@ async def lifespan(_app: FastAPI):
 
 model_jobs = ModelJobs()
 app = FastAPI(title="RealOpen Host Runtime", lifespan=lifespan)
+# Only the backend calls this server, but every website open in the browser can
+# reach it as well, and could open a sandbox terminal.
+app.add_middleware(SameSiteMiddleware)
 app.include_router(model_host_router(model_jobs))
 app.include_router(diffusion_router)
 app.include_router(video_router)
