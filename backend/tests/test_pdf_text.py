@@ -231,3 +231,30 @@ def test_only_one_page_is_kept_in_memory(monkeypatch):
     pages = pdf_pages(_pdf(None, *(f"<p>Page {number}</p>" for number in range(6))))
     assert pages == [f"Page {number}" for number in range(6)]
     assert most <= 2
+
+
+def test_a_long_file_is_opened_again_without_losing_a_page(monkeypatch):
+    """Both readers keep all they have read, gigabytes for a scanned book."""
+    import pdfplumber
+
+
+    with pymupdf.open() as pdf:
+        for number in range(7):
+            page = pdf.new_page()
+            for row in range(3):
+                for column in range(2):
+                    cell = pymupdf.Rect(0, 0, 100, 30) + (
+                        50 + 100 * column, 50 + 30 * row, 50 + 100 * column, 50 + 30 * row
+                    )
+                    page.draw_rect(cell)
+                    page.insert_text(cell.tl + (5, 20), f"p{number}r{row}c{column}")
+        data = pdf.tobytes()
+    whole = pdf_text.pdf_pages(data)
+    assert [f"p{number}r2c1" in text for number, text in enumerate(whole)] == [True] * 7
+
+    opened = []
+    open_file = pdfplumber.open
+    monkeypatch.setattr(pdfplumber, "open", lambda file: opened.append(1) or open_file(file))
+    monkeypatch.setattr(pdf_text, "_PAGES_AT_ONCE", 3)
+    assert pdf_text.pdf_pages(data) == whole
+    assert len(opened) == 3

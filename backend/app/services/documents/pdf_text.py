@@ -25,6 +25,8 @@ _ALEFS = "اأإآٱ"
 _MAX_CELL = 600
 # How many letters of a page are looked at to know which way its text runs.
 _ANGLE_SAMPLES = 400
+# How many pages are read before the file is opened again, to free memory.
+_PAGES_AT_ONCE = 25
 
 
 @dataclass
@@ -250,16 +252,22 @@ def _find_tables(plumber_page: Any) -> List[_Table]:
     ]
 
 
-def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
-    """The text of each page, or of the first *limit*. A page that cannot be read is empty."""
+def _open_for_tables(buf: bytes) -> Any:
     import pdfplumber
-    import pypdfium2
 
     try:
-        plumber = pdfplumber.open(io.BytesIO(buf))
+        return pdfplumber.open(io.BytesIO(buf))
     except Exception as error:
         logger.warning("PDF tables could not be read: %s", error)
-        plumber = None
+        return None
+
+
+def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
+    """The text of each page, or of the first *limit*. A page that cannot be read is empty."""
+    import pypdfium2
+
+    plumber = _open_for_tables(buf)
+    searched = 0  # pages searched for tables since the file was opened
     document = None
     pages: List[str] = []
     try:
@@ -270,6 +278,15 @@ def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
         # take more memory than a small computer has.
         for number in range(count):
             chars, drawn = [], False
+            # Both readers keep what they have read until the file is closed: a
+            # scanned book of 1,000 pages would take gigabytes.
+            if number and number % _PAGES_AT_ONCE == 0:
+                with _PDFIUM_LOCK:
+                    document.close()
+                    document = pypdfium2.PdfDocument(buf)
+            if plumber is not None and searched == _PAGES_AT_ONCE:
+                plumber.close()
+                plumber, searched = _open_for_tables(buf), 0
             with _PDFIUM_LOCK:
                 try:
                     page = _with_form_values(document, number)
@@ -283,6 +300,7 @@ def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
             tables: List[_Table] = []
             # Looking for tables is by far the slowest step.
             if plumber is not None and chars and drawn:
+                searched += 1
                 try:
                     plumber_page = plumber.pages[number]
                     tables = _find_tables(plumber_page)
