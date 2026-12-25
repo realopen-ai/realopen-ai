@@ -405,9 +405,11 @@ async def lifespan(app: FastAPI):
             await search_monitor
         with suppress(asyncio.CancelledError):
             await sandbox_monitor
+        from app.services.chat import streams as chat_streams
         from app.services.video import jobs as video_jobs
         from app.services.media import studio_transcription
 
+        await chat_streams.shutdown()
         await studio_transcription.shutdown()
         await video_jobs.shutdown()
         await flush_traces()

@@ -54,4 +54,7 @@ EXPOSE 8000
 # LIVE voice sessions with 1011 "keepalive ping timeout". The voice
 # protocol has its own app-level ping (25 s) + a 600 s idle watchdog, so
 # the transport-level keepalive is effectively disabled (3600 s).
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1 --loop uvloop --http httptools --ws-ping-interval 3600 --ws-ping-timeout 3600"]
+#
+# --timeout-graceful-shutdown 3: Docker kills the app after 10 s. An open tab
+# must not use them up, or the answers being written would not be saved.
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1 --loop uvloop --http httptools --ws-ping-interval 3600 --ws-ping-timeout 3600 --timeout-graceful-shutdown 3"]
