@@ -165,7 +165,9 @@ async def test_invalid_citation_does_not_open_database_or_save(monkeypatch):
     factory = AsyncMock()
     monkeypatch.setattr(quiz_tool, "async_session_factory", factory)
     result = await quiz_tool.CreateQuizTool().execute(
-        title="Arrays", questions=[question(source_urls=[URL]).model_dump()]
+        title="Arrays",
+        questions=[question(source_urls=[URL]).model_dump()],
+        _evidence=[{"tool": "use_websearch", "metadata": {"url": URL}, "text": "Snippet"}],
     )
     assert not result.success
     assert result.failure_kind == "validation"
@@ -201,6 +203,49 @@ async def test_agent_tool_persists_citations_without_leaking_answers(
     with Session(database) as db:
         (quiz,) = db.scalars(select(Quiz)).all()
         assert quiz.questions[0]["source_urls"] == ([URL] if cited else [])
+
+
+@pytest.mark.asyncio
+async def test_links_from_memory_are_left_out_and_the_quiz_is_saved(database, monkeypatch):
+    @asynccontextmanager
+    async def factory():
+        with Session(database, expire_on_commit=False) as db:
+            yield AsyncAdapter(db)
+
+    monkeypatch.setattr(quiz_tool, "async_session_factory", factory)
+    result = await quiz_tool.CreateQuizTool().execute(
+        title="Arrays", questions=[
+            question(source_urls=[URL]).model_dump(),
+            question(prompt="What does ndim count?").model_dump(),
+        ]
+    )
+    assert result.success, result.output
+    output = json.loads(result.output)
+    assert output["grounding"]["sourced_questions"] == 0
+    assert "not opened: 1." in output["links_left_out"]
+    with Session(database) as db:
+        (quiz,) = db.scalars(select(Quiz)).all()
+        assert [item["source_urls"] for item in quiz.questions] == [[], []]
+
+
+OPTIONS = ["a equals b", "|a - b| ≤ atol + rtol * max(|a|, |b|)", "same mean", "np.max(a - b) < 0"]
+
+
+def _choice(prompt):
+    return Question(
+        type="multiple_choice", prompt=prompt, options=OPTIONS, correct_option=1, explanation="e"
+    )
+
+
+@pytest.mark.parametrize("label", ["{})", "{}.", "({})", "- {}) "])
+def test_options_repeated_under_a_question_with_code_are_removed(label):
+    stem = "What does np.allclose(a, b, rtol=1e-5) check?"
+    lines = [f"{label.format(letter)} {text}" for letter, text in zip("ABCD", OPTIONS)]
+    assert _choice("\n".join([stem, *lines])).prompt == stem
+    assert _choice("\n".join([stem, "", *lines, ""])).prompt == stem
+    # Another order could make the marked answer wrong.
+    with pytest.raises(ValidationError, match="labeled choice list"):
+        _choice("\n".join([stem, *reversed(lines)]))
 
 
 def test_web_citations_survive_edit_snapshot_reload_and_retry_without_spoilers(client):
