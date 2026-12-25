@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.db.models import AutomationFinding
+from app.services.web.fetch import requested_url
 
 _JSON_BLOCK = re.compile(r"```json\s*(.*?)```", re.IGNORECASE | re.DOTALL)
 _TRACKING = {"fbclid", "gclid", "msclkid", "mc_cid", "mc_eid"}
@@ -60,7 +61,7 @@ def verify_findings(builder):
     content = builder.get_text_content().strip()
     reports = _JSON_BLOCK.findall(content)
     report = FindingReport.model_validate_json(reports[-1] if reports else content)
-    fetched = set()
+    fetched = {}  # address asked for or reached -> address reached
     researched = False
     for block in builder.blocks:
         call = block.get("tool_call", {})
@@ -70,15 +71,18 @@ def verify_findings(builder):
             researched = True
         if call.get("type") == "webfetch" and isinstance(call.get("query"), str):
             try:
-                fetched.add(canonical_url(call["query"]))
+                reached = canonical_url(call["query"])
+                fetched[reached] = reached
+                if asked := requested_url(call.get("output") or ""):
+                    fetched.setdefault(canonical_url(asked), reached)
             except ValueError:
                 continue
     if not researched:
         raise ValueError("No successful web research was recorded.")
     verified = {}
     for finding in report.findings:
-        url = canonical_url(finding.url)
-        if url not in fetched:
+        url = fetched.get(canonical_url(finding.url))
+        if url is None:
             raise ValueError("A reported finding was not fetched successfully.")
         verified[url] = finding.model_copy(update={"url": url})
     return list(verified.values())

@@ -34,7 +34,7 @@ class FetchedPage:
     date: str = ""
 
     def render(self) -> str:
-        lines = [f"# {self.title}", "", f"Source: {self.url}"]
+        lines = [f"# {' '.join(self.title.split())}", "", f"Source: {self.url}"]
         if self.requested_url != self.url:
             lines.append(f"Requested URL: {self.requested_url}")
         if self.author:
@@ -43,6 +43,15 @@ class FetchedPage:
             lines.append(f"Page date (metadata): {self.date}")
         lines.extend([f"Extraction: {self.extractor}", "", self.content])
         return "\n".join(lines)
+
+
+_REQUESTED = re.compile(r"# [^\n]*\n\nSource: [^\n]+\nRequested URL: ([^\n]+)\n")
+
+
+def requested_url(rendered: str) -> str | None:
+    """The address asked for, when a page rendered by FetchedPage was redirected."""
+    match = _REQUESTED.match(rendered)
+    return match[1] if match else None
 
 
 def _language(element: Tag) -> str:
