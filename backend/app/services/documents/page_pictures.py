@@ -1,6 +1,7 @@
 """Finds the drawings and photos inside a scanned page, which is one large picture."""
 
 import io
+import threading
 from typing import NamedTuple
 
 import numpy as np
@@ -9,6 +10,8 @@ from PIL import Image
 _WIDTH = 1000  # pages are compared at this width, in pixels
 _CELL = 8
 _BLOCK = 40
+# A large page takes a lot of memory for a moment.
+_one_at_a_time = threading.Lock()
 
 
 class Area(NamedTuple):
@@ -85,9 +88,12 @@ def find_pictures(page: Image.Image, words: list[dict]) -> list[Area]:
     height = round(page.height * scale) // _CELL * _CELL
     if height < 5 * _BLOCK or page.height > 4 * page.width:
         return []
-    small = np.asarray(page.convert("RGB").resize((_WIDTH, height)), np.float32)
-    paper = _paper(small).repeat(_CELL, 0).repeat(_CELL, 1)
-    ink = np.abs(small - paper).max(2) > 45
+    small = np.asarray(page.convert("RGB").resize((_WIDTH, height)))
+    paper = np.clip(_paper(small), 0, 255).astype(np.int16)
+    ink = np.zeros((height, _WIDTH), bool)
+    for color in range(3):  # one at a time, to hold less in memory
+        light = paper[..., color].repeat(_CELL, 0).repeat(_CELL, 1)
+        ink |= np.abs(small[..., color] - light) > 45
     written = np.zeros(ink.shape, bool)
     for box, sure in {(tuple(word["box"]), word["confidence"] >= 30) for word in words}:
         if sure:
@@ -101,10 +107,10 @@ def find_pictures(page: Image.Image, words: list[dict]) -> list[Area]:
         return pixels.reshape(height // _CELL, _CELL, _WIDTH // _CELL, _CELL).mean((1, 3))
 
     text, drawn = share(written), share(ink & ~written) > 0.1
-    gray = small.mean(2)
+    gray = small.mean(2, dtype=np.float32)
     down = np.abs(np.diff(gray, axis=0, append=gray[-1:])) > 12
     across = np.abs(np.diff(gray, axis=1, append=gray[:, -1:])) > 12
-    steps = (down.astype(np.float32) + across) / 2
+    steps = (down.astype(np.uint8) + across) / np.float32(2)
     found = []
     for top, left, bottom, right in _groups(_grown(drawn)):
         top, left, bottom, right = top + 1, left + 1, bottom - 1, right - 1
@@ -135,10 +141,11 @@ def find_pictures(page: Image.Image, words: list[dict]) -> list[Area]:
 
 def cut_pictures(data: bytes, words: list[dict]) -> list[bytes]:
     """The drawings and photos of a scanned page, as JPEG files."""
-    with Image.open(io.BytesIO(data)) as page:
+    with _one_at_a_time, Image.open(io.BytesIO(data)) as page:
         page = page.convert("RGB")
+        areas = find_pictures(page, words)
     cut = []
-    for area in find_pictures(page, words):
+    for area in areas:
         # A little more than what was found: the labels of a drawing stand around it.
         box = (
             max(0, area.left - 0.015) * page.width,
