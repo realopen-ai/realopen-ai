@@ -253,7 +253,7 @@ export function AiTab({ onManageModels }: { onManageModels?: () => void }) {
           description={t("settings.ai.description")}
           actions={
             <Button
-              variant="link"
+              variant="outline"
               size="sm"
               onClick={() => {
                 onManageModels?.();
