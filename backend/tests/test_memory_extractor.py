@@ -910,9 +910,9 @@ async def test_audit_unknown_id_skipped(some_model, fake_llm):
     ]
     with patch.object(me, "async_session_factory", factory):
         result = await audit_memories()
-    # unknown id → not kept → memory deleted; small store → no unsafe refusal
-    assert result == {"before": 1, "after": 0}
-    assert db.deleted == [mem]
+    # An answer that keeps nothing it was given never empties the store
+    assert result == {"before": 1, "after": 1, "error": "unsafe_removal"}
+    assert db.deleted == []
 
 
 @pytest.mark.asyncio
@@ -923,9 +923,9 @@ async def test_audit_ignores_non_dict_items(some_model, fake_llm):
     fake_llm.queue = [FakeResponse(content='["just-a-string"]')]
     with patch.object(me, "async_session_factory", factory):
         result = await audit_memories()
-    # the string item is not a dict → ignored → both memories removed
-    assert result == {"before": 2, "after": 0}
-    assert set(db.deleted) == {keep, drop}
+    # the string item is not a dict → ignored → nothing kept → refused
+    assert result == {"before": 2, "after": 2, "error": "unsafe_removal"}
+    assert db.deleted == []
 
 
 @pytest.mark.asyncio

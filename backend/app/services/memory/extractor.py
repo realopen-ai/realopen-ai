@@ -20,7 +20,7 @@ Deduplication (3-tier, with content-aware vector guard):
      two unrelated short facts get high cosine similarity from shared
      boilerplate words ("the user", "is", "named").
   2. Exact case-insensitive text match → drop
-  3. Jaccard token similarity >= 0.6 → drop
+  3. The same words, with no new number, negation or detail → drop
 
 NOTE ON LLM OUTPUT CLEANING:
 - Small models often ignore the "return only JSON" instruction and wrap
@@ -63,7 +63,7 @@ from app.services.memory.store import (
     _increment_extractions_since_audit,
     _reset_extractions_since_audit,
     _set_audit_fingerprint,
-    get_text_similarity,
+    is_likely_duplicate,
 )
 from app.prompts import get_prompt
 
@@ -423,13 +423,10 @@ async def extract_and_store(
                 ):
                     continue
 
-                # Tier 3: Jaccard similarity
+                # Tier 3: the same words
                 is_dup = False
                 for m in existing_memories:
-                    if (
-                        get_text_similarity(fact_text, m.text or "")
-                        >= settings.MEMORY_DEDUP_TEXT_THRESHOLD
-                    ):
+                    if is_likely_duplicate(fact_text, m.text or "")[0]:
                         is_dup = True
                         break
                 if is_dup:
@@ -613,9 +610,9 @@ async def audit_memories() -> dict:
             after_count = len(final_ids)
 
             # Safety net against catastrophic over-deletion
-            if before_count >= 8 and after_count < before_count * 0.5:
+            if not after_count or (before_count >= 8 and after_count < before_count * 0.5):
                 print(
-                    "[memory-audit] would cut %d -> %d (>50%% removed) — refusing as unsafe",
+                    "[memory-audit] would cut %d -> %d — refusing as unsafe",
                     before_count,
                     after_count,
                 )

@@ -916,13 +916,13 @@ async def test_find_duplicates_exact_match_tier(no_embeddings):
 
 @pytest.mark.asyncio
 async def test_find_duplicates_jaccard_tier(no_embeddings):
-    dup = make_memory(text="User likes pizza with extra cheese")
+    dup = make_memory(text="User likes pizza with extra cheese and olives")
     db = FakeDB(select_results=[[dup]])
     with patch.object(
         memory_service, "get_embedding", new=AsyncMock(return_value=None)
     ):
         result = await MemoryManager().find_duplicates(
-            db, "User likes pizza with extra cheese and olives"
+            db, "The user likes pizza with extra cheese"
         )
     assert result == [dup]
 
