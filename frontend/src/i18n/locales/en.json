@@ -1487,7 +1487,7 @@
   "workspace.documents.retryIndex": "Retry indexing",
   "workspace.documents.reindexKept": "Re-indexing did not finish. The previous index is still in use. Check that the embedding model is available, then try again.",
   "workspace.documents.improving": "Searchable, improving…",
-  "workspace.documents.improvingDescription": "You can search it now. Its scanned pages are being read again for more accurate text.",
+  "workspace.documents.improvingDescription": "You can search it now. Its scanned pages or pictures are still being read in the background.",
   "workspace.documents.notSearchable": "Not searchable yet",
   "workspace.documents.notSearchableDescription": "The text is saved, but the embedding model did not answer, so search cannot find it. Check that the model is available, then re-index the document.",
   "workspace.documents.notIndexed": "Not indexed",

@@ -10,7 +10,8 @@ import time
 from pathlib import Path
 from app.services.documents import ocr
 from app.services.documents.file_check import DAMAGED, READ_AS, UnreadableFile, check_file
-from app.services.retrieval.rag import MAX_PICTURE_PAGES, extract_content_async
+from app.services.documents.pdf_images import each_page, shown_pictures
+from app.services.retrieval.rag import extract_content_async
 from app.services.artifacts.sources import sections_for
 import fitz
 
@@ -58,7 +59,7 @@ def _scanned_picture(pdf, page) -> bytes | None:
     """The scan as it is stored, when it shows the whole page and is upright."""
     shown = [
         image
-        for image in page.get_image_info(xrefs=True)
+        for image in shown_pictures(page, page.get_images(full=True))
         if abs(fitz.Rect(image["bbox"]) & page.rect) > 0.01 * abs(page.rect)
     ]
     if len(shown) != 1 or page.rotation or not shown[0]["xref"]:
@@ -132,23 +133,20 @@ async def extract(
     await asyncio.to_thread(check_file, buf, filename)
     pictures: set[int] = set()
     scans: set[int] = set()
-    has_images = False
     if filename.lower().endswith(".pdf"):
 
         def check_pages():
-            nonlocal has_images
             with fitz.open(stream=buf, filetype="pdf") as pdf:
                 if pdf.page_count > MAX_PDF_PAGES:
                     raise ValueError(TOO_LONG)
-                for number, page in enumerate(pdf, 1):
-                    try:
-                        has_images = has_images or bool(page.get_images())
-                        if _is_picture(page):
-                            pictures.add(number)
-                            if ocr.default_engine.rereads_scans and _is_scan(page):
-                                scans.add(number)
-                    except Exception as error:
-                        logger.warning("images of PDF page %d skipped: %s", number, error)
+            for number, page in enumerate(each_page(buf), 1):
+                try:
+                    if _is_picture(page):
+                        pictures.add(number)
+                        if ocr.default_engine.rereads_scans and _is_scan(page):
+                            scans.add(number)
+                except Exception as error:
+                    logger.warning("images of PDF page %d skipped: %s", number, error)
 
         try:
             await asyncio.to_thread(check_pages)
@@ -159,17 +157,21 @@ async def extract(
         scans.clear()
     result = await extract_content_async(buf, filename)
     methods, warnings, words = {}, [], {}
-    if has_images and len(result.pages) > MAX_PICTURE_PAGES:
-        warnings.append(f"Pictures are not read in PDFs over {MAX_PICTURE_PAGES} pages")
     if filename.lower().endswith(".pdf"):
 
         def render(page_number):
-            with fitz.open(stream=buf, filetype="pdf") as pdf:
-                page = pdf[page_number - 1]
-                if page_number in scans and (picture := _scanned_picture(pdf, page)):
-                    return picture
-                scale = min(2, (20_000_000 / max(1, page.rect.width * page.rect.height)) ** 0.5)
-                return page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False).tobytes("png")
+            try:
+                with fitz.open(stream=buf, filetype="pdf") as pdf:
+                    page = pdf[page_number - 1]
+                    if page_number in scans and (picture := _scanned_picture(pdf, page)):
+                        return picture
+                    size = max(1, page.rect.width * page.rect.height)
+                    scale = min(2, (20_000_000 / size) ** 0.5)
+                    pixels = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+                    return pixels.tobytes("png")
+            finally:
+                # Pictures of the pages before would stay in memory.
+                fitz.TOOLS.store_shrink(100)
 
         deadline = time.monotonic() + (OCR_SECONDS if ocr_seconds is None else ocr_seconds)
         methods = {page.page_number: "native" for page in result.pages}
@@ -185,9 +187,7 @@ async def extract(
         if ocr.default_engine.rereads_scans and "+ara" in language and len(scanned) > 10:
             try:
                 tried = [
-                    await ocr.recognize(
-                        await asyncio.to_thread(render, page.page_number), "ara"
-                    )
+                    await ocr.recognize(await asyncio.to_thread(render, page.page_number), "ara")
                     for page in scanned[len(scanned) // 10 :: len(scanned) // 5]
                 ]
                 if not any(ocr.has_arabic(result.text) for result in tried):

@@ -461,7 +461,6 @@ def _pdf_pages_fallback(buf: bytes) -> List[ExtractedPage]:
     return pages
 
 
-MAX_PICTURE_PAGES = 200
 # How much of the text in a picture is saved with it.
 _PICTURE_TEXT = 4000
 
@@ -491,30 +490,19 @@ def _extract_pdf(buf: bytes) -> ExtractionResult:
         _log("pdfium open failed: %s", e)
         pages = _pdf_pages_fallback(buf)
 
-    # Skip image extraction if the PDF is huge (>200 pages) to avoid
-    # spending minutes on a document that's mostly text anyway. The
-    # user can still get text-based citations; image citations are best
-    # effort.
-    if len(pages) > MAX_PICTURE_PAGES:
-        _log(
-            "pdf extract: skipping image walk for large PDF (%d pages > %d)",
-            len(pages),
-            MAX_PICTURE_PAGES,
-        )
-    else:
-        try:
-            for picture in pdf_pictures(buf):
-                images.append(
-                    ExtractedImage(
-                        page_number=picture.page_number,
-                        image_bytes=picture.data,
-                        format_hint=picture.format,
-                        fills_page=picture.fills_page,
-                    )
+    try:
+        for picture in pdf_pictures(buf):
+            images.append(
+                ExtractedImage(
+                    page_number=picture.page_number,
+                    image_bytes=picture.data,
+                    format_hint=picture.format,
+                    fills_page=picture.fills_page,
                 )
-            _log("pdf extract: image walk got %d images", len(images))
-        except Exception as e:
-            _log("pdf image walk failed: %s", e)
+            )
+        _log("pdf extract: image walk got %d images", len(images))
+    except Exception as e:
+        _log("pdf image walk failed: %s", e)
 
     return ExtractionResult(pages=pages, images=images, mime_type="application/pdf")
 
@@ -994,10 +982,12 @@ def resolve_document_path(relative_path: str) -> Path:
 # Stored as the error of a "ready" document: its text is saved, but search
 # cannot find it because the embedding model did not answer.
 NOT_SEARCHABLE = "embedding_unavailable"
+# With more pictures than this, a document is searchable before they are described.
+PICTURES_AT_ONCE = 10
 # So many candidate passages make a document long, and give it more places.
 LONG_DOCUMENT_CANDIDATES = 30
 LONG_DOCUMENT_EXTRA = 2
-# Searchable with the text a scan came with, while its pages are read again.
+# Searchable, while the pages of a scan are read again or its pictures described.
 IMPROVING = "improving_text"
 
 
@@ -1372,7 +1362,9 @@ async def digest_document(
 
         # ── 4. Describe images with vision LLM (async HTTP) ─────────────
         image_chunks: List[Chunk] = []
-        if extraction.images:
+        # Many pictures take minutes: they follow when the text can be searched.
+        later = reuse_doc_id is None and len(extraction.images) > PICTURES_AT_ONCE
+        if extraction.images and not later:
             progress(
                 DigestProgress(
                     stage="describing_images",
@@ -1418,7 +1410,7 @@ async def digest_document(
                 DigestProgress(
                     stage="describing_images",
                     percent=70,
-                    details="No images to describe",
+                    details="Images follow in the background" if later else "No images to describe",
                 )
             )
 
@@ -1537,7 +1529,7 @@ async def digest_document(
         )
 
         remark = NOT_SEARCHABLE if missing > few_missing else None
-        if remark is None and snapshot.get("draft"):
+        if remark is None and (later or snapshot.get("draft")):
             remark = IMPROVING
 
         # ── 7. Update document row with final stats (fresh session) ────
