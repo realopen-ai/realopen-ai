@@ -1,9 +1,11 @@
 """Numbers of a request must reach the workbook as they were given."""
 
 import pytest
+from openpyxl import load_workbook
 
 from app.services.artifacts import excel_gen, excel_recalc
 from app.services.artifacts.excel_translate import english_choices, translate_template
+from app.services.documents import libreoffice
 from app.services.patterns import (
     PATTERN_BUILDERS,
     budget,
@@ -112,6 +114,7 @@ CYCLES = [
 
 
 @pytest.mark.asyncio
+@pytest.mark.skipif(not libreoffice.is_available(), reason="needs LibreOffice")
 @pytest.mark.parametrize("language", ["en", "fr", "ar"])
 async def test_every_billing_cycle_gives_the_right_yearly_cost(
     tmp_path, monkeypatch, excel_calculation, language
@@ -192,3 +195,33 @@ def test_everyone_who_shares_a_cost_is_counted():
 )
 def test_large_numbers(text, number):
     assert to_number(text) == number
+
+
+@pytest.mark.parametrize(
+    "word,cycle,monthly,yearly",
+    [
+        ("semi-annual", "every 6 months", "1/6", "2"),
+        ("bimestriel", "every 2 months", "1/2", "6"),
+        ("biweekly", "every 2 weeks", "26/12", "26"),
+        ("daily", "daily", "365/12", "365"),
+    ],
+)
+def test_other_cycles_are_offered_when_used(word, cycle, monthly, yearly):
+    params = english_choices({"subscriptions": [{"name": "A", "amount": 5, "cycle": word}]})
+    sheet = subscription_tracker.build_spec(params)["sheets"][0]
+    assert sheet["data_validation"][0]["values"] == [*subscription_tracker.CYCLES, cycle]
+    row = sheet["tables"][0]["rows"][0]
+    assert row[3] == cycle
+    assert f'IF($D4="{cycle}",{monthly},1)' in row[6]
+    assert f'IF($D4="{cycle}",{yearly},12)' in row[7]
+
+
+def test_arabic_sheets_without_a_table_open_from_the_right(tmp_path):
+    def sheet(name, title):
+        return {"name": name, "text_blocks": [{"cell": "A1", "text": title}], "tables": []}
+
+    sheets = [sheet("A", "محفظة استثمارية"), sheet("B", "Investment Portfolio")]
+    path = tmp_path / "book.xlsx"
+    excel_gen._build_xlsx(excel_gen._normalize_spec({"filename": "a.xlsx", "sheets": sheets}), path)
+    views = [bool(ws.sheet_view.rightToLeft) for ws in load_workbook(path).worksheets]
+    assert views == [True, False]
