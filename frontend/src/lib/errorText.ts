@@ -404,6 +404,51 @@ const SERVER_PATTERNS: [RegExp, string][] = [
   ],
   [/ finished, but .* is not detectable\./, "errors.installNotFound"],
   [/ was not installed by this native runtime\./, "errors.removeElsewhere"],
+  [/ to free memory and retry\.$/, "job.lowMemory"],
+  [/^Could not free the chat model's (GPU )?memory/, "job.lowMemory"],
+  [/^Free more GPU memory/, "job.lowMemory"],
+  [
+    /^(Image (generation|processing)|Klein|Ollama image generation) timed out\./,
+    "errors.imageTimeout",
+  ],
+  [
+    /^(Install (or repair )?(the|this) (selected )?image model|Set up the Apple Silicon image runtime|Prepare the local Klein model)/,
+    "errors.imageModelMissing",
+  ],
+  [/^The object boundary model /, "errors.imageModelMissing"],
+  [/^The selected area was unchanged\./, "errors.imageUnchanged"],
+  [/^The image runtime /, "errors.imageRestart"],
+  [
+    /^(Klein (exited|preparation)|The image worker returned no image)/,
+    "errors.imageFailed",
+  ],
+  [/^Paint an edit area first\./, "errors.imageArea"],
+  [/^This resolution exceeds /, "errors.imageResolution"],
+  [/^Cannot reach Ollama\./, "errors.ollamaOffline"],
+  [
+    /^(Ollama \S+ is not supported for image generation|This Ollama build's image API|Select a local Ollama image model|Ollama could not generate this image)/,
+    "errors.ollamaImages",
+  ],
+  [/^Ollama('s)? (image|returned|finished) /, "errors.imageFailed"],
+  [
+    /^(Long videos require|Install the LTX-Video 2B MLX)/,
+    "errors.videoLongModel",
+  ],
+  [/^Enable Video Generation /, "errors.videoOff"],
+  [/^Lens is busy indexing\./, "errors.imageSearchBusy"],
+  [/^Lens model files are offloaded /, "errors.modelInCloud"],
+  [/^(Lens encod|Install the profile's SigLIP2)/, "errors.imageSearch"],
+  [
+    /^(This export format is unavailable\.|FFmpeg is unavailable\.)/,
+    "errors.ffmpegMissing",
+  ],
+  [/^Cancel the active installation before /, "errors.cancelInstallFirst"],
+  [/^The target model name is now installed\./, "errors.modelName"],
+  [/^No installable tags found\./, "errors.modelCatalog"],
+  [
+    /^(Too many redirects|The model download redirected|Ollama ended the installation)/,
+    "errors.modelDownload",
+  ],
   [/^Skill '.*' already exists$/, "errors.skillExists"],
 ];
 

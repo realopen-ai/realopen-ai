@@ -221,10 +221,10 @@ export function ImageGenCustom({ tool }: { tool: ToolInfo }) {
               }
               subtitle={
                 providerName === "mflux"
-                  ? "Generate and edit using managed Apple Silicon models."
+                  ? t("brain.tools.imagegen.mlxSubtitle")
                   : providerName === "ollama"
-                    ? "Use installed Ollama image models when its runtime supports image generation."
-                    : "Use the selected managed Diffusers model on a compatible local runtime."
+                    ? t("brain.tools.imagegen.ollamaSubtitle")
+                    : t("brain.tools.imagegen.diffusersSubtitle")
               }
               enabled={enabled(config)}
               canToggle={true}
