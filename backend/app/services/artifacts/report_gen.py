@@ -1374,8 +1374,13 @@ def _add_segments(paragraph, node, *, size=None, color: Optional[str] = None, **
             run.font.color.rgb = _rgb(color)
 
 
-def _add_table(doc, node) -> None:
+# How far each list level starts from the margin, in points.
+_LIST_INDENT = 18
+
+
+def _add_table(doc, node, level: int = 0) -> None:
     """Add a styled table: navy header row, zebra striping, hairline borders."""
+    from docx.oxml.ns import qn
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.shared import Pt
 
@@ -1387,6 +1392,15 @@ def _add_table(doc, node) -> None:
     size = Pt(8) if node.attrs.get("class") == "wide" else Pt(10)
     section = doc.sections[0]
     page = section.page_width - section.left_margin - section.right_margin
+    if level:  # Under the text of its list item, and no wider than the page.
+        indent = Pt(_LIST_INDENT * level)
+        page -= indent
+        place = _oxml("w:tblInd")
+        place.set(qn("w:w"), str(indent.twips))
+        place.set(qn("w:type"), "dxa")
+        table._tbl.tblPr.insert_element_before(
+            place, "w:tblBorders", "w:shd", "w:tblLayout", "w:tblCellMar", "w:tblLook"
+        )
     for column, share in zip(table.columns, node.meta["shares"]):
         column.width = width = int(page * share)
         for cell in column.cells:
@@ -1421,7 +1435,7 @@ def _add_table(doc, node) -> None:
     spacer.paragraph_format.space_after = Pt(4)
 
 
-def _add_code_block(doc, code_lines: list[str]) -> None:
+def _add_code_block(doc, code_lines: list[str], level: int = 0) -> None:
     """Render a fenced code block as shaded monospace paragraphs."""
     from docx.shared import Pt
 
@@ -1429,6 +1443,8 @@ def _add_code_block(doc, code_lines: list[str]) -> None:
         return
     for i, line in enumerate(code_lines):
         p = doc.add_paragraph()
+        if level:
+            p.paragraph_format.left_indent = Pt(_LIST_INDENT * level)
         p.paragraph_format.space_after = Pt(0)
         p.paragraph_format.space_before = Pt(4) if i == 0 else Pt(0)
         run = p.add_run(line if line.strip() else " ")
@@ -1486,7 +1502,7 @@ def _add_list(doc, node, level: int = 0) -> None:
             p = doc.add_paragraph(style=style if position == 0 else "List Continue" + suffix)
             p.paragraph_format.space_after = Pt(3)
             if level > 2:
-                p.paragraph_format.left_indent = Pt(18 * (level + 1))
+                p.paragraph_format.left_indent = Pt(_LIST_INDENT * (level + 1))
             if position == 0 and numbering is not None:
                 properties = p._p.get_or_add_pPr().get_or_add_numPr()
                 properties.get_or_add_ilvl().val = 0
@@ -1502,9 +1518,9 @@ def _add_block(doc, node, level: int = 0) -> None:
     elif node.type in ("bullet_list", "ordered_list"):
         _add_list(doc, node, level)
     elif node.type == "table":
-        _add_table(doc, node)
+        _add_table(doc, node, level)
     elif node.type in ("fence", "code_block"):
-        _add_code_block(doc, node.content.rstrip("\n").split("\n"))
+        _add_code_block(doc, node.content.rstrip("\n").split("\n"), level)
     elif node.type == "blockquote":
         for block in node.children:
             if block.type == "paragraph":
