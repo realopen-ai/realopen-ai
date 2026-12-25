@@ -329,13 +329,12 @@ def set_groq_key(api_key: str) -> None:
     """Persist the Groq API key (called only after validation)."""
     path = _groq_key_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    # Private before the key is in it, so that no other account can read it.
-    path.touch(mode=0o600)
-    try:  # a file from an older version keeps its permissions otherwise
+    path.touch(mode=0o600)  # private before the key is in it
+    path.write_text(api_key.strip() + "\n", encoding="utf-8")
+    try:  # best-effort permission tightening
         path.chmod(0o600)
     except OSError:
         pass
-    path.write_text(api_key.strip() + "\n", encoding="utf-8")
 
 
 def clear_groq_key() -> bool:
