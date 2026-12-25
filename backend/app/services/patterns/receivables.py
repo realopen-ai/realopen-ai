@@ -49,6 +49,7 @@ from app.services.patterns.utils import (
     _currency_fmt,
     _pick,
     to_iso_date,
+    to_amount,
     to_number,
     without_accents,
 )
@@ -135,7 +136,7 @@ def coerce_receivables_params(params: dict) -> dict:
         )
         if customer is None:
             raise ValueError("invoice without a customer")
-        amount = to_number(_pick(entry, "amount", "total", "invoice_amount", "value"))
+        amount = to_amount(_pick(entry, "amount", "total", "invoice_amount", "value"))
         if amount is None:
             raise ValueError("invoice without an amount")
         raw_paid = _pick(entry, "paid_amount", "paid", "amount_paid", "payments")

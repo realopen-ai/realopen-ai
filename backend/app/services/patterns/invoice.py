@@ -32,6 +32,7 @@ from app.services.patterns.utils import (
     _fmt_num,
     _pick,
     to_iso_date,
+    to_amount,
     to_number,
     to_rate,
 )
@@ -58,6 +59,30 @@ PATTERN_KEYWORDS = (
 )
 
 MAX_INVOICE_ITEMS = 200
+_DISCOUNT_KEYS = ("discount", "discount_amount", "discount_pct", "discount_percent")
+
+
+def _line_discount(
+    entry: dict, params: dict, desc: str, total: float
+) -> List[Tuple[str, float, float]]:
+    """A discount on one line, as a credit right below it.
+
+    A line that repeats the discount of the whole invoice does not count twice,
+    and a line given by its total alone is taken as already reduced.
+    """
+    raw = _pick(entry, *_DISCOUNT_KEYS)
+    size = to_number(raw)
+    if not size or total <= 0 or raw == _pick(params, *_DISCOUNT_KEYS):
+        return []
+    if _pick(entry, "unit_price", "price", "rate") is None:
+        return []
+    size = abs(size)
+    written = isinstance(raw, str) and "%" in raw
+    fraction = isinstance(raw, float) and size < 1 and not _pick(entry, "discount_type")
+    if fraction or _discount_is_percentage(entry, raw):
+        rate = min(size / 100 if written or size >= 1 else size, 1.0)
+        return [(f"{desc} (-{_fmt_num(round(rate * 100, 4))}%)", 1.0, -round(total * rate, 2))]
+    return [(f"{desc} (-{_fmt_num(size)})", 1.0, -min(size, total))]
 
 
 def _coerce_line_items(
@@ -77,7 +102,7 @@ def _coerce_line_items(
             qty = to_number(_pick(entry, "quantity", "qty", "count")) or 1.0
             price = to_number(_pick(entry, "unit_price", "price", "rate"))
             if price is None:  # only the total of the line was given
-                total = to_number(_pick(entry, "total", "line_total", "amount"))
+                total = to_amount(_pick(entry, "total", "line_total", "amount"))
                 price = total / abs(qty) if total is not None else None
         elif isinstance(entry, list) and len(entry) >= 2:
             desc = entry[0]
@@ -99,6 +124,8 @@ def _coerce_line_items(
             price = -abs(price)
         qty = abs(qty or 1.0)
         items.append((desc, qty, price))
+        if isinstance(entry, dict):
+            items += _line_discount(entry, params, desc, qty * price)
     if not items:
         raise ValueError("no usable line items")
     return items
@@ -217,9 +244,7 @@ def build_invoice_spec(params: dict) -> dict:
     tax_rate = to_rate(_pick(params, "tax_rate", "vat", "tax", "vat_rate")) or 0.0
     tax_rate = min(max(tax_rate, 0.0), 1.0)
 
-    raw_discount = _pick(
-        params, "discount", "discount_amount", "discount_pct", "discount_percent"
-    )
+    raw_discount = _pick(params, *_DISCOUNT_KEYS)
     disc_is_pct = _discount_is_percentage(params, raw_discount)
     if disc_is_pct:
         rate = to_number(raw_discount)

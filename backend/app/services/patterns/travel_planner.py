@@ -36,7 +36,7 @@ from app.services.patterns.utils import (
     _pick,
     to_int,
     to_iso_date,
-    to_number,
+    to_amount,
 )
 
 # Registry key — must match the pattern stanza in
@@ -115,7 +115,7 @@ def _normalize_booking(entry: Any) -> Optional[dict]:
     )
     if not btype and not provider:
         return None
-    cost = to_number(_pick(entry, "cost", "price", "amount", "total"))
+    cost = to_amount(_pick(entry, "cost", "price", "amount", "total"))
     status = _clean_text(_pick(entry, "status", "state"), 40)
     return {
         "type": btype,
@@ -151,7 +151,7 @@ def _normalize_activity(entry: Any) -> Optional[dict]:
         "date": to_iso_date(_pick(entry, "date")),
         "time": _clean_text(_pick(entry, "time", "start_time"), 20),
         "activity": activity,
-        "estimated_cost": to_number(
+        "estimated_cost": to_amount(
             _pick(entry, "estimated_cost", "est_cost", "cost", "price")
         ),
     }

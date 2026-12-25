@@ -47,6 +47,7 @@ from app.services.patterns.utils import (
     _first_of_next_month,
     _pick,
     to_int,
+    to_amount,
     to_number,
 )
 
@@ -124,10 +125,10 @@ def _coerce_flow_lines(
     for entry in raw[:MAX_FLOW_LINES]:
         if isinstance(entry, dict):
             label = _pick(entry, *label_keys)
-            amount = to_number(_pick(entry, "amount", "value", "monthly_amount"))
+            amount = to_amount(_pick(entry, "amount", "value", "monthly_amount"))
         elif isinstance(entry, list) and len(entry) >= 2:
             label = entry[0]
-            amount = to_number(entry[1])
+            amount = to_amount(entry[1])
         else:
             continue
         label = _clean_text(label, 120)
@@ -176,12 +177,12 @@ def _coerce_extra_items(
             label = _clean_text(
                 _pick(entry, "description", "desc", "item", "name", "label"), 120
             )
-            amount = to_number(_pick(entry, "amount", "value", "cost"))
+            amount = to_amount(_pick(entry, "amount", "value", "cost"))
             direction = _pick(entry, "direction", "type", "flow")
         elif isinstance(entry, list) and len(entry) >= 3:
             month = _month_index(entry[0], start)
             label = _clean_text(entry[1], 120)
-            amount = to_number(entry[2])
+            amount = to_amount(entry[2])
             direction = entry[3] if len(entry) >= 4 else None
         else:
             continue

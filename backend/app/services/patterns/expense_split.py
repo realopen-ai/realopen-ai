@@ -52,6 +52,7 @@ from app.services.patterns.utils import (
     _currency_fmt,
     _pick,
     fmt_num,
+    to_amount,
     to_number,
     without_accents,
 )
@@ -141,7 +142,7 @@ def _normalize_expense(entry: Any, members: List[str]) -> Optional[dict]:
     )
     if not description:
         return None
-    amount = to_number(_pick(entry, "amount", "cost", "value", "total"))
+    amount = to_amount(_pick(entry, "amount", "cost", "value", "total"))
     if amount is None or amount <= 0:
         return None
 

@@ -30,7 +30,7 @@ from app.services.patterns.utils import (
     _currency_fmt,
     _pick,
     to_iso_date,
-    to_number,
+    to_amount,
 )
 
 # Registry key — must match the pattern stanza in
@@ -87,14 +87,14 @@ def _coerce_entry_lines(params: dict, list_keys: Tuple[str, ...]) -> List[_Entry
         if isinstance(entry, dict):
             category = _pick(entry, "category", "type", "group")
             item = _pick(entry, "item", "name", "description", "label")
-            value = to_number(_pick(entry, "value", "amount"))
+            value = to_amount(_pick(entry, "value", "amount"))
         elif isinstance(entry, list):
             if len(entry) >= 3:
                 category, item = entry[0], entry[1]
-                value = to_number(entry[2])
+                value = to_amount(entry[2])
             elif len(entry) == 2:
                 item = entry[0]
-                value = to_number(entry[1])
+                value = to_amount(entry[1])
         else:
             continue
         if item is None or not str(item).strip():

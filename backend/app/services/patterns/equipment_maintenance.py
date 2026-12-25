@@ -43,7 +43,7 @@ from app.services.patterns.utils import (
     _pick,
     to_int,
     to_iso_date,
-    to_number,
+    to_amount,
 )
 
 # Registry key — must match the pattern stanza in
@@ -184,7 +184,7 @@ def _normalize_log_entry(entry: Any) -> Optional[dict]:
     entry_date = to_iso_date(_pick(entry, "date", "service_date"))
     if not equipment and entry_date is None:
         return None
-    cost = to_number(_pick(entry, "cost", "amount", "price"))
+    cost = to_amount(_pick(entry, "cost", "amount", "price"))
     if cost is not None:
         cost = max(0.0, min(cost, 1e9))
     return {
