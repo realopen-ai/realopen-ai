@@ -39,6 +39,20 @@ test("images are counted and errors are explained", () => {
     digestText({ stage: "describing_images", details: "Image 2/5" }),
     "Analyse des images… 2/5",
   );
+  assert.match(
+    digestText({
+      stage: "extracting_text",
+      details: "Reading scanned page 3/40",
+    }),
+    / 3\/40$/,
+  );
+  assert.doesNotMatch(
+    digestText({
+      stage: "extracting_text",
+      details: "Extracting text from 1/2.pdf",
+    }),
+    /\d/,
+  );
   assert.equal(
     digestText({
       stage: "error",
