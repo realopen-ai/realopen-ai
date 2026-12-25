@@ -1,3 +1,4 @@
+import { SearchField, Toolbar } from "@/components/ui/Toolbar";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { InputHTMLAttributes, ReactNode } from "react";
@@ -17,7 +18,6 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
-  Search,
   Trash2,
   X,
 } from "lucide-react";
@@ -38,8 +38,9 @@ import {
   EmptyState,
   SectionHeader,
   StatusDot,
+  Switch,
 } from "@/components/ui/primitives";
-import { SettingToggle } from "@/components/brain/ToolsTab";
+
 import { confirmDialog } from "@/lib/appDialogs";
 import { unsavedSkill } from "@/lib/unsavedWork";
 import { cn } from "@/lib/utils";
@@ -490,7 +491,7 @@ export function SkillsTab() {
               {t("brain.skills.routingHelp")}
             </div>
           </div>
-          <SettingToggle
+          <Switch
             checked={draft.enabled}
             label={t("brain.skills.routingEnabled")}
             onChange={(v) => setDraft({ ...draft, enabled: v })}
@@ -515,73 +516,67 @@ export function SkillsTab() {
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Toolbar: search + actions */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("brain.skills.search")}
-          />
-        </div>
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-          {t(
-            filtered.length === 1
-              ? "brain.skills.count"
-              : "brain.skills.countPlural",
-            { count: filtered.length },
-          )}
-        </span>
-        <div className="flex-1" />
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={busy}
-            onClick={() => archiveRef.current?.click()}
-          >
-            <ArchiveRestore />
-            <span className="hidden md:inline">
-              {t("brain.skills.importZip")}
-            </span>
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={busy}
-            onClick={() => folderRef.current?.click()}
-          >
-            <FolderUp />
-            <span className="hidden md:inline">
-              {t("brain.skills.importFolder")}
-            </span>
-          </Button>
-          <Button onClick={() => open(null, { ...EMPTY })}>
-            <Plus />
-            <span className="hidden sm:inline">{t("brain.skills.new")}</span>
-          </Button>
-          <input
-            ref={archiveRef}
-            hidden
-            type="file"
-            accept=".zip,application/zip"
-            onChange={(e) => void importFiles(e.target.files, true)}
-          />
-          <input
-            ref={folderRef}
-            hidden
-            type="file"
-            multiple
-            {...({
-              webkitdirectory: "",
-              directory: "",
-            } as InputHTMLAttributes<HTMLInputElement>)}
-            onChange={(e) => void importFiles(e.target.files, false)}
-          />
-        </div>
-      </div>
+      <Toolbar
+        count={t(
+          filtered.length === 1
+            ? "brain.skills.count"
+            : "brain.skills.countPlural",
+          { count: filtered.length },
+        )}
+        actions={
+          <>
+            {" "}
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => archiveRef.current?.click()}
+            >
+              <ArchiveRestore />
+              <span className="hidden md:inline">
+                {t("brain.skills.importZip")}
+              </span>
+            </Button>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => folderRef.current?.click()}
+            >
+              <FolderUp />
+              <span className="hidden md:inline">
+                {t("brain.skills.importFolder")}
+              </span>
+            </Button>
+            <Button onClick={() => open(null, { ...EMPTY })}>
+              <Plus />
+              <span className="hidden sm:inline">{t("brain.skills.new")}</span>
+            </Button>
+          </>
+        }
+      >
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          label={t("brain.skills.search")}
+        />
+      </Toolbar>
+      <input
+        ref={archiveRef}
+        hidden
+        type="file"
+        accept=".zip,application/zip"
+        onChange={(e) => void importFiles(e.target.files, true)}
+      />
+      <input
+        ref={folderRef}
+        hidden
+        type="file"
+        multiple
+        {...({
+          webkitdirectory: "",
+          directory: "",
+        } as InputHTMLAttributes<HTMLInputElement>)}
+        onChange={(e) => void importFiles(e.target.files, false)}
+      />
 
       {error && <p className="text-[13px] text-danger">{error}</p>}
 

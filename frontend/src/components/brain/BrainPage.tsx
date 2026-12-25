@@ -32,7 +32,6 @@ export function BrainPage() {
         <PageHeader
           title={t("brain.title")}
           description={t("brain.description")}
-          className="mb-6"
         />
 
         <PageTabs
@@ -43,7 +42,7 @@ export function BrainPage() {
         />
 
         {/* Consistent content container across all tabs */}
-        <div className="pt-7">
+        <div className="pt-6">
           {tab === "memories" && <MemoriesTab />}
           {tab === "history" && (
             <HistoryTab onOpenConversation={(id) => navigate(`/${id}`)} />

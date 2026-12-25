@@ -39,9 +39,8 @@ import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import type { ToolInfo } from "@/api/toolsClient";
 import { Button } from "@/components/ui/button";
-import { SectionHeader } from "@/components/ui/primitives";
+import { SectionHeader, Switch } from "@/components/ui/primitives";
 import { SearchServiceStatus } from "./SearchServiceStatus";
-import { SettingToggle } from "@/components/brain/ToolsTab";
 
 // ─── Shared input styling ──────────────────────────────────────────
 
@@ -98,11 +97,7 @@ function ProviderCard({
         </div>
         {badge ??
           (canToggle && (
-            <SettingToggle
-              checked={enabled}
-              label={title}
-              onChange={onToggle}
-            />
+            <Switch checked={enabled} label={title} onChange={onToggle} />
           ))}
       </div>
       {enabled && children && (

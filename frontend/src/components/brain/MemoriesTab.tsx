@@ -1,9 +1,9 @@
+import { SearchField, Toolbar } from "@/components/ui/Toolbar";
 import { Select } from "@/components/ui/select";
 import { textDirection } from "@/lib/textDirection";
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Search,
-  X,
   Plus,
   Pencil,
   Trash2,
@@ -394,11 +394,6 @@ export function MemoriesTab() {
     [searchMemories, clearSearch],
   );
 
-  const handleClearSearch = () => {
-    setLocalSearch("");
-    clearSearch();
-  };
-
   const handleAddMemory = async (text: string, category: string) => {
     // The form stays open with its text unless the memory was saved.
     const result = await addMemory(text, category);
@@ -483,51 +478,43 @@ export function MemoriesTab() {
     <div className="flex flex-col">
       {/* Search & Controls */}
       <div className="space-y-3 pb-5">
-        {/* Search bar + Add/Audit buttons */}
-        <div className="flex items-center gap-2">
-          <div className="relative w-full sm:max-w-sm">
-            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
-              value={localSearch}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder={t("brain.memories.search")}
-              className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-8 text-[13px] text-foreground placeholder:text-muted-foreground transition-colors focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
-            {localSearch && (
-              <button
-                onClick={handleClearSearch}
-                aria-label={t("brain.memories.search")}
-                className="absolute end-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
+        <Toolbar
+          actions={
+            <>
+              <Button
+                variant="outline"
+                onClick={handleAudit}
+                disabled={isAuditing}
               >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </div>
-          <div className="flex-1" />
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleAudit}
-            disabled={isAuditing}
-          >
-            {isAuditing ? <Loader2 className="animate-spin" /> : <Sparkles />}
-            <span className="hidden sm:inline">
-              {t("brain.memories.tidyUp")}
-            </span>
-          </Button>
-          <Button
-            variant="default"
-            size="sm"
-            onClick={() => {
-              handleCancelEdit();
-              setShowAddForm(true);
-            }}
-          >
-            <Plus />
-            <span className="hidden sm:inline">{t("brain.memories.add")}</span>
-          </Button>
-        </div>
+                {isAuditing ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <Sparkles />
+                )}
+                <span className="hidden sm:inline">
+                  {t("brain.memories.tidyUp")}
+                </span>
+              </Button>
+              <Button
+                onClick={() => {
+                  handleCancelEdit();
+                  setShowAddForm(true);
+                }}
+              >
+                <Plus />
+                <span className="hidden sm:inline">
+                  {t("brain.memories.add")}
+                </span>
+              </Button>
+            </>
+          }
+        >
+          <SearchField
+            value={localSearch}
+            onChange={handleSearchChange}
+            label={t("brain.memories.search")}
+          />
+        </Toolbar>
 
         {changeError && (
           <p

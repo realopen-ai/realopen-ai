@@ -376,3 +376,43 @@ export const listRowClass =
   "group/row flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-surface-hover";
 
 export const listSeparatorClass = "divide-y divide-border/50";
+
+/* ── Switch ──────────────────────────────────────────────────── */
+
+export function Switch({
+  checked,
+  onChange,
+  disabled,
+  label,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={cn(
+        "relative h-5.5 w-10 shrink-0 rounded-full transition-colors",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+        checked
+          ? "bg-primary"
+          : "bg-muted-foreground/45 hover:bg-muted-foreground/60",
+        disabled && "cursor-not-allowed opacity-50",
+      )}
+    >
+      <span
+        className={cn(
+          "absolute start-0.5 top-0.5 h-4.5 w-4.5 rounded-full bg-background shadow-sm transition-transform",
+          checked && "translate-x-4.5 rtl:-translate-x-4.5",
+        )}
+      />
+    </button>
+  );
+}

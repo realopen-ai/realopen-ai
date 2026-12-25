@@ -1,3 +1,4 @@
+import { SearchField, Toolbar } from "@/components/ui/Toolbar";
 import { Select } from "@/components/ui/select";
 import { FileButton } from "@/components/ui/FileButton";
 import { digestText } from "@/lib/digestProgress";
@@ -8,7 +9,6 @@ import { useSearchParams } from "react-router-dom";
 import { getDocument } from "@/api/documentsClient";
 import {
   Upload,
-  Search,
   Download,
   Trash2,
   Globe,
@@ -870,18 +870,25 @@ export function DocumentsSection() {
       {/* Toolbar */}
       <div className="shrink-0 overflow-hidden pb-1 pt-5 [scrollbar-gutter:stable]">
         <div className="mx-auto w-full max-w-300 space-y-3 px-6 lg:px-10">
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Search */}
-            <div className="relative min-w-45 flex-1">
-              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t("workspace.documents.search")}
-                className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-3 text-[13.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50"
-              />
-            </div>
-
+          <Toolbar
+            count={t(
+              filtered.length === 1
+                ? "workspace.documents.count"
+                : "workspace.documents.countPlural",
+              { count: filtered.length },
+            )}
+            actions={
+              <Button onClick={openUpload}>
+                <Upload />
+                {t("workspace.documents.upload")}
+              </Button>
+            }
+          >
+            <SearchField
+              value={search}
+              onChange={setSearch}
+              label={t("workspace.documents.search")}
+            />
             {/* Scope filter */}
             <Select<"all" | DocumentScope>
               className="w-auto"
@@ -906,23 +913,7 @@ export function DocumentsSection() {
                 label: t(`workspace.documents.sort.${o.key}`),
               }))}
             />
-
-            <div className="flex-1" />
-
-            <div className="text-xs text-muted-foreground">
-              {t(
-                filtered.length === 1
-                  ? "workspace.documents.count"
-                  : "workspace.documents.countPlural",
-                { count: filtered.length },
-              )}
-            </div>
-
-            <Button size="sm" onClick={openUpload}>
-              <Upload />
-              {t("workspace.documents.upload")}
-            </Button>
-          </div>
+          </Toolbar>
 
           {/* Type filter chips */}
           <div className="flex flex-wrap gap-1">

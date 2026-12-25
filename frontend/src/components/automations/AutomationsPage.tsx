@@ -195,8 +195,8 @@ export function AutomationsPage() {
     <PageContainer className="space-y-5">
       <PageHeader
         title={t("automations.title")}
+        description={t("automations.description")}
         leading={<MobileMenuButton />}
-        className="mb-6"
         actions={
           <Button disabled={busy} onClick={() => edit("new")}>
             <Plus />

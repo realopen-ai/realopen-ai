@@ -10,8 +10,7 @@ import { useToolsStore } from "@/store/toolsStore";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import type { ToolInfo } from "@/api/toolsClient";
-import { SectionHeader } from "@/components/ui/primitives";
-import { SettingToggle } from "@/components/brain/ToolsTab";
+import { SectionHeader, Switch } from "@/components/ui/primitives";
 
 // ─── Shared input styling ──────────────────────────────────────────
 
@@ -68,11 +67,7 @@ function ProviderCard({
         </div>
         {badge ??
           (canToggle && (
-            <SettingToggle
-              checked={enabled}
-              label={title}
-              onChange={onToggle}
-            />
+            <Switch checked={enabled} label={title} onChange={onToggle} />
           ))}
       </div>
       {enabled && children && (
@@ -234,7 +229,7 @@ export function ImageGenCustom({ tool }: { tool: ToolInfo }) {
                 label={t("brain.tools.imagegen.releaseChatModel")}
                 help={t("brain.tools.imagegen.releaseChatModelHelp")}
               >
-                <SettingToggle
+                <Switch
                   checked={config?.release_chat_model !== false}
                   label={t("brain.tools.imagegen.releaseChatModel")}
                   onChange={(value) =>

@@ -1,3 +1,4 @@
+import { Toolbar } from "@/components/ui/Toolbar";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
@@ -109,19 +110,21 @@ export function TemplatesSection() {
       {/* Left: grid */}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="shrink-0 overflow-hidden pb-1 pt-5 [scrollbar-gutter:stable]">
-          <div className="mx-auto flex w-full max-w-300 items-center justify-between gap-3 px-6 lg:px-10">
-            <p className="text-xs text-muted-foreground">
-              {t(
+          <div className="mx-auto w-full max-w-300 px-6 lg:px-10">
+            <Toolbar
+              count={t(
                 templates.length === 1
                   ? "workspace.templates.count"
                   : "workspace.templates.countPlural",
                 { count: templates.length },
               )}
-            </p>
-            <Button size="sm" onClick={handleAdd}>
-              <Plus />
-              {t("workspace.templates.add")}
-            </Button>
+              actions={
+                <Button onClick={handleAdd}>
+                  <Plus />
+                  {t("workspace.templates.add")}
+                </Button>
+              }
+            />
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">

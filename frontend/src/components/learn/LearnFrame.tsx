@@ -1,12 +1,7 @@
+import { SearchField, Toolbar } from "@/components/ui/Toolbar";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowLeft,
-  Loader2,
-  Plus,
-  Search,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowLeft, Loader2, Plus, type LucideIcon } from "lucide-react";
 
 import { MobileMenuButton } from "@/components/layout/Sidebar";
 import { Button } from "@/components/ui/button";
@@ -83,22 +78,16 @@ export function LearnCollection({
       {recent ? (
         <SectionHeader title={title} actions={action} />
       ) : (
-        <div className="mb-5 flex items-center gap-2">
+        <>
           <h2 className="sr-only">{title}</h2>
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="search"
-              aria-label={searchLabel}
-              placeholder={searchLabel}
-              maxLength={200}
-              className="h-9 w-full rounded-lg border border-border/70 bg-background ps-9 pe-3 text-[13px] outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/60 [&::-webkit-search-cancel-button]:hidden"
+          <Toolbar className="mb-5" actions={action}>
+            <SearchField
               value={search}
-              onChange={(event) => onSearch(event.target.value)}
+              onChange={onSearch}
+              label={searchLabel}
             />
-          </div>
-          {action}
-        </div>
+          </Toolbar>
+        </>
       )}
       {error && (
         <p role="alert" className="mb-4 text-sm text-danger">

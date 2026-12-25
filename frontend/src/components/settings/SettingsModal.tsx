@@ -42,8 +42,9 @@ import {
   StatusDot,
   FilterChip,
   SegmentedControl,
+  Switch,
 } from "@/components/ui/primitives";
-import { SettingRow, SettingToggle } from "@/components/brain/ToolsTab";
+import { SettingRow } from "@/components/brain/ToolsTab";
 import { DependenciesTab } from "@/components/settings/DependenciesTab";
 import { AiTab } from "@/components/settings/AiTab";
 import { VoiceTab } from "@/components/settings/VoiceTab";
@@ -278,7 +279,7 @@ function ModuleRow({
 
       {/* Right: toggle (optional) or locked indicator (required) */}
       {canToggle ? (
-        <SettingToggle
+        <Switch
           checked={module.enabled}
           onChange={(v) => onToggle(module.name, v)}
           disabled={isDownloading}
@@ -741,7 +742,7 @@ export function SettingsModal({
                       label={t("settings.completionSound")}
                       help={t("settings.completionSoundDescription")}
                     >
-                      <SettingToggle
+                      <Switch
                         checked={completionSound}
                         onChange={setCompletionSound}
                         label={t("settings.completionSound")}
@@ -755,7 +756,7 @@ export function SettingsModal({
                           : t("settings.browserNotificationsDescription")
                       }
                     >
-                      <SettingToggle
+                      <Switch
                         checked={
                           browserCompletionNotifications &&
                           notificationPermission === "granted"
@@ -774,7 +775,7 @@ export function SettingsModal({
                       label={t("settings.inAppNotifications")}
                       help={t("settings.inAppNotificationsDescription")}
                     >
-                      <SettingToggle
+                      <Switch
                         checked={inAppCompletionNotifications}
                         onChange={setInAppCompletionNotifications}
                         label={t("settings.inAppNotifications")}
@@ -806,7 +807,7 @@ export function SettingsModal({
                           {t("settings.notifyDeepSearchDescription")}
                         </div>
                       </div>
-                      <SettingToggle
+                      <Switch
                         checked={notifyDeepSearch}
                         onChange={(v) => setNotifyDeepSearch(v)}
                         label={t("settings.notifyDeepSearch")}

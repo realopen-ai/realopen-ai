@@ -1,3 +1,4 @@
+import { Toolbar } from "@/components/ui/Toolbar";
 import { useEffect, useState } from "react";
 import {
   ArrowUpRight,
@@ -72,15 +73,16 @@ export function SandboxesSection() {
   return (
     <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
       <div className="mx-auto w-full max-w-300 px-6 pb-16 pt-5 lg:px-10">
-        <div className="mb-5 flex items-center justify-between gap-3">
-          <p className="text-xs text-muted-foreground">
-            {t("workspace.count", { count: sandboxes.length })}
-          </p>
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus />
-            {t("workspace.createSandbox")}
-          </Button>
-        </div>
+        <Toolbar
+          className="mb-5"
+          count={t("workspace.count", { count: sandboxes.length })}
+          actions={
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus />
+              {t("workspace.createSandbox")}
+            </Button>
+          }
+        />
 
         {error && (
           <p className="mb-4 rounded-lg bg-danger/10 px-3.5 py-2.5 text-[13px] text-danger">

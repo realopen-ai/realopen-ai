@@ -33,13 +33,13 @@ import {
   ModelDetails,
 } from "@/components/brain/ModelDetails";
 import { LocalModelImport } from "@/components/brain/LocalModelImport";
-import { SectionHeader } from "@/components/ui/primitives";
+import { SectionHeader, SegmentedControl } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { formatDateTime, modelBytes } from "@/lib/format";
 import { jobText } from "@/lib/jobText";
 
 const input =
-  "h-10 rounded-xl border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50 min-w-0";
+  "h-9 min-w-0 rounded-lg border border-border/70 bg-background px-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/60";
 
 export function ModelsTab() {
   const t = useT();
@@ -144,28 +144,18 @@ export function ModelsTab() {
         }
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-border p-1">
-          {(
+        <SegmentedControl
+          ariaLabel={t("models.title")}
+          value={tab}
+          onChange={setTab}
+          options={(
             [
               "installed",
               "discover",
               ...(inventory?.local_import ? ["import" as const] : []),
             ] as const
-          ).map((value) => (
-            <button
-              key={value}
-              onClick={() => setTab(value)}
-              className={cn(
-                "rounded-lg px-4 py-2 text-sm transition-colors",
-                tab === value
-                  ? "bg-muted text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {t(`models.${value}`)}
-            </button>
-          ))}
-        </div>
+          ).map((value) => ({ value, label: t(`models.${value}`) }))}
+        />
         <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
           {inventory?.runtimes.map((r) => (
             <span key={r.id} className="inline-flex items-center gap-1.5">

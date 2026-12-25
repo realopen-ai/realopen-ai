@@ -1,3 +1,4 @@
+import { Toolbar } from "@/components/ui/Toolbar";
 import { useState, useEffect } from "react";
 import {
   FileText,
@@ -181,30 +182,30 @@ export function GeneratedFilesSection({
     <div className="flex h-full flex-col">
       {/* Filter bar */}
       <div className="shrink-0 overflow-hidden pb-1 pt-5 [scrollbar-gutter:stable]">
-        <div className="mx-auto flex w-full max-w-300 flex-wrap items-center gap-2 px-6 lg:px-10">
-          <div className="flex flex-wrap gap-1">
-            {filterButtons.map((btn) => (
-              <FilterChip
-                key={btn.key}
-                active={filter === btn.key}
-                onClick={() => {
-                  setFilter(btn.key);
-                  setLimit(PAGE_SIZE);
-                }}
-              >
-                {btn.label}
-              </FilterChip>
-            ))}
-          </div>
-          <div className="flex-1" />
-          <p className="text-xs text-muted-foreground">
-            {t(
+        <div className="mx-auto w-full max-w-300 px-6 lg:px-10">
+          <Toolbar
+            count={t(
               files.length === 1
                 ? "workspace.generated.fileCount"
                 : "workspace.generated.fileCountPlural",
               { count: hasMore ? `${files.length}+` : files.length },
             )}
-          </p>
+          >
+            <div className="flex flex-wrap gap-1">
+              {filterButtons.map((btn) => (
+                <FilterChip
+                  key={btn.key}
+                  active={filter === btn.key}
+                  onClick={() => {
+                    setFilter(btn.key);
+                    setLimit(PAGE_SIZE);
+                  }}
+                >
+                  {btn.label}
+                </FilterChip>
+              ))}
+            </div>
+          </Toolbar>
         </div>
       </div>
 

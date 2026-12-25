@@ -1,5 +1,6 @@
+import { SearchField, Toolbar } from "@/components/ui/Toolbar";
 import { useEffect, useState } from "react";
-import { Search, X, Loader2, History, ArrowUpRight } from "lucide-react";
+import { Search, Loader2, History, ArrowUpRight } from "lucide-react";
 import { useT } from "@/store/settingsStore";
 import {
   searchPastConversations,
@@ -163,28 +164,13 @@ export function HistoryTab({
     <div className="flex flex-col h-full">
       {/* Search bar */}
       <div className="space-y-3 pb-5">
-        <div className="flex items-center gap-2">
-          <div className="flex-1 relative">
-            <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("brain.history.search")}
-              className="h-9 w-full rounded-lg border border-border/60 bg-transparent ps-9 pe-8 text-[13px] text-foreground placeholder:text-muted-foreground transition-colors focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20"
-              autoFocus
-            />
-            {query && (
-              <button
-                onClick={() => setQuery("")}
-                aria-label={t("brain.history.clear")}
-                className="absolute end-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </div>
-        </div>
+        <Toolbar>
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            label={t("brain.history.search")}
+          />
+        </Toolbar>
 
         {/* Info hint — quiet helper text until the first search */}
         {!hasSearched && (

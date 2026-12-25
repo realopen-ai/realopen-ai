@@ -460,8 +460,8 @@ export function ProjectsPage() {
     <PageContainer className="space-y-5">
       <PageHeader
         title={t("projects.title")}
+        description={t("projects.description")}
         leading={<MobileMenuButton />}
-        className="mb-6"
       />
       {error && (
         <p role="alert" className="text-sm text-danger">

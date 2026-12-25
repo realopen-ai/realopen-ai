@@ -20,8 +20,8 @@ import { useState } from "react";
 import { useToolsStore } from "@/store/toolsStore";
 import { useT } from "@/store/settingsStore";
 import type { ToolInfo, ToolConfigField } from "@/api/toolsClient";
-import { SectionHeader } from "@/components/ui/primitives";
-import { SettingRow, SettingToggle } from "@/components/brain/ToolsTab";
+import { SectionHeader, Switch } from "@/components/ui/primitives";
+import { SettingRow } from "@/components/brain/ToolsTab";
 
 function setDeep(
   obj: Record<string, unknown>,
@@ -87,7 +87,7 @@ function FieldRow({
   return (
     <SettingRow label={field.label} help={field.help}>
       {field.type === "bool" && (
-        <SettingToggle
+        <Switch
           checked={current === true}
           disabled={isSaving}
           label={field.label}
