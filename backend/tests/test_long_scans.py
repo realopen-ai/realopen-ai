@@ -249,3 +249,19 @@ async def test_the_pages_read_are_reported(library):
         "Reading page 10/25",
         "Reading page 20/25",
     ]
+
+
+@pytest.mark.asyncio
+async def test_the_passages_embedded_are_reported(monkeypatch, library):
+    monkeypatch.setattr(rag, "EMBEDDED_AT_ONCE", 2)
+    with fitz.open() as pdf:
+        for number in range(5):
+            pdf.new_page().insert_text((50, 50), f"The rent of house {number} is 950 euros. " * 2)
+        data = pdf.tobytes()
+    seen = []
+    await rag.digest_document(
+        library.session(), file_bytes=data, filename="a.pdf", scope="public", progress=seen.append
+    )
+    steps = [(step.percent, step.details) for step in seen if step.stage == "embedding"]
+    assert steps[1:] == [(81, "Embedding 2/5"), (87, "Embedding 4/5")]
+    assert len(library.rows) == 5

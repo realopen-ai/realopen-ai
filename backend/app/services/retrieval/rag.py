@@ -984,6 +984,8 @@ def resolve_document_path(relative_path: str) -> Path:
 NOT_SEARCHABLE = "embedding_unavailable"
 # With more pictures than this, a document is searchable before they are described.
 PICTURES_AT_ONCE = 10
+# The progress moves after this many passages.
+EMBEDDED_AT_ONCE = 50
 # So many candidate passages make a document long, and give it more places.
 LONG_DOCUMENT_CANDIDATES = 30
 LONG_DOCUMENT_EXTRA = 2
@@ -1443,7 +1445,18 @@ async def digest_document(
         t1 = time.time()
         await reembedding.hold()
         held = True
-        embeddings = await get_embeddings([c.text for c in all_chunks])
+        embeddings: List[Optional[List[float]]] = []
+        for start in range(0, len(all_chunks), EMBEDDED_AT_ONCE):
+            if start:
+                progress(
+                    DigestProgress(
+                        stage="embedding",
+                        percent=75 + 15 * start // len(all_chunks),
+                        details=f"Embedding {start}/{len(all_chunks)}",
+                    )
+                )
+            part = all_chunks[start : start + EMBEDDED_AT_ONCE]
+            embeddings += await get_embeddings([c.text for c in part])
         _log("digest: embedded %d chunks in %.2fs", len(all_chunks), time.time() - t1)
         for chunk, emb in zip(all_chunks, embeddings):
             chunk._embedding = emb  # type: ignore[attr-defined]
