@@ -2150,6 +2150,7 @@
   "studio.video.generatedModelInfo": "{model} · 8 bits · {steps} étapes · Lanczos 720p",
   "studio.video.extendTrimFirst": "Utilisez Modifier pour raccourcir cette vidéo et laisser de la place dans la limite de 30 secondes. Conservez au moins 17 images.",
   "common.cancel": "Annuler",
+  "common.chooseFile": "Choisir un fichier",
   "studio.video.addToQueue": "Ajouter à la file",
   "studio.video.frameSnapshot": "Capture d’image",
   "transcribe.title": "Transcrire",
