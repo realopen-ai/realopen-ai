@@ -11,6 +11,7 @@ Covers:
    BOTH wire formats (Ollama JSON-lines and Groq SSE) into one shape.
 """
 
+import os
 import json
 from types import SimpleNamespace
 
@@ -691,3 +692,16 @@ async def test_image_preference_retains_selected_backend(ollama_up, tmp_state, m
     row = await model_prefs.set_task_model("image", "x/flux2-klein:4b")
     assert row["model"] == "x/flux2-klein:4b" and row["provider"] == "ollama"
     assert await model_prefs.resolve_task_model("image") == "x/flux2-klein:4b"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such permissions")
+@pytest.mark.parametrize("existing", [False, True])
+def test_the_groq_key_file_is_private(tmp_path, monkeypatch, existing):
+    path = tmp_path / "groq"
+    if existing:
+        path.write_text("an older and much longer key")
+        path.chmod(0o644)
+    monkeypatch.setattr(providers, "_groq_key_path", lambda: path)
+    providers.set_groq_key(" new ")
+    assert path.read_text() == "new\n"
+    assert path.stat().st_mode & 0o777 == 0o600
