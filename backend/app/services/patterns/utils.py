@@ -88,6 +88,11 @@ _NUMBER_RE = re.compile(r"-?\d+(?:[.,'’]\d+|\s\d{3}(?!\d))*|-?[.,]\d+")
 _THOUSAND_RE = re.compile(r"\s*k(?![a-z])", re.IGNORECASE)
 _MILLION_RE = re.compile(r"\s*(?:M(?![A-Za-z])|(?i:millions?|mn)(?![A-Za-z])|مليون|ملايين)")
 _BILLION_RE = re.compile(r"\s*(?:(?i:billions?|bn|milliards?)(?![A-Za-z])|مليار)")
+# Euros and dirhams have two decimals, so "1.250 €" is 1250.
+_THOUSANDS_DOT_RE = re.compile(r"-?[1-9]\d{0,2}\.\d{3}")
+_TWO_DECIMALS_RE = re.compile(
+    r"€|(?<![^\W\d_])(?:eur|euros?|dhs?|mad)(?![^\W\d_])|درهم", re.IGNORECASE
+)
 # "4 x 90", "90€ × 4", "4 @ 90", but not the x of a word.
 _TIMES_RE = re.compile(r"(?<![^\W\d_])[x×*@](?![^\W\d_])", re.IGNORECASE)
 _ISO_DATE_RE = re.compile(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:T[\d:.Z+-]*)?$")
@@ -163,6 +168,8 @@ def to_number(value: Any) -> Optional[float]:
             number *= 1_000_000
         elif number is not None and _BILLION_RE.match(text, found[0].end()):
             number *= 1_000_000_000
+        elif _THOUSANDS_DOT_RE.fullmatch(found[0][0]) and _TWO_DECIMALS_RE.search(text):
+            number *= 1000
         # "-$50": the sign stands before the currency.
         if number and number > 0 and re.match(r"-\s*\D", text):
             number = -number
