@@ -1952,6 +1952,14 @@ NOTES: Tuple[Tuple[str, str, Pair], ...] = (
     ),
     (
         "Next Due defaults to Last Service + Interval",
+        "Service Log tab per machine.",
+        (
+            "Le prochain entretien est le dernier plus l’intervalle ; vous pouvez changer cette date. Les jours restants et le statut sont recalculés à chaque ouverture. Sans date, aucun compte à rebours n’est affiché. Les dépenses viennent de la feuille Entretiens.",
+            "الصيانة القادمة هي آخر صيانة زائد الفاصل، ويمكنك تغيير هذا التاريخ. تُحسب الأيام المتبقية والحالة عند كل فتح. دون تاريخ لا يظهر أي عد تنازلي. تأتي المصاريف من ورقة سجل الصيانة.",
+        ),
+    ),
+    (
+        "Next Due defaults to Last Service + Interval",
         "simply shows no countdown.",
         (
             "Le prochain entretien est le dernier plus l’intervalle ; vous pouvez changer cette date. Les jours restants et le statut sont recalculés à chaque ouverture. Sans date, aucun compte à rebours n’est affiché.",

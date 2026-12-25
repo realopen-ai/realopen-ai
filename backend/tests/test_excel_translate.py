@@ -37,6 +37,10 @@ CASES = [
     ("gradebook", {"assessments": [{"name": "~x"}], "students": [{"name": "~a", "scores": [15]}]}),
     ("equipment_maintenance", {"equipment": [{"name": "~a", "location": "~l", "last_service": "2030-01-05", "interval_days": 90, "responsible": "~r"}, {"name": "~b"}], "service_log": [{"date": "2030-01-05", "equipment": "~a", "type": "~t", "cost": 20, "notes": "~m"}], "currency": "EUR", "notes": "~n"}),
     ("equipment_maintenance", {"equipment": [{"name": "~a"}]}),
+    (
+        "equipment_maintenance",
+        {"equipment": [{"name": "~a"}], "service_log": [{"equipment": "~a", "cost": 5}]},
+    ),
     ("portfolio", {"portfolio_name": "~w", "currency": "EUR", "holdings": [{"symbol": "~a", "name": "~b", "quantity": 10, "average_cost": 20, "current_price": 25}, {"symbol": "~c", "quantity": 5, "average_cost": 20, "current_price": 15}], "notes": "~n"}),
     ("portfolio", {"transactions": [{"date": "2030-01-05", "type": "buy", "symbol": "~a", "quantity": 10, "price": 20}, {"date": "2030-01-09", "type": "sell", "symbol": "~a", "quantity": 3, "price": 22}]}),
     ("survey_results", {"survey_name": "~s", "questions": [{"question": "~q", "type": "rating", "responses": {"Agree": 5, "Neutral": 2}}, {"question": "~r", "type": "choice", "options": ["~o", "~u"], "responses": {"~o": 3, "~u": 4}}, {"question": "~v", "type": "yesno", "responses": {"Yes": 3, "No": 4}}], "notes": "~n"}),
@@ -456,7 +460,7 @@ def test_no_english_is_left_and_own_words_are_kept(pattern, params, language):
         if key == "filename" or "~" in text or is_formula(text) or text in SAME:
             continue
         assert text not in before or not re.search("[A-Za-z]{2}", text), text
-        assert not re.search(r"\b(?:the|and|this|each|with)\b", text), text
+        assert not re.search(r"\b(?:the|and|this|each|with|per|sums)\b", text), text
     joined = json.dumps(translated, ensure_ascii=False, default=str)
     for word in set(re.findall("~.", json.dumps(english, ensure_ascii=False, default=str))):
         assert word in joined
