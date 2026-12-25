@@ -1,7 +1,6 @@
 import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
 import {
-  CalendarClock,
   ChevronLeft,
   ChevronRight,
   Play,
@@ -18,12 +17,17 @@ import { MobileMenuButton } from "@/components/layout/Sidebar";
 import { AutomationEditor, automationDraftKey } from "./AutomationEditor";
 import { unsavedForms } from "@/lib/unsavedWork";
 import { Button } from "@/components/ui/button";
+import {
+  cardClass,
+  PageContainer,
+  PageHeader,
+} from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/dialog";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useT } from "@/store/settingsStore";
 import { formatDateTime } from "@/lib/format";
 
-const card = "min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4";
+const card = `${cardClass} space-y-4 p-4`;
 const PAGE_SIZE = 30;
 
 function RunRow({ run }: { run: AutomationRun }) {
@@ -192,18 +196,18 @@ export function AutomationsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-320 space-y-5 px-4 py-5 sm:px-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <MobileMenuButton />
-          <CalendarClock className="size-5 text-muted-foreground" />
-          <h1 className="text-lg font-semibold">{t("automations.title")}</h1>
-        </div>
-        <Button disabled={busy} onClick={() => edit("new")}>
-          <Plus />
-          {t("automations.create")}
-        </Button>
-      </header>
+    <PageContainer className="space-y-5">
+      <PageHeader
+        title={t("automations.title")}
+        leading={<MobileMenuButton />}
+        className="mb-6"
+        actions={
+          <Button disabled={busy} onClick={() => edit("new")}>
+            <Plus />
+            {t("automations.create")}
+          </Button>
+        }
+      />
       {(error || pollError) && (
         <p role="alert" className="text-sm text-danger">
           {error || t("automations.loadError")}
@@ -389,6 +393,6 @@ export function AutomationsPage() {
           />
         )}
       </Dialog>
-    </div>
+    </PageContainer>
   );
 }

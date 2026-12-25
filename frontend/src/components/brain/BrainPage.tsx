@@ -1,7 +1,10 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { useT } from "@/store/settingsStore";
-import { cn } from "@/lib/utils";
-import { PageContainer, PageHeader } from "@/components/ui/primitives";
+import {
+  PageContainer,
+  PageHeader,
+  PageTabs,
+} from "@/components/ui/primitives";
 import { MemoriesTab } from "@/components/brain/MemoriesTab";
 import { SkillsTab } from "@/components/brain/SkillsTab";
 import { HistoryTab } from "@/components/brain/HistoryTab";
@@ -32,35 +35,12 @@ export function BrainPage() {
           className="mb-6"
         />
 
-        {/* Compact tab navigation — near the content start, not
-            stretched across the page. */}
-        <nav
-          aria-label={t("brain.title")}
-          className="flex items-center gap-1 overflow-x-auto border-b border-border/60"
-        >
-          {tabs.map((tabItem) => {
-            const active = tab === tabItem.key;
-            return (
-              <button
-                key={tabItem.key}
-                onClick={() => navigate(brainTabPath(tabItem.key))}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "relative px-3.5 py-2.5 text-[13.5px] font-medium transition-colors rounded-t-md",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
-                  active
-                    ? "text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {tabItem.label}
-                {active && (
-                  <span className="absolute inset-x-2.5 -bottom-px h-0.5 rounded-full bg-primary" />
-                )}
-              </button>
-            );
-          })}
-        </nav>
+        <PageTabs
+          label={t("brain.title")}
+          tabs={tabs}
+          active={tab}
+          onSelect={(key) => navigate(brainTabPath(key))}
+        />
 
         {/* Consistent content container across all tabs */}
         <div className="pt-7">

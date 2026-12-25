@@ -17,6 +17,11 @@ import {
 } from "@/api/projectsClient";
 import { MobileMenuButton } from "@/components/layout/Sidebar";
 import { Button } from "@/components/ui/button";
+import {
+  cardClass,
+  PageContainer,
+  PageHeader,
+} from "@/components/ui/primitives";
 import { confirmDialog } from "@/lib/appDialogs";
 import { formDraft, unsavedForms } from "@/lib/unsavedWork";
 import { useKeepDraft } from "@/lib/useKeepDraft";
@@ -25,7 +30,7 @@ import { useT } from "@/store/settingsStore";
 
 const input =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm";
-const card = "min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4";
+const card = `${cardClass} space-y-4 p-4`;
 const row = "flex min-w-0 items-center gap-2 rounded-lg px-3 py-2 text-sm";
 
 const projectDraftKey = (id?: string) => `project:${id ?? "new"}`;
@@ -452,12 +457,12 @@ export function ProjectsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-300 space-y-5 px-4 py-5 sm:px-6">
-      <header className="flex items-center gap-2">
-        <MobileMenuButton />
-        <FolderKanban className="size-5 text-muted-foreground" />
-        <h1 className="text-lg font-semibold">{t("projects.title")}</h1>
-      </header>
+    <PageContainer className="space-y-5">
+      <PageHeader
+        title={t("projects.title")}
+        leading={<MobileMenuButton />}
+        className="mb-6"
+      />
       {error && (
         <p role="alert" className="text-sm text-danger">
           {t("projects.error")}
@@ -498,6 +503,6 @@ export function ProjectsPage() {
           <ProjectSettingsForm busy={busy} onSave={create} />
         )}
       </div>
-    </div>
+    </PageContainer>
   );
 }

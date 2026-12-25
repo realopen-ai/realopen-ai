@@ -12,7 +12,11 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { PageContainer, PageHeader } from "@/components/ui/primitives";
+import {
+  PageContainer,
+  PageHeader,
+  PageTabs,
+} from "@/components/ui/primitives";
 import {
   Dialog,
   DialogContent,
@@ -46,23 +50,18 @@ export function LearnNav({
 }) {
   const t = useT();
   return (
-    <nav className="flex gap-4 mb-7 text-sm">
-      {(
+    <PageTabs
+      label={t("learn.title")}
+      active={active}
+      className="mb-7"
+      tabs={(
         ["overview", "notebooks", "flashcards", "notes", "quizzes"] as const
-      ).map((item) => (
-        <Link
-          key={item}
-          className={
-            active === item
-              ? "text-primary"
-              : "text-muted-foreground hover:text-foreground"
-          }
-          to={item === "overview" ? "/learn" : `/learn/${item}`}
-        >
-          {t(`learn.${item}`)}
-        </Link>
-      ))}
-    </nav>
+      ).map((key) => ({
+        key,
+        label: t(`learn.${key}`),
+        to: key === "overview" ? "/learn" : `/learn/${key}`,
+      }))}
+    />
   );
 }
 
