@@ -1,3 +1,4 @@
+import { fieldClass } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { toolActivity } from "@/lib/toolActivity";
 import { Select } from "@/components/ui/select";
@@ -2385,20 +2386,22 @@ export const MessageBubble = memo(function MessageBubble({
                 disabled={branchBusy}
                 rows={4}
                 maxLength={100000}
-                className="w-full resize-y rounded-lg bg-background p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                className={cn(fieldClass, "w-full resize-y p-3")}
               />
               <div className="flex justify-end gap-2">
-                <button
+                <Button
+                  size="sm"
+                  variant="ghost"
                   onClick={() => {
                     setEditing(false);
                     setBranchError(false);
                   }}
                   disabled={branchBusy}
-                  className="rounded-lg px-3 py-1.5 text-sm hover:bg-surface-hover"
                 >
                   {translate("message.cancelEdit")}
-                </button>
-                <button
+                </Button>
+                <Button
+                  size="sm"
                   onClick={() => void saveEdit()}
                   disabled={
                     branchBusy ||
@@ -2406,13 +2409,12 @@ export const MessageBubble = memo(function MessageBubble({
                     !editContent.trim() ||
                     editContent === message.content
                   }
-                  className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-40"
                 >
                   {branchBusy && (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   )}
                   {translate("message.saveAndSend")}
-                </button>
+                </Button>
               </div>
             </div>
           )}
