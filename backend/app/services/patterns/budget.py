@@ -71,7 +71,8 @@ def _coerce_budget_lines(
         if not label:
             continue
         if amount < 0:
-            amount = 0.0
+            # A cost is often written with a minus sign.
+            amount = abs(amount) if "expenses" in aliases else 0.0
         lines.append((label, amount))
     if not lines:
         raise ValueError("no usable budget lines")

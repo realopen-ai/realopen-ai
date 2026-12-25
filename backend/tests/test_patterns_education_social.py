@@ -1119,12 +1119,14 @@ class TestExpenseSplitCoercion:
                         "description": "Chalet",
                         "paid_by": "Alice",
                         "amount": 900,
-                        "shares": {"Alice": "2", "Bob": 1, "Nobody": 5},
+                        "shares": {"Alice": "2", "Bob": 1, "Dan": 5},
                     }
                 ],
             }
         )
-        assert p["expenses"][0]["shares"] == {"Alice": 2.0, "Bob": 1.0}
+        # Without Dan, Alice and Bob would owe a part that is not theirs.
+        assert p["expenses"][0]["shares"] == {"Alice": 2.0, "Bob": 1.0, "Dan": 5.0}
+        assert p["members"] == ["Alice", "Bob", "Claire", "Dan"]
 
     def test_unusable_shares_fall_back_to_equal(self):
         p = ep.coerce_expense_split_params(
