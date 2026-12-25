@@ -55,6 +55,7 @@ from app.config import settings
 from app.services.chat.branches import active_message_ids
 from app.db.models import Conversation, Message
 from app.db.session import async_session_factory
+from app.services.memory.stated_facts import stated_facts
 from app.services.memory.store import (
     MemoryManager,
     _fingerprint_memories,
@@ -183,11 +184,6 @@ def _clean_memory_value(value: str, max_len: int = 80) -> str:
 # ---------------------------------------------------------------------------
 
 
-# \w with re.UNICODE matches accented letters, so this catches names like
-# "Clémence", "Søren", "François" that the [A-Za-z]+ pattern misses.
-_NAME_PATTERN = r"[\w][\w .'\-]{1,50}"
-
-
 def _fallback_memory_candidates(messages) -> List[dict]:
     """Extract obvious durable facts without relying on the LLM.
 
@@ -215,62 +211,8 @@ def _fallback_memory_candidates(messages) -> List[dict]:
         if not text:
             continue
 
-        m = re.search(rf"\bmy name is\s+({_NAME_PATTERN})\b", text, re.I | re.UNICODE)
-        if m:
-            name = _clean_memory_value(m.group(1), 50)
-            if name:
-                add(f"User's name is {name}.", "identity")
-
-        m = re.search(rf"\bcall me\s+({_NAME_PATTERN})\b", text, re.I | re.UNICODE)
-        if m:
-            name = _clean_memory_value(m.group(1), 50)
-            if name:
-                add(f"User wants to be called {name}.", "identity")
-
-        m = re.search(
-            r"\bi (?:live in|am from|'m from)\s+([^.!?\n]{2,80})",
-            text,
-            re.I | re.UNICODE,
-        )
-        if m:
-            place = _clean_memory_value(m.group(1), 80)
-            if place:
-                add(f"User lives in {place}.", "identity")
-
-        m = re.search(
-            r"\bi (?:prefer|like|love|hate|do not like|don't like)\s+([^.!?\n]{4,100})",
-            text,
-            re.I | re.UNICODE,
-        )
-        if m:
-            preference = _clean_memory_value(m.group(1), 100)
-            if preference:
-                add(f"User prefers {preference}.", "preference")
-
-        # "My girlfriend is X", "My brother is X" etc.
-        m = re.search(
-            rf"\bmy (girlfriend|boyfriend|wife|husband|partner|sister|brother|"
-            rf"mother|mom|father|dad|son|daughter|friend|colleague|boss)\s+"
-            rf"(?:is|'s)\s+({_NAME_PATTERN})(?:[^.!?\n]{{0,80}})?",
-            text,
-            re.I | re.UNICODE,
-        )
-        if m:
-            relation = m.group(1).lower()
-            name = _clean_memory_value(m.group(2), 50)
-            if name:
-                add(f"User's {relation} is {name}.", "fact")
-
-        m = re.search(
-            r"\bi (?:(?:want|would like|plan|hope) to|wanna) "
-            r"(?:go|travel|move|visit) to\s+([^.!?\n]{2,80})",
-            text,
-            re.I | re.UNICODE,
-        )
-        if m:
-            destination = _clean_memory_value(m.group(1), 80)
-            if destination:
-                add(f"User wants to visit {destination}.", "goal")
+        for fact, category in stated_facts(text):
+            add(fact, category)
 
     return candidates[:2]
 
