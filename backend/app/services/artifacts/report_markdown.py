@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from typing import Iterator, List, Optional
 
 from markdown_it import MarkdownIt
+from markdown_it.rules_block.table import escapedSplit
 from markdown_it.token import Token
 from markdown_it.tree import SyntaxTreeNode
 
@@ -121,10 +122,55 @@ def _slug(text: str, used: set) -> str:
     return slug
 
 
+def _cells(line: str) -> List[str]:
+    cells = escapedSplit(re.sub(r"^[\s>]*\|?", "", line).rstrip().removesuffix("|"))
+    while cells and not cells[-1].strip():
+        cells.pop()
+    return cells
+
+
+def _keep_all_cells(markdown: str) -> str:
+    """Widen tables whose rows have more cells than the header.
+
+    Markdown drops the extra cells. It also ends a cell at a "|" in `code`.
+    """
+    lines = markdown.split("\n")
+    tokens = _PARSER.parse(markdown)
+    for start, token in enumerate(tokens):
+        if token.type != "table_open" or not token.map:
+            continue
+        columns = 0
+        for cell in tokens[start:]:
+            if cell.type == "thead_close":
+                break
+            columns += cell.type == "th_open"
+        first, end = token.map
+        widest = columns
+        for number in range(first + 2, end):
+            width = len(_cells(lines[number]))
+            if width > columns:
+                escaped = re.sub(
+                    r"`[^`]+`",
+                    lambda code: re.sub(r"(?<!\\)\|", r"\\|", code[0]),
+                    lines[number],
+                )
+                if len(_cells(escaped)) <= columns:
+                    lines[number] = escaped
+                    continue
+            widest = max(widest, width)
+        if widest > columns:
+            for number, cell in ((first, " |"), (first + 1, "---|")):
+                line = lines[number].rstrip()
+                lines[number] = line + ("" if line.endswith("|") else "|") + cell * (
+                    widest - columns
+                )
+    return "\n".join(lines)
+
+
 def _tokens(markdown: str) -> List[Token]:
     tokens: List[Token] = []
     used: set = set()
-    for token in _PARSER.parse(markdown):
+    for token in _PARSER.parse(_keep_all_cells(markdown)):
         if token.type == "html_block":
             text = html.unescape(_TAG_RE.sub("", _BREAK_RE.sub("\n", token.content))).strip()
             if not text:

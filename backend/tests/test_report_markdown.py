@@ -8,7 +8,7 @@ from docx import Document
 from docx.oxml.ns import qn
 
 from app.services.artifacts import report_gen
-from app.services.artifacts.report_markdown import markdown_to_html
+from app.services.artifacts.report_markdown import block_text, markdown_blocks, markdown_to_html
 
 
 def word(tmp_path, body):
@@ -146,3 +146,33 @@ def test_plain_addresses_are_links_in_word(tmp_path):
     (link,) = [link for paragraph in doc.paragraphs for link in paragraph.hyperlinks]
     assert (link.text, link.address) == ("https://example.com/a", "https://example.com/a")
     assert any(p.text == "Tea board, https://example.com/a." for p in doc.paragraphs)
+
+
+def _table(markdown):
+    [table] = [block for block in markdown_blocks(markdown) if block.type == "table"]
+    return [
+        [block_text(cell) for cell in row.children] for part in table.children for row in part.children
+    ]
+
+
+def test_cells_beyond_the_header_are_kept():
+    assert _table("| Item | Cost |\n|---|---|\n| Rent | 900 | paid |\n| Food | 300 |") == [
+        ["Item", "Cost", ""],
+        ["Rent", "900", "paid"],
+        ["Food", "300", ""],
+    ]
+    assert _table("Item | Cost\n--- | ---\nRent | 900 | paid")[1] == ["Rent", "900", "paid"]
+    # An empty cell at the end is no reason for another column.
+    assert _table("| A | B |\n|---|---|\n| 1 | 2 | |") == [["A", "B"], ["1", "2"]]
+
+
+def test_a_pipe_in_code_does_not_end_a_cell():
+    assert _table("| Command | Use |\n|---|---|\n| `ps | grep x` | find |") == [
+        ["Command", "Use"],
+        ["ps | grep x", "find"],
+    ]
+
+
+def test_tables_in_quotes_keep_their_cells():
+    [quote] = markdown_blocks("> | A | B |\n> |---|---|\n> | 1 | 2 | 3 |")
+    assert "3" in block_text(quote.children[0].children[1].children[0].children[2])
