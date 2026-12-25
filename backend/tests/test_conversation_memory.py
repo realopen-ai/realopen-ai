@@ -32,6 +32,7 @@ import pytest
 from sqlalchemy import Select, TextClause
 
 import app.services.memory.conversation as cm
+from app.services.retrieval import embeddings
 from app.config import settings
 from app.db.models import Conversation, Message
 from app.services.memory.conversation import (
@@ -344,11 +345,17 @@ def _vec_row(cid, title, summary, epoch, model, sim):
 
 
 @pytest.mark.asyncio
-async def test_weak_unrelated_summary_matches_are_not_injected(some_embedding):
+@pytest.mark.parametrize(
+    ("model", "weak"), [("nomic-embed-text:v1.5", 0.72), ("embeddinggemma:300m", 0.32)]
+)
+async def test_weak_unrelated_summary_matches_are_not_injected(
+    some_embedding, monkeypatch, model, weak
+):
+    monkeypatch.setattr(embeddings, "_resolved_model", model)
     db = FakeDB(
         text_rows=[
-            _vec_row(uuid.uuid4(), "Invoice", "Convert invoice to Excel", 1, "m", 0.72),
-            _vec_row(uuid.uuid4(), "NumPy", "NumPy array shapes", 1, "m", 0.7),
+            _vec_row(uuid.uuid4(), "Invoice", "Convert invoice to Excel", 1, "m", weak),
+            _vec_row(uuid.uuid4(), "NumPy", "NumPy array shapes", 1, "m", weak - 0.02),
         ]
     )
     out = await get_relevant_summaries(db, "Create a quiz about NumPy")
