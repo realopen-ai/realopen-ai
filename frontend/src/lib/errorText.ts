@@ -302,8 +302,110 @@ const SERVER_MESSAGES = new Map(
       "errors.downloadStopped",
     "There was a problem saving the model. Check free disk space and retry.":
       "errors.modelSave",
+    "Choose one audio file or saved clip.": "errors.audioRequirements",
+    "Choose a readable audio file under 100 MiB and 30 minutes, or an available saved clip.":
+      "errors.audioRequirements",
+    "Choose an available clip with audio, enable speech recognition, and install the selected subtitle timing model with a supported language.":
+      "errors.transcribeRequirements",
+    "Choose audio or video with sound under 100 MiB and 30 minutes. Enable speech recognition and prepare the selected subtitle timing method.":
+      "errors.transcribeRequirements",
+    "This file could not be read. Use a supported media file under 100 MiB, up to 30 minutes and 8192 pixels per side, or an unprotected PDF of up to 200 pages.":
+      "errors.mediaUnreadable",
+    "The selected results exceed 512 MiB. Download them individually.":
+      "errors.resultsTooLarge",
+    "These images could not be combined into a PDF. Remove any damaged file and retry.":
+      "errors.imagesToPdf",
+    "Choose a supported video under 100 MiB, up to 30 minutes and 8192 pixels per side.":
+      "errors.videoRequirements",
+    "Choose valid UTF-8 or UTF-16 SRT/VTT subtitles under 1 MiB, with ordered cues within 30 minutes.":
+      "errors.subtitleFile",
+    "Choose a valid starting image and leave room in the video queue.":
+      "errors.videoStart",
+    "Choose an available video with at least 17 frames and leave room in the queue. Extended videos must fit within 30 seconds.":
+      "errors.videoExtend",
+    "Choose an available video and leave room in the queue.":
+      "errors.videoQueue",
+    "This job cannot be resumed. Check its saved inputs and available queue space.":
+      "errors.videoResume",
+    "Choose a frame inside an available video.": "errors.videoFrame",
+    "The generation was removed from history, but its files could not be deleted. Retry deleting this generation.":
+      "errors.imageFiles",
+    "This Ollama backend supports text-to-image only. Choose an editing-capable model for source images or masks.":
+      "errors.imageTextOnly",
+    "Choose the supported Klein MLX model.": "errors.imageKlein",
+    "Choose Klein MLX to combine numbered reference images.":
+      "errors.imageKlein",
+    "Use Klein's numbered references for image editing.": "errors.imageKlein",
+    "Use numbered references or a source with an edit mask, not both.":
+      "errors.imageReferenceOrMask",
+    "Choose one image for each numbered reference.": "errors.imageReferences",
+    "A reference image is no longer available.": "errors.imageMissing",
+    "A saved reference is no longer available.": "errors.imageMissing",
+    "The original image attachment is no longer available":
+      "errors.imageMissing",
+    "Enable local image generation in Brain → Tools → Image Generation.":
+      "errors.imagesOff",
+    "Use the original image, up to 2048 pixels per side and 4 megapixels.":
+      "errors.imageSize",
+    "SigLIP2 could not read the image. Check the model installation.":
+      "errors.imageSearch",
+    "Text extraction is unavailable. Check Tesseract in Settings → Dependencies.":
+      "errors.textExtraction",
+    "Memory text cannot be empty": "errors.memoryEmpty",
+    "Model upload disconnected. Check the host runtime and retry.":
+      "errors.modelService",
+    "Wait for the notebook response to finish before changing its sources":
+      "errors.waitForResponse",
+    "Choose a shared document from Workspace.": "errors.sharedDocument",
+    "Select a section of at most 12000 characters": "errors.selectionSize",
+    "Select a nonempty section of at most 12000 characters":
+      "errors.selectionSize",
+    "Selection no longer belongs to the saved note": "errors.selectionChanged",
+    "Duplicate card question": "errors.cardExists",
+    "Delete the notebook instead of its conversation": "errors.deleteNotebook",
+    "Dictation exceeds 5 minutes": "errors.dictationLength",
+    "Voice details are unavailable. Check that the native runtime is running, then retry.":
+      "errors.voiceFailed",
+    "Invalid custom voice.": "errors.customVoice",
+    "Custom voices require the native voice runtime.": "errors.customVoice",
+    "Custom voice not found, or the native runtime needs a restart after updating.":
+      "errors.customVoice",
+    "Conversation search failed. Check server logs.": "errors.searchFailed",
+    "Page rendering failed. Please try again or download the file.":
+      "errors.previewFailed",
+    "Artifact version not found": "errors.itemMissing",
+    "Artifact output not found": "errors.itemMissing",
   }),
 );
+
+/** Server messages that contain a name, a number or a file type. */
+const SERVER_PATTERNS: [RegExp, string][] = [
+  [/^The download server returned HTTP \d+\./, "errors.modelDownload"],
+  [/^Installation could not finish \(/, "errors.modelDownload"],
+  [/^Unsupported file type: /, "errors.fileType"],
+  [/^Digestion failed: /, "errors.documentFailed"],
+  [/^No preview available for /, "errors.previewFailed"],
+  [/^Document preview unavailable — LibreOffice /, "errors.libreOfficeMissing"],
+  [/^PDF preview unavailable — /, "errors.previewFailed"],
+  [/^Audio export could not finish\./, "errors.ffmpegMissing"],
+  [/^Choose a non-empty file under /, "errors.fileTooLarge"],
+  [/^A batch can contain up to 12 files\./, "errors.batchFull"],
+  [/^Host runtime unavailable or outdated\./, "errors.searchService"],
+  [/^Saved provider preferences are unavailable\./, "errors.searchSettings"],
+  [
+    /^The (generation|video) runtime could not be reached\./,
+    "errors.modelService",
+  ],
+  [/ is not installed or not on PATH\./, "errors.installerMissing"],
+  [/ removal failed \(exit code -?\d+\)\./, "errors.removeAdmin"],
+  [
+    / failed \(exit code -?\d+\)\. If administrator access/,
+    "errors.installAdmin",
+  ],
+  [/ finished, but .* is not detectable\./, "errors.installNotFound"],
+  [/ was not installed by this native runtime\./, "errors.removeElsewhere"],
+  [/^Skill '.*' already exists$/, "errors.skillExists"],
+];
 
 const OFFLINE =
   /^(failed to fetch|load failed|fetch failed|networkerror\b.*|network error|cannot reach the server)\.?$/i;
@@ -338,6 +440,8 @@ export function errorText(error: unknown, fallback = ""): string {
   if (status === 404) return fallback || t("errors.notFound");
   if (!message || status || UNREADABLE.test(message))
     return fallback || t("errors.unexpected");
-  const key = SERVER_MESSAGES.get(message);
+  const key =
+    SERVER_MESSAGES.get(message) ??
+    SERVER_PATTERNS.find(([pattern]) => pattern.test(message))?.[1];
   return key ? t(key) : message;
 }

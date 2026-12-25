@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
 import {
   CalendarClock,
@@ -163,10 +164,7 @@ export function AutomationsPage() {
       setRevision((value) => value + 1);
       if (editing) setEditor(null);
     } catch (cause) {
-      reportError(
-        (cause instanceof Error && cause.message) ||
-          t("automations.actionError"),
-      );
+      reportError(errorText(cause, t("automations.actionError")));
     } finally {
       setBusy(false);
     }

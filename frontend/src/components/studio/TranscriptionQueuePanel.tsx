@@ -24,7 +24,7 @@ export function TranscriptionQueuePanel({
       <h3 className="text-sm font-medium">{t("transcribe.title")}</h3>
       {(error || transcriptionQueue.error()) && (
         <p role="alert" className="text-xs text-danger">
-          {error || transcriptionQueue.error()}
+          {error || errorText(transcriptionQueue.error())}
         </p>
       )}
       {jobs.map((job) => (

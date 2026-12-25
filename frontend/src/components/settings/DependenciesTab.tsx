@@ -66,7 +66,7 @@ export function DependenciesTab() {
           }
           if (event.stage === "error") {
             setInstallError(
-              (event.error || t("settings.dependencies.installFailed")) +
+              errorText(event.error, t("settings.dependencies.installFailed")) +
                 (event.manual_command
                   ? `\n\n${t("settings.dependencies.manualCommand")}:\n${event.manual_command}`
                   : ""),
@@ -103,7 +103,10 @@ export function DependenciesTab() {
           }
           if (event.stage === "error") {
             setInstallError(
-              (event.error || t("settings.dependencies.uninstallFailed")) +
+              errorText(
+                event.error,
+                t("settings.dependencies.uninstallFailed"),
+              ) +
                 (event.manual_command
                   ? `\n\n${t("settings.dependencies.manualCommand")}:\n${event.manual_command}`
                   : ""),

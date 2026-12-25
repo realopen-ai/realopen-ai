@@ -1,3 +1,5 @@
+import { jobText } from "@/lib/jobText";
+import { errorText } from "@/lib/errorText";
 import { useChatStore } from "@/store/chatStore";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Film, Image as ImageIcon, Loader2 } from "lucide-react";
@@ -87,7 +89,7 @@ export function GenerationModels({
             event.event === "pull_status" &&
             typeof event.status === "string"
           )
-            setStatus(event.status);
+            setStatus(jobText(event.status));
         },
         controller.signal,
         model.id,
@@ -160,7 +162,7 @@ export function GenerationModels({
           </div>
           {group.error && (
             <p role="status" className="px-4 pb-3 text-xs text-amber-500">
-              {group.error}
+              {errorText(group.error)}
             </p>
           )}
           {!group.models.length && (
@@ -190,7 +192,7 @@ export function GenerationModels({
                 </p>
                 {model.reason && (
                   <p className="mt-1 break-words text-xs text-muted-foreground">
-                    {model.reason}
+                    {jobText(model.reason)}
                   </p>
                 )}
                 {model.evidence === "public" && (

@@ -1,5 +1,7 @@
 /** Settings for model-routed Ollama, MLX and Diffusers image generation. */
 
+import { jobText } from "@/lib/jobText";
+import { errorText } from "@/lib/errorText";
 import { useState } from "react";
 import { installModuleModels } from "@/api/client";
 import { Cpu, Workflow } from "lucide-react";
@@ -154,20 +156,21 @@ export function ImageGenCustom({ tool }: { tool: ToolInfo }) {
   const [installStatus, setInstallStatus] = useState("");
   const install = async () => {
     setInstalling(true);
-    setInstallStatus("Preparing image generation…");
+    setInstallStatus(t("images.preparing"));
     let failed = false;
     try {
       const ok = await installModuleModels("image_generation", (event) => {
         if (event.event === "pull_error") {
           failed = true;
-          setInstallStatus(String(event.error));
+          setInstallStatus(
+            errorText(event.error, t("models.generation.installError")),
+          );
         } else if (event.event === "pull_status") {
-          setInstallStatus(String(event.status));
+          setInstallStatus(jobText(String(event.status)));
         }
       });
-      if (ok && !failed) setInstallStatus("Image model is ready.");
-      else if (!failed)
-        setInstallStatus("Installation could not finish. Please retry.");
+      if (ok && !failed) setInstallStatus(t("images.ready"));
+      else if (!failed) setInstallStatus(t("models.generation.installError"));
     } finally {
       setInstalling(false);
     }
