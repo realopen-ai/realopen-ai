@@ -368,7 +368,14 @@ export function AppLayout() {
           </Group>
 
           {!panelOpen && !fullWidthPage && (
-            <div className="flex shrink-0 items-start justify-center pt-2 pe-1 ps-0.5">
+            <div
+              className={
+                hideChatPage
+                  ? // Floats, so these pages keep the same width as the others.
+                    "absolute end-3 top-2 z-30"
+                  : "flex shrink-0 items-start justify-center pt-2 pe-1 ps-0.5"
+              }
+            >
               <RightPanelToggle />
             </div>
           )}
