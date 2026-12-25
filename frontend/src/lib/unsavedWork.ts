@@ -48,7 +48,7 @@ export function forgetWorkspaceEdits(sandboxId: string) {
 
 export const hasUnsavedWork = () =>
   unsavedEdits.size > 0 ||
-  chatDrafts.hasAttachments() ||
+  chatDrafts.hasUnsafeFiles() ||
   unsavedForms.size > 0 ||
   unsavedNotes.size > 0 ||
   unsavedTranscripts.size > 0 ||

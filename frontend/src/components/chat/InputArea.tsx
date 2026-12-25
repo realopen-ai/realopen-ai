@@ -558,34 +558,49 @@ export function InputArea({
   // ── One draft per conversation ──
   // Runs after the effect above, which clears a prefilled text on leaving.
   const draftKeyRef = useRef(draftKey);
+  const draftLoading = useRef(false);
   useEffect(() => {
     const previous = draftKeyRef.current;
     if (previous === draftKey) return;
     draftKeyRef.current = draftKey;
+    draftLoading.current = true;
     // The same conversation, now saved under its real ID.
     if (
       previous.startsWith("local-") &&
       !useChatStore.getState().conversations.some((c) => c.id === previous)
     ) {
+      draftLoading.current = false;
       drafts.move(previous, draftKey);
       return;
     }
-    if (artifactDraft && consumedDraft.current === location.key) return;
     const draft = drafts.get(draftKey);
-    setInput(draft?.input ?? "");
     setAttachments(draft?.attachments ?? []);
+    if (artifactDraft && consumedDraft.current === location.key) return;
+    setInput(draft?.input ?? "");
     setSourceSelection(draft?.sourceSelection);
   }, [draftKey, artifactDraft, location.key]);
   // The copy of the composer that the screen size hides never changes its
   // text, so it does not write over the draft of the visible one.
   useEffect(() => {
+    // Right after a change of chat, this is still the draft of the last one.
+    if (draftLoading.current) {
+      draftLoading.current = false;
+      return;
+    }
     drafts.set(draftKeyRef.current, {
       input,
       attachments,
       sourceSelection,
       temporary,
     });
-  }, [input, attachments, sourceSelection, temporary]);
+  }, [draftKey, input, attachments, sourceSelection, temporary]);
+  // Files attached before a reload come back a moment after the page.
+  useEffect(() => {
+    void drafts.restored.then(() => {
+      const files = drafts.get(draftKeyRef.current)?.attachments;
+      if (files?.length) setAttachments(files);
+    });
+  }, []);
   const sourcePickerRef = useRef<{ openFromComposer: () => void }>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
