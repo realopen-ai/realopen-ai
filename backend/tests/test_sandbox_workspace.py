@@ -449,6 +449,8 @@ def test_start_restores_previews_only_when_container_transitions_to_running():
     )
     runtime._container = lambda _name: container
     runtime._ensure_workspace_owner = lambda _spec: None
+    runtime._ensure_firewall_tool = lambda _image: None
+    runtime._apply_firewall = lambda _spec, _container: None
     runtime.status = lambda _spec: {"status": "running", "running": True}
     restored = []
     runtime.exec_detached = lambda _spec, command, command_id: restored.append(
@@ -1107,6 +1109,8 @@ def test_workspace_ownership_is_repaired_after_first_main_mount():
     runtime = object.__new__(MODULE.SandboxRuntime)
     runtime._container = lambda _: None
     runtime._ensure_workspace_owner = lambda _: events.append("ownership")
+    runtime._ensure_firewall_tool = lambda _: None
+    runtime._apply_firewall = lambda *_: events.append("firewall")
     runtime.status = lambda _: {"status": "running"}
     runtime.client = SimpleNamespace(
         volumes=SimpleNamespace(get=lambda _: object()),
@@ -1114,7 +1118,7 @@ def test_workspace_ownership_is_repaired_after_first_main_mount():
     )
     spec = MODULE.SandboxSpec("id", "volume", "container", "image", 1, 256)
     assert runtime.start(spec) == {"status": "running"}
-    assert events == ["mount", "start", "reload", "ownership"]
+    assert events == ["mount", "start", "reload", "firewall", "ownership"]
 
 
 def test_exec_route_is_not_shadowed_by_generic_lifecycle_action():
@@ -1231,3 +1235,88 @@ async def test_agent_stream_forwards_nested_coder_events(monkeypatch):
     assert nested[0]["code"] == "echo hello"
     assert nested[1]["output"] == "hello"
     assert execution_count == 1
+
+
+class _Docker:
+    """Just enough of Docker to start a sandbox, noting what happens in which order."""
+
+    def __init__(self, labels=None, build_error=None, firewall_error=None):
+        self.events, self.labels = [], labels or {}
+        self.build_error, self.firewall_error = build_error, firewall_error
+        self.container = SimpleNamespace(
+            id="c1",
+            status="created",
+            start=lambda: self.events.append("start"),
+            stop=lambda timeout: self.events.append("stop"),
+            reload=lambda: None,
+        )
+        self.images = SimpleNamespace(
+            get=lambda name: SimpleNamespace(id="i1", labels=self.labels),
+            build=self.build,
+        )
+        self.containers = SimpleNamespace(
+            get=self.get, create=lambda *args, **kwargs: self.container, run=self.run
+        )
+
+    def get(self, name):
+        raise MODULE.NotFound("no such container")
+
+    def build(self, *, fileobj, tag, rm):
+        self.events.append("build")
+        self.dockerfile = fileobj.read().decode()
+        if self.build_error:
+            raise self.build_error
+
+    def run(self, image, command, **options):
+        firewall = MODULE.FIREWALL in command
+        self.events.append("firewall" if firewall else command[0])
+        if firewall:
+            self.options = options
+            if self.firewall_error:
+                raise self.firewall_error
+
+
+def _start(tmp_path, monkeypatch, client):
+    monkeypatch.setattr(MODULE, "WORKSPACES", tmp_path)
+    (tmp_path / "work").mkdir()
+    runtime = object.__new__(MODULE.SandboxRuntime)
+    runtime.client = client
+    runtime.status = lambda spec: {"running": True}
+    runtime.exec_detached = lambda *args: client.events.append("preview")
+    return runtime.start(
+        MODULE.SandboxSpec("id", "work", "name", "image:1", 1, 512, {6767: "serve"})
+    )
+
+
+def test_a_project_starts_only_behind_the_firewall(tmp_path, monkeypatch):
+    client = _Docker(labels={MODULE.FIREWALL_LABEL: "1"})
+    assert _start(tmp_path, monkeypatch, client) == {"running": True}
+    assert client.events == ["start", "firewall", "chown", "preview"]
+    # Only the short-lived helper may change the network, not the project.
+    assert client.options["network_mode"] == "container:c1"
+    assert client.options["cap_add"] == ["NET_ADMIN"]
+    for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"):
+        assert network in MODULE.FIREWALL
+
+
+def test_a_sandbox_without_firewall_is_stopped(tmp_path, monkeypatch):
+    client = _Docker({MODULE.FIREWALL_LABEL: "1"}, firewall_error=OSError("no nft"))
+    with pytest.raises(RuntimeError, match="local network"):
+        _start(tmp_path, monkeypatch, client)
+    assert client.events == ["start", "firewall", "stop"]
+
+
+def test_an_older_image_gets_the_firewall_tool_first(tmp_path, monkeypatch):
+    client = _Docker()
+    _start(tmp_path, monkeypatch, client)
+    assert client.events[:3] == ["build", "start", "firewall"]
+    assert client.dockerfile.startswith("FROM image:1\n")
+    assert f"LABEL {MODULE.FIREWALL_LABEL}=1" in client.dockerfile
+    assert f"LABEL {MODULE.FIREWALL_LABEL}=1" in (ROOT / "sandbox/Dockerfile").read_text()
+
+
+def test_an_older_image_that_cannot_be_updated_does_not_start(tmp_path, monkeypatch):
+    client = _Docker(build_error=OSError("offline"))
+    with pytest.raises(RuntimeError, match="Connect to the internet"):
+        _start(tmp_path, monkeypatch, client)
+    assert client.events == ["build"]

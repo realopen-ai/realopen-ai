@@ -33,6 +33,27 @@ BACKEND_PORT = 6969
 PREVIEW_PORTS = (FRONTEND_PORT, BACKEND_PORT)
 WORKSPACES = Path(__file__).resolve().parents[1] / "data/sandboxes"
 MAX_FILE_READ_BYTES = 5 * 1024 * 1024
+# Set on images that have the tool for FIREWALL.
+FIREWALL_LABEL = "ai.realopen.sandbox.firewall"
+# Projects reach the internet, but not this computer or its local network: the
+# app has no sign-in, so code in a sandbox could otherwise read every chat.
+# Answers to a preview are part of an established connection. Names are looked
+# up on port 53, often at a local address.
+FIREWALL = """
+add table inet realopen
+delete table inet realopen
+table inet realopen {
+  chain output {
+    type filter hook output priority 0; policy accept;
+    ct state established,related accept
+    oifname "lo" accept
+    meta l4proto { tcp, udp } th dport 53 accept
+    meta l4proto ipv6-icmp accept
+    ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } reject
+    ip6 daddr { fc00::/7, fe80::/10 } reject
+  }
+}
+"""
 
 
 class FileConflictError(ValueError):
@@ -179,6 +200,45 @@ class SandboxRuntime:
             volumes={self._workspace_mount(spec): {"bind": WORKSPACE, "mode": "rw"}},
         )
 
+    def _ensure_firewall_tool(self, image: str) -> None:
+        """Add the firewall tool to an image built before it was included."""
+        if FIREWALL_LABEL in (self.client.images.get(image).labels or {}):
+            return
+        dockerfile = f"""FROM {image}
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends nftables && rm -rf /var/lib/apt/lists/*
+LABEL {FIREWALL_LABEL}=1
+"""
+        try:
+            self.client.images.build(
+                fileobj=io.BytesIO(dockerfile.encode()), tag=image, rm=True
+            )
+        except Exception as exc:
+            raise RuntimeError(
+                "The sandbox image needs an update. Connect to the internet and try again."
+            ) from exc
+
+    def _apply_firewall(self, spec: SandboxSpec, container) -> None:
+        """Set the rules from outside: the project itself has no right to change them.
+
+        They end with the container's network, so every start sets them again.
+        """
+        try:
+            self.client.containers.run(
+                spec.image,
+                ["sh", "-c", 'printf %s "$1" | nft -f -', "sh", FIREWALL],
+                remove=True,
+                user="0:0",
+                network_mode=f"container:{container.id}",
+                cap_drop=["ALL"],
+                cap_add=["NET_ADMIN"],
+            )
+        except Exception as exc:
+            container.stop(timeout=5)
+            raise RuntimeError(
+                "The sandbox could not be kept apart from the local network"
+            ) from exc
+
     def start(self, spec: SandboxSpec) -> dict:
         if not self._workspace_path(spec).is_dir():
             try:
@@ -187,6 +247,7 @@ class SandboxRuntime:
                 raise RuntimeError(
                     "Persistent workspace storage is missing; refusing to create a blank replacement"
                 ) from exc
+        self._ensure_firewall_tool(spec.image)
         # This also repairs volumes created before ownership initialization
         # was introduced. The short-lived helper has no application data or
         # Docker socket; the long-lived container remains UID 1000/cap-drop.
@@ -238,6 +299,7 @@ class SandboxRuntime:
             restore_previews = True
             container.start()
             container.reload()
+        self._apply_firewall(spec, container)
         # The first main-container mount may copy the image directory's root
         # ownership into an empty volume. Repair after that mount, not before.
         self._ensure_workspace_owner(spec)
