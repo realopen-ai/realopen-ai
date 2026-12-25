@@ -87,6 +87,9 @@ _SENTENCE_END_RE = re.compile(
 )
 # "- ", "* ", "+ ", "1. " or "1) ", with the box of a task.
 _MARKER_RE = re.compile(r"^(?:[-*+]|\d{1,3}[.)])\s+(?:\[[ xX]\]\s+)?")
+_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+)$")
+# A line across the page: "***", "___" or "- - -".
+_RULE_RE = re.compile(r"^([-*_])(?:\s*\1){2,}$")
 _TABLE_RULE_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$")
 
 
@@ -100,8 +103,27 @@ def _table_row(line: str) -> list[str]:
     return [_plain(cell.replace("\\|", "|")) for cell in cells]
 
 
+def _headings(lines: list[str]) -> list[tuple[int, int]]:
+    """(line, level) of the headings outside code."""
+    found = []
+    fence = ""
+    for number, line in enumerate(lines):
+        text = line.strip()
+        if text.startswith(("```", "~~~")):
+            if not fence:
+                fence = text[:3]
+            elif text.startswith(fence):
+                fence = ""
+        elif not fence and (heading := _HEADING_RE.match(text)):
+            found.append((number, len(heading[1])))
+    return found
+
+
 def _parse_slide(raw: str) -> Slide:
     slide = Slide()
+    title_level = 0  # 0 for a title without "#"
+    subheadings = sum(level == 2 for _, level in _headings(raw.split("\n")))
+    fence = ""
     marked: list[str] = []  # bullets with their Markdown, to spot key figures
     plain: list[int] = []  # positions in marked of lines without a list marker
     table: Optional[list[list[str]]] = None
@@ -109,13 +131,15 @@ def _parse_slide(raw: str) -> Slide:
 
     for line in raw.split("\n"):
         stripped = line.strip()
-        if stripped.startswith("```"):
+        if stripped.startswith(fence or ("```", "~~~")):
             if code is None:
                 code = []
+                fence = stripped[:3]
             else:
                 if any(part.strip() for part in code):
                     slide.code.append("\n".join(code))
                 code = None
+                fence = ""
             continue
         if code is not None:
             code.append(line.rstrip())
@@ -128,15 +152,25 @@ def _parse_slide(raw: str) -> Slide:
                 table.append(_table_row(stripped))
             continue
         table = None
-        if not stripped:
+        if not stripped or _RULE_RE.match(stripped):
             continue
-        if stripped.startswith("### "):
-            slide.columns.append((_plain(stripped[4:]), []))
-        elif stripped.startswith("## "):
-            slide.title = _plain(stripped[3:])
-            slide.is_section = True
-        elif stripped.startswith("# "):
-            slide.title = _plain(stripped[2:])
+        if heading := _HEADING_RE.match(stripped):
+            level, text = len(heading[1]), heading[2]
+            if level < 3 and (not slide.title or not title_level or level < title_level):
+                if slide.title:
+                    # The better title replaces it, but its text stays.
+                    marked.insert(0, slide.title)
+                    slide.bullets.insert(0, slide.title)
+                    plain = [0, *(position + 1 for position in plain)]
+                slide.title, title_level = _plain(text), level
+                slide.is_section = level == 2
+            elif level == 2 and subheadings == 1 and not slide.has_content:
+                # The subtitle of the slide.
+                plain.append(len(marked))
+                marked.append(text)
+                slide.bullets.append(_plain(text))
+            else:
+                slide.columns.append((_plain(text), []))
         elif stripped.startswith(">"):
             slide.notes += (slide.notes and "\n") + _plain(stripped[1:])
         elif not slide.title and not _MARKER_RE.match(stripped):
@@ -171,6 +205,23 @@ def _parse_slide(raw: str) -> Slide:
             (match[1].strip(" :"), _plain(match[2]).lstrip(":–—- ")) for match in matches
         ]
     return slide
+
+
+def separate_slides(part: str) -> list[str]:
+    """Split what should be several slides, when the "---" between them is missing."""
+    lines = part.split("\n")
+    starts = [0]
+    title_level = 0
+    for number, level in _headings(lines):
+        if level > 2:
+            continue
+        before = _parse_slide("\n".join(lines[starts[-1] : number]))
+        if title_level and level <= title_level and (before.has_content or before.notes or before.lead):
+            starts.append(number)
+            title_level = level
+        else:
+            title_level = min(level, title_level or level)
+    return ["\n".join(lines[start:end]) for start, end in zip(starts, [*starts[1:], len(lines)])]
 
 
 def split_slides(markdown: str) -> list[str]:
