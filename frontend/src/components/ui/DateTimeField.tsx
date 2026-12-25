@@ -92,7 +92,7 @@ export function DateTimeField({
             aria-label={`${t("dateTime.date")}: ${formatCalendar(day, "full")}`}
             className={cn(
               fieldClass,
-              "flex h-9 min-w-40 flex-1 items-center justify-between gap-2 text-start hover:bg-surface-hover",
+              "flex h-9 min-w-40 flex-1 items-center justify-between max-sm:basis-full gap-2 text-start hover:bg-surface-hover",
             )}
           >
             <span className="truncate">{formatCalendar(day, "short")}</span>
