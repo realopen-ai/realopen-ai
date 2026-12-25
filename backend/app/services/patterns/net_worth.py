@@ -29,6 +29,7 @@ from app.services.patterns.utils import (
     PCT_FMT,
     _currency_fmt,
     _pick,
+    distinct_names,
     to_iso_date,
     to_amount,
 )
@@ -114,11 +115,7 @@ def _coerce_entry_lines(params: dict, list_keys: Tuple[str, ...]) -> List[_Entry
 
 def _distinct_categories(lines: List[_Entry]) -> List[str]:
     """First-appearance category order (stable rollup rows)."""
-    seen: List[str] = []
-    for category, _item, _value in lines:
-        if category not in seen:
-            seen.append(category)
-    return seen
+    return distinct_names(category for category, _item, _value in lines)
 
 
 def coerce_net_worth_params(params: dict) -> dict:

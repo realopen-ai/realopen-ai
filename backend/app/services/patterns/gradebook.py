@@ -51,6 +51,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.services.patterns.utils import (
     PCT_FMT,
     _pick,
+    distinct_names,
     to_number,
     without_accents,
 )
@@ -205,10 +206,10 @@ def coerce_gradebook_params(params: dict) -> dict:
         raise ValueError("no usable students")
 
     # Categories in first-appearance order.
-    categories: List[str] = []
+    categories = distinct_names(a["category"] for a in assessments)
+    spelling = {c.lower(): c for c in categories}
     for a in assessments:
-        if a["category"] not in categories:
-            categories.append(a["category"])
+        a["category"] = spelling[a["category"].lower()]
 
     # Weights: per-category decimals when the request states them, else
     # an equal split (1 / #categories) — normalized to sum 1 either way.

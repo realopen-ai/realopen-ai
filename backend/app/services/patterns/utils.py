@@ -19,7 +19,7 @@ import math
 import re
 import unicodedata
 from datetime import date, timedelta
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 # ── Shared number formats ──────────────────────────────────────────────
 
@@ -330,6 +330,15 @@ def col_letter(idx: int) -> str:
         n, r = divmod(n - 1, 26)
         s = chr(65 + r) + s
     return s
+
+
+def distinct_names(names: Iterable[str]) -> List[str]:
+    """Each name once, as first written. SUMIF and COUNTIF ignore capitals, so
+    separate rows for "Food" and "food" would both show the total of the two."""
+    first: Dict[str, str] = {}
+    for name in names:
+        first.setdefault(name.strip().lower(), name)
+    return list(first.values())
 
 
 def monday_of(d: date) -> date:

@@ -50,6 +50,7 @@ from app.services.patterns.utils import (
     _fmt_num,
     _pick,
     col_letter,
+    distinct_names,
     to_number,
     to_rate,
 )
@@ -177,12 +178,7 @@ def coerce_price_list_params(params: dict) -> dict:
 
 
 def _unique_categories(products: List[dict]) -> List[str]:
-    seen: List[str] = []
-    for p in products:
-        cat = p["category"] or "Uncategorized"
-        if cat not in seen:
-            seen.append(cat)
-    return seen[:MAX_CATEGORIES]
+    return distinct_names(p["category"] or "Uncategorized" for p in products)[:MAX_CATEGORIES]
 
 
 def _filename(list_name: str) -> str:

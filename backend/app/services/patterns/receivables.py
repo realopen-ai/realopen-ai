@@ -48,6 +48,7 @@ from app.services.patterns.utils import (
     MONEY_FMT,
     _currency_fmt,
     _pick,
+    distinct_names,
     to_iso_date,
     to_amount,
     to_number,
@@ -180,11 +181,7 @@ def coerce_receivables_params(params: dict) -> dict:
 
 
 def _unique_customers(invoices: List[dict]) -> List[str]:
-    seen: List[str] = []
-    for inv in invoices:
-        if inv["customer"] not in seen:
-            seen.append(inv["customer"])
-    return seen
+    return distinct_names(inv["customer"] for inv in invoices)
 
 
 def build_receivables_spec(params: dict) -> dict:

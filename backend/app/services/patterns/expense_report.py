@@ -48,6 +48,7 @@ from app.services.patterns.utils import (
     PCT_FMT,
     _currency_fmt,
     _pick,
+    distinct_names,
     to_iso_date,
     to_amount,
 )
@@ -319,10 +320,7 @@ def build_expense_report_spec(params: dict) -> dict:
 
     # ── Per-category totals (omitted with zero categories — there is
     # nothing to break down and no honest pie to draw) ────────────────
-    categories: List[str] = []
-    for exp in expenses:
-        if exp["category"] not in categories:
-            categories.append(exp["category"])
+    categories = distinct_names(exp["category"] for exp in expenses)
 
     cat_anchor = log_total + 2
     cat_first = cat_anchor + 2  # table carries a title
