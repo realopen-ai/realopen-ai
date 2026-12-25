@@ -4,6 +4,10 @@ The app has no sign-in because it runs on the user's own computer, but every pag
 open in the browser can reach that computer too. CORS only stops such a page from
 reading answers: it can still send a form, and it can open a WebSocket, which
 would give it the sandbox terminal.
+
+A page can also let its own name point to this computer (DNS rebinding). To the
+browser it is then the same site as the app and may read everything, so the app
+only answers to names that a stranger cannot point here.
 """
 
 import ipaddress
@@ -15,6 +19,12 @@ from starlette.responses import JSONResponse
 from app.config import settings
 
 READ_ONLY = {"GET", "HEAD", "OPTIONS"}
+# Names of home networks, and of tunnels that manage the addresses themselves.
+OWN_NAMES = (
+    *(".localhost", ".local", ".internal", ".lan", ".home", ".home.arpa", ".localdomain"),
+    *(".ngrok.io", ".ngrok.app", ".ngrok.dev", ".ngrok-free.app", ".ngrok-free.dev"),
+    *(".ts.net", ".trycloudflare.com"),
+)
 
 
 def _host(address: str) -> str:
@@ -29,6 +39,21 @@ def _host(address: str) -> str:
     except ValueError:  # a name, not an address
         pass
     return host
+
+
+def _is_known(host: str) -> bool:
+    if "." not in host or host.endswith(OWN_NAMES):
+        return True
+    try:
+        ipaddress.ip_address(host)
+        return True  # nobody else's name
+    except ValueError:
+        pass
+    return host in {_host(name) for name in (*settings.ALLOWED_HOSTS, *settings.CORS_ORIGINS)}
+
+
+def to_unknown_name(headers: Headers) -> bool:
+    return not all(_is_known(_host(headers.get(name, ""))) for name in ("host", "x-forwarded-host"))
 
 
 def from_another_site(headers: Headers) -> bool:
@@ -49,11 +74,19 @@ class SameSiteMiddleware:
 
     async def __call__(self, scope, receive, send):
         kind = scope["type"]
-        checked = kind == "websocket" or (kind == "http" and scope["method"] not in READ_ONLY)
-        if not checked or not from_another_site(Headers(scope=scope)):
+        if kind not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+        headers = Headers(scope=scope)
+        if to_unknown_name(headers):
+            detail = "The app does not know this address. Add its name to ALLOWED_HOSTS in .env."
+        elif (kind == "websocket" or scope["method"] not in READ_ONLY) and from_another_site(
+            headers
+        ):
+            detail = "This request came from another website."
+        else:
             return await self.app(scope, receive, send)
         if kind == "websocket":
             await receive()  # websocket.connect
             return await send({"type": "websocket.close", "code": 1008})
-        response = JSONResponse({"detail": "This request came from another website."}, 403)
+        response = JSONResponse({"detail": detail}, 403)
         await response(scope, receive, send)

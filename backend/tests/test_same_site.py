@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from starlette.datastructures import Headers
 from starlette.websockets import WebSocketDisconnect
 
+from app.core import same_site
 from app.core.same_site import SameSiteMiddleware, from_another_site
 
 
@@ -93,3 +94,36 @@ def test_the_real_app_is_protected():
     from app.main import app
 
     assert SameSiteMiddleware in [item.cls for item in app.user_middleware]
+
+
+@pytest.mark.parametrize(
+    "host",
+    ["", "localhost:8000", "app.localhost", "127.0.0.1:8000", "[::1]:8000", "192.168.1.5"]
+    + ["backend:8000", "my-mac.local:8000", "host.docker.internal", "ai.home", "AI.Lan."]
+    + ["a1b2.ngrok-free.app", "mac.tail1234.ts.net", "ai.example.com", "chat.example.com"],
+)
+def test_the_app_answers_to_its_own_names(client, monkeypatch, host):
+    monkeypatch.setattr(same_site.settings, "ALLOWED_HOSTS", ["ai.example.com"])
+    monkeypatch.setattr(same_site.settings, "CORS_ORIGINS", ["https://chat.example.com"])
+    assert client.get("/read", headers={"host": host}).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"host": "evil.example:8000"},
+        {"host": "127.0.0.1.evil.example"},
+        {"host": "localhost.evil.example"},
+        {"host": "evilngrok.io"},
+        {"host": "backend", "x-forwarded-host": "evil.example"},
+    ],
+)
+def test_a_website_that_points_its_name_here_gets_nothing(client, headers):
+    """To the browser, such a page is the same site as the app."""
+    page = {**headers, "origin": f"http://{headers['host']}", "sec-fetch-site": "same-origin"}
+    for answer in (client.get("/read", headers=headers), client.post("/do", headers=page)):
+        assert answer.status_code == 403
+        assert "ALLOWED_HOSTS" in answer.json()["detail"]
+    with pytest.raises(WebSocketDisconnect), client.websocket_connect("/terminal", headers=page):
+        pass
+    assert client.done == []
