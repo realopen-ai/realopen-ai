@@ -264,3 +264,29 @@ def test_pending_jobs_dict_exists_per_conversation():
     assert isinstance(bgq._pending_jobs, dict)
     bgq._pending_jobs["conv-q"] = [{"job": 1}]
     assert bgq._pending_jobs["conv-q"] == [{"job": 1}]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("queued", [True, False])
+async def test_a_job_is_kept_until_it_is_done(monkeypatch, queued):
+    """The event loop alone would let Python drop it halfway."""
+    from app.services.memory import background
+
+    started, finish = asyncio.Event(), asyncio.Event()
+
+    async def job(*args):
+        started.set()
+        await finish.wait()
+        raise RuntimeError("a failed job is let go as well")
+
+    monkeypatch.setattr(background.settings, "MEMORY_BACKGROUND_QUEUE", queued)
+    name = "_run_extraction_and_audit" if queued else "_run_extraction_job"
+    monkeypatch.setattr(background, name, job)
+    background.enqueue_extraction_job("chat", [])
+    await started.wait()
+    (task,) = background._running_jobs
+    finish.set()
+    await asyncio.wait([task])
+    assert isinstance(task.exception(), RuntimeError)
+    await asyncio.sleep(0)
+    assert not background._running_jobs

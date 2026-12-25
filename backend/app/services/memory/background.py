@@ -30,7 +30,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from typing import Dict, List
+from typing import Coroutine, Dict, List
 
 from app.config import settings
 
@@ -160,6 +160,17 @@ async def _run_extraction_and_audit(
     return added
 
 
+# The event loop only keeps weak references: a job that nothing else holds can
+# disappear before it is done.
+_running_jobs: set[asyncio.Task] = set()
+
+
+def _start(job: Coroutine) -> None:
+    task = asyncio.create_task(job)
+    _running_jobs.add(task)
+    task.add_done_callback(_running_jobs.discard)
+
+
 def enqueue_extraction_job(
     conversation_id: str,
     extraction_messages: List[dict],
@@ -179,11 +190,11 @@ def enqueue_extraction_job(
         # Feature disabled — run inline (old behavior).
         # We still create a task so the caller doesn't block, but we
         # don't wait for idle.
-        asyncio.create_task(_run_extraction_job(conversation_id, extraction_messages))
+        _start(_run_extraction_job(conversation_id, extraction_messages))
         return
 
     # Feature enabled — create a task that waits for idle then runs.
-    asyncio.create_task(_run_extraction_and_audit(conversation_id, extraction_messages))
+    _start(_run_extraction_and_audit(conversation_id, extraction_messages))
     _log(
         " == 🚧🚧 👷‍♂️ 🚧🚧 == 🚧🚧 👷‍♂️ 🚧🚧 == 🚧🚧 👷‍♂️ 🚧🚧 == 🚧🚧 👷‍♂️ 🚧🚧 == 🚧🚧 👷‍♂️ 🚧🚧 = "
     )
