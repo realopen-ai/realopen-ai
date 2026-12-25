@@ -29,12 +29,14 @@ PARAMETER SEMANTICS (per the classifier stanza):
             No answer. For a choice question without options the
             response keys become the options (numeric keys ascending).
   responses the exact counts the request gives per option (JSON
-            numbers; missing options count as 0). A question without
+            numbers; missing options count as 0). Answers outside the
+            option list get a row of their own. A question without
             ANY counts given is OMITTED; counts are never invented.
   scale     a rating option's scale value is its numeric label when the
             label itself is a number ("5" → 5), else its 1-based
-            position in the option list (Strongly Agree → 5 … with the
-            default scale, positions ARE the classic 1..5 Likert scale).
+            place in the list, the best answer having the highest value
+            (Strongly Agree → 5 … Strongly Disagree → 1). Answers such as
+            "No opinion" have no value and do not count in the average.
 
 All formulas are LIVE — edit a count and the shares, totals, summary
 and chart update. No ROUND() anywhere (display rounding belongs to the
@@ -46,7 +48,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional
 
-from app.services.patterns.utils import PCT_FMT, _pick, to_number
+from app.services.patterns.utils import PCT_FMT, _pick, to_number, without_accents
 
 # Registry key — must match the pattern stanza in
 # prompts/pattern_classifier.md.
@@ -87,6 +89,27 @@ RATING_SCALE = (
 )
 YESNO_SCALE = ("Yes", "No", "No answer")
 
+# Words, without accents, that tell which end of a rating scale is the best one.
+_NO_OPINION_RE = re.compile(
+    r"no (?:opinion|answer|response)|not (?:applicable|sure)|n/?a|(?:do not|don'?t) know|unsure"
+    r"|sans (?:opinion|avis|reponse)|ne sais? pas|je ne sais pas|non concernee?|pas de reponse"
+    r"|لا اعرف|لا اعلم|لا راي|بدون (?:راي|اجابة)|دون (?:راي|اجابة)|لا ينطبق"
+)
+_LOW_RE = re.compile(
+    r"\b(?:disagree|dissatisfied|unsatisfied|unhappy|unlikely|not|poor|bad|terrible|awful|worst|low"
+    r"|never|rarely|pas|insatisfaite?s?|mauvaise?|mediocre|faible|jamais|rarement|desaccord)\b"
+    r"|^(?:غير|لا) |سيي|سيء|ضعيف|ابدا|نادرا"
+)
+# "5", "4/5", "5 stars", "1 - Poor", but not a range such as "1-2".
+_RATING_NUMBER_RE = re.compile(
+    r"(\d+(?:[.,]\d+)?)\s*(?:$|/|\(|[:=–—-]\s*[^\d\s]|stars?|etoiles?|points?|نجوم|نجمة)"
+)
+_HIGH_RE = re.compile(
+    r"\b(?:agree|satisfied|happy|likely|excellent|great|good|best|high|always|often"
+    r"|d'accord|satisfaite?s?|bien|bonne?|elevee?|toujours|souvent)\b"
+    r"|موافق|راض|ممتاز|جيد|دايما|غالبا"
+)
+
 TYPE_LABELS = {"rating": "rating", "choice": "choice", "yesno": "yes/no"}
 
 # Design tokens (same palette as the converter).
@@ -112,9 +135,7 @@ def _clean_text(value: Any, limit: int) -> str:
 
 def _normalize_type(value: Any) -> str:
     s = (
-        str(value or "")
-        .strip()
-        .lower()
+        without_accents(str(value or ""))
         .replace("-", "")
         .replace("_", "")
         .replace(" ", "")
@@ -139,6 +160,15 @@ def _normalize_type(value: Any) -> str:
         "bool": "yesno",
         "binary": "yesno",
         "truefalse": "yesno",
+        "echelle": "rating",
+        "note": "rating",
+        "notation": "rating",
+        "evaluation": "rating",
+        "etoiles": "rating",
+        "تقييم": "rating",
+        "ouinon": "yesno",
+        "vraifaux": "yesno",
+        "نعملا": "yesno",
     }
     return aliases.get(s, "choice")
 
@@ -150,11 +180,31 @@ def _numeric_key(key: str) -> Optional[float]:
         return None
 
 
-def _scale_value(option: str, position: int) -> float:
-    """A rating option's scale value: its numeric label when the label
-    itself is a number ("5" → 5), else its 1-based position."""
-    n = _numeric_key(str(option).strip())
-    return n if n is not None else float(position)
+def _plain(text: str) -> str:
+    """Text without accents, in one spelling of the Arabic letters."""
+    text = without_accents(text).replace("’", "'")
+    return text.translate(str.maketrans("أإآىئ", "ااايي"))
+
+
+def _scale_values(options: List[str]) -> List[Optional[float]]:
+    """The value of each rating option: its number when the option is one,
+    else its place on the scale, the best answer having the highest value.
+    Answers without an opinion have none."""
+    names = [_plain(option) for option in options]
+    rated = [i for i, name in enumerate(names) if not _NO_OPINION_RE.fullmatch(name)]
+    values: List[Optional[float]] = [None] * len(options)
+    numbers = [_RATING_NUMBER_RE.match(name) for name in names]
+    if any(numbers):
+        return [float(n[1].replace(",", ".")) if n else None for n in numbers]
+    if not rated:
+        return values
+    first, last = names[rated[0]], names[rated[-1]]
+    best_first = not _LOW_RE.search(first) and bool(
+        _HIGH_RE.search(first) or _LOW_RE.search(last)
+    )
+    for place, i in enumerate(reversed(rated) if best_first else rated):
+        values[i] = float(place + 1)
+    return values
 
 
 # ── Param coercion ────────────────────────────────────────────────────
@@ -180,7 +230,8 @@ def _normalize_question(entry: Any) -> Optional[dict]:
             n = to_number(value)
             if n is None:
                 continue
-            responses[str(key).strip()] = max(0.0, n)
+            name = _clean_text(key, 60)
+            responses[name] = responses.get(name, 0.0) + max(0.0, n)
     if not responses:
         return None  # no counts given → question omitted
 
@@ -197,38 +248,28 @@ def _normalize_question(entry: Any) -> Optional[dict]:
 
     keys = list(responses.keys())
     if not options:
-        if qtype == "rating":
-            # default 5-point Agree scale unless the request's own labels
-            # (the response keys) clearly differ
-            lower_scale = {o.lower() for o in RATING_SCALE}
-            if keys and not any(k.lower() in lower_scale for k in keys):
-                options = keys
-            else:
-                options = list(RATING_SCALE)
-        elif qtype == "yesno":
-            lower_scale = {o.lower() for o in YESNO_SCALE}
-            if keys and not any(k.lower() in lower_scale for k in keys):
-                options = keys
-            else:
-                options = list(YESNO_SCALE)
-        else:
-            # choice without options: the response keys ARE the options
-            options = keys
+        scale = {"rating": RATING_SCALE, "yesno": YESNO_SCALE}.get(qtype, ())
+        known = {_plain(option) for option in scale}
+        matching = sum(_plain(key) in known for key in keys)
+        # The default scale, unless the request mostly uses its own words.
+        options = list(scale) if matching * 2 >= len(keys) else keys
         if all(_numeric_key(k) is not None for k in options) and options:
             options = sorted(options, key=_numeric_key)  # "1".."5" ascending
-        options = options[:MAX_OPTIONS]
+    # Every count is kept, also for an answer that is not in the list.
+    unique: Dict[str, str] = {}
+    for option in [*options, *keys]:
+        unique.setdefault(_plain(option), option)
+    options = list(unique.values())
+    if len(options) > MAX_OPTIONS:
+        options = [o for o in options if any(_plain(o) == _plain(k) for k in keys)]
+    options = options[:MAX_OPTIONS]
     if not options:
         return None
 
-    counts: List[float] = []
-    for opt in options:
-        n = responses.get(opt)
-        if n is None:
-            for key, value in responses.items():
-                if key.lower() == opt.lower():
-                    n = value
-                    break
-        counts.append(float(n) if n is not None else 0.0)
+    counts = [
+        sum(n for key, n in responses.items() if _plain(key) == _plain(option))
+        for option in options
+    ]
 
     return {
         "question": text,
@@ -237,7 +278,7 @@ def _normalize_question(entry: Any) -> Optional[dict]:
         "counts": counts,
         "total": sum(counts),
         # scale values only matter for rating questions
-        "scales": [_scale_value(opt, i + 1) for i, opt in enumerate(options)],
+        "scales": _scale_values(options),
     }
 
 
@@ -401,8 +442,8 @@ def build_survey_results_spec(params: dict) -> dict:
                     "text": (
                         "One column per rating question (Qn scale). A "
                         "value is the option's numeric label when it is a "
-                        "number, else its 1-based position — the default "
-                        "Agree scale therefore reads as the classic 1..5."
+                        "number, else its place on the scale — the best "
+                        "answer has the highest value (Strongly Agree = 5)."
                     ),
                     "italic": True,
                     "font_color": MUTED,
@@ -439,11 +480,12 @@ def build_survey_results_spec(params: dict) -> dict:
         tr = total_rows[i]
         if q["type"] == "rating" and calc_sheet is not None:
             c = _col(rating_idx.index(i) + 1)
-            avg = (
-                f'=IF({sn}!$B${tr}=0,"n/a",'
-                f"SUMPRODUCT(Calc!${c}${first_rows[i]}:${c}${last_rows[i]},"
-                f"{sn}!$B${first_rows[i]}:$B${last_rows[i]})/{sn}!$B${tr})"
-            )
+            scale = f"Calc!${c}${first_rows[i]}:${c}${last_rows[i]}"
+            answers = f"{sn}!$B${first_rows[i]}:$B${last_rows[i]}"
+            rated = f"{sn}!$B${tr}"
+            if None in q["scales"]:  # some answers give no rating
+                rated = f"SUMPRODUCT(--ISNUMBER({scale}),{answers})"
+            avg = f'=IF({rated}=0,"n/a",SUMPRODUCT({scale},{answers})/{rated})'
         else:
             avg = "—"
         sm_rows.append(

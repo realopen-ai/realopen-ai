@@ -46,6 +46,7 @@ from app.services.patterns.utils import (
     _pick,
     to_iso_date,
     to_number,
+    without_accents,
 )
 
 # Registry key — must match the pattern stanza in
@@ -142,6 +143,12 @@ def _normalize_holding(entry: Any) -> Optional[dict]:
     }
 
 
+_SELL_WORDS = {
+    *("sell", "selling", "sold", "sale", "s", "out", "divest"),
+    *("vente", "vendu", "vendue", "vendre", "cession", "بيع", "البيع", "بعت", "مباع"),
+}
+
+
 def _normalize_transaction(entry: Any) -> Optional[dict]:
     """One transaction entry → {date, symbol, type, name, quantity,
     price}, or None when unusable.
@@ -174,13 +181,15 @@ def _normalize_transaction(entry: Any) -> Optional[dict]:
     if symbol is None or not str(symbol).strip():
         return None
     symbol = str(symbol).strip()
-    if quantity is None or quantity <= 0:
+    if quantity is None or quantity == 0:
         return None
     if price is None or price < 0:
         return None
 
-    ttype_s = str(ttype).strip().lower() if ttype is not None else ""
-    if ttype_s in ("sell", "sold", "sale", "s", "out", "divest"):
+    ttype_s = without_accents(str(ttype)) if ttype is not None else ""
+    # A negative quantity is a sale, also when the type is missing.
+    if quantity < 0 or ttype_s in _SELL_WORDS:
+        quantity = abs(quantity)
         ttype = "sell"
     else:
         # missing / unknown → buy (the overwhelmingly common case)
