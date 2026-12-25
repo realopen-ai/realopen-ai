@@ -129,9 +129,9 @@ export function PageTabs<T extends string>({
         const props = {
           "aria-current": current ? ("page" as const) : undefined,
           className: cn(
-            "relative inline-flex h-10 shrink-0 items-center gap-2 px-3 text-[13.5px] font-medium transition-colors first:ps-0 first:after:start-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60",
+            "relative inline-flex h-10 shrink-0 items-center gap-2 px-3 text-[13.5px] font-medium transition-colors first:ps-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60",
             current
-              ? "text-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary"
+              ? "text-foreground after:absolute after:inset-x-3 first:after:start-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary"
               : "text-muted-foreground hover:text-foreground",
           ),
           children: (
