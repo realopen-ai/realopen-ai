@@ -89,3 +89,22 @@ async def test_a_read_page_gives_its_pictures_instead_of_itself(monkeypatch, tex
     assert len(result.images) == len(snapshot["images"]) == sizes
     # Without enough text, the whole page is described as before.
     assert result.images[0].fills_page is (text == "Rent")
+
+
+@pytest.mark.asyncio
+async def test_scans_do_not_use_up_the_limit(monkeypatch):
+    with pymupdf.open() as pdf:
+        for number in range(3):
+            out = io.BytesIO()
+            scan(photo=(300, 200, 700, 600 + 40 * number)).save(out, "JPEG")
+            page = pdf.new_page(width=500, height=700)
+            page.insert_image(page.rect, stream=out.getvalue())
+        data = pdf.tobytes()
+
+    async def recognize(image, language, *, engine=None):
+        return ocr.OCRResult("The rent is due. " * 40, "test", language, WORDS)
+
+    monkeypatch.setattr(extraction.ocr, "recognize", recognize)
+    monkeypatch.setattr(extraction, "MAX_PICTURES", 2)
+    result, _ = await extraction.extract(data, "scan.pdf", "eng")
+    assert [image.page_number for image in result.images] == [1, 2]

@@ -157,7 +157,7 @@ async def extract(
     if draft:
         scans.clear()
     result = await extract_content_async(buf, filename)
-    methods, warnings, words = {}, [], {}
+    methods, warnings, words, cut = {}, [], {}, {}
     if filename.lower().endswith(".pdf"):
 
         def render(page_number):
@@ -196,7 +196,7 @@ async def extract(
             except Exception as error:
                 logger.warning("languages of a scan could not be checked: %s", error)
         waiting = iter(scanned)
-        unread, done, cut = [], 0, {}
+        unread, done = [], 0
 
         async def read_pages():
             nonlocal done
@@ -237,15 +237,6 @@ async def extract(
                     progress(f"{done}/{len(scanned)}")
 
         await asyncio.gather(read_pages(), read_pages())
-        parts = [
-            ExtractedImage(page_number=number, image_bytes=data, format_hint="JPEG")
-            for number in sorted(cut)
-            for data in cut[number]
-        ]
-        result.images = sorted(
-            result.images + parts[: max(0, MAX_PICTURES - len(result.images))],
-            key=lambda image: image.page_number,
-        )
         if any(page.text.strip() for page in result.pages):
             # Say what is missing, so that nobody takes the rest for the whole file.
             for page in unread:
@@ -258,9 +249,17 @@ async def extract(
     kept = [
         image for image in result.images if not (image.fills_page and image.page_number in read)
     ]
-    result.images = await asyncio.to_thread(
+    kept += [
+        ExtractedImage(page_number=number, image_bytes=data, format_hint="JPEG")
+        for number in sorted(cut)
+        for data in cut[number]
+    ]
+    shown = await asyncio.to_thread(
         lambda: [image for image in kept if not is_empty(image.image_bytes)]
     )
+    if cut:
+        shown = sorted(shown[:MAX_PICTURES], key=lambda image: image.page_number)
+    result.images = shown
     ext = Path(filename).suffix.lower()
     ext = f".{READ_AS[ext[1:]]}" if ext[1:] in READ_AS else ext
     sections = []
