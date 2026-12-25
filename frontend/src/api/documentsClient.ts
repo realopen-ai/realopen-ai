@@ -400,7 +400,17 @@ export function documentPageUrl(
 
 /** False when the text was saved while the embedding model was unavailable. */
 export function isSearchable(doc: DocumentDTO): boolean {
-  return doc.digestion_status === "ready" && !doc.digestion_error;
+  return (
+    doc.digestion_status === "ready" &&
+    (!doc.digestion_error || isImproving(doc))
+  );
+}
+
+/** True while the pages of a long scan are read again, for better text. */
+export function isImproving(doc: DocumentDTO): boolean {
+  return (
+    doc.digestion_status === "ready" && doc.digestion_error === "improving_text"
+  );
 }
 
 export interface ReindexOptions {

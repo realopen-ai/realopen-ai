@@ -1486,6 +1486,8 @@
   "workspace.documents.indexFailed": "Échec de l’indexation",
   "workspace.documents.retryIndex": "Réessayer l’indexation",
   "workspace.documents.reindexKept": "La réindexation n’a pas abouti. L’index précédent est toujours utilisé. Vérifiez que le modèle d’embedding est disponible, puis réessayez.",
+  "workspace.documents.improving": "Consultable, amélioration…",
+  "workspace.documents.improvingDescription": "Vous pouvez déjà y faire des recherches. Ses pages numérisées sont relues pour un texte plus exact.",
   "workspace.documents.notSearchable": "Pas encore consultable",
   "workspace.documents.notSearchableDescription": "Le texte est enregistré, mais le modèle d’embedding n’a pas répondu : la recherche ne peut pas le trouver. Vérifiez que le modèle est disponible, puis réindexez le document.",
   "workspace.documents.notIndexed": "Non indexé",

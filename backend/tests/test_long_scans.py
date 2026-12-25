@@ -1,0 +1,191 @@
+"""A long scan is searchable with the text it came with, then read again."""
+
+import asyncio
+import uuid
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy.sql import Delete, Update
+
+from app.services.documents import extraction, ocr
+from app.services.retrieval import rag
+from tests.test_scanned_pages import PARAGRAPH, _reads, _scan
+
+
+@pytest.fixture(autouse=True)
+def engine(monkeypatch):
+    engine = SimpleNamespace(rereads_scans=True, languages=lambda: {"eng"})
+    monkeypatch.setattr(ocr, "default_engine", engine)
+    monkeypatch.setattr(extraction, "DRAFT_PAGES", 3)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("pages", "draft"), [(2, False), (3, True)])
+async def test_only_a_long_scan_is_read_in_two_steps(monkeypatch, pages, draft):
+    calls = _reads(monkeypatch, PARAGRAPH * 8)
+    result, snapshot = await extraction.extract(_scan(pages=pages), "a.pdf", "eng", draft=True)
+    assert snapshot["draft"] is draft
+    assert len(calls) == (0 if draft else pages)
+    assert result.pages[0].text.startswith("Tbe montb1y" if draft else PARAGRAPH[:10])
+
+    _, snapshot = await extraction.extract(_scan(pages=pages), "a.pdf", "eng")
+    assert snapshot["draft"] is False and len(calls) == (0 if draft else pages) + pages
+
+
+class _Store:
+    """One document row, and the passages saved for it."""
+
+    def __init__(self):
+        self.error, self.status, self.rows, self.document = None, "digesting", [], None
+
+    def session(self):
+        return _Session(self)
+
+
+class _Session:
+    def __init__(self, store):
+        self.store, self.new, self.values, self.cleared = store, [], None, False
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return None
+
+    def add(self, row):
+        self.store.document = row
+
+    def add_all(self, rows):
+        self.new += rows
+
+    async def refresh(self, row):
+        pass
+
+    async def rollback(self):
+        pass
+
+    async def commit(self):
+        if self.cleared:
+            self.store.rows = []
+        self.store.rows = self.store.rows + self.new
+        self.new, self.cleared = [], False
+        if self.values:
+            self.store.error = self.values.get("digestion_error", self.store.error)
+            self.store.status = self.values.get("digestion_status", self.store.status)
+
+    async def execute(self, statement):
+        if isinstance(statement, Delete):
+            self.cleared = True
+        elif isinstance(statement, Update):
+            conditions = statement.compile().params
+            guarded = "digestion_error_1" in conditions
+            if not guarded or self.store.error == conditions["digestion_error_1"]:
+                self.values = {k: v for k, v in conditions.items() if not k.endswith("_1")}
+        asked = str(statement)
+        found = self.store.document
+        if asked.startswith("SELECT documents.digestion_error"):
+            found = self.store.error
+        elif "content_hash =" in asked:
+            found = None
+        return SimpleNamespace(
+            one=lambda: (len(self.store.rows), 0),
+            first=lambda: ("documents/x/a.pdf",),
+            scalar_one_or_none=lambda: found,
+        )
+
+
+@pytest.fixture
+def library(monkeypatch, tmp_path):
+    store = _Store()
+    data = _scan(pages=3)
+    (tmp_path / "a.pdf").write_bytes(data)
+
+    async def embed(texts):
+        return [[0.1] * 768 for _ in texts]
+
+    async def saved(*args):
+        return "documents/x/a.pdf"
+
+    async def get(db, doc_id):
+        store.document.digestion_error = store.error
+        store.document.file_path = "documents/x/a.pdf"
+        return store.document
+
+    monkeypatch.setattr(rag, "get_embeddings", embed)
+    monkeypatch.setattr(rag, "save_uploaded_file", saved)
+    monkeypatch.setattr(rag, "get_document", get)
+    monkeypatch.setattr(rag, "get_document_dir", lambda doc_id: tmp_path)
+    monkeypatch.setattr(rag, "resolve_document_path", lambda path: tmp_path / "a.pdf")
+    monkeypatch.setattr(rag, "async_session_factory", store.session)
+    monkeypatch.setattr(rag, "_one_at_a_time", asyncio.Lock())
+
+    async def add():
+        await rag.digest_document(
+            store.session(), file_bytes=data, filename="a.pdf", scope="public"
+        )
+        return list(rag._improving)
+
+    store.add_file = add
+    return store
+
+
+@pytest.mark.asyncio
+async def test_a_long_scan_is_searchable_first_and_better_later(monkeypatch, library):
+    _reads(monkeypatch, PARAGRAPH * 8)
+    tasks = await library.add_file()
+    assert (library.status, library.error) == ("ready", rag.IMPROVING)
+    assert library.rows and all("Tbe montb1y" in row.text for row in library.rows)
+
+    await asyncio.gather(*tasks)
+    assert (library.status, library.error) == ("ready", None)
+    assert library.rows and not any("Tbe montb1y" in row.text for row in library.rows)
+
+
+@pytest.mark.asyncio
+async def test_a_failure_keeps_the_first_text(monkeypatch, library):
+    _reads(monkeypatch, PARAGRAPH * 8)
+    tasks = await library.add_file()
+    before = library.rows
+
+    async def fail(*args, **options):
+        raise RuntimeError("no memory")
+
+    monkeypatch.setattr(extraction, "extract", fail)
+    await asyncio.gather(*tasks)
+    assert (library.status, library.error) == ("ready", None)
+    assert library.rows == before
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fails", [False, True])
+async def test_a_document_changed_meanwhile_is_left_alone(monkeypatch, library, fails):
+    tasks = await library.add_file()
+
+    async def recognize(image, language="eng", *, engine=None):
+        # The user takes the document out of the index while it is read.
+        library.status, library.error, library.rows = "not_indexed", None, []
+        return ocr.OCRResult(PARAGRAPH * 8, "fake", language)
+
+    async def broken(texts):
+        raise RuntimeError("no model")
+
+    monkeypatch.setattr(ocr, "recognize", recognize)
+    if fails:
+        monkeypatch.setattr(rag, "get_embeddings", broken)
+    await asyncio.gather(*tasks)
+    assert (library.status, library.error, library.rows) == ("not_indexed", None, [])
+
+
+@pytest.mark.asyncio
+async def test_reading_goes_on_after_a_restart(monkeypatch):
+    waiting, started = [uuid.uuid4(), uuid.uuid4()], []
+
+    class Session(_Session):
+        async def scalars(self, statement):
+            assert rag.IMPROVING in statement.compile().params.values()
+            return SimpleNamespace(all=lambda: waiting)
+
+    monkeypatch.setattr(rag, "async_session_factory", lambda: Session(_Store()))
+    monkeypatch.setattr(rag, "improve_in_background", started.append)
+    await rag.resume_improvements()
+    assert started == waiting

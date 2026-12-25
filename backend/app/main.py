@@ -26,6 +26,7 @@ from app.api.coder_tasks import router as coder_tasks_router  # noqa: E402
 from app.services.retrieval.rag import (  # noqa: E402
     flag_unsearchable_documents,
     recover_interrupted_documents,
+    resume_improvements,
 )
 from app.services.sandbox.coder_tasks import recover_interrupted_tasks  # noqa: E402
 from app.api.chat import router as chat_router  # noqa: E402
@@ -289,6 +290,11 @@ async def lifespan(app: FastAPI):
         await flag_unsearchable_documents()
     except Exception:
         logger.exception("Could not check for unsearchable documents")
+
+    try:
+        await resume_improvements()
+    except Exception:
+        logger.exception("Could not go on reading scanned documents")
 
     try:
         async with async_session_factory() as db:

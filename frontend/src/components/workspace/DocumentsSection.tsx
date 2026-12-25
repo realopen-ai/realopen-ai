@@ -37,6 +37,7 @@ import {
   type DocumentDTO,
   type DocumentScope,
   type DigestProgress,
+  isImproving,
   isSearchable,
 } from "@/api/documentsClient";
 import { ConversationPicker } from "@/components/workspace/ConversationPicker";
@@ -178,6 +179,17 @@ function RagStatus({ doc }: { doc: DocumentDTO }) {
       >
         <AlertCircle className="h-3 w-3" />{" "}
         {t("workspace.documents.notSearchable")}
+      </span>
+    );
+  }
+  if (isImproving(doc)) {
+    return (
+      <span
+        className="inline-flex items-center gap-1 text-xs text-success"
+        title={t("workspace.documents.improvingDescription")}
+      >
+        <Loader2 className="h-3 w-3 animate-spin" />{" "}
+        {t("workspace.documents.improving")}
       </span>
     );
   }
@@ -770,6 +782,14 @@ export function DocumentsSection() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // The text of a long scan gets better in the background.
+  const improving = docs.some(isImproving);
+  useEffect(() => {
+    if (!improving) return;
+    const timer = setInterval(() => void refresh(), 20_000);
+    return () => clearInterval(timer);
+  }, [improving, refresh]);
 
   // ── Filtering: search + scope + type, then sorting ────────────────
   const typeGroupExts =
