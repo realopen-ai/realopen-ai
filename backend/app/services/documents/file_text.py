@@ -16,6 +16,7 @@ from lxml import etree
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 _R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+_M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 _FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
 # Never let a file name another file to read.
 _XML = etree.XMLParser(resolve_entities=False, no_network=True)
@@ -135,17 +136,27 @@ def _word_paragraph(paragraph: Any, part: Any) -> str:
     text: List[str] = []
     links: dict = {}
     for node in paragraph.iter(
-        f"{_W}t", f"{_W}tab", f"{_W}br", f"{_W}cr", f"{_W}noBreakHyphen", f"{_W}footnoteReference"
+        f"{_W}t",
+        f"{_M}t",
+        f"{_W}tab",
+        f"{_W}br",
+        f"{_W}cr",
+        f"{_W}noBreakHyphen",
+        f"{_W}footnoteReference",
+        f"{_W}endnoteReference",
     ):
         if _inside(node, paragraph, f"{_W}moveFrom", f"{_W}txbxContent", _FALLBACK, f"{_W}pPr"):
             continue
-        if node.tag == f"{_W}t":
+        if node.tag in (f"{_W}t", f"{_M}t"):
             text.append(node.text or "")
             link = next(node.iterancestors(f"{_W}hyperlink"), None)
             if link is not None:
                 links[link] = len(text)
         elif node.tag == f"{_W}footnoteReference":
             text.append(f"[^{node.get(f'{_W}id')}]")
+        elif node.tag == f"{_W}endnoteReference":
+            # Footnotes and endnotes are both counted from 1.
+            text.append(f"[^e{node.get(f'{_W}id')}]")
         else:
             text.append({f"{_W}tab": "\t", f"{_W}noBreakHyphen": "-"}.get(node.tag, "\n"))
     for link, end in reversed(links.items()):
@@ -162,8 +173,15 @@ def _boxes(paragraph: Any) -> Iterator[Any]:
             yield box
 
 
+def _paragraphs(container: Any) -> Iterator[Any]:
+    """All paragraphs inside, without the second copy Word keeps of each text box."""
+    for paragraph in container.iter(f"{_W}p"):
+        if not _inside(paragraph, container, _FALLBACK):
+            yield paragraph
+
+
 def _cell_lines(cell: Any, part: Any) -> str:
-    texts = [_word_paragraph(paragraph, part) for paragraph in cell.iter(f"{_W}p")]
+    texts = [_word_paragraph(paragraph, part) for paragraph in _paragraphs(cell)]
     return " ".join(" ".join(texts).split())
 
 
@@ -225,9 +243,7 @@ def _page_text(document: Any, names: tuple) -> List[str]:
             if area.is_linked_to_previous:
                 continue
             text = " ".join(
-                " ".join(
-                    _word_paragraph(p, area.part) for p in area._element.iter(f"{_W}p")
-                ).split()
+                " ".join(_word_paragraph(p, area.part) for p in _paragraphs(area._element)).split()
             )
             if re.search(r"[^\W\d_]", text) and text not in found:
                 found.append(text)
@@ -238,6 +254,7 @@ def _footnotes(document: Any) -> Iterator[str]:
     for relation in document.part.rels.values():
         if not relation.reltype.endswith(("/footnotes", "/endnotes")):
             continue
+        mark = "e" if relation.reltype.endswith("/endnotes") else ""
         part = relation.target_part
         root = etree.fromstring(part.blob, _XML)
         for note in root.iterchildren():
@@ -245,7 +262,7 @@ def _footnotes(document: Any) -> Iterator[str]:
                 continue  # the lines that separate notes from the text
             text = " ".join(_word_paragraph(p, None) for p in note.iter(f"{_W}p")).strip()
             if text:
-                yield f"[^{note.get(f'{_W}id')}]: {text}"
+                yield f"[^{mark}{note.get(f'{_W}id')}]: {text}"
 
 
 def _comments(document: Any) -> Iterator[str]:

@@ -181,3 +181,45 @@ def test_slide_diagrams():
         parse_xml(f'<d:relIds xmlns:d="{diagram}" xmlns:r="{relations}" r:dm="{link}"/>')
     )
     assert _text(deck, "a.pptx") == "Plan\nBuild"
+
+
+_BOX = """<w:r xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+ xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:AlternateContent>
+<mc:Choice Requires="wps"><w:txbxContent><w:p><w:r><w:t>Boxed</w:t></w:r></w:p></w:txbxContent>
+</mc:Choice><mc:Fallback><w:txbxContent><w:p><w:r><w:t>Boxed</w:t></w:r></w:p></w:txbxContent>
+</mc:Fallback></mc:AlternateContent></w:r>"""
+
+
+def test_text_boxes_in_cells_and_headers_are_read_once():
+    document = Document()
+    document.add_table(1, 2).cell(0, 0).paragraphs[0]._p.append(parse_xml(_BOX))
+    document.sections[0].header.paragraphs[0]._p.append(parse_xml(_BOX))
+    text = _text(document, "a.docx")
+    assert "[Header] Boxed\n" in text
+    assert "| Boxed |  |" in text
+
+
+def test_word_equations_and_endnotes():
+    document = Document()
+    paragraph = document.add_paragraph("Energy ")
+    paragraph._p.append(
+        parse_xml(
+            '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">'
+            "<m:r><m:t>E=mc</m:t></m:r></m:oMath>"
+        )
+    )
+    paragraph._p.append(
+        parse_xml(f'<w:r {nsdecls("w")}><w:endnoteReference w:id="2"/></w:r>')
+    )
+    notes = (
+        f'<w:endnotes {nsdecls("w")}><w:endnote w:id="2"><w:p><w:r><w:t>Source</w:t></w:r></w:p>'
+        "</w:endnote></w:endnotes>"
+    )
+    kind = "application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml"
+    part = Part(PackURI("/word/endnotes.xml"), kind, notes.encode(), document.part.package)
+    document.part.relate_to(
+        part, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes"
+    )
+    text = _text(document, "a.docx")
+    assert "Energy E=mc[^e2]" in text
+    assert "[^e2]: Source" in text
