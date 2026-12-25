@@ -145,6 +145,9 @@ body,
   width: 8px;
   height: 8px;
 }
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
 ::-webkit-scrollbar-track {
   background: transparent;
 }
@@ -295,6 +298,76 @@ body,
 }
 
 /* Hide scrollbars while keeping scrollability (mobile tab pills) */
+/* Opening and closing of menus, dialogs and sheets: a short fade. */
+@keyframes ui-enter {
+  from {
+    opacity: var(--ui-enter-opacity, 1);
+    transform: translate(var(--ui-enter-x, 0), var(--ui-enter-y, 0))
+      scale(var(--ui-enter-scale, 1));
+  }
+}
+@keyframes ui-exit {
+  to {
+    opacity: var(--ui-exit-opacity, 1);
+    transform: translate(var(--ui-exit-x, 0), var(--ui-exit-y, 0))
+      scale(var(--ui-exit-scale, 1));
+  }
+}
+@utility animate-in {
+  animation: ui-enter 150ms cubic-bezier(0.2, 0, 0, 1) backwards;
+}
+@utility animate-out {
+  animation: ui-exit 110ms ease-in forwards;
+}
+@utility fade-in {
+  --ui-enter-opacity: 0;
+}
+@utility fade-in-0 {
+  --ui-enter-opacity: 0;
+}
+@utility fade-out-0 {
+  --ui-exit-opacity: 0;
+}
+@utility zoom-in {
+  --ui-enter-scale: 0.98;
+}
+@utility zoom-in-95 {
+  --ui-enter-scale: 0.98;
+}
+@utility zoom-out-95 {
+  --ui-exit-scale: 0.98;
+}
+@utility slide-in-from-bottom-1 {
+  --ui-enter-y: 4px;
+}
+@utility slide-in-from-bottom-2 {
+  --ui-enter-y: 8px;
+}
+@utility slide-in-from-top {
+  --ui-enter-y: -100%;
+}
+@utility slide-in-from-bottom {
+  --ui-enter-y: 100%;
+}
+@utility slide-in-from-left {
+  --ui-enter-x: -100%;
+}
+@utility slide-in-from-right {
+  --ui-enter-x: 100%;
+}
+@utility slide-out-to-top {
+  --ui-exit-y: -100%;
+}
+@utility slide-out-to-bottom {
+  --ui-exit-y: 100%;
+}
+@utility slide-out-to-left {
+  --ui-exit-x: -100%;
+}
+@utility slide-out-to-right {
+  --ui-exit-x: 100%;
+}
+
 @utility scrollbar-none {
   scrollbar-width: none;
   -ms-overflow-style: none;
