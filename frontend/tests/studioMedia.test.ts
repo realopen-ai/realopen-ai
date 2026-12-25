@@ -307,6 +307,19 @@ test("audio exports validate available formats and keep requests separate from g
     );
     assert.equal(result.filename, "hello.mp3");
     assert.equal(await result.blob.text(), "encoded");
+    const name = "été-مرحبا-1a2b.mp3";
+    globalThis.fetch = async () =>
+      new Response("encoded", {
+        headers: {
+          "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+        },
+      });
+    const named = await audioClient.export(
+      clip().id,
+      "mp3",
+      new AbortController().signal,
+    );
+    assert.equal(named.filename, name);
   } finally {
     globalThis.fetch = original;
   }

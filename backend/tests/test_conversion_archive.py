@@ -135,3 +135,10 @@ async def test_archive_response_cleans_up_on_interrupted_download(client):
     with pytest.raises(asyncio.CancelledError):
         await response({"type": "http", "method": "GET", "headers": []}, receive, send)
     assert not path.parent.exists()
+
+
+def test_names_in_any_language_are_kept(client):
+    ids = [saved("été.mp3"), saved("رحلة-إلى-فاس.mp3")]
+    response = client.post("/api/studio/converter/archive", json={"ids": ids})
+    with zipfile.ZipFile(io.BytesIO(response.content)) as zipped:
+        assert zipped.namelist() == ["été.mp3", "رحلة-إلى-فاس.mp3"]
