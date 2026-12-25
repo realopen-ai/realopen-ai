@@ -76,6 +76,8 @@ from app.services.documents.file_text import (
 )
 from app.services.documents.pdf_images import pdf_pictures
 from app.services.documents.pdf_text import pdf_pages
+from app.services.chat.session_search import excerpt
+from app.services.memory.store import _CONTENT_STOPWORDS
 from app.services.retrieval.chunking import split_page
 from app.services.retrieval.embeddings import get_embedding, get_embeddings
 from app.services.inference import model_prefs
@@ -1507,6 +1509,12 @@ async def digest_document(
 # ---------------------------------------------------------------------------
 
 
+def _search_words(query: str) -> List[str]:
+    """The words worth searching: "the" and "in" say nothing about a passage."""
+    words = {word for word in re.findall(r"\w+", query.lower()) if len(word) >= 2}
+    return sorted(words - _CONTENT_STOPWORDS or words)
+
+
 async def search_documents(
     db: AsyncSession,
     query: str,
@@ -1555,73 +1563,68 @@ async def search_documents(
     # Embed the (expanded) query
     q_emb = await get_embedding(expanded_query)
     if not q_emb:
-        _log("query embedding failed, returning no results")
-        return []
+        _log("query embedding failed, searching by words only")
+        rerank = False  # the models do not answer
 
     # ── Step 1: pgvector cosine search — larger candidate pool ──────────
     fetch_k = max(settings.RAG_CANDIDATE_POOL, k_total * 3)
-    distance_expr = DocumentChunk.embedding.cosine_distance(q_emb)
-
-    stmt = (
-        select(
-            DocumentChunk.id,
-            DocumentChunk.document_id,
-            DocumentChunk.text,
-            DocumentChunk.page_number,
-            DocumentChunk.line_start,
-            DocumentChunk.line_end,
-            DocumentChunk.chunk_type,
-            DocumentChunk.image_path,
-            Document.filename.label("doc_filename"),
-            DocumentChunk.embedding.cosine_distance(q_emb).label("distance"),
-        )
-        .join(Document, Document.id == DocumentChunk.document_id)
-        .where(Document.digestion_status == "ready")
-        .where(DocumentChunk.embedding.isnot(None))
-        .order_by(distance_expr)
-        .limit(fetch_k)
-    )
-
-    # Apply scope filter
-    if document_ids is not None:
-        stmt = stmt.where(Document.id.in_(document_ids))
-    elif conversation_id:
-        stmt = stmt.where(
-            or_(
-                Document.scope == "public",
-                and_(
-                    Document.scope == "private",
-                    Document.conversation_id == conversation_id,
-                ),
+    vector_rows = []
+    if q_emb:
+        distance = DocumentChunk.embedding.cosine_distance(q_emb)
+        stmt = (
+            select(
+                DocumentChunk.id,
+                DocumentChunk.document_id,
+                DocumentChunk.text,
+                DocumentChunk.page_number,
+                DocumentChunk.line_start,
+                DocumentChunk.line_end,
+                DocumentChunk.chunk_type,
+                DocumentChunk.image_path,
+                Document.filename.label("doc_filename"),
+                distance.label("distance"),
             )
+            .join(Document, Document.id == DocumentChunk.document_id)
+            .where(Document.digestion_status == "ready")
+            .where(DocumentChunk.embedding.isnot(None))
+            .order_by(distance)
+            .limit(fetch_k)
         )
-    else:
-        stmt = stmt.where(Document.scope == "public")
 
-    try:
-        result = await db.execute(stmt)
-        vector_rows = result.all()
-    except Exception as e:
-        _log("vector search query failed: %s", e)
-        return []
+        # Apply scope filter
+        if document_ids is not None:
+            stmt = stmt.where(Document.id.in_(document_ids))
+        elif conversation_id:
+            stmt = stmt.where(
+                or_(
+                    Document.scope == "public",
+                    and_(
+                        Document.scope == "private",
+                        Document.conversation_id == conversation_id,
+                    ),
+                )
+            )
+        else:
+            stmt = stmt.where(Document.scope == "public")
 
-    if not vector_rows:
-        _log("no candidates found for query: %s", query[:80])
-        return []
+        try:
+            result = await db.execute(stmt)
+            vector_rows = result.all()
+        except Exception as e:
+            _log("vector search query failed: %s", e)
+            return []
 
     # ── Step 2: BM25 keyword search — catch keyword-only matches ────────
     # Previously BM25 was only scored on the vector candidates, so a chunk
     # with great keyword overlap but mediocre vector similarity never got
     # a chance. Now we run a separate tsvector query to fetch keyword-only
     # candidates and merge them with the vector candidates.
-    chunk_ids = [r.id for r in vector_rows]  # noqa
     bm25_scores: Dict[str, float] = {}
     keyword_only_rows: Dict[str, Any] = {}  # chunk_id_str -> row-like dict
 
     try:
         # Build a tsquery from query tokens — OR them so any match contributes.
-        tokens = re.findall(r"\w+", query.lower())
-        tokens = [t for t in tokens if len(t) >= 2]
+        tokens = _search_words(query)
         if tokens:
             tsquery = " | ".join(f"'{t}'" for t in tokens)
             # Fetch keyword matches that AREN'T already in the vector set
@@ -1696,7 +1699,7 @@ async def search_documents(
 
     # Vector candidates
     for r in vector_rows:
-        vec_sim = 1.0 - (r.distance or 1.0)
+        vec_sim = 1.0 - (1.0 if r.distance is None else r.distance)
         if vec_sim < cutoff and bm25_scores.get(str(r.id), 0.0) == 0:
             continue  # below cutoff AND no keyword match — skip
         bm25_raw = bm25_scores.get(str(r.id), 0.0)
@@ -1845,10 +1848,11 @@ async def _rerank_with_llm(
             return sources
 
         # Build the excerpts list (truncate each chunk to keep payload small)
+        words = " ".join(_search_words(query))
         excerpts_lines: List[str] = []
         for i, s in enumerate(sources[: settings.RAG_RERANK_TOP_N], start=1):
-            text = (s.text or "")[:300]
-            excerpts_lines.append(f"{i}. {text}")
+            # The start may only hold the column names of a table.
+            excerpts_lines.append(f"{i}. {excerpt(s.text, words, 300)}")
         excerpts = "\n".join(excerpts_lines)
 
         user_msg = (
