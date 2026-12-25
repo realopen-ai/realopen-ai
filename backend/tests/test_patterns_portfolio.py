@@ -202,7 +202,7 @@ class TestNormalizeTransaction:
                      "name": "IAM SA", "quantity": 100.0, "price": 95.5}
 
     def test_sell_aliases(self):
-        for side in ("sell", "Sold", "SALE", "s", "out", "divest"):
+        for side in ("sell", "Sold", "SALE", "s", "out", "divest", "Vente", "vendu", "بيع"):
             t = pf._normalize_transaction(
                 {"symbol": "A", "quantity": 1, "price": 2, "side": side}
             )
