@@ -756,6 +756,8 @@ async def test_scanned_pdf_uses_engine_neutral_ocr_only_on_empty_pages(monkeypat
     calls = []
 
     class Engine:
+        rereads_scans = False
+
         def recognize(self, image, language):
             calls.append(language)
             return ocr.OCRResult(

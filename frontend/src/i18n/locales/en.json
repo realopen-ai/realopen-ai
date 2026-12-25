@@ -644,6 +644,7 @@
   "errors.imageGpu": "The graphics card cannot be used. Update its driver, then set up image generation again.",
   "errors.imageReferenceSize": "Choose one to three reference images that are not too small or narrow.",
   "errors.promptCut": "The suggestion was too long and was cut short. Try a shorter description.",
+  "errors.pdfTooLong": "PDFs can have up to 3,000 pages. Split it into several files.",
   "errors.contentTooLarge": "This content is too large. Make it shorter, or split it into several files.",
   "errors.slideCount": "A presentation must have 1 to 100 slides.",
   "errors.readOnly": "An added file cannot be edited here. Download the original instead.",
