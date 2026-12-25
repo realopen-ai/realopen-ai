@@ -232,6 +232,14 @@ def public(record):
     return value
 
 
+def joined(text, more, *, lines=False):
+    """Add what was recognized next; a sentence that goes on stays on its line."""
+    if not text or not more:
+        return text or more
+    ended = lines or text[-1] in ".!?…؟。！？"
+    return text + ("\n" if ended else " ") + more
+
+
 async def run(record, lock):
     directory = folder(record["id"])
     operation = watcher = None
@@ -278,6 +286,11 @@ async def run(record, lock):
                 with pcm.open("rb") as stream:
                     offset = 0
                     while data := stream.read(CHUNK_BYTES):
+                        if offset + len(data) < size:
+                            data = data[
+                                : await asyncio.to_thread(subtitle_service.pause_cut, data)
+                            ]
+                            stream.seek(offset + len(data))
                         record.update(
                             message="Transcribing audio",
                             percent=5
@@ -319,8 +332,8 @@ async def run(record, lock):
                                 "end": round(min(record["duration"], (offset + finish) / 32000), 3),
                                 "text": text.strip(),
                             }
-                            combined = "\n".join(
-                                value for value in (record["text"], chunk["text"]) if value
+                            combined = joined(
+                                record["text"], chunk["text"], lines=record.get("subtitles")
                             )
                             if len(combined) > MAX_TEXT:
                                 raise ValueError("Transcript exceeds its size limit")

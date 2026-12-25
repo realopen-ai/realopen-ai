@@ -4,12 +4,14 @@ import asyncio
 import io
 import shutil
 import subprocess
+import wave
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 from fastapi import FastAPI, UploadFile
 import httpx
+import numpy as np
 import pytest
 
 from app.api import transcription as api
@@ -119,7 +121,8 @@ async def test_bounded_chunks_offsets_cleanup_and_editable_exports(environment, 
         (30, 60),
         (60, 61),
     ]
-    assert len(record["text"].splitlines()) == 3 and all(lock.released for lock in environment[1])
+    assert record["text"] == " ".join(chunk["text"] for chunk in record["chunks"])
+    assert all(lock.released for lock in environment[1])
     assert not (service.folder(job["id"]) / "source").exists()
     assert not (service.folder(job["id"]) / "audio.pcm").exists()
     assert not list(media_converter.root().iterdir())
@@ -730,3 +733,35 @@ async def test_unsupported_alignment_language_rejected_before_copying_media(
             alignment_language="Arabic",
         )
     upload.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_long_audio_is_cut_in_pauses_and_none_is_lost(environment, monkeypatch, tmp_path):
+    rate = 16000
+    time = np.arange(70 * rate) / rate
+    speech = (8000 * np.sin(2 * np.pi * 220 * time)).astype("<i2")
+    for pause in (12, 24, 47):
+        speech[int(pause * rate) : int((pause + 0.5) * rate)] = 0
+    path = tmp_path / "speech.wav"
+    with wave.open(str(path), "wb") as target:
+        target.setparams((1, 2, rate, 0, "NONE", ""))
+        target.writeframes(speech.tobytes())
+    engine = Engine()
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: engine)
+    job = await submit(path.read_bytes())
+    await service._tasks[job["id"]]
+    record = service.read(job["id"])
+    assert record["state"] == "completed"
+    assert b"".join(engine.chunks) == speech.tobytes()
+    starts = [chunk["start"] for chunk in record["chunks"]]
+    assert starts[0] == 0 and 24 <= starts[1] <= 24.5 and 47 <= starts[2] <= 47.5
+    assert len(starts) == 3
+
+
+def test_only_finished_sentences_end_a_line():
+    assert service.joined("", "One") == "One"
+    assert service.joined("One", "") == "One"
+    assert service.joined("We met the", "farmers.") == "We met the farmers."
+    assert service.joined("We left.", "Then it rained") == "We left.\nThen it rained"
+    assert service.joined("هل وصلت؟", "نعم") == "هل وصلت؟\nنعم"
+    assert service.joined("cue", "cue", lines=True) == "cue\ncue"
