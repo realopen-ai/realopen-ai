@@ -718,6 +718,8 @@ const OFFLINE =
 const STATUS_NAMES = new Map(
   Object.entries({
     "not found": 404,
+    "request entity too large": 413,
+    "content too large": 413,
     "internal server error": 500,
     "bad gateway": 502,
     "service unavailable": 503,
@@ -776,6 +778,7 @@ export function errorText(error: unknown, fallback = ""): string {
     Number(STATUS.exec(message)?.[1] ?? 0);
   if ([502, 503, 504].includes(status)) return t("errors.offline");
   if (status === 404) return fallback || t("errors.notFound");
+  if (status === 413) return t("errors.contentTooLarge");
   if (!message || status || UNREADABLE.test(message))
     return fallback || t("errors.unexpected");
   const key =
