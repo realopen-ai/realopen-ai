@@ -153,3 +153,73 @@ test("runtime failure falls back, but cancelled requests never speak", async () 
       originals[1] as typeof SpeechSynthesisUtterance;
   }
 });
+
+test("long answers play part by part and keep the chosen speed", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalAudio = globalThis.Audio;
+  const originals = [globalThis.window, globalThis.SpeechSynthesisUtterance];
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+  const requested: string[] = [];
+  const players: any[] = [];
+  const spoken: string[] = [];
+  let finished = 0;
+  globalThis.fetch = async (url, init) => {
+    const { text } = JSON.parse(String(init?.body));
+    if (String(url).endsWith("/parts"))
+      return Response.json({ parts: ["One.", "Two.", "Three.", "Four."] });
+    requested.push(text);
+    if (text === "Three.") return new Response(null, { status: 502 });
+    return new Response(new Blob(["wav"]));
+  };
+  globalThis.Audio = class {
+    src = "";
+    duration = 5;
+    playbackRate = 1;
+    constructor() {
+      players.push(this);
+    }
+    play() {
+      return Promise.resolve();
+    }
+    pause() {}
+  } as unknown as typeof Audio;
+  globalThis.window = {
+    speechSynthesis: {
+      cancel() {},
+      speak(utterance: any) {
+        spoken.push(utterance.text);
+        utterance.onend?.();
+      },
+    },
+  } as unknown as Window & typeof globalThis;
+  globalThis.SpeechSynthesisUtterance = class {
+    text: string;
+    constructor(text: string) {
+      this.text = text;
+    }
+  } as unknown as typeof SpeechSynthesisUtterance;
+  try {
+    const player = new ReadAloudPlayer();
+    await player.play("# One", () => finished++);
+    await tick();
+    // Only the next part is prepared ahead.
+    assert.deepEqual(requested, ["One.", "Two."]);
+    player.setSpeed(2);
+    players[0].onended();
+    await tick();
+    assert.equal(players[1].playbackRate, 2);
+    assert.deepEqual(requested, ["One.", "Two.", "Three."]);
+    assert.equal(finished, 0);
+    players[1].onended();
+    await tick();
+    // A failed part continues in the browser voice from where it stopped.
+    assert.deepEqual(spoken, ["Three.", "Four."]);
+    assert.equal(finished, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.Audio = originalAudio;
+    globalThis.window = originals[0] as Window & typeof globalThis;
+    globalThis.SpeechSynthesisUtterance =
+      originals[1] as typeof SpeechSynthesisUtterance;
+  }
+});

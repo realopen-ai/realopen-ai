@@ -153,6 +153,17 @@ class SentenceChunker:
         return [chunk] if chunk else []
 
 
+def split_for_reading(text: str, min_chars: int = 300, max_chars: int = 1200) -> List[str]:
+    """Split a finished answer into clean parts that can be spoken one by one."""
+    # An answer that is nothing but code is still read when the user asks for it.
+    spoken = clean_for_tts(text) or (text or "").strip()
+    chunker = SentenceChunker(min_chars, max_chars, flush_ms=86_400_000)
+    parts: List[str] = []
+    for word in spoken.split():
+        parts.extend(chunker.feed(word + " "))
+    return parts + chunker.flush()
+
+
 # ── Markdown / code noise stripping ──────────────────────────────────
 
 # Fenced code blocks (``` or ~~~), possibly with a language tag.
