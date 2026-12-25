@@ -66,6 +66,9 @@ def decode_text(buf: bytes) -> str:
 # ── Excel ────────────────────────────────────────────────────────────
 
 
+_MAX_EMPTY_ROWS = 100
+
+
 def _cell_text(cell: Any, formula: Any) -> str:
     value = cell.value
     if value is None:
@@ -102,15 +105,22 @@ def workbook_pages(buf: bytes) -> List[str]:
         writer = csv.writer(out, lineterminator="\n")
         comments = []
         if hasattr(sheet, "iter_rows"):  # not a sheet with only a chart
-            for row, source_row in zip(sheet.iter_rows(), source.iter_rows()):
-                writer.writerow(
-                    [_cell_text(cell, origin.value) for cell, origin in zip(row, source_row)]
-                )
-                comments += [
-                    f"[Comment on {cell.coordinate}] {' '.join(cell.comment.text.split())}"
-                    for cell in row
-                    if cell.comment
-                ]
+            rows: dict = {}
+            # Only the cells in the file: one far from the others would make
+            # millions of empty ones.
+            for (row, column), cell in sorted(sheet._cells.items(), key=lambda item: item[0]):
+                text = _cell_text(cell, source.cell(row, column).value)
+                if text:
+                    rows.setdefault(row, {})[column] = text
+                if cell.comment:
+                    comments.append(
+                        f"[Comment on {cell.coordinate}] {' '.join(cell.comment.text.split())}"
+                    )
+            last = 0
+            for row, cells in rows.items():
+                out.write("\n" * min(row - last - 1, _MAX_EMPTY_ROWS))
+                writer.writerow([cells.get(column, "") for column in range(1, max(cells) + 1)])
+                last = row
         # Formatted but empty cells leave long tails of commas.
         lines = [line.rstrip(",") for line in out.getvalue().split("\n")]
         while lines and lines[-1] in ("", '""'):

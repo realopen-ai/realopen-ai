@@ -223,3 +223,15 @@ def test_word_equations_and_endnotes():
     text = _text(document, "a.docx")
     assert "Energy E=mc[^e2]" in text
     assert "[^e2]: Source" in text
+
+
+def test_a_cell_far_away_does_not_fill_the_sheet_with_empty_rows():
+    book = Workbook()
+    sheet = book.active
+    sheet["B2"] = "near"
+    sheet["A4"] = "next"
+    sheet["C100000"] = "far"
+    text = _text(book, "a.xlsx")
+    assert text.startswith("# Sheet: Sheet\n\n,near\n\nnext\n")
+    assert text.endswith("\n,,far")
+    assert text.count("\n") < 200
