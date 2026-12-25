@@ -1879,6 +1879,32 @@ async def test_temporary_document_upload_streams_ingestion_progress(client, env)
 
 
 @pytest.mark.asyncio
+async def test_temporary_upload_says_why_a_file_was_refused(client, env, monkeypatch):
+    from app.services.chat import temporary as temporary_chats
+
+    monkeypatch.setattr(temporary_chats, "MAX_ATTACHMENTS_BYTES", 4)
+    ident = uuid.uuid4()
+    try:
+        for files, reason in [
+            ({"images": ("a.png", b"too large", "image/png")}, "Temporary chat attachments exceed 64 MiB"),
+            ({"documents": ("a.txt", b"", "text/plain")}, "This file is empty."),
+        ]:
+            response = await client.post(
+                "/api/chat/temporary/stream/multipart",
+                data={
+                    "temporary_id": str(ident),
+                    "messages": json.dumps([{"role": "user", "content": "Read my file"}]),
+                },
+                files=files,
+            )
+            errors = [e["error"] for e in sse_events(response.text) if e.get("event") == "error"]
+            assert errors == [reason]
+        assert not env.agent_calls
+    finally:
+        await client.post(f"/api/chat/temporary/{ident}/discard")
+
+
+@pytest.mark.asyncio
 async def test_temporary_upload_streams_the_scanned_pages(client, env, monkeypatch):
     from app.services.chat import temporary as temporary_chats
 

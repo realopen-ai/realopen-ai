@@ -841,9 +841,15 @@ async def _chat_stream(
 
             _log("   ❌ generate() exception: %s\n%s", e, traceback.format_exc())
             logger.exception("Response generation failed")
-            builder.on_error("Response generation failed. Check server logs.")
+            # A file that cannot be used is not a problem with the model.
+            error = (
+                e.detail
+                if temporary and isinstance(e, HTTPException)
+                else "Response generation failed. Check server logs."
+            )
+            builder.on_error(error)
             completion_status = "error"
-            yield f"data: {json.dumps({'event': 'error', 'error': 'Response generation failed. Check server logs.'})}\n\n"
+            yield f"data: {json.dumps({'event': 'error', 'error': error})}\n\n"
 
         response_duration = round(time.monotonic() - request_start, 3)
         builder.generation_duration = response_duration
