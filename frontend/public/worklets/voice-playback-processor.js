@@ -20,6 +20,9 @@
 //       { type: 'clear' }
 //           Flush the queue instantly (barge-in). Flushed audio was never
 //           scheduled to the speaker, so it is NOT echoed back as 'played'.
+//       { type: 'pause' } / { type: 'resume' }
+//           Hold the queue in place while it is decided whether a sound was
+//           the user speaking. 'clear' also ends a pause.
 //   • Output silence while the queue underruns (continuous playback).
 //
 // Registered as 'voice-playback-processor'.
@@ -38,6 +41,7 @@ class VoicePlaybackProcessor extends AudioWorkletProcessor {
     /** Input samples consumed per output sample (24k → context rate). */
     this._step = QUEUE_RATE / sampleRate;
     this._speed = 1;
+    this._paused = false;
     /** Samples fully consumed since the last 'played' post. */
     this._played = [];
 
@@ -72,7 +76,10 @@ class VoicePlaybackProcessor extends AudioWorkletProcessor {
       } else if (msg.type === "speed") {
         const value = Number(msg.value);
         this._speed = [0.5, 1, 1.5, 2].includes(value) ? value : 1;
+      } else if (msg.type === "pause" || msg.type === "resume") {
+        this._paused = msg.type === "pause";
       } else if (msg.type === "clear") {
+        this._paused = false;
         // Barge-in: drop everything. Flushed samples were never scheduled
         // to the speaker, so they are NOT reported as 'played'.
         this._chunks = [];
@@ -138,7 +145,7 @@ class VoicePlaybackProcessor extends AudioWorkletProcessor {
     const channel = output[0];
 
     for (let i = 0; i < channel.length; i++) {
-      if (this._hasData()) {
+      if (!this._paused && this._hasData()) {
         channel[i] = this._readSample() / 32768;
         this._advance();
       } else {

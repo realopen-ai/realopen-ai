@@ -95,6 +95,11 @@ ASR_FINAL_TIMEOUT_S = 30.0
 # onset and Qwen commonly hallucinates a one-word turn such as "The.".
 POST_FINAL_MIC_QUARANTINE_S = 0.75
 
+# Sound heard before deciding whether it interrupts the assistant, including the
+# pre-roll. Speech recognition tells words from noise reliably from one second on.
+SPEECH_CHECK_MS = 1000
+SPEECH_CHECK_TIMEOUT_S = 5.0
+
 # How long the TTS worker waits on the sentence queue before re-checking
 # the chunker flush timeout.
 TTS_QUEUE_POLL_S = 0.2
@@ -195,6 +200,8 @@ class VoiceSession:
         self._agent_turn_started_at: Optional[float] = None
         self._answer_written = False
         self._save_task: Optional[asyncio.Task] = None
+        # Sound that may be the user talking over the assistant.
+        self._speech_check: Optional[bytearray] = None
         self.generation_id: Optional[str] = None
         self._tts_interrupted = False
         self._model_label = "default"
@@ -292,7 +299,13 @@ class VoiceSession:
         elif mtype == "stop":
             await self._handle_stop()
         elif mtype == "interrupt":
-            await self._handle_barge_in()
+            if payload.get("check"):
+                if self.state_machine.in_state(*INTERRUPTIBLE_STATES):
+                    self._begin_speech_check()
+                else:  # the answer ended meanwhile
+                    await self._send_json({"type": "resume"})
+            else:
+                await self._handle_barge_in()
         elif mtype == "playback_end":
             if str(payload.get("generation_id") or "") == str(self.generation_id or ""):
                 self._playback_done.set()
@@ -556,6 +569,12 @@ class VoiceSession:
                     await self._fatal_close(e.code, e.message)
                     return
 
+        if self._speech_check is not None:
+            self._speech_check += cleaned_all
+            if len(self._speech_check) >= SPEECH_CHECK_MS * 32:
+                await self._finish_speech_check()
+            return
+
         events = self.tracker.feed_pcm(cleaned_all)
         for event in events:
             if event == "start":
@@ -574,6 +593,33 @@ class VoiceSession:
 
     # ── utterance lifecycle ──────────────────────────────────────────
 
+    def _begin_speech_check(self) -> None:
+        """Collect a second of sound before letting it interrupt the assistant."""
+        if self._speech_check is None:
+            self._speech_check = bytearray(self.preroll.snapshot())
+
+    async def _finish_speech_check(self) -> None:
+        """Interrupt the assistant if somebody spoke, or let it carry on."""
+        audio, self._speech_check = bytes(self._speech_check or b""), None
+        try:
+            await self.asr.start_stream()
+            await self.asr.feed_audio(audio)
+            words = await asyncio.wait_for(
+                self.asr.finish_stream(), timeout=SPEECH_CHECK_TIMEOUT_S
+            )
+            spoken = bool((words or "").strip())
+        except (AsrError, asyncio.TimeoutError) as e:
+            logger.warning("voice: speech check failed: %s", e)
+            spoken = True  # stopping for a noise is better than ignoring the user
+        self.tracker.reset()
+        if not spoken:
+            await self._send_json({"type": "resume"})
+            return
+        await self._handle_barge_in()
+        if not self._closed:
+            self.tracker.force_start()
+            await self._open_utterance(audio)
+
     async def _on_utterance_start(self) -> None:
         """VAD confirmed speech onset."""
         if self.state_machine.state == VoiceState.SPEAKING:
@@ -584,16 +630,17 @@ class VoiceSession:
             self.tracker.reset()
             self._utterance_active = False
             return
-        # Speech onset while the assistant is busy = barge-in (the
-        # interrupt cancels the turn first; the new utterance — already
-        # captured in the pre-roll — is seeded right after).
+        # Sound while the assistant is thinking is a barge-in only if
+        # somebody spoke: typing or a cough must not cancel the answer.
         if self.state_machine.in_state(*INTERRUPTIBLE_STATES):
-            await self._handle_barge_in()
-        if self._closed:
+            self._begin_speech_check()
             return
+        await self._open_utterance(self.preroll.snapshot())
+
+    async def _open_utterance(self, preroll: bytes) -> None:
+        """Start transcribing what the user says, from ``preroll`` on."""
         self._utterance_active = True
         self._utterance_id = uuid_mod.uuid4().hex
-        preroll = self.preroll.snapshot()
         self._last_partial_text = ""
         self._last_partial_emit = time.monotonic()
         try:
@@ -1084,6 +1131,7 @@ class VoiceSession:
         # An explicit browser interrupt is a trusted new-speech signal and
         # overrides the post-ASR stale-frame quarantine.
         self._ignore_mic_until = 0.0
+        self._speech_check = None
         generation_id = self.generation_id
         await self._apply_state(VoiceState.INTERRUPTING, "barge_in", generation_id)
         # Snapshot mutable turn state BEFORE cancelling (the tasks' own

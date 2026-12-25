@@ -1004,3 +1004,96 @@ async def test_noise_starts_no_turn_and_clears_the_shown_words(env):
     assert [f["text"] for f in ws.frames_of("asr_final")] == [""]
     await finish(task, ws)
     assert env.persist_calls == [] and env.agent_calls == []
+
+
+# ══════════════════════════════════════════════════════════════════════
+# Noise over an answer
+# ══════════════════════════════════════════════════════════════════════
+
+
+async def _sound_over_the_answer(env, monkeypatch, heard):
+    """A sudden sound while an answer is read out; ``heard`` is its transcript."""
+    ws, task, answers = await _call_during_answer(env, monkeypatch)
+    env.asr.final = heard
+    ws.client_json({"type": "interrupt", "check": True})
+    feed_speech(ws, messages=14)
+    return ws, task, answers
+
+
+@pytest.mark.asyncio
+async def test_noise_lets_the_answer_carry_on(env, monkeypatch):
+    ws, task, answers = await _sound_over_the_answer(env, monkeypatch, "")
+    assert await wait_until(lambda: ws.frames_of("resume"))
+    chunks = len(ws.frames_of("tts_chunk"))
+    assert await wait_until(lambda: len(ws.frames_of("tts_chunk")) > chunks)
+    assert not ws.frames_of("interrupted")
+    assert answers() == []  # still being read out
+    # Decided from about one second of sound.
+    assert 32000 <= len(env.asr.streams[1]) <= 32000 + 3200
+    await finish(task, ws)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fails", [False, True])
+async def test_speech_over_the_answer_interrupts_and_keeps_every_word(env, monkeypatch, fails):
+    if fails:
+        real, calls = env.asr.finish_stream, []
+
+        async def broken():
+            calls.append(1)
+            if len(calls) == 2:  # the check, after the first utterance
+                raise vs.AsrError("busy")
+            return await real()
+
+        monkeypatch.setattr(env.asr, "finish_stream", broken)
+    ws, task, _ = await _sound_over_the_answer(env, monkeypatch, "wait, stop")
+    assert await wait_until(lambda: ws.frames_of("interrupted"))
+    feed_silence(ws, 3)
+    assert await wait_until(lambda: len(ws.frames_of("asr_final")) == 2)
+    assert ws.frames_of("asr_final")[1]["text"] == "wait, stop"
+    assert not ws.frames_of("resume")
+    checked, utterance = env.asr.streams[1], env.asr.streams[2]
+    assert bytes(utterance).startswith(bytes(checked))
+    await finish(task, ws)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("heard,cancelled", [("", False), ("never mind", True)])
+async def test_only_speech_cancels_an_answer_being_thought_about(
+    env, monkeypatch, heard, cancelled
+):
+    release = asyncio.Event()
+
+    async def thinking(**kwargs):
+        env.agent_calls.append(kwargs)
+        await release.wait()
+        for event in assistant_events():
+            yield "data: " + json.dumps(event) + "\n\n"
+
+    monkeypatch.setattr(vs, "run_agent_stream", thinking)
+    monkeypatch.setattr(vs, "POST_FINAL_MIC_QUARANTINE_S", 0)
+    ws = FakeWebSocket()
+    task = await start_session(env, ws)
+    feed_speech(ws, 4)
+    feed_silence(ws, 2)
+    assert await wait_until(lambda: env.agent_calls)
+    env.asr.final = heard
+    feed_speech(ws, messages=12)
+    if cancelled:
+        assert await wait_until(lambda: ws.frames_of("interrupted"))
+    else:
+        assert await wait_until(lambda: ws.frames_of("resume"))
+        assert not ws.frames_of("interrupted")
+        release.set()
+        assert await wait_until(lambda: ws.frames_of("assistant_message"))
+    await finish(task, ws)
+
+
+@pytest.mark.asyncio
+async def test_a_check_after_the_answer_ended_just_resumes(env):
+    ws = FakeWebSocket()
+    task = await start_session(env, ws)
+    ws.client_json({"type": "interrupt", "check": True})
+    assert await wait_until(lambda: ws.frames_of("resume"))
+    assert env.asr.start_count == 0
+    await finish(task, ws)
