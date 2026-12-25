@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { useState } from "react";
 import { BookmarkPlus, Trash2 } from "lucide-react";
 import type { ConvertOptions, OutputFormat } from "@/api/converterClient";
@@ -14,8 +16,7 @@ import {
 import { Select } from "@/components/ui/select";
 import { useT } from "@/store/settingsStore";
 
-const field =
-  "min-w-0 flex-1 rounded-lg border border-border/70 bg-background/70 px-3 py-2 text-xs font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const field = cn(fieldClass, "min-w-0 flex-1 py-2");
 
 /** Named conversion settings, kept in this browser. */
 export function ConverterPresets({

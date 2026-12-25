@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
 import { Cpu, Database, MemoryStick } from "lucide-react";
@@ -18,8 +20,7 @@ import {
 } from "@/store/sandboxResources";
 import { useT } from "@/store/settingsStore";
 
-const inputClass =
-  "h-9 w-full rounded-lg border border-border/60 bg-transparent px-3 text-[13.5px] text-foreground outline-none transition-colors focus:border-primary/50 placeholder:text-muted-foreground";
+const inputClass = cn(fieldClass, "h-9 w-full");
 
 function ResourceField({
   icon: Icon,
@@ -56,7 +57,7 @@ function ResourceField({
           max={max}
           step={step}
           onChange={(event) => onChange(Number(event.target.value))}
-          className="h-9 min-w-0 flex-1 rounded-lg border border-border/60 bg-transparent px-2.5 text-[13.5px] text-foreground outline-none transition-colors focus:border-primary/50"
+          className={cn(fieldClass, "h-9 min-w-0 flex-1")}
         />
         <span className="w-10 shrink-0 text-xs text-muted-foreground">
           {suffix}

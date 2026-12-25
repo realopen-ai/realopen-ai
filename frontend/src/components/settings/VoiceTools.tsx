@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, Pencil, Play, Square, Trash2 } from "lucide-react";
@@ -304,7 +306,7 @@ export function CustomVoices({
                 value={name}
                 aria-label={t("settings.voice.voiceName")}
                 onChange={(event) => setName(event.target.value)}
-                className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+                className={cn(fieldClass, "h-9 flex-1")}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && name.trim()) {
                     event.preventDefault();

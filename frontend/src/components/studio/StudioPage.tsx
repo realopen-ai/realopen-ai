@@ -1,3 +1,4 @@
+import { fieldClass } from "@/components/ui/field";
 import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import {
@@ -97,8 +98,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { formatNumber } from "@/lib/format";
 import { jobText } from "@/lib/jobText";
 
-const field =
-  "w-full min-w-0 rounded-lg border border-border/70 bg-background/70 px-3 py-2.5 text-[13px] outline-none transition-colors focus:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-50";
+const field = cn(fieldClass, "w-full min-w-0 py-2.5 disabled:opacity-50");
 const draftKey = "realopen-ai-image-studio";
 function savedDraft(): Draft {
   try {

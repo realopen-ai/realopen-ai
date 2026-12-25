@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { SearchField, Toolbar } from "@/components/ui/Toolbar";
 import { Select } from "@/components/ui/select";
 import { textDirection } from "@/lib/textDirection";
@@ -138,7 +140,7 @@ function MemoryCard({
             dir={textDirection(editText)}
             value={editText}
             onChange={(e) => onEditTextChange(e.target.value)}
-            className="w-full min-h-16 px-3 py-2 rounded-lg border border-border/60 bg-background text-[13.5px] text-foreground leading-relaxed placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20 transition-colors resize-none"
+            className={cn(fieldClass, "w-full min-h-16 py-2 resize-none")}
             autoFocus
           />
           {error && (
@@ -287,7 +289,7 @@ function AddMemoryForm({
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={t("brain.memories.textPlaceholder")}
-          className="w-full min-h-16 px-3 py-2 rounded-lg border border-border/60 bg-background text-[13.5px] text-foreground leading-relaxed placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20 transition-colors resize-none"
+          className={cn(fieldClass, "w-full min-h-16 py-2 resize-none")}
           autoFocus
         />
         {error && (

@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { textDirection } from "@/lib/textDirection";
 import { useState } from "react";
@@ -14,8 +16,7 @@ import { formDraft, unsavedForms } from "@/lib/unsavedWork";
 import { useKeepDraft } from "@/lib/useKeepDraft";
 import { useT } from "@/store/settingsStore";
 
-const input =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm";
+const input = cn(fieldClass, "w-full py-2");
 const frequencies = ["once", "daily", "weekly"] as const;
 
 function initialSettings(): AutomationSettings {

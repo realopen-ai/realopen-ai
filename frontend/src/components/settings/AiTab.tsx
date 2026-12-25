@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -158,7 +160,7 @@ function ProvidersSection() {
                     onChange={(e) => setApiKey(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && handleConnect()}
                     placeholder={t("settings.ai.providers.apiKeyPlaceholder")}
-                    className="h-9 flex-1 rounded-lg border border-border/60 bg-transparent px-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+                    className={cn(fieldClass, "h-9 flex-1")}
                     autoComplete="off"
                     spellCheck={false}
                   />

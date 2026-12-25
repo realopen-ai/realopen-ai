@@ -1,3 +1,4 @@
+import { fieldClass } from "@/components/ui/field";
 import { Toolbar } from "@/components/ui/Toolbar";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -43,8 +44,7 @@ interface Template {
 type FormMode = "view" | "edit" | "add";
 
 const fieldLabelClass = "mb-1.5 block text-xs font-medium text-foreground";
-const fieldInputClass =
-  "h-9 w-full rounded-lg border border-border/60 bg-transparent px-3 text-[13.5px] text-foreground outline-none transition-colors focus:border-primary/50 placeholder:text-muted-foreground";
+const fieldInputClass = cn(fieldClass, "h-9 w-full");
 
 export function TemplatesSection() {
   useT();

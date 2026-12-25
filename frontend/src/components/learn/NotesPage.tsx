@@ -1,3 +1,4 @@
+import { fieldClass } from "@/components/ui/field";
 import { errorText } from "@/lib/errorText";
 import { unsavedNotes } from "@/lib/unsavedWork";
 import { useEffect, useRef, useState } from "react";
@@ -419,7 +420,7 @@ export function NoteDetail({ id }: { id: string }) {
             type="number"
             min={1}
             max={30}
-            className="h-8 w-16 rounded-md border border-border/70 bg-background px-2 text-[13px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            className={cn(fieldClass, "h-8 w-16")}
             value={count}
             onChange={(e) =>
               setCount(Math.min(30, Math.max(1, Number(e.target.value) || 1)))

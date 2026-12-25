@@ -1,3 +1,4 @@
+import { fieldClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
@@ -30,8 +31,7 @@ import {
 
 const speedOptions = [0.5, 1, 1.5, 2];
 
-const controlClass =
-  "h-9 rounded-lg border border-border/60 bg-transparent px-3 text-[13px] text-foreground placeholder:text-muted-foreground outline-none transition-colors focus:border-primary/50 focus:ring-2 focus:ring-primary/20";
+const controlClass = cn(fieldClass, "h-9");
 
 export function VoiceTab() {
   useT();

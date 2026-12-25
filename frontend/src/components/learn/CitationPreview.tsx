@@ -1,3 +1,4 @@
+import { fieldClass } from "@/components/ui/field";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { X, Loader2 } from "lucide-react";
@@ -155,7 +156,7 @@ export function CitationPreview({
                     if (Number.isSafeInteger(n) && n >= 1 && n <= count)
                       setPage(n);
                   }}
-                  className="w-20 border border-border rounded px-2 py-1"
+                  className={cn(fieldClass, "h-8 w-20 px-2")}
                 />
                 <span dir="ltr" className="text-sm ms-2">
                   {page} / {count}

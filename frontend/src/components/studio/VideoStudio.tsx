@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { VideoCaptionControls } from "./VideoCaptionControls";
@@ -60,8 +62,7 @@ import { imageItems, videoItems } from "@/lib/studioMedia";
 import { MediaPicker } from "./MediaPicker";
 import { ModelDot } from "./ModelDot";
 import { useT } from "@/store/settingsStore";
-const field =
-  "w-full min-w-0 rounded-lg border border-border/70 bg-background/70 px-3 py-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const field = cn(fieldClass, "w-full min-w-0 py-2");
 const panel = "space-y-3 rounded-2xl border border-border/70 bg-card p-4";
 const initial: VideoEdit = {
   start: 0,

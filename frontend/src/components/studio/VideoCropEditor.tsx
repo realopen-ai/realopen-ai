@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { useRef, useState, type PointerEvent } from "react";
 import type { VideoAsset, VideoCrop } from "@/api/videoClient";
 import { Button } from "@/components/ui/button";
@@ -145,7 +147,7 @@ export function VideoCropEditor({
               min={key === "x" || key === "y" ? 0 : 5}
               max={100}
               step={1}
-              className="mt-1 w-full rounded border border-border bg-background px-2 py-1 text-xs"
+              className={cn(fieldClass, "mt-1 h-8 w-full px-2")}
               value={Math.round(crop[key] * 100)}
               onChange={(e) => {
                 const next = { ...crop, [key]: Number(e.target.value) / 100 };

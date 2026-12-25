@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { useEffect, useState } from "react";
 import { ChevronDown, Loader2 } from "lucide-react";
@@ -13,8 +15,7 @@ import {
   type AgentSettingsResponse,
 } from "@/api/agentSettingsClient";
 
-const inputClass =
-  "h-9 w-full rounded-lg border border-input bg-background px-3 text-[13px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50";
+const inputClass = cn(fieldClass, "h-9 w-full disabled:opacity-50");
 
 export function AdvancedAiSettings() {
   const t = useT();

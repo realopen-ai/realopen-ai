@@ -1,3 +1,4 @@
+import { fieldClass } from "@/components/ui/field";
 import { SearchField, Toolbar } from "@/components/ui/Toolbar";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -417,7 +418,7 @@ export function SkillsTab() {
         <section className="grid gap-5 sm:grid-cols-2">
           <Field label={t("brain.skills.name")}>
             <input
-              className="h-9 w-full rounded-lg border border-border/60 bg-transparent px-3 text-[13.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+              className={cn(fieldClass, "h-9 w-full")}
               value={draft.name}
               onChange={(event) =>
                 setDraft({ ...draft, name: event.target.value })
@@ -427,7 +428,7 @@ export function SkillsTab() {
           </Field>
           <Field label={t("brain.skills.descriptionLabel")}>
             <input
-              className="h-9 w-full rounded-lg border border-border/60 bg-transparent px-3 text-[13.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+              className={cn(fieldClass, "h-9 w-full")}
               value={draft.description}
               onChange={(event) =>
                 setDraft({ ...draft, description: event.target.value })
@@ -474,7 +475,10 @@ export function SkillsTab() {
 
         <Field label={t("brain.skills.instructionsMarkdown")}>
           <textarea
-            className="min-h-80 w-full resize-y rounded-xl border border-border/60 bg-card p-4 font-mono text-[13px] leading-6 text-foreground outline-none transition-colors focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+            className={cn(
+              fieldClass,
+              "min-h-80 w-full resize-y bg-card p-4 font-mono leading-6",
+            )}
             value={draft.content}
             onChange={(event) =>
               setDraft({ ...draft, content: event.target.value })

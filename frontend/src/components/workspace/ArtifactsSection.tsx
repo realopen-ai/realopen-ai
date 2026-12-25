@@ -125,8 +125,7 @@ function ArtifactEditor({ id }: { id: string }) {
       id: string;
       format: ViewerFormat;
       url: string;
-    } | null>(null),
-    [restore, setRestore] = useState(false);
+    } | null>(null);
   const requestedSection = query.get("section");
   const section = detail?.outline.sections.some(
     (s) => s.id === requestedSection,
@@ -326,7 +325,20 @@ function ArtifactEditor({ id }: { id: string }) {
             <Button
               variant="outline"
               disabled={busy}
-              onClick={() => setRestore(true)}
+              onClick={async () => {
+                if (
+                  await confirmDialog(t("artifacts.restoreConfirm"), {
+                    confirmLabel: t("artifacts.restore"),
+                  })
+                )
+                  void action(() =>
+                    artifactsApi.restore(
+                      id,
+                      detail.version,
+                      detail.selected_version,
+                    ),
+                  );
+              }}
             >
               {t("artifacts.restore")}
             </Button>
@@ -422,41 +434,6 @@ function ArtifactEditor({ id }: { id: string }) {
                   : content
               }
             />
-          </div>
-        )}
-        {restore && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-          >
-            <div className="max-w-md rounded-xl border border-border bg-card p-6 space-y-4">
-              <p>{t("artifacts.restoreConfirm")}</p>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setRestore(false)}
-                >
-                  {t("artifacts.cancel")}
-                </Button>
-                <Button
-                  disabled={busy}
-                  onClick={() => {
-                    setRestore(false);
-                    void action(() =>
-                      artifactsApi.restore(
-                        id,
-                        detail.version,
-                        detail.selected_version,
-                      ),
-                    );
-                  }}
-                >
-                  {t("artifacts.restore")}
-                </Button>
-              </div>
-            </div>
           </div>
         )}
         {viewer && (

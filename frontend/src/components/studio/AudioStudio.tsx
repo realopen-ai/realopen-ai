@@ -1,3 +1,4 @@
+import { fieldClass } from "@/components/ui/field";
 import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { AudioEnhanceStudio } from "./AudioEnhanceStudio";
@@ -243,7 +244,7 @@ function SpeechStudio({
               maxLength={4000}
               rows={10}
               placeholder={t("studio.scriptPlaceholder")}
-              className="mt-3 w-full resize-y rounded-xl border border-border bg-background p-3 text-sm focus-visible:ring-2 focus-visible:ring-ring"
+              className={cn(fieldClass, "mt-3 w-full resize-y p-3")}
             />
             <p className="mt-1 text-end text-[11px] text-muted-foreground">
               {formatNumber(text.length)} / {formatNumber(4000)}

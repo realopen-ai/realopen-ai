@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { formatBytes } from "@/lib/format";
 import { errorText } from "@/lib/errorText";
 import {
@@ -54,8 +56,7 @@ import {
 } from "./StudioFrame";
 import { Select } from "@/components/ui/select";
 import { useT } from "@/store/settingsStore";
-const field =
-  "mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring";
+const field = cn(fieldClass, "mt-2 w-full py-2");
 const initial: ConvertOptions = {
   format: "png",
   quality: "balanced",

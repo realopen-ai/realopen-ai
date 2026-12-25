@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Search, X } from "lucide-react";
+import { fieldClass } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import { useT } from "@/store/settingsStore";
 
@@ -8,14 +9,14 @@ export function SearchField({
   value,
   onChange,
   label,
-  autoFocus,
+  disabled,
   className,
 }: {
   value: string;
   onChange: (value: string) => void;
   /** Placeholder and accessible name. */
   label: string;
-  autoFocus?: boolean;
+  disabled?: boolean;
   className?: string;
 }) {
   const t = useT();
@@ -30,12 +31,15 @@ export function SearchField({
         aria-label={label}
         placeholder={label}
         maxLength={500}
-        autoFocus={autoFocus}
+        disabled={disabled}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-9 w-full rounded-lg border border-border/70 bg-background ps-9 pe-9 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/60 [&::-webkit-search-cancel-button]:hidden"
+        className={cn(
+          fieldClass,
+          "h-9 w-full pe-9 ps-9 [&::-webkit-search-cancel-button]:hidden",
+        )}
       />
-      {value && (
+      {value && !disabled && (
         <button
           type="button"
           onClick={() => onChange("")}

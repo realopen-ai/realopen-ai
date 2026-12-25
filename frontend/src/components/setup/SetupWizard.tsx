@@ -1,3 +1,4 @@
+import { fieldClass } from "@/components/ui/field";
 import { LoadError } from "@/components/ui/LoadError";
 import { errorText } from "@/lib/errorText";
 import {
@@ -1058,7 +1059,7 @@ function HuggingFaceConnect({ pocket }: { pocket: boolean }) {
                 setConnected(false);
               }}
               placeholder="hf_…"
-              className="mt-1.5 h-9 w-full rounded-lg border border-border/70 bg-background px-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              className={cn(fieldClass, "mt-1.5 h-9 w-full")}
             />
           </label>
           {error && (

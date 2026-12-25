@@ -1,3 +1,4 @@
+import { fieldClass } from "@/components/ui/field";
 /** Settings for model-routed Ollama, MLX and Diffusers image generation. */
 
 import { jobText } from "@/lib/jobText";
@@ -14,8 +15,7 @@ import { SectionHeader, Switch } from "@/components/ui/primitives";
 
 // ─── Shared input styling ──────────────────────────────────────────
 
-const inputClass =
-  "h-9 rounded-lg border border-border/60 bg-transparent px-3 text-[13px] text-foreground placeholder:text-muted-foreground outline-none transition-colors focus:border-primary/50 focus:ring-2 focus:ring-primary/20 disabled:opacity-50";
+const inputClass = cn(fieldClass, "h-9 disabled:opacity-50");
 
 // ─── Provider card shell ───────────────────────────────────────────
 

@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { textDirection } from "@/lib/textDirection";
 import { useEffect, useState, type ReactNode } from "react";
@@ -29,8 +31,7 @@ import { useKeepDraft } from "@/lib/useKeepDraft";
 import { useChatStore } from "@/store/chatStore";
 import { useT } from "@/store/settingsStore";
 
-const input =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm";
+const input = cn(fieldClass, "w-full py-2");
 const card = `${cardClass} space-y-4 p-4`;
 const row = "flex min-w-0 items-center gap-2 rounded-lg px-3 py-2 text-sm";
 

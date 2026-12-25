@@ -1,3 +1,4 @@
+import { fieldClass } from "@/components/ui/field";
 import { digestText } from "@/lib/digestProgress";
 import { errorText } from "@/lib/errorText";
 import { confirmDialog } from "@/lib/appDialogs";
@@ -729,7 +730,7 @@ export function DocumentDetailModal({
                       if (e.key === "Enter") addCollection();
                     }}
                     placeholder={t("workspace.documents.addCollection")}
-                    className="h-9 min-w-0 flex-1 rounded-lg border border-border/60 bg-transparent px-2.5 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50"
+                    className={cn(fieldClass, "h-9 min-w-0 flex-1")}
                   />
                   <Button
                     variant="outline"

@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { fieldClass } from "@/components/ui/field";
 import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -153,7 +155,7 @@ export function PromptEnhancer({
           <textarea
             dir={textDirection(suggestion)}
             id="enhanced-prompt"
-            className="min-h-40 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(fieldClass, "min-h-40 w-full resize-y p-3")}
             maxLength={4000}
             value={suggestion}
             disabled={disabled}

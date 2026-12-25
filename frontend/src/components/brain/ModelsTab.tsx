@@ -1,3 +1,4 @@
+import { fieldClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { errorText } from "@/lib/errorText";
 import { GenerationModels } from "@/components/brain/GenerationModels";
@@ -38,8 +39,7 @@ import { cn } from "@/lib/utils";
 import { formatDateTime, modelBytes } from "@/lib/format";
 import { jobText } from "@/lib/jobText";
 
-const input =
-  "h-9 min-w-0 rounded-lg border border-border/70 bg-background px-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/60";
+const input = cn(fieldClass, "h-9 min-w-0");
 
 export function ModelsTab() {
   const t = useT();

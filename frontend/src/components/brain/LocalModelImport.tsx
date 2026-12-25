@@ -1,3 +1,4 @@
+import { fieldClass } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { modelBytes } from "@/lib/format";
 import { errorText } from "@/lib/errorText";
@@ -17,8 +18,7 @@ import { useT } from "@/store/settingsStore";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const input =
-  "h-10 min-w-0 rounded-xl border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50";
+const input = cn(fieldClass, "h-9 min-w-0");
 
 export function LocalModelImport({
   options,
