@@ -212,7 +212,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
         )}
         <div className="grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_220px]">
           <div className="space-y-3">
-            <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+            <section className="space-y-3 rounded-2xl border border-border/70 bg-card p-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-medium">
                   {t("transcribe.source")}
@@ -513,7 +513,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                 selected.state === "completed" &&
                 selected.preview_url
               ) && (
-                <section className="rounded-xl border border-border bg-card p-3">
+                <section className="rounded-2xl border border-border/70 bg-card p-3">
                   {chosenVideo || file?.type.startsWith("video/") ? (
                     <VideoPlayer
                       src={media}
@@ -530,7 +530,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                 </section>
               )}
           </div>
-          <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+          <section className="space-y-3 rounded-2xl border border-border/70 bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-medium">
                 {t("transcribe.transcript")}
@@ -647,7 +647,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
               )}
             </p>
           </section>
-          <section className="space-y-2 rounded-xl border border-border bg-card p-3 xl:max-h-[70vh] xl:overflow-y-auto">
+          <section className="space-y-2 rounded-2xl border border-border/70 bg-card p-3 xl:max-h-[70vh] xl:overflow-y-auto">
             <h3 className="text-sm font-medium">{t("transcribe.history")}</h3>
             {jobs.map((job) => (
               <div

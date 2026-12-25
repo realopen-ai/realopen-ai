@@ -138,7 +138,7 @@ export function VideoCropEditor({
       </div>
       <div className="grid grid-cols-4 gap-2">
         {(["x", "y", "width", "height"] as const).map((key) => (
-          <label key={key} className="text-[10px] text-muted-foreground">
+          <label key={key} className="text-[11px] text-muted-foreground">
             {t(`studio.video.crop.${key}`)} %
             <input
               type="number"

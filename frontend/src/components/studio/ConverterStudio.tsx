@@ -278,10 +278,11 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
   }
   return (
     <div className="h-full min-h-0 overflow-y-auto">
-      <div className="mx-auto max-w-360 space-y-4 px-4 py-5 sm:px-6">
+      <div className="mx-auto max-w-360 space-y-3 px-4 py-4 sm:px-6">
         <div className="flex flex-wrap items-center gap-3">
-          <ArrowRightLeft className="size-4 text-primary" />
-          <h2 className="text-sm font-medium">{t("studio.convert.title")}</h2>
+          <h2 className="text-[15px] font-medium">
+            {t("studio.convert.title")}
+          </h2>
           <span className="ms-auto text-xs text-muted-foreground">
             {t("studio.convert.local")}
           </span>
@@ -303,7 +304,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
           </p>
         )}
         {!config?.ready && (
-          <section className="rounded-xl border border-border p-4 text-sm">
+          <section className="rounded-2xl border border-border/70 bg-card p-4 text-sm">
             <p>
               {t(
                 refreshing ? "studio.convert.checking" : "studio.convert.setup",
@@ -392,7 +393,7 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
             </Button>
           </div>
         )}
-        <div className="grid items-start gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
+        <div className="grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
           <div className="space-y-4">
             <section className="rounded-2xl border border-border/70 bg-card p-4">
               <input

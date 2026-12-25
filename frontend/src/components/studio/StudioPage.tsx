@@ -16,7 +16,6 @@ import {
 import "../workspace/image-compare-slider.css";
 import { useSearchParams } from "react-router-dom";
 import {
-  Check,
   Film,
   ArrowRightLeft,
   ChevronDown,
@@ -53,7 +52,12 @@ import { useImageViewerStore } from "@/store/imageViewerStore";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { StatusDot } from "@/components/ui/primitives";
+import {
+  StatusDot,
+  PageHeader,
+  PageTabs,
+  SegmentedControl,
+} from "@/components/ui/primitives";
 import { MobileMenuButton } from "@/components/layout/Sidebar";
 
 import {
@@ -182,75 +186,67 @@ export function StudioPage() {
   }
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
-      <header className="shrink-0 border-b border-border/60">
-        <div className="mx-auto flex max-w-360 flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
-          <MobileMenuButton />
-          <Sparkles className="size-5 text-primary" />
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight">
-              {t("studio.title")}
-            </h1>
-            <p className="hidden text-xs text-muted-foreground sm:block">
-              {t("studio.description")}
-            </p>
-          </div>
-          <div className="ms-auto flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setQueueOpen(true)}
-            >
-              <ListOrdered className="size-4" />
-              <span>{t("studio.queue")}</span>
-              {failed > 0 && (
-                <span
-                  title={t("images.job.failed")}
-                  className="rounded-full bg-danger/10 px-2 text-xs text-danger"
+      <header className="shrink-0">
+        <div className="mx-auto max-w-360 px-4 pt-5 sm:px-6 lg:pt-7">
+          <PageHeader
+            title={t("studio.title")}
+            description={t("studio.description")}
+            leading={<MobileMenuButton />}
+            className="mb-3"
+            actions={
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setQueueOpen(true)}
                 >
-                  {failed} !
-                </span>
-              )}
-              {pending > 0 && (
-                <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs tabular-nums text-primary">
-                  {pending}
-                </span>
-              )}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setLibraryOpen(true)}
-            >
-              <Images className="size-4" />
-              <span className="hidden sm:inline">{t("studio.library")}</span>
-              <span className="sr-only sm:hidden">{t("studio.library")}</span>
-            </Button>
-          </div>
-          <nav
-            aria-label={t("studio.mediaModes")}
-            className="flex w-full gap-1"
-          >
-            {(["image", "audio", "video", "convert"] as const).map((value) => (
-              <Button
-                key={value}
-                variant={mode === value ? "secondary" : "ghost"}
-                size="sm"
-                aria-current={mode === value ? "page" : undefined}
-                onClick={() => switchMode(value)}
-              >
-                {value === "image" ? (
+                  <ListOrdered className="size-4" />
+                  <span>{t("studio.queue")}</span>
+                  {failed > 0 && (
+                    <span
+                      title={t("images.job.failed")}
+                      className="rounded-full bg-danger/10 px-2 text-xs text-danger"
+                    >
+                      {failed} !
+                    </span>
+                  )}
+                  {pending > 0 && (
+                    <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs tabular-nums text-primary">
+                      {pending}
+                    </span>
+                  )}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setLibraryOpen(true)}
+                >
                   <Images className="size-4" />
-                ) : value === "video" ? (
-                  <Film className="size-4" />
-                ) : value === "audio" ? (
-                  <Headphones className="size-4" />
-                ) : (
-                  <ArrowRightLeft className="size-4" />
-                )}
-                {t(`studio.${value}`)}
-              </Button>
-            ))}
-          </nav>
+                  <span className="hidden sm:inline">
+                    {t("studio.library")}
+                  </span>
+                  <span className="sr-only sm:hidden">
+                    {t("studio.library")}
+                  </span>
+                </Button>
+              </>
+            }
+          />
+          <PageTabs
+            label={t("studio.mediaModes")}
+            active={mode}
+            onSelect={switchMode}
+            tabs={[
+              { key: "image", label: t("studio.image"), icon: Images },
+              { key: "audio", label: t("studio.audio"), icon: Headphones },
+              { key: "video", label: t("studio.video"), icon: Film },
+              {
+                key: "convert",
+                label: t("studio.convert"),
+                icon: ArrowRightLeft,
+              },
+            ]}
+          />
         </div>
       </header>
       <div hidden={mode !== "image"} className="min-h-0 flex-1">
@@ -808,13 +804,13 @@ function CreateImages({
       : {}),
   });
   const recentImages = (
-    <section className="rounded-2xl border border-border/70 bg-card/60 p-3">
+    <section className="rounded-2xl border border-border/70 bg-card p-3.5">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h2 className="text-[13px] font-medium text-foreground">
           {t("images.history")}
         </h2>
         {history.length > 0 && (
-          <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">
+          <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
             {history.length}
             {more ? "+" : ""}
           </span>
@@ -858,7 +854,7 @@ function CreateImages({
                 loading="lazy"
                 className="aspect-4/3 w-full object-cover"
               />
-              <span className="block truncate px-1.5 py-1 text-[10px] text-muted-foreground">
+              <span className="block truncate px-1.5 py-1 text-[11px] text-muted-foreground">
                 {value.prompt}
               </span>
             </button>
@@ -988,7 +984,7 @@ function CreateImages({
               }}
             >
               {/* Prompt */}
-              <section className="rounded-2xl border border-border/70 bg-card p-3.5 shadow-sm">
+              <section className="rounded-2xl border border-border/70 bg-card p-4">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <label
                     htmlFor="studio-prompt"
@@ -996,7 +992,7 @@ function CreateImages({
                   >
                     {t("images.prompt")}
                   </label>
-                  <span className="text-[10.5px] tabular-nums text-muted-foreground">
+                  <span className="text-[11px] tabular-nums text-muted-foreground">
                     {formatNumber(draft.prompt.length)} / {formatNumber(4000)}
                   </span>
                 </div>
@@ -1055,67 +1051,55 @@ function CreateImages({
               </section>
 
               {/* Source */}
-              <section className="rounded-2xl border border-border/70 bg-card p-3.5 shadow-sm">
+              <section className="rounded-2xl border border-border/70 bg-card p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[13px] font-medium text-foreground">
                     {t("images.generationMode")}
                   </span>
-                  <div className="flex items-center rounded-lg bg-secondary/70 p-0.5">
-                    <button
-                      type="button"
-                      aria-pressed={!draft.imageMode && !draft.referenceMode}
-                      disabled={readingReferences}
-                      onClick={() =>
-                        patch({ imageMode: false, referenceMode: false })
-                      }
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] transition-colors disabled:opacity-50",
-                        !draft.imageMode && !draft.referenceMode
-                          ? "bg-background text-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      <Type className="size-3.5" />
-                      {t("images.fromText")}
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={draft.imageMode}
-                      disabled={!model?.img2img}
-                      onClick={() =>
-                        patch({ imageMode: true, referenceMode: false })
-                      }
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] transition-colors disabled:opacity-50",
-                        draft.imageMode
-                          ? "bg-background text-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      <ImagePlus className="size-3.5" />
-                      {t("images.fromImage")}
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={!!draft.referenceMode}
-                      disabled={readingReferences || !model?.multi_reference}
-                      onClick={() =>
-                        patch({
-                          referenceMode: true,
-                          imageMode: false,
-                          inpaint: false,
-                        })
-                      }
-                      className={cn(
-                        "rounded-md px-2.5 py-1 text-[11.5px] disabled:opacity-50",
-                        draft.referenceMode
-                          ? "bg-background text-foreground shadow-sm"
-                          : "text-muted-foreground",
-                      )}
-                    >
-                      {t("images.references")}
-                    </button>
-                  </div>
+                  <SegmentedControl
+                    ariaLabel={t("images.generationMode")}
+                    className="w-full"
+                    value={
+                      draft.referenceMode
+                        ? "references"
+                        : draft.imageMode
+                          ? "image"
+                          : "text"
+                    }
+                    onChange={(value) =>
+                      patch(
+                        value === "references"
+                          ? {
+                              referenceMode: true,
+                              imageMode: false,
+                              inpaint: false,
+                            }
+                          : {
+                              imageMode: value === "image",
+                              referenceMode: false,
+                            },
+                      )
+                    }
+                    options={[
+                      {
+                        value: "text",
+                        label: t("images.fromText"),
+                        icon: <Type />,
+                        disabled: readingReferences,
+                      },
+                      {
+                        value: "image",
+                        label: t("images.fromImage"),
+                        icon: <ImagePlus />,
+                        disabled: !model?.img2img,
+                      },
+                      {
+                        value: "references",
+                        label: t("images.references"),
+                        disabled: readingReferences || !model?.multi_reference,
+                      },
+                    ]}
+                  />
                 </div>
                 {draft.referenceMode && (
                   <ReferenceImages
@@ -1321,7 +1305,7 @@ function CreateImages({
               </section>
 
               {/* Settings */}
-              <section className="space-y-3 rounded-2xl border border-border/70 bg-card p-3.5 shadow-sm">
+              <section className="space-y-3 rounded-2xl border border-border/70 bg-card p-4">
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11.5px] font-medium text-muted-foreground">
@@ -1330,7 +1314,7 @@ function CreateImages({
                     {model && (
                       <span
                         className={cn(
-                          "inline-flex items-center gap-1.5 text-[10px] text-muted-foreground",
+                          "inline-flex items-center gap-1.5 text-[11px] text-muted-foreground",
                           modelReady && "text-foreground/70",
                         )}
                       >
@@ -1473,16 +1457,13 @@ function CreateImages({
                             className={cn(
                               "relative flex min-h-9 items-center justify-center gap-1.5 rounded-lg border text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                               chosen
-                                ? "border-primary/50 bg-primary/5 text-foreground"
+                                ? "border-primary bg-primary/10 font-medium text-foreground"
                                 : "border-border/70 text-muted-foreground hover:border-border hover:bg-secondary/50",
                             )}
                             onClick={() => patch({ width, height })}
                           >
                             <Icon className="size-3.5" strokeWidth={1.6} />
                             {t(`images.${kind}`)}
-                            {chosen && (
-                              <Check className="absolute end-1 top-1 size-2.5 text-primary" />
-                            )}
                           </button>
                         );
                       },
@@ -1492,7 +1473,7 @@ function CreateImages({
                     {(["width", "height"] as const).map((key) => (
                       <label
                         key={key}
-                        className="block space-y-1 text-[10.5px] text-muted-foreground"
+                        className="block space-y-1 text-[11px] text-muted-foreground"
                       >
                         <span>{t(`images.${key}`)}</span>
                         <input
@@ -1543,7 +1524,7 @@ function CreateImages({
                   <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-2 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                     <SlidersHorizontal className="size-3.5" />
                     <span className="flex-1">{t("images.advanced")}</span>
-                    <span className="text-[10px] tabular-nums">
+                    <span className="text-[11px] tabular-nums">
                       {draft.steps} ·{" "}
                       {draft.random ? t("images.randomSeed") : draft.seed}
                     </span>
@@ -1553,7 +1534,7 @@ function CreateImages({
                     disabled={!model}
                     className="space-y-2 border-t border-border/60 px-2.5 py-2.5"
                   >
-                    <label className="block space-y-1 text-[10.5px] text-muted-foreground">
+                    <label className="block space-y-1 text-[11px] text-muted-foreground">
                       <span>{t("images.steps")}</span>
                       <input
                         className={cn(field, "h-9 py-0 text-xs tabular-nums")}
@@ -1611,21 +1592,10 @@ function CreateImages({
                     </div>
                   </fieldset>
                 </details>
-              </section>
-
-              <div className="sticky bottom-2 z-10 rounded-xl border border-border/70 bg-card/95 p-2.5 shadow-lg backdrop-blur">
-                {invalid && (
-                  <p
-                    role="alert"
-                    className="mb-2 text-[11px] leading-relaxed text-danger"
-                  >
-                    {invalid}
-                  </p>
-                )}
-                <label className="mb-2 flex items-center justify-between gap-2 text-xs">
+                <label className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                   {t("images.batchCount")}
                   <select
-                    className={cn(field, "w-20 py-1")}
+                    className={cn(field, "w-20 py-1 text-foreground")}
                     value={batchCount}
                     onChange={(event) =>
                       setBatchCount(Number(event.target.value))
@@ -1638,20 +1608,33 @@ function CreateImages({
                     ))}
                   </select>
                 </label>
+                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                  {t("images.batchHint")}
+                </p>
+              </section>
+
+              {/* Stays in reach while the form scrolls. The solid page color
+                  keeps fields from showing through. */}
+              <div className="sticky bottom-0 z-10 bg-background pb-3 pt-2">
+                {invalid && (
+                  <p
+                    role="alert"
+                    className="mb-2 text-[11px] leading-relaxed text-danger"
+                  >
+                    {invalid}
+                  </p>
+                )}
                 <Button
                   type="submit"
-                  className="h-10 w-full shadow-sm"
+                  className="h-10 w-full disabled:opacity-100 disabled:bg-secondary disabled:text-muted-foreground"
                   disabled={!canRun}
                 >
                   <Sparkles className="size-4" />
                   {t(busy ? "images.addToQueue" : "images.generate")}
+                  <kbd className="ms-1 font-sans text-[11px] font-normal opacity-80">
+                    ⌘/Ctrl ↵
+                  </kbd>
                 </Button>
-                <p className="mt-2 text-[10px] text-muted-foreground">
-                  {t("images.batchHint")}
-                </p>
-                <p className="mt-1 text-center text-[10px] text-muted-foreground">
-                  ⌘ / Ctrl + Enter
-                </p>
               </div>
             </form>
 
@@ -1661,38 +1644,29 @@ function CreateImages({
                 mobileView === "create" && "hidden",
               )}
             >
-              <section className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
+              <section className="overflow-hidden rounded-2xl border border-border/70 bg-card">
                 <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3.5 py-2.5">
                   <span className="text-[13px] font-medium text-foreground">
                     {t("images.preview")}
                   </span>
-                  <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">
+                  <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">
                     {selected
                       ? `${selected.width} × ${selected.height}`
                       : `${draft.width} × ${draft.height}`}
                   </span>
                   {selected && (
                     <div className="ms-auto flex items-center gap-1.5">
-                      <div className="flex items-center rounded-lg bg-secondary/70 p-0.5">
-                        {(["original", "enhanced", "compare"] as const).map(
-                          (value) => (
-                            <button
-                              key={value}
-                              type="button"
-                              aria-pressed={mode === value}
-                              onClick={() => setMode(value)}
-                              className={cn(
-                                "rounded-md px-2.5 py-1 text-[11px] transition-colors",
-                                mode === value
-                                  ? "bg-background text-foreground shadow-sm"
-                                  : "text-muted-foreground hover:text-foreground",
-                              )}
-                            >
-                              {t(`images.${value}`)}
-                            </button>
-                          ),
-                        )}
-                      </div>
+                      <SegmentedControl
+                        ariaLabel={t("images.preview")}
+                        value={mode}
+                        onChange={setMode}
+                        options={(
+                          ["original", "enhanced", "compare"] as const
+                        ).map((value) => ({
+                          value,
+                          label: t(`images.${value}`),
+                        }))}
+                      />
                       <Button
                         type="button"
                         variant="ghost"
@@ -1819,7 +1793,7 @@ function CreateImages({
                             setSplit(Number(event.target.value))
                           }
                         />
-                        <div className="flex justify-between text-[10px] text-muted-foreground">
+                        <div className="flex justify-between text-[11px] text-muted-foreground">
                           <span>{t("images.original")}</span>
                           <span>{t("images.enhanced")}</span>
                         </div>
@@ -1914,7 +1888,7 @@ function CreateImages({
                   </>
                 ) : (
                   <div className="flex min-h-[min(44dvh,360px)] flex-col items-center justify-center gap-4 bg-secondary/10 px-5 py-12 text-center">
-                    <div className="flex size-14 items-center justify-center rounded-2xl border border-primary/15 bg-gradient-to-br from-primary/15 to-transparent text-primary">
+                    <div className="flex size-14 items-center justify-center rounded-2xl bg-secondary text-muted-foreground">
                       {busy ? (
                         <Loader2 className="size-6 animate-spin" />
                       ) : (
@@ -1935,7 +1909,7 @@ function CreateImages({
                     </div>
                     {!busy && (
                       <div className="flex flex-wrap items-center justify-center gap-1.5">
-                        <span className="text-[10px] text-muted-foreground">
+                        <span className="text-[11px] text-muted-foreground">
                           {t("images.tryPrompt")}
                         </span>
                         {["photo", "illustration", "design"].map((kind) => (

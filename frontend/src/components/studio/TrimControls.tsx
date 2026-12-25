@@ -238,7 +238,7 @@ export function TrimControls({
               </div>
               <div
                 aria-hidden
-                className="mt-2 flex justify-between font-mono text-[9px] tabular-nums text-muted-foreground"
+                className="mt-2 flex justify-between font-mono text-[11px] tabular-nums text-muted-foreground"
               >
                 <span>{audioTime(0)}</span>
                 <span>{audioTime(duration / 2)}</span>
@@ -249,7 +249,7 @@ export function TrimControls({
           <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
             <label
               htmlFor={`${id}-start`}
-              className="space-y-1 text-[10px] text-muted-foreground"
+              className="space-y-1 text-[11px] text-muted-foreground"
             >
               {t("studio.trim.inPoint")}
               <input
@@ -272,14 +272,14 @@ export function TrimControls({
                 }}
               />
             </label>
-            <span className="mb-1.5 rounded-md bg-primary/10 px-2 py-1 text-[10px] font-medium tabular-nums text-primary">
+            <span className="mb-1.5 rounded-md bg-primary/10 px-2 py-1 text-[11px] font-medium tabular-nums text-primary">
               {range?.end != null && !error
                 ? `${(range.end - range.start).toFixed(2)}s`
                 : "—"}
             </span>
             <label
               htmlFor={`${id}-end`}
-              className="space-y-1 text-[10px] text-muted-foreground"
+              className="space-y-1 text-[11px] text-muted-foreground"
             >
               {t("studio.trim.outPoint")}
               <input
@@ -326,7 +326,7 @@ export function TrimControls({
               {t(`studio.trim.error.${error}`)}
             </p>
           )}
-          <details className="text-[10px] leading-relaxed text-muted-foreground">
+          <details className="text-[11px] leading-relaxed text-muted-foreground">
             <summary className="cursor-pointer">
               {t("studio.trim.batchTiming")}
             </summary>

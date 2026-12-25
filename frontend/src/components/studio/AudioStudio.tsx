@@ -19,6 +19,7 @@ import {
 } from "@/lib/audioQueue";
 import { AudioQueuePanel } from "./AudioQueuePanel";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/primitives";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
@@ -173,8 +174,6 @@ function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
     <div className="h-full min-h-0 overflow-y-auto">
       <div className="mx-auto max-w-360 space-y-3 px-4 py-4 sm:px-6">
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Mic2 className="size-4" />
-          {t("studio.textToSpeech")}
           <span className="ms-auto">
             {t(ready ? "studio.audioReady" : "studio.audioUnavailable")}
           </span>
@@ -427,8 +426,8 @@ function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
                 </div>
               ) : (
                 <div className="flex min-h-80 flex-col items-center justify-center gap-3 p-8 text-center">
-                  <Headphones className="size-10 text-primary" />
-                  <h2 className="text-lg font-medium">
+                  <Headphones className="size-9 text-muted-foreground" />
+                  <h2 className="text-[15px] font-medium">
                     {t("studio.audioCanvas")}
                   </h2>
                   <p className="max-w-sm text-sm text-muted-foreground">
@@ -510,30 +509,19 @@ export function AudioStudio({ active = true }: { active?: boolean }) {
   }
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="mx-auto flex w-full max-w-360 gap-1 px-4 pt-4 sm:px-6">
-        <Button
-          size="xs"
-          variant={!transcribing && !enhancing ? "secondary" : "ghost"}
-          onClick={() => selectMode("speech")}
-        >
-          {t("studio.textToSpeech")}
-        </Button>
-        <Button
-          size="xs"
-          variant={transcribing ? "secondary" : "ghost"}
-          onClick={() => selectMode("transcribe")}
-        >
-          {t("transcribe.title")}
-        </Button>
-        <Button
-          size="xs"
-          variant={enhancing ? "secondary" : "ghost"}
-          onClick={() => {
-            if (!enhancing) selectMode("enhance");
+      <div className="mx-auto w-full max-w-360 px-4 pt-4 sm:px-6">
+        <SegmentedControl
+          ariaLabel={t("studio.audio")}
+          value={enhancing ? "enhance" : transcribing ? "transcribe" : "speech"}
+          onChange={(value) => {
+            if (value !== "enhance" || !enhancing) selectMode(value);
           }}
-        >
-          {t("enhance.title")}
-        </Button>
+          options={[
+            { value: "speech", label: t("studio.textToSpeech") },
+            { value: "transcribe", label: t("transcribe.title") },
+            { value: "enhance", label: t("enhance.title") },
+          ]}
+        />
       </div>
       <div hidden={transcribing || enhancing} className="min-h-0 flex-1">
         <SpeechStudio active={active && !transcribing && !enhancing} />

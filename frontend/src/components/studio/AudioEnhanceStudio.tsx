@@ -16,7 +16,8 @@ import { AudioExportMenu } from "./AudioExportMenu";
 
 const noiseLevels = ["off", "light", "medium", "strong"] as const;
 const pauseLengths = ["off", "natural", "tight"] as const;
-const panel = "min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4";
+const panel =
+  "min-w-0 space-y-4 rounded-2xl border border-border/70 bg-card p-4";
 const select =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm";
 
@@ -206,7 +207,7 @@ export function AudioEnhanceStudio() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto grid w-full max-w-360 content-start gap-4 px-4 py-4 sm:px-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+      <div className="mx-auto grid w-full max-w-360 content-start gap-4 px-4 py-4 sm:px-6 lg:grid-cols-[320px_minmax(0,1fr)]">
         <form
           className={panel}
           onSubmit={(event) => {

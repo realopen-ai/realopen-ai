@@ -42,12 +42,13 @@ import { confirmDialog } from "@/lib/appDialogs";
 import { jobText } from "@/lib/jobText";
 import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/primitives";
 import { TrimControls } from "./TrimControls";
 import { VideoCropEditor } from "./VideoCropEditor";
 import { useT } from "@/store/settingsStore";
 const field =
   "w-full min-w-0 rounded-lg border border-border/70 bg-background/70 px-3 py-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const panel = "space-y-3 rounded-2xl border border-border/70 bg-card p-3.5";
+const panel = "space-y-3 rounded-2xl border border-border/70 bg-card p-4";
 const initial: VideoEdit = {
   start: 0,
   end: null,
@@ -138,7 +139,7 @@ function CleanUpControls({
   ] as const;
   return (
     <section className={panel}>
-      <h3 className="text-xs font-medium">{t("studio.video.cleanUp")}</h3>
+      <h3 className="text-[13.5px] font-medium">{t("studio.video.cleanUp")}</h3>
       <div className="grid grid-cols-2 gap-2">
         {controls.map(([name, value]) => (
           <label key={name} className="block text-xs">
@@ -479,32 +480,22 @@ export function VideoStudio({ active }: { active: boolean }) {
       <div className="mx-auto max-w-360 space-y-3 px-4 py-4 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <Film className="size-4 text-muted-foreground" />
-            <h2 className="text-sm font-medium">{t("studio.video.title")}</h2>
-            <div className="ms-2 flex rounded-lg bg-secondary/60 p-0.5">
-              {(["generate", "extend", "edit"] as const).map((mode) => (
-                <Button
-                  key={mode}
-                  size="xs"
-                  variant={workspace === mode ? "secondary" : "ghost"}
-                  aria-pressed={workspace === mode}
-                  onClick={() => {
-                    if (
-                      mode === "extend" &&
-                      selected &&
-                      canExtendVideo(selected)
-                    )
-                      beginExtension(selected);
-                    else {
-                      setWorkspace(mode);
-                      if (mode === "extend") setMobile("controls");
-                    }
-                  }}
-                >
-                  {t(`studio.video.${mode}`)}
-                </Button>
-              ))}
-            </div>
+            <h2 className="sr-only">{t("studio.video.title")}</h2>
+            <SegmentedControl
+              ariaLabel={t("studio.video.title")}
+              value={workspace}
+              onChange={(mode) => {
+                if (mode === "extend" && selected && canExtendVideo(selected))
+                  beginExtension(selected);
+                else {
+                  setWorkspace(mode);
+                  if (mode === "extend") setMobile("controls");
+                }
+              }}
+              options={(["generate", "extend", "edit"] as const).map(
+                (value) => ({ value, label: t(`studio.video.${value}`) }),
+              )}
+            />
           </div>
           <Button
             size="xs"
@@ -617,10 +608,10 @@ export function VideoStudio({ active }: { active: boolean }) {
                 ) : (
                   <section className={panel}>
                     <div className="flex items-center justify-between">
-                      <h3 className="text-xs font-medium">
+                      <h3 className="text-[13.5px] font-medium">
                         {t("studio.video.startingImage")}
                       </h3>
-                      <span className="text-[10px] text-muted-foreground">
+                      <span className="text-[11px] text-muted-foreground">
                         1152 × 720 · 24 fps
                       </span>
                     </div>
@@ -701,7 +692,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                     <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-2 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                       <SlidersHorizontal className="size-3.5" />
                       <span className="flex-1">{t("images.advanced")}</span>
-                      <span className="text-[10px] tabular-nums">
+                      <span className="text-[11px] tabular-nums">
                         {chosenModel?.steps ?? 8} ·{" "}
                         {draft.random ? t("images.randomSeed") : draft.seed}
                       </span>
@@ -1385,7 +1376,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                 </>
               ) : (
                 <div className="flex min-h-60 flex-col items-center justify-center gap-3 text-center">
-                  <Film className="size-9 text-muted-foreground/50" />
+                  <Film className="size-9 text-muted-foreground" />
                   <h3 className="text-sm font-medium">
                     {t("studio.video.emptyTitle")}
                   </h3>
@@ -1404,7 +1395,7 @@ export function VideoStudio({ active }: { active: boolean }) {
             </section>
             {pending.length > 0 && (
               <section className={panel}>
-                <h3 className="text-xs font-medium">
+                <h3 className="text-[13.5px] font-medium">
                   {t("studio.video.processing")}
                 </h3>
                 {pending.map((job) => (
@@ -1449,7 +1440,9 @@ export function VideoStudio({ active }: { active: boolean }) {
               ))}
           </div>
           <aside className={`${panel} self-start lg:col-span-2 xl:col-span-1`}>
-            <h3 className="text-xs font-medium">{t("studio.video.history")}</h3>
+            <h3 className="text-[13.5px] font-medium">
+              {t("studio.video.history")}
+            </h3>
             {!assets.length && (
               <p className="text-xs text-muted-foreground">
                 {t("studio.video.historyEmpty")}
@@ -1472,7 +1465,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                   />
                   <div className="space-y-1 p-2">
                     <p className="line-clamp-2 text-xs">{v.name}</p>
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="text-[11px] text-muted-foreground">
                       {v.duration.toFixed(1)}s · {v.width} × {v.height}
                     </p>
                   </div>
