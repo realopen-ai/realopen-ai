@@ -92,7 +92,7 @@ async def test_a_read_page_gives_its_pictures_instead_of_itself(monkeypatch, tex
 
 
 @pytest.mark.asyncio
-async def test_scans_do_not_use_up_the_limit(monkeypatch):
+async def test_only_the_largest_pictures_are_kept_and_scans_do_not_count(monkeypatch):
     with pymupdf.open() as pdf:
         for number in range(3):
             out = io.BytesIO()
@@ -107,4 +107,4 @@ async def test_scans_do_not_use_up_the_limit(monkeypatch):
     monkeypatch.setattr(extraction.ocr, "recognize", recognize)
     monkeypatch.setattr(extraction, "MAX_PICTURES", 2)
     result, _ = await extraction.extract(data, "scan.pdf", "eng")
-    assert [image.page_number for image in result.images] == [1, 2]
+    assert [image.page_number for image in result.images] == [2, 3]  # the largest

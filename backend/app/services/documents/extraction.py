@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import io
 import json
 import logging
 import os
@@ -15,6 +16,7 @@ from app.services.documents.page_pictures import cut_pictures
 from app.services.retrieval.rag import ExtractedImage, extract_content_async
 from app.services.artifacts.sources import sections_for
 import fitz
+from PIL import Image
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +56,14 @@ def _is_scan(page) -> bool:
         else:
             shown += len(span["chars"])
     return hidden > 9 * shown
+
+
+def _pixels(data: bytes) -> int:
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            return image.width * image.height
+    except Exception:
+        return 0
 
 
 def _scanned_picture(pdf, page) -> bytes | None:
@@ -258,6 +268,8 @@ async def extract(
         lambda: [image for image in kept if not is_empty(image.image_bytes)]
     )
     if cut:
+        # With too many, the largest say the most, and come from the whole document.
+        shown = sorted(shown, key=lambda image: _pixels(image.image_bytes), reverse=True)
         shown = sorted(shown[:MAX_PICTURES], key=lambda image: image.page_number)
     result.images = shown
     ext = Path(filename).suffix.lower()
