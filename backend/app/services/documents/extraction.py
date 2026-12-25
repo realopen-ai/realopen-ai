@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 from app.services.documents import ocr
 from app.services.documents.file_check import DAMAGED, READ_AS, UnreadableFile, check_file
+from app.services.documents.pdf_images import each_page
 from app.services.retrieval.rag import extract_content_async
 from app.services.artifacts.sources import sections_for
 import fitz
@@ -138,14 +139,14 @@ async def extract(
             with fitz.open(stream=buf, filetype="pdf") as pdf:
                 if pdf.page_count > MAX_PDF_PAGES:
                     raise ValueError(TOO_LONG)
-                for number, page in enumerate(pdf, 1):
-                    try:
-                        if _is_picture(page):
-                            pictures.add(number)
-                            if ocr.default_engine.rereads_scans and _is_scan(page):
-                                scans.add(number)
-                    except Exception as error:
-                        logger.warning("images of PDF page %d skipped: %s", number, error)
+            for number, page in enumerate(each_page(buf), 1):
+                try:
+                    if _is_picture(page):
+                        pictures.add(number)
+                        if ocr.default_engine.rereads_scans and _is_scan(page):
+                            scans.add(number)
+                except Exception as error:
+                    logger.warning("images of PDF page %d skipped: %s", number, error)
 
         try:
             await asyncio.to_thread(check_pages)
@@ -180,9 +181,7 @@ async def extract(
         if ocr.default_engine.rereads_scans and "+ara" in language and len(scanned) > 10:
             try:
                 tried = [
-                    await ocr.recognize(
-                        await asyncio.to_thread(render, page.page_number), "ara"
-                    )
+                    await ocr.recognize(await asyncio.to_thread(render, page.page_number), "ara")
                     for page in scanned[len(scanned) // 10 :: len(scanned) // 5]
                 ]
                 if not any(ocr.has_arabic(result.text) for result in tried):

@@ -131,3 +131,18 @@ def test_scans_do_not_take_the_place_of_pictures(monkeypatch):
         (5, False),
         (6, False),
     ]
+
+
+def test_a_scan_is_not_decoded_to_find_its_number(monkeypatch):
+    asked = []
+    original = fitz.Page.get_image_info
+
+    def info(page, hashes=False, xrefs=False):
+        asked.append(xrefs)
+        return original(page, hashes=hashes, xrefs=xrefs)
+
+    monkeypatch.setattr(fitz.Page, "get_image_info", info)
+    one = pdf([(picture(), BOX)])
+    two = pdf([(picture(), BOX), (picture(size=(90, 90)), (100, 400, 200, 500))])
+    assert len(list(pdf_pictures(one))) == 1 and asked == [False]
+    assert len(list(pdf_pictures(two))) == 2 and asked == [False, True]

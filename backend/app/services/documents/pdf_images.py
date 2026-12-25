@@ -18,6 +18,32 @@ MAX_PICTURES = 200
 MAX_FULL_PAGES = 50
 
 
+# MuPDF keeps what it has read until the file is closed.
+_PAGES_AT_ONCE = 25
+
+
+def each_page(buf: bytes) -> Iterator[fitz.Page]:
+    """The pages of a PDF, without holding a whole scanned book in memory."""
+    start, count = 0, 1
+    while start < count:
+        with fitz.open(stream=buf, filetype="pdf") as document:
+            count = document.page_count
+            for number in range(start, min(start + _PAGES_AT_ONCE, count)):
+                yield document[number]
+        fitz.TOOLS.store_shrink(100)
+        start += _PAGES_AT_ONCE
+
+
+def _shown(page: fitz.Page, images: list) -> list[dict]:
+    """The pictures on a page with their places and numbers."""
+    if len(images) == 1:
+        # Asking for the numbers decodes every picture, which is slow for scans.
+        found = page.get_image_info()
+        if all((item["width"], item["height"]) == images[0][2:4] for item in found):
+            return [{**item, "xref": images[0][0]} for item in found]
+    return page.get_image_info(xrefs=True)
+
+
 class Picture(NamedTuple):
     page_number: int
     data: bytes
@@ -53,39 +79,40 @@ def pdf_pictures(buf: bytes) -> Iterator[Picture]:
     seen_xrefs: set[int] = set()
     seen: set[str] = set()
     pictures = full_pages = 0
-    with fitz.open(stream=buf, filetype="pdf") as document:
-        for page in document:
-            try:
-                masks = {image[0]: image[1] for image in page.get_images(full=True)}
-                shown = page.get_image_info(xrefs=True)
-            except Exception as error:
-                logger.warning("pictures of PDF page %d skipped: %s", page.number + 1, error)
+    for page in each_page(buf):
+        document = page.parent
+        try:
+            images = page.get_images(full=True)
+            masks = {image[0]: image[1] for image in images}
+            shown = _shown(page, images) if images else []
+        except Exception as error:
+            logger.warning("pictures of PDF page %d skipped: %s", page.number + 1, error)
+            continue
+        for item in shown:
+            xref, box = item["xref"], fitz.Rect(item["bbox"]) & page.rect
+            if (
+                not xref
+                or xref in seen_xrefs
+                or min(box.width, box.height) < _MIN_SIDE
+                or min(item["width"], item["height"]) < _MIN_PIXELS
+            ):
                 continue
-            for item in shown:
-                xref, box = item["xref"], fitz.Rect(item["bbox"]) & page.rect
-                if (
-                    not xref
-                    or xref in seen_xrefs
-                    or min(box.width, box.height) < _MIN_SIDE
-                    or min(item["width"], item["height"]) < _MIN_PIXELS
-                ):
-                    continue
-                fills_page = abs(box) >= 0.8 * abs(page.rect)
-                if fills_page and full_pages >= MAX_FULL_PAGES:
-                    continue
-                seen_xrefs.add(xref)
-                try:
-                    data, kind = _read(document, xref, masks.get(xref, 0))
-                except Exception as error:
-                    logger.warning("a picture on PDF page %d skipped: %s", page.number + 1, error)
-                    continue
-                digest = hashlib.sha256(data).hexdigest()
-                if digest in seen:
-                    continue
-                seen.add(digest)
-                full_pages += fills_page
-                pictures += not fills_page
-                yield Picture(page.number + 1, data, kind, fills_page)
-                if pictures >= MAX_PICTURES:
-                    logger.warning("only the first %d pictures of a PDF are read", MAX_PICTURES)
-                    return
+            fills_page = abs(box) >= 0.8 * abs(page.rect)
+            if fills_page and full_pages >= MAX_FULL_PAGES:
+                continue
+            seen_xrefs.add(xref)
+            try:
+                data, kind = _read(document, xref, masks.get(xref, 0))
+            except Exception as error:
+                logger.warning("a picture on PDF page %d skipped: %s", page.number + 1, error)
+                continue
+            digest = hashlib.sha256(data).hexdigest()
+            if digest in seen:
+                continue
+            seen.add(digest)
+            full_pages += fills_page
+            pictures += not fills_page
+            yield Picture(page.number + 1, data, kind, fills_page)
+            if pictures >= MAX_PICTURES:
+                logger.warning("only the first %d pictures of a PDF are read", MAX_PICTURES)
+                return
