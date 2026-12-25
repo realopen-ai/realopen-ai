@@ -1,3 +1,4 @@
+import { forgetLearnLists } from "@/lib/learnLists";
 import { Select } from "@/components/ui/select";
 import { digestText } from "@/lib/digestProgress";
 import { errorText } from "@/lib/errorText";
@@ -807,6 +808,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
             await notebooksApi.delete(id);
+            forgetLearnLists();
             useNotebookStore.getState().setNotebook(null);
             navigate("/learn/notebooks");
           }}

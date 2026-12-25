@@ -2,16 +2,7 @@ import { errorText } from "@/lib/errorText";
 import { textDirection } from "@/lib/textDirection";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams, Link } from "react-router-dom";
-import {
-  ArrowLeft,
-  Layers,
-  Plus,
-  Play,
-  Pencil,
-  Trash2,
-  Loader2,
-  BookOpen,
-} from "lucide-react";
+import { Layers, Plus, Play, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,23 +11,43 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { PageContainer, PageHeader } from "@/components/ui/primitives";
-import { MobileMenuButton } from "@/components/layout/Sidebar";
+import {
+  cardClass,
+  EmptyState,
+  SectionHeader,
+} from "@/components/ui/primitives";
 import {
   flashcardsApi,
   type Deck,
   type Flashcard,
 } from "@/api/flashcardsClient";
+import { notebooksApi } from "@/api/notebooksClient";
+import { notesApi } from "@/api/notesClient";
+import { quizzesApi } from "@/api/quizzesClient";
+import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/format";
+import { forgetLearnLists, keepLearnList, learnList } from "@/lib/learnLists";
+import { useLearnList } from "@/hooks/useLearnList";
 import { useT } from "@/store/settingsStore";
 import { CardMarkdown } from "./CardMarkdown";
 import { CardEditor, ConfirmDelete, fieldClass } from "./LearnDialogs";
+import {
+  CreateButton,
+  LearnCard,
+  LearnCardsLoading,
+  LearnCollection,
+  LearnDetailHeader,
+  LearnDetailPending,
+  LearnGrid,
+  LearnShell,
+} from "./LearnFrame";
 import { StudySession } from "./StudySession";
 import { SourceAction } from "./SourceAction";
 import { DeckCardStack } from "./DeckCardStack";
-import { LearnNav, NotesList, NotesPage } from "./NotesPage";
-import { QuizzesPage, QuizzesList } from "./QuizzesPage";
-import { NotebooksPage, NotebooksList } from "./NotebooksPage";
-import { formatDateTime } from "@/lib/format";
+import { NoteDetail, NotesList } from "./NotesPage";
+import { QuizDetail, QuizzesList } from "./QuizzesPage";
+import { QuizSession } from "./QuizSession";
+import { NotebooksList } from "./NotebooksPage";
 
 function DeckEditor({
   deck,
@@ -138,34 +149,34 @@ function DeckDetail({ id }: { id: string }) {
       });
     return () => controller.abort();
   }, [id]);
+  const back = () => navigate("/learn/flashcards");
   if (!deck)
     return (
-      <div className="p-6">
-        {error ? (
-          <p role="alert">{error}</p>
-        ) : (
-          <Loader2 className="size-5 animate-spin" />
-        )}
-        <Button variant="ghost" onClick={() => navigate("/learn/flashcards")}>
-          {t("learn.return")}
-        </Button>
-      </div>
+      <LearnDetailPending
+        back={t("learn.flashcards")}
+        onBack={back}
+        error={error}
+      />
     );
   return (
-    <PageContainer>
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={() => navigate("/learn/flashcards")}
-      >
-        <ArrowLeft className="rtl:rotate-180 size-4" />
-        {t("learn.flashcards")}
-      </Button>
-      <PageHeader
+    <>
+      <LearnDetailHeader
+        back={t("learn.flashcards")}
+        onBack={back}
         title={deck.title}
-        description={deck.description ?? undefined}
+        description={deck.description}
         actions={
-          <div className="flex gap-2">
+          <>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8"
+              aria-label={t("learn.deleteDeck")}
+              title={t("learn.deleteDeck")}
+              onClick={() => setDeleting("deck")}
+            >
+              <Trash2 className="size-4" />
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -182,57 +193,59 @@ function DeckDetail({ id }: { id: string }) {
               <Play className="size-4" />
               {t("learn.study")}
             </Button>
-          </div>
+          </>
+        }
+        meta={
+          <>
+            <span>{t("learn.cardCount", { count: deck.card_count })}</span>
+            <span>{t("learn.dueCount", { count: deck.due_count })}</span>
+            {deck.source_note_id && (
+              <Link
+                className="hover:text-primary"
+                to={`/learn/notes/${deck.source_note_id}`}
+              >
+                {t("learn.viewNote")}
+              </Link>
+            )}
+            {deck.source_artifact && (
+              <SourceAction
+                artifact={deck.source_artifact}
+                label={t("artifacts.viewSource")}
+              />
+            )}
+            {deck.source_conversation_id && (
+              <Link
+                className="hover:text-primary"
+                to={`/${deck.source_conversation_id}`}
+              >
+                {t("learn.sourceConversation")}
+              </Link>
+            )}
+            {deck.source_document_id && (
+              <SourceAction
+                documentId={deck.source_document_id}
+                label={t("learn.sourceDocument")}
+              />
+            )}
+          </>
         }
       />
-      <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground mb-6">
-        {deck.source_note_id && (
-          <Link
-            className="text-xs hover:text-primary"
-            to={`/learn/notes/${deck.source_note_id}`}
+      <SectionHeader
+        title={t("learn.cards")}
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={deck.card_count >= 100}
+            onClick={() => setEditCard("new")}
           >
-            {t("learn.viewNote")}
-          </Link>
-        )}
-        {deck.source_artifact && (
-          <SourceAction
-            artifact={deck.source_artifact}
-            label={t("artifacts.viewSource")}
-          />
-        )}
-        <span>{t("learn.cardCount", { count: deck.card_count })}</span>
-        <span>{t("learn.dueCount", { count: deck.due_count })}</span>
-        {deck.source_conversation_id && (
-          <Link
-            className="text-primary hover:underline"
-            to={`/${deck.source_conversation_id}`}
-          >
-            {t("learn.sourceConversation")}
-          </Link>
-        )}
-        {deck.source_document_id && (
-          <SourceAction
-            documentId={deck.source_document_id}
-            label={t("learn.sourceDocument")}
-          />
-        )}
-      </div>
-      <div className="flex justify-between items-center mb-4">
-        <h2 className="font-medium">{t("learn.cards")}</h2>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={deck.card_count >= 100}
-          onClick={() => setEditCard("new")}
-        >
-          <Plus className="size-4" />
-          {t("learn.addCard")}
-        </Button>
-      </div>
+            <Plus className="size-4" />
+            {t("learn.addCard")}
+          </Button>
+        }
+      />
       {!deck.cards?.length && (
-        <p className="py-10 text-center text-muted-foreground">
-          {t("learn.emptyCards")}
-        </p>
+        <EmptyState icon={<Layers />} title={t("learn.emptyCards")} />
       )}
       <DeckCardStack key={id} count={deck.cards?.length ?? 0}>
         {deck.cards?.map((card, index) => (
@@ -286,14 +299,6 @@ function DeckDetail({ id }: { id: string }) {
           </article>
         ))}
       </DeckCardStack>
-      <Button
-        className="mt-6 text-danger"
-        variant="ghost"
-        onClick={() => setDeleting("deck")}
-      >
-        <Trash2 className="size-4" />
-        {t("learn.deleteDeck")}
-      </Button>
       {editDeck && (
         <DeckEditor
           deck={deck}
@@ -326,6 +331,7 @@ function DeckDetail({ id }: { id: string }) {
           onConfirm={async () => {
             if (deleting === "deck") {
               await flashcardsApi.delete(id);
+              forgetLearnLists();
               navigate("/learn/flashcards");
             } else {
               await flashcardsApi.deleteCard(id, deleting.id);
@@ -334,209 +340,212 @@ function DeckDetail({ id }: { id: string }) {
           }}
         />
       )}
-    </PageContainer>
+    </>
   );
 }
 
-export function LearnPage() {
-  const { pathname } = useLocation();
-  const { noteId } = useParams();
-  if (pathname.startsWith("/learn/quizzes")) return <QuizzesPage />;
-  if (pathname === "/learn/notebooks") return <NotebooksPage />;
-  if (pathname === "/learn/notes" || pathname.startsWith("/learn/notes/"))
-    return (
-      <div className="h-full overflow-y-auto bg-background [scrollbar-gutter:stable]">
-        <div className="md:hidden px-3 pt-2">
-          <MobileMenuButton />
-        </div>
-        <NotesPage id={noteId} />
-      </div>
-    );
-  return <FlashcardsPage />;
-}
-
-function FlashcardsPage() {
-  const { deckId } = useParams();
-  const { pathname } = useLocation();
-  const navigate = useNavigate();
+export function DecksList({ recent = false }: { recent?: boolean }) {
   const t = useT();
-  const [decks, setDecks] = useState<Deck[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const navigate = useNavigate();
+  const { items: decks, error } = useLearnList<Deck>(
+    "decks",
+    flashcardsApi.list,
+  );
+  const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
-  useEffect(() => {
-    if (deckId) return;
-    const controller = new AbortController();
-    setLoading(true);
-    setError("");
-    flashcardsApi
-      .list(controller.signal)
-      .then(setDecks)
-      .catch((error) => {
-        if (!controller.signal.aborted) setError(errorText(error));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [pathname, deckId]);
-  const dashboard = pathname === "/learn";
+  const query = search.trim().toLocaleLowerCase();
+  const shown = decks
+    ?.filter((deck) =>
+      `${deck.title} ${deck.description ?? ""}`
+        .toLocaleLowerCase()
+        .includes(query),
+    )
+    .slice(0, recent ? 4 : undefined);
   return (
-    <div className="h-full flex flex-col bg-background">
-      <div className="md:hidden shrink-0 px-3 pt-2">
-        <MobileMenuButton />
-      </div>
-      <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable]">
-        {pathname === "/learn/review" ? (
-          <StudySession deckId="review" />
-        ) : deckId ? (
-          pathname.endsWith("/study") ? (
-            <StudySession key={deckId} deckId={deckId} />
-          ) : (
-            <DeckDetail key={deckId} id={deckId} />
-          )
-        ) : (
-          <PageContainer>
-            <PageHeader
-              title={t(dashboard ? "learn.title" : "learn.flashcards")}
-              description={t("learn.subtitle")}
-              actions={
+    <LearnCollection
+      recent={recent}
+      title={t(recent ? "learn.recent" : "learn.decks")}
+      search={search}
+      onSearch={setSearch}
+      searchLabel={t("learn.searchDecks")}
+      error={error}
+      action={
+        <CreateButton
+          recent={recent}
+          label={t("learn.create")}
+          onClick={() => setCreating(true)}
+        />
+      }
+    >
+      {!shown ? (
+        !error && <LearnCardsLoading />
+      ) : !shown.length ? (
+        <EmptyState
+          icon={<Layers />}
+          title={t(query ? "learn.noMatchingDecks" : "learn.empty")}
+          description={query ? undefined : t("learn.emptyDescription")}
+        />
+      ) : (
+        <LearnGrid>
+          {shown.map((deck) => (
+            <LearnCard
+              key={deck.id}
+              to={`/learn/flashcards/${deck.id}`}
+              icon={Layers}
+              title={deck.title}
+              description={deck.description}
+              meta={
+                <>
+                  <p>
+                    {t("learn.cardCount", { count: deck.card_count })} ·{" "}
+                    {t("learn.dueCount", { count: deck.due_count })}
+                  </p>
+                  <p>
+                    {t("learn.lastStudied")}:{" "}
+                    {deck.last_studied_at
+                      ? formatDate(deck.last_studied_at)
+                      : t("learn.notStudied")}
+                  </p>
+                </>
+              }
+              action={
                 <Button
-                  variant={dashboard ? "outline" : "default"}
-                  onClick={() => setCreating(true)}
+                  variant="secondary"
+                  size="sm"
+                  disabled={!deck.card_count}
+                  onClick={() => navigate(`/learn/flashcards/${deck.id}/study`)}
                 >
-                  <Plus className="size-4" />
-                  {t("learn.create")}
+                  {t("learn.study")}
                 </Button>
               }
             />
-            <LearnNav active={dashboard ? "overview" : "flashcards"} />
-            {loading ? (
-              <Loader2 className="size-5 animate-spin" />
-            ) : error ? (
-              <p role="alert" className="text-danger">
-                {error}
-              </p>
-            ) : (
-              <>
-                {dashboard && (
-                  <div className="grid sm:grid-cols-2 gap-4 mb-8">
-                    <div className="rounded-2xl border border-border/70 bg-card p-4">
-                      <p className="text-sm text-muted-foreground">
-                        {t("learn.due")}
-                      </p>
-                      <p className="mt-1 text-[22px] font-semibold tabular-nums">
-                        {decks.reduce((sum, deck) => sum + deck.due_count, 0)}
-                      </p>
-                      {decks.some((deck) => deck.due_count > 0) ? (
-                        <Button
-                          className="mt-3"
-                          onClick={() => navigate("/learn/review")}
-                        >
-                          <Play className="size-4" />
-                          {t("learn.reviewNow")}
-                        </Button>
-                      ) : (
-                        <p className="mt-3 text-[13px] text-muted-foreground">
-                          {t("learn.noDue")}
-                        </p>
-                      )}
-                    </div>
-                    <div className="rounded-2xl border border-border/70 bg-card p-4">
-                      <p className="text-sm text-muted-foreground">
-                        {t("learn.decks")}
-                      </p>
-                      <p className="mt-1 text-[22px] font-semibold tabular-nums">
-                        {decks.length}
-                      </p>
-                    </div>
-                  </div>
-                )}
-                {!decks.length ? (
-                  <div className="text-center py-16 flex flex-col items-center gap-3">
-                    <BookOpen className="size-9 text-muted-foreground/50" />
-                    <h2 className="text-[15px] font-medium">
-                      {t("learn.empty")}
-                    </h2>
-                    <p className="text-sm text-muted-foreground max-w-sm">
-                      {t("learn.emptyDescription")}
-                    </p>
-                    <Button className="mt-3" onClick={() => setCreating(true)}>
-                      {t("learn.create")}
-                    </Button>
-                  </div>
-                ) : (
-                  <>
-                    <h2 className="mb-4 text-[15px] font-medium">
-                      {t(dashboard ? "learn.recent" : "learn.decks")}
-                    </h2>
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      {(dashboard ? decks.slice(0, 6) : decks).map((deck) => (
-                        <article
-                          key={deck.id}
-                          className="rounded-2xl border border-border/70 bg-card p-4 hover:border-primary/30 transition-colors"
-                        >
-                          <Link
-                            className="flex items-start gap-3"
-                            to={`/learn/flashcards/${deck.id}`}
-                          >
-                            <Layers className="size-5 text-primary mt-0.5 shrink-0" />
-                            <div className="min-w-0">
-                              <h3 className="font-medium truncate">
-                                {deck.title}
-                              </h3>
-                              {deck.description && (
-                                <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
-                                  {deck.description}
-                                </p>
-                              )}
-                            </div>
-                          </Link>
-                          <div className="mt-4 flex items-center justify-between gap-2">
-                            <span className="text-xs text-muted-foreground">
-                              {t("learn.cardCount", { count: deck.card_count })}{" "}
-                              · {t("learn.dueCount", { count: deck.due_count })}
-                            </span>
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              disabled={!deck.card_count}
-                              onClick={() =>
-                                navigate(`/learn/flashcards/${deck.id}/study`)
-                              }
-                            >
-                              {t("learn.study")}
-                            </Button>
-                          </div>
-                          <p className="mt-2 text-xs text-muted-foreground">
-                            {t("learn.lastStudied")}:{" "}
-                            {deck.last_studied_at
-                              ? formatDateTime(deck.last_studied_at)
-                              : t("learn.notStudied")}
-                          </p>
-                        </article>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </>
-            )}
-            {dashboard && (
-              <div className="mt-8">
-                <NotebooksList recent />
-              </div>
-            )}
-            {dashboard && <NotesList recent />}
-            {dashboard && <QuizzesList recent />}
-          </PageContainer>
-        )}
-      </div>
+          ))}
+        </LearnGrid>
+      )}
       {creating && (
         <DeckEditor
           onClose={() => setCreating(false)}
           onSaved={(deck) => navigate(`/learn/flashcards/${deck.id}`)}
         />
       )}
+    </LearnCollection>
+  );
+}
+
+const overviewLists = [
+  ["decks", flashcardsApi.list],
+  ["notebooks", notebooksApi.list],
+  ["notes", (signal: AbortSignal) => notesApi.list("", signal)],
+  ["quizzes", () => quizzesApi.list("")],
+] as const;
+
+function Overview() {
+  const t = useT();
+  const navigate = useNavigate();
+  // The blocks appear together, so none of them pushes another one down.
+  const [ready, setReady] = useState(() =>
+    overviewLists.every(([key]) => learnList(key)),
+  );
+  useEffect(() => {
+    if (ready) return;
+    const controller = new AbortController();
+    void Promise.allSettled(
+      overviewLists.map(async ([key, load]) =>
+        keepLearnList(key, await load(controller.signal)),
+      ),
+    ).then(() => {
+      if (!controller.signal.aborted) setReady(true);
+    });
+    return () => controller.abort();
+  }, [ready]);
+  if (!ready) return <LearnCardsLoading count={6} />;
+  return (
+    <div className="space-y-9">
+      <DueCards
+        onReview={() => navigate("/learn/review")}
+        label={t("learn.due")}
+      />
+      <DecksList recent />
+      <NotebooksList recent />
+      <NotesList recent />
+      <QuizzesList recent />
     </div>
+  );
+}
+
+function DueCards({
+  label,
+  onReview,
+}: {
+  label: string;
+  onReview: () => void;
+}) {
+  const t = useT();
+  const { items: decks } = useLearnList<Deck>("decks", flashcardsApi.list);
+  const due = decks?.reduce((sum, deck) => sum + deck.due_count, 0) ?? 0;
+  return (
+    <div
+      className={cn(
+        cardClass,
+        "flex min-h-20 items-center justify-between gap-4 px-4 py-3",
+      )}
+    >
+      <div className="min-w-0">
+        <p className="text-[13px] text-muted-foreground">{label}</p>
+        <p className="mt-0.5 text-[22px] font-semibold leading-tight tabular-nums">
+          {due}
+        </p>
+      </div>
+      {due > 0 ? (
+        <Button onClick={onReview}>
+          <Play className="size-4" />
+          {t("learn.reviewNow")}
+        </Button>
+      ) : (
+        <p className="text-[13px] text-muted-foreground">{t("learn.noDue")}</p>
+      )}
+    </div>
+  );
+}
+
+export function LearnPage() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { deckId, noteId, quizId } = useParams();
+  if (pathname === "/learn/review") return <StudySession deckId="review" />;
+  if (deckId && pathname.endsWith("/study"))
+    return <StudySession key={deckId} deckId={deckId} />;
+  if (quizId && pathname.endsWith("/take"))
+    return (
+      <QuizSession
+        key={quizId}
+        quizId={quizId}
+        onClose={() => navigate(`/learn/quizzes/${quizId}`)}
+      />
+    );
+  const tab =
+    (["notebooks", "flashcards", "notes", "quizzes"] as const).find((key) =>
+      pathname.startsWith(`/learn/${key}`),
+    ) ?? "overview";
+  return (
+    <LearnShell active={tab}>
+      {deckId ? (
+        <DeckDetail key={deckId} id={deckId} />
+      ) : noteId ? (
+        <NoteDetail key={noteId} id={noteId} />
+      ) : quizId ? (
+        <QuizDetail key={quizId} id={quizId} />
+      ) : tab === "notebooks" ? (
+        <NotebooksList />
+      ) : tab === "flashcards" ? (
+        <DecksList />
+      ) : tab === "notes" ? (
+        <NotesList />
+      ) : tab === "quizzes" ? (
+        <QuizzesList />
+      ) : (
+        <Overview />
+      )}
+    </LearnShell>
   );
 }

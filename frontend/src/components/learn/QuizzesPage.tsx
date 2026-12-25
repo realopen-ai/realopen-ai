@@ -1,8 +1,8 @@
 import { Select } from "@/components/ui/select";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useLocation } from "react-router-dom";
-import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { ListChecks, Loader2, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import {
   QUIZ_PAGE,
   quizzesApi,
@@ -12,8 +12,27 @@ import {
 } from "@/api/quizzesClient";
 import { useT } from "@/store/settingsStore";
 import { Button } from "@/components/ui/button";
-import { PageContainer, PageHeader } from "@/components/ui/primitives";
-import { LearnNav } from "./NotesPage";
+import {
+  cardClass,
+  EmptyState,
+  SectionHeader,
+} from "@/components/ui/primitives";
+import {
+  forgetLearnLists,
+  isFreshLearnList,
+  keepLearnList,
+  learnList,
+} from "@/lib/learnLists";
+import { cn } from "@/lib/utils";
+import {
+  CreateButton,
+  LearnCard,
+  LearnCardsLoading,
+  LearnCollection,
+  LearnDetailHeader,
+  LearnDetailPending,
+  LearnGrid,
+} from "./LearnFrame";
 import { fieldClass, ConfirmDelete } from "./LearnDialogs";
 import {
   Dialog,
@@ -22,7 +41,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SourceAction } from "./SourceAction";
-import { QuizSession } from "./QuizSession";
 import { formatDateTime } from "@/lib/format";
 
 const blank = (): QuizQuestion => ({
@@ -229,31 +247,45 @@ function QuizEditor({
 export function QuizzesList({ recent = false }: { recent?: boolean }) {
   const t = useT();
   const navigate = useNavigate();
-  const [quizzes, setQuizzes] = useState<Quiz[]>([]);
+  const [quizzes, setQuizzes] = useState(
+    () => learnList<Quiz>("quizzes") ?? [],
+  );
   const [search, setSearch] = useState("");
   const [create, setCreate] = useState(false);
   const [error, setError] = useState("");
-  const [loaded, setLoaded] = useState(false);
-  const [hasMore, setHasMore] = useState(false);
+  const [loaded, setLoaded] = useState(() => !!learnList("quizzes"));
+  const [hasMore, setHasMore] = useState(
+    () => learnList("quizzes")?.length === QUIZ_PAGE,
+  );
   const [loadingMore, setLoadingMore] = useState(false);
   // Changes with the search, so a late page never lands in another list.
   const version = useRef(0);
   useEffect(() => {
     const current = ++version.current;
-    const timer = setTimeout(() => {
-      quizzesApi
-        .list(search)
-        .then((rows) => {
-          if (current !== version.current) return;
-          setQuizzes(rows);
-          setHasMore(rows.length === QUIZ_PAGE);
-          setLoaded(true);
-          setError("");
-        })
-        .catch((e) => {
-          if (current === version.current) setError(errorText(e));
-        });
-    }, 200);
+    if (!search && isFreshLearnList("quizzes")) {
+      const known = learnList<Quiz>("quizzes") ?? [];
+      setQuizzes(known);
+      setHasMore(known.length === QUIZ_PAGE);
+      return;
+    }
+    const timer = setTimeout(
+      () => {
+        quizzesApi
+          .list(search)
+          .then((rows) => {
+            if (current !== version.current) return;
+            if (!search) keepLearnList("quizzes", rows);
+            setQuizzes(rows);
+            setHasMore(rows.length === QUIZ_PAGE);
+            setLoaded(true);
+            setError("");
+          })
+          .catch((e) => {
+            if (current === version.current) setError(errorText(e));
+          });
+      },
+      search ? 200 : 0,
+    );
     return () => {
       version.current++;
       clearTimeout(timer);
@@ -277,77 +309,57 @@ export function QuizzesList({ recent = false }: { recent?: boolean }) {
       setLoadingMore(false);
     }
   }
+  const shown = recent ? quizzes.slice(0, 4) : quizzes;
   return (
-    <section className="space-y-5">
-      {recent && (
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-medium">{t("quiz.recent")}</h2>
-          <Button onClick={() => setCreate(true)}>
-            <Plus className="size-4" />
-            {t("quiz.create")}
-          </Button>
-        </div>
-      )}
-      {!recent && (
-        <input
-          className={fieldClass}
-          aria-label={t("quiz.search")}
-          placeholder={t("quiz.search")}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+    <LearnCollection
+      recent={recent}
+      title={t(recent ? "quiz.recent" : "learn.quizzes")}
+      search={search}
+      onSearch={setSearch}
+      searchLabel={t("quiz.search")}
+      error={error}
+      action={
+        <CreateButton
+          recent={recent}
+          label={t("quiz.create")}
+          onClick={() => setCreate(true)}
         />
-      )}
-      {error && (
-        <p role="alert" className="text-danger">
-          {error}
-        </p>
-      )}
-      {!quizzes.length && !error && (
-        <p className="text-muted-foreground text-sm">
-          {t(
-            !loaded
-              ? "learn.loading"
-              : search.trim()
-                ? "quiz.noResults"
-                : "quiz.empty",
-          )}
-        </p>
-      )}
-      <div className="grid md:grid-cols-2 gap-4">
-        {(recent ? quizzes.slice(0, 4) : quizzes).map((quiz) => (
-          <div
-            key={quiz.id}
-            className="border border-border/60 bg-card rounded-xl p-5 space-y-3"
-          >
-            <Link
+      }
+    >
+      {!loaded ? (
+        !error && <LearnCardsLoading />
+      ) : !shown.length ? (
+        <EmptyState
+          icon={<ListChecks />}
+          title={t(search.trim() ? "quiz.noResults" : "quiz.empty")}
+        />
+      ) : (
+        <LearnGrid>
+          {shown.map((quiz) => (
+            <LearnCard
+              key={quiz.id}
               to={`/learn/quizzes/${quiz.id}`}
-              className="font-medium hover:text-primary"
-              dir="auto"
-            >
-              {quiz.title}
-            </Link>
-            <p dir="auto" className="text-sm text-muted-foreground">
-              {quiz.description}
-            </p>
-            <div className="flex justify-between items-center">
-              <span className="text-xs text-muted-foreground">
-                {quiz.question_count} {t("quiz.questions")}
-              </span>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => navigate(`/learn/quizzes/${quiz.id}/take`)}
-              >
-                {t("quiz.take")}
-              </Button>
-            </div>
-          </div>
-        ))}
-      </div>
+              icon={ListChecks}
+              title={quiz.title}
+              description={quiz.description}
+              meta={`${quiz.question_count} ${t("quiz.questions")}`}
+              action={
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => navigate(`/learn/quizzes/${quiz.id}/take`)}
+                >
+                  {t("quiz.take")}
+                </Button>
+              }
+            />
+          ))}
+        </LearnGrid>
+      )}
       {!recent && hasMore && (
         <Button
           variant="outline"
-          className="w-full"
+          className="mt-4 w-full"
           disabled={loadingMore}
           onClick={() => void loadMore()}
         >
@@ -361,28 +373,21 @@ export function QuizzesList({ recent = false }: { recent?: boolean }) {
           onSaved={(quiz) => navigate(`/learn/quizzes/${quiz.id}`)}
         />
       )}
-    </section>
+    </LearnCollection>
   );
 }
 
-export function QuizzesPage() {
-  const { quizId } = useParams();
-  const { pathname } = useLocation();
+export function QuizDetail({ id }: { id: string }) {
   const navigate = useNavigate();
   const t = useT();
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [editor, setEditor] = useState<Quiz | null>(null);
-  const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [history, setHistory] = useState<QuizAttempt[]>([]);
-  const [result, setResult] = useState<QuizAttempt | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    setQuiz(null);
-    setResult(null);
-    if (!quizId) return;
     let active = true;
-    Promise.all([quizzesApi.get(quizId), quizzesApi.history(quizId)])
+    Promise.all([quizzesApi.get(id), quizzesApi.history(id)])
       .then(([q, h]) => {
         if (active) {
           setQuiz(q);
@@ -395,136 +400,125 @@ export function QuizzesPage() {
     return () => {
       active = false;
     };
-  }, [quizId, pathname]);
-  if (quizId && (pathname.endsWith("/take") || result))
+  }, [id]);
+  const back = () => navigate("/learn/quizzes");
+  if (!quiz)
     return (
-      <QuizSession
-        key={result?.id ?? quizId}
-        quizId={quizId}
-        initial={result ?? undefined}
-        onClose={() => {
-          setResult(null);
-          navigate(`/learn/quizzes/${quizId}`);
-        }}
+      <LearnDetailPending
+        back={t("learn.quizzes")}
+        onBack={back}
+        error={error}
       />
     );
   return (
-    <div className="h-full overflow-y-auto bg-background [scrollbar-gutter:stable]">
-      <PageContainer>
-        <PageHeader
-          title={quiz?.title ?? t("learn.quizzes")}
-          description={!quizId ? t("quiz.subtitle") : undefined}
-          actions={
-            !quizId ? (
-              <Button onClick={() => setCreating(true)}>
-                <Plus className="size-4" />
-                {t("quiz.create")}
-              </Button>
-            ) : undefined
-          }
-        />
-        <LearnNav active="quizzes" />
-        {error && (
-          <p role="alert" className="text-danger">
-            {error}
-          </p>
-        )}
-        {!quizId ? (
-          <QuizzesList />
-        ) : (
-          quiz && (
-            <div className="space-y-6">
-              <p dir="auto" className="text-muted-foreground">
-                {quiz.description}
-              </p>
-              <p>
-                {quiz.question_count} {t("quiz.questions")}
-              </p>
-              <SourceAction conversationId={quiz.source_conversation_id} />
-              {quiz.source_note_id && (
-                <Link
-                  className="text-sm text-primary"
-                  to={`/learn/notes/${quiz.source_note_id}`}
-                >
-                  {t("learn.viewSource")}
-                </Link>
-              )}
-              <p className="text-sm text-muted-foreground">
-                {t(quiz.grounded ? "quiz.grounded" : "quiz.general")}
-              </p>
-              <div className="flex gap-3">
-                <Button
-                  onClick={() => navigate(`/learn/quizzes/${quiz.id}/take`)}
-                >
-                  {t("quiz.take")}
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    quizzesApi
-                      .editor(quiz.id)
-                      .then(setEditor)
-                      .catch((e) => setError(errorText(e)))
-                  }
-                >
-                  <Pencil className="size-4" />
-                  {t("quiz.edit")}
-                </Button>
-                <Button variant="ghost" onClick={() => setDeleting(true)}>
-                  <Trash2 className="size-4" />
-                  {t("quiz.delete")}
-                </Button>
-              </div>
-              <h2 className="font-medium">{t("quiz.history")}</h2>
-              {history.map((a) => (
-                <button
-                  key={a.id}
-                  className="block w-full text-start border border-border p-4 rounded-xl"
-                  onClick={() =>
-                    a.submitted_at
-                      ? setResult(a)
-                      : navigate(`/learn/quizzes/${quiz.id}/take`)
-                  }
-                >
-                  {formatDateTime(a.created_at)} ·{" "}
-                  {a.submitted_at
-                    ? `${a.score} / ${a.snapshot.questions.length}`
+    <>
+      <LearnDetailHeader
+        back={t("learn.quizzes")}
+        onBack={back}
+        title={quiz.title}
+        description={quiz.description}
+        actions={
+          <>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8"
+              aria-label={t("quiz.delete")}
+              title={t("quiz.delete")}
+              onClick={() => setDeleting(true)}
+            >
+              <Trash2 className="size-4" />
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                quizzesApi
+                  .editor(quiz.id)
+                  .then(setEditor)
+                  .catch((e) => setError(errorText(e)))
+              }
+            >
+              <Pencil className="size-4" />
+              {t("quiz.edit")}
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => navigate(`/learn/quizzes/${quiz.id}/take`)}
+            >
+              <Play className="size-4" />
+              {t("quiz.take")}
+            </Button>
+          </>
+        }
+        meta={
+          <>
+            <span>
+              {quiz.question_count} {t("quiz.questions")}
+            </span>
+            <span>{t(quiz.grounded ? "quiz.grounded" : "quiz.general")}</span>
+            <SourceAction conversationId={quiz.source_conversation_id} />
+            {quiz.source_note_id && (
+              <Link
+                className="hover:text-primary"
+                to={`/learn/notes/${quiz.source_note_id}`}
+              >
+                {t("learn.viewNote")}
+              </Link>
+            )}
+          </>
+        }
+      />
+      {error && (
+        <p role="alert" className="mb-4 text-sm text-danger">
+          {error}
+        </p>
+      )}
+      <SectionHeader title={t("quiz.history")} />
+      {history.length ? (
+        <ul
+          className={cn(cardClass, "divide-y divide-border/70 overflow-hidden")}
+        >
+          {history.map((attempt) => (
+            <li key={attempt.id}>
+              <Link
+                to={`/learn/quizzes/${quiz.id}/take?attempt=${attempt.id}`}
+                className="flex items-center justify-between gap-3 px-4 py-3 text-[13px] transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60"
+              >
+                <span>{formatDateTime(attempt.created_at)}</span>
+                <span className="tabular-nums text-muted-foreground">
+                  {attempt.submitted_at
+                    ? `${attempt.score} / ${attempt.snapshot.questions.length}`
                     : t("quiz.resume")}
-                </button>
-              ))}
-            </div>
-          )
-        )}
-        {creating && (
-          <QuizEditor
-            onClose={() => setCreating(false)}
-            onSaved={(q) => {
-              setCreating(false);
-              navigate(`/learn/quizzes/${q.id}`);
-            }}
-          />
-        )}
-        {editor && (
-          <QuizEditor
-            initial={editor}
-            onClose={() => setEditor(null)}
-            onSaved={(q) => {
-              setQuiz(q);
-              setEditor(null);
-            }}
-          />
-        )}
-        {deleting && quiz && (
-          <ConfirmDelete
-            warning={t("quiz.delete")}
-            onClose={() => setDeleting(false)}
-            onConfirm={async () => {
-              await quizzesApi.delete(quiz.id);
-              navigate("/learn/quizzes");
-            }}
-          />
-        )}
-      </PageContainer>
-    </div>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t("quiz.noAttempts")}</p>
+      )}
+      {editor && (
+        <QuizEditor
+          initial={editor}
+          onClose={() => setEditor(null)}
+          onSaved={(q) => {
+            setQuiz(q);
+            setEditor(null);
+          }}
+        />
+      )}
+      {deleting && (
+        <ConfirmDelete
+          warning={t("quiz.delete")}
+          onClose={() => setDeleting(false)}
+          onConfirm={async () => {
+            await quizzesApi.delete(quiz.id);
+            forgetLearnLists();
+            navigate("/learn/quizzes");
+          }}
+        />
+      )}
+    </>
   );
 }

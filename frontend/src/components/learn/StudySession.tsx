@@ -227,157 +227,167 @@ export function StudySession({
       </div>
     );
   return (
-    <div className="flex h-full flex-col overflow-y-auto bg-background p-5 sm:p-7">
-      <header className="flex items-center justify-between gap-2 mb-5">
-        <Button variant="ghost" size="sm" onClick={close}>
-          <ArrowLeft className="rtl:rotate-180 size-4" />
-          {t("learn.return")}
-        </Button>
-        <span className="text-xs tabular-nums text-muted-foreground">
-          {index + 1} / {queue.length}
-        </span>
-      </header>
-      <div className="flex items-center justify-between mb-4 gap-2">
-        <div className="min-w-0">
-          <h2 className="font-medium truncate">
-            {daily ? card.deck_title : deck.title}
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            {t(daily ? "learn.dailyReview" : "learn.dueReview")}
-          </p>
-        </div>
-        <div className="flex gap-1">
+    <div className="h-full overflow-y-auto bg-background p-5 [scrollbar-gutter:stable] sm:p-7">
+      <div className="mx-auto flex min-h-full max-w-3xl flex-col">
+        <header className="flex items-center justify-between gap-2 mb-5">
           <Button
             variant="ghost"
-            size="icon"
-            disabled={busy}
-            title={t("learn.shuffle")}
-            onClick={() => {
-              setQueue((cards) => [
-                ...cards.slice(0, index),
-                ...shuffled(cards.slice(index)),
-              ]);
-              setRevealed(false);
-            }}
+            size="sm"
+            className="-ms-2.5 text-muted-foreground"
+            onClick={close}
           >
-            <Shuffle className="size-4" />
+            <ArrowLeft className="rtl:rotate-180 size-4" />
+            {t("learn.return")}
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            disabled={busy}
-            title={t("learn.editCard")}
-            onClick={() => setEditing(true)}
-          >
-            <Pencil className="size-4" />
-          </Button>
-        </div>
-      </div>
-      <div className="h-1 rounded-full bg-muted mb-6">
-        <div
-          className="h-full rounded-full bg-primary transition-all"
-          style={{ width: `${(index / queue.length) * 100}%` }}
-        />
-      </div>
-      <section className="flex-1 min-h-56 rounded-2xl border border-border/60 bg-card p-6 sm:p-8 shadow-sm">
-        <div className="flex items-center justify-between mb-4">
-          <p className="text-[11px] text-muted-foreground">
-            {t("learn.front")}
-          </p>
-          <CardSpeaker key={card.front} text={card.front} />
-        </div>
-        <CardMarkdown text={card.front} />
-        {revealed && (
-          <div className="mt-6 pt-5 border-t border-border/60 animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:animate-none">
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-[11px] text-muted-foreground">
-                {t("learn.back")}
-              </p>
-              <CardSpeaker key={card.back} text={card.back} />
-            </div>
-            <CardMarkdown text={card.back} />
-            {card.source_reference && (
-              <p dir="auto" className="mt-4 text-xs text-muted-foreground">
-                {card.source_reference}
-              </p>
-            )}
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {index + 1} / {queue.length}
+          </span>
+        </header>
+        <div className="flex items-center justify-between mb-4 gap-2">
+          <div className="min-w-0">
+            <h2 dir="auto" className="truncate text-lg font-semibold">
+              {daily ? card.deck_title : deck.title}
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {t(daily ? "learn.dailyReview" : "learn.dueReview")}
+            </p>
           </div>
-        )}
-        <div className="mt-4">
-          <SourceAction
-            artifact={card.source_artifact ?? deck.source_artifact}
-            documentId={
-              daily ? card.source_document_id : deck.source_document_id
-            }
-            conversationId={
-              daily ? card.source_conversation_id : deck.source_conversation_id
-            }
-            page={card.source_page}
-            chunk={card.source_chunk_id}
+          <div className="flex gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={busy}
+              title={t("learn.shuffle")}
+              onClick={() => {
+                setQueue((cards) => [
+                  ...cards.slice(0, index),
+                  ...shuffled(cards.slice(index)),
+                ]);
+                setRevealed(false);
+              }}
+            >
+              <Shuffle className="size-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={busy}
+              title={t("learn.editCard")}
+              onClick={() => setEditing(true)}
+            >
+              <Pencil className="size-4" />
+            </Button>
+          </div>
+        </div>
+        <div className="h-1 rounded-full bg-muted mb-6">
+          <div
+            className="h-full rounded-full bg-primary transition-all"
+            style={{ width: `${(index / queue.length) * 100}%` }}
           />
         </div>
-      </section>
-      {errorView}
-      <div className="mt-5">
-        {!revealed ? (
-          <Button className="w-full" onClick={() => setRevealed(true)}>
-            {t("learn.reveal")}{" "}
-            <span className="text-xs opacity-60">{t("learn.space")}</span>
-          </Button>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {(["again", "hard", "good", "easy"] as Rating[]).map(
-              (rating, i) => (
-                <Button
-                  variant={rating === "good" ? "default" : "outline"}
-                  disabled={busy}
-                  key={rating}
-                  onClick={() => void rate(rating)}
-                >
-                  {t(`learn.${rating}`)}
-                  <span className="text-xs opacity-50">{i + 1}</span>
-                </Button>
-              ),
-            )}
+        <section className="flex-1 min-h-56 rounded-2xl border border-border/60 bg-card p-6 sm:p-8">
+          <div className="flex items-center justify-between mb-4">
+            <p className="text-[11px] text-muted-foreground">
+              {t("learn.front")}
+            </p>
+            <CardSpeaker key={card.front} text={card.front} />
           </div>
+          <CardMarkdown text={card.front} />
+          {revealed && (
+            <div className="mt-6 pt-5 border-t border-border/60 animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:animate-none">
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-[11px] text-muted-foreground">
+                  {t("learn.back")}
+                </p>
+                <CardSpeaker key={card.back} text={card.back} />
+              </div>
+              <CardMarkdown text={card.back} />
+              {card.source_reference && (
+                <p dir="auto" className="mt-4 text-xs text-muted-foreground">
+                  {card.source_reference}
+                </p>
+              )}
+            </div>
+          )}
+          <div className="mt-4">
+            <SourceAction
+              artifact={card.source_artifact ?? deck.source_artifact}
+              documentId={
+                daily ? card.source_document_id : deck.source_document_id
+              }
+              conversationId={
+                daily
+                  ? card.source_conversation_id
+                  : deck.source_conversation_id
+              }
+              page={card.source_page}
+              chunk={card.source_chunk_id}
+            />
+          </div>
+        </section>
+        {errorView}
+        <div className="mt-5">
+          {!revealed ? (
+            <Button className="w-full" onClick={() => setRevealed(true)}>
+              {t("learn.reveal")}{" "}
+              <span className="text-xs opacity-60">{t("learn.space")}</span>
+            </Button>
+          ) : (
+            <div className="grid grid-cols-4 gap-2">
+              {(["again", "hard", "good", "easy"] as Rating[]).map(
+                (rating, i) => (
+                  <Button
+                    variant={rating === "good" ? "default" : "outline"}
+                    disabled={busy}
+                    key={rating}
+                    className="min-w-0 px-2"
+                    onClick={() => void rate(rating)}
+                  >
+                    {t(`learn.${rating}`)}
+                    <span className="text-xs opacity-50">{i + 1}</span>
+                  </Button>
+                ),
+              )}
+            </div>
+          )}
+        </div>
+        {editing && (
+          <CardEditor
+            initial={card}
+            onReplace={async (inputs) => {
+              const updated = await flashcardsApi.replace(
+                cardDeckId,
+                card.id,
+                inputs,
+              );
+              const edited = updated.cards?.find((item) => item.id === card.id);
+              if (edited)
+                setQueue((cards) =>
+                  cards.map((item) =>
+                    item.id === card.id ? { ...item, ...edited } : item,
+                  ),
+                );
+              if (!daily) setDeck(updated);
+            }}
+            onClose={() => setEditing(false)}
+            onSave={async (input) => {
+              const updated = await flashcardsApi.editCard(
+                cardDeckId,
+                card.id,
+                input,
+              );
+              if (!daily) setDeck(updated);
+              const edited = updated.cards?.find((item) => item.id === card.id);
+              if (edited)
+                setQueue((cards) =>
+                  cards.map((item) =>
+                    item.id === card.id ? { ...item, ...edited } : item,
+                  ),
+                );
+            }}
+          />
         )}
       </div>
-      {editing && (
-        <CardEditor
-          initial={card}
-          onReplace={async (inputs) => {
-            const updated = await flashcardsApi.replace(
-              cardDeckId,
-              card.id,
-              inputs,
-            );
-            const edited = updated.cards?.find((item) => item.id === card.id);
-            if (edited)
-              setQueue((cards) =>
-                cards.map((item) =>
-                  item.id === card.id ? { ...item, ...edited } : item,
-                ),
-              );
-            if (!daily) setDeck(updated);
-          }}
-          onClose={() => setEditing(false)}
-          onSave={async (input) => {
-            const updated = await flashcardsApi.editCard(
-              cardDeckId,
-              card.id,
-              input,
-            );
-            if (!daily) setDeck(updated);
-            const edited = updated.cards?.find((item) => item.id === card.id);
-            if (edited)
-              setQueue((cards) =>
-                cards.map((item) =>
-                  item.id === card.id ? { ...item, ...edited } : item,
-                ),
-              );
-          }}
-        />
-      )}
     </div>
   );
 }
