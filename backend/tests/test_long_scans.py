@@ -203,6 +203,7 @@ async def test_many_pictures_are_described_after_the_text(
         for number in range(2):
             image = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 80, 80 + number))
             image.clear_with(90)
+            image.set_rect(fitz.IRect(20, 20, 60, 60), (250, 250, 250))
             page.insert_image(fitz.Rect(50, 100, 130, 180) + (90 * number, 0) * 2, pixmap=image)
         data = pdf.tobytes()
     (tmp_path / "a.pdf").write_bytes(data)

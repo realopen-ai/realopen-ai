@@ -7,7 +7,7 @@ from PIL import Image, ImageCms, ImageDraw
 from pptx import Presentation
 import pytest
 
-from app.services.documents import extraction, ocr
+from app.services.documents import extraction, ocr, pdf_images
 from app.services.documents.pdf_images import pdf_pictures
 from app.services.retrieval.rag import extract_content
 
@@ -113,8 +113,6 @@ def test_pictures_of_a_long_pdf_are_read():
 def test_scans_do_not_take_the_place_of_pictures(monkeypatch):
     import pymupdf
 
-    from app.services.documents import pdf_images
-
     monkeypatch.setattr(pdf_images, "MAX_PICTURES", 2)
     monkeypatch.setattr(pdf_images, "MAX_FULL_PAGES", 1)
     with pymupdf.open() as document:
@@ -146,3 +144,33 @@ def test_a_scan_is_not_decoded_to_find_its_number(monkeypatch):
     two = pdf([(picture(), BOX), (picture(size=(90, 90)), (100, 400, 200, 500))])
     assert len(list(pdf_pictures(one))) == 1 and asked == [False]
     assert len(list(pdf_pictures(two))) == 2 and asked == [False, True]
+
+
+def drawn(draw=lambda pen: None, background="white", size=(400, 300)):
+    image = Image.new("RGB", size, background)
+    draw(ImageDraw.Draw(image))
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("data", "empty"),
+    [
+        (drawn(background="black"), True),
+        (drawn(lambda pen: pen.rectangle((2, 2, 397, 297), outline="black", width=8)), True),
+        (drawn(lambda pen: pen.line((60, 60, 340, 240), fill="black")), False),
+        (drawn(lambda pen: pen.ellipse((150, 100, 250, 200), outline="gray")), False),
+        (drawn(lambda pen: pen.text((180, 140), "Aorta", fill="black")), False),
+        (b"not a picture", False),
+    ],
+)
+def test_an_empty_picture_is_recognized(data, empty):
+    assert pdf_images.is_empty(data) is empty
+
+
+@pytest.mark.asyncio
+async def test_empty_pictures_are_not_kept():
+    file = pdf([(drawn(), BOX), (picture(), (100, 400, 300, 520))], text="Some words. " * 20)
+    result, snapshot = await extraction.extract(file, "a.pdf", "eng")
+    assert len(result.images) == len(snapshot["images"]) == 1

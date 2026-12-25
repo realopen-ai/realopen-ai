@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from app.services.documents import ocr
 from app.services.documents.file_check import DAMAGED, READ_AS, UnreadableFile, check_file
-from app.services.documents.pdf_images import each_page, shown_pictures
+from app.services.documents.pdf_images import each_page, is_empty, shown_pictures
 from app.services.retrieval.rag import extract_content_async
 from app.services.artifacts.sources import sections_for
 import fitz
@@ -240,9 +240,12 @@ async def extract(
     read = {
         page.page_number for page in result.pages if len(page.text.strip()) >= _CAPTION_CHARACTERS
     }
-    result.images = [
+    kept = [
         image for image in result.images if not (image.fills_page and image.page_number in read)
     ]
+    result.images = await asyncio.to_thread(
+        lambda: [image for image in kept if not is_empty(image.image_bytes)]
+    )
     ext = Path(filename).suffix.lower()
     ext = f".{READ_AS[ext[1:]]}" if ext[1:] in READ_AS else ext
     sections = []
