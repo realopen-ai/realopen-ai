@@ -52,6 +52,7 @@ from app.services.patterns.utils import (
     PCT_FMT,
     _pick,
     distinct_names,
+    file_stem,
     to_number,
     without_accents,
 )
@@ -704,7 +705,10 @@ def build_gradebook_spec(params: dict) -> dict:
     }
 
     return {
-        "filename": f"{_slug(class_name, 'class')}_gradebook.xlsx",
+        "filename": file_stem(
+            _slug(class_name, "class"), "gradebook", "grades", "notes", "درجات", "الدرجات"
+        )
+        + ".xlsx",
         "sheets": [gradebook_sheet, assessments_sheet, calc_sheet],
     }
 

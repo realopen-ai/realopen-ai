@@ -341,6 +341,24 @@ def distinct_names(names: Iterable[str]) -> List[str]:
     return list(first.values())
 
 
+def file_stem(name: str, kind: str, *same_kind: str) -> str:
+    """A file name such as "rome_trip" that does not repeat what *name* already says.
+
+    *same_kind*: other words for the kind of document, also in French and Arabic.
+    """
+    if not name:
+        return kind
+    plain = f"_{without_accents(name)}_"
+    if any(f"_{without_accents(word)}_" in plain for word in (kind, *same_kind)):
+        return name
+    words = kind.split("_")
+    for count in range(len(words) - 1, 0, -1):
+        start = "_".join(words[:count])
+        if plain.endswith(f"_{start}_"):  # "customer_survey" and "survey_results"
+            return name + kind[len(start) :]
+    return f"{name}_{kind}"
+
+
 def monday_of(d: date) -> date:
     """The Monday of the week containing d (d itself when already Monday)."""
     return d - timedelta(days=d.weekday())

@@ -55,6 +55,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.services.patterns.utils import (
     PCT_FMT,
     _pick,
+    file_stem,
     to_iso_date,
     to_number,
 )
@@ -617,7 +618,7 @@ def build_project_plan_spec(params: dict) -> dict:
         safe = re.sub(r"[^\w\s-]", "", project_name)[:40].strip()
         safe = re.sub(r"[\s_-]+", "_", safe).strip("_")
         if safe:
-            fname = f"{safe}_project_plan"
+            fname = file_stem(safe, "project_plan", "plan", "projet", "خطة", "مشروع")
 
     return {
         "filename": f"{fname}.xlsx",

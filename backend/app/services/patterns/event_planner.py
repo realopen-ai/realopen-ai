@@ -36,6 +36,7 @@ from app.services.patterns.utils import (
     PCT_FMT,
     _currency_fmt,
     _pick,
+    file_stem,
     to_iso_date,
     to_amount,
     to_number,
@@ -833,7 +834,7 @@ def build_event_planner_spec(params: dict) -> dict:
     safe = re.sub(r"[^\w\s-]", "", event_name)[:40].strip()
     safe = re.sub(r"[\s_-]+", "_", safe).strip("_")
     if safe:
-        fname = f"{safe}_event_plan"
+        fname = file_stem(safe, "event_plan", "plan", "planner", "planning", "خطة")
 
     return {
         "filename": f"{fname}.xlsx",

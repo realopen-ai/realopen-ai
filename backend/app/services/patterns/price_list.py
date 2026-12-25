@@ -51,6 +51,7 @@ from app.services.patterns.utils import (
     _pick,
     col_letter,
     distinct_names,
+    file_stem,
     to_number,
     to_rate,
 )
@@ -184,11 +185,8 @@ def _unique_categories(products: List[dict]) -> List[str]:
 def _filename(list_name: str) -> str:
     slug = re.sub(r"[^\w\s-]", "", list_name)[:40].strip().lower()
     slug = re.sub(r"[\s_-]+", "_", slug).strip("_")
-    if not slug or slug == "price_list":
-        return "price_list.xlsx"
-    if slug.endswith("_price_list") or slug.endswith("_pricelist"):
-        return f"{slug}.xlsx"
-    return f"{slug}_price_list.xlsx"
+    names = ("pricelist", "liste_de_prix", "liste_des_prix", "tarifs", "قائمة_الأسعار")
+    return file_stem(slug, "price_list", *names) + ".xlsx"
 
 
 def build_price_list_spec(params: dict) -> dict:

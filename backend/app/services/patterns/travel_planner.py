@@ -34,6 +34,7 @@ from app.services.patterns.utils import (
     MONEY_FMT,
     _currency_fmt,
     _pick,
+    file_stem,
     to_int,
     to_iso_date,
     to_amount,
@@ -623,7 +624,7 @@ def build_travel_planner_spec(params: dict) -> dict:
         safe = re.sub(r"[^\w\s-]", "", base)[:40].strip()
         safe = re.sub(r"[\s_-]+", "_", safe).strip("_")
         if safe:
-            fname = f"{safe}_trip"
+            fname = file_stem(safe, "trip", "travel", "voyage", "رحلة")
     else:
         fname = "travel_planner"
 
