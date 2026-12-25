@@ -8,6 +8,7 @@ the configured overall cap. Optional provider dependencies load only on use.
 import asyncio
 import logging
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlsplit
 
 from .providers import arxiv, degoog, google, searxng, wikipedia
 
@@ -144,7 +145,7 @@ async def search(query: str, providers_cfg: Optional[Dict[str, Any]] = None) -> 
         if results:
             by_provider[provider_name] = results
 
-    results = interleave(by_provider)[:max_total]
+    results = without_repeats(interleave(by_provider))[:max_total]
     return {
         "results": results,
         "by_provider": by_provider,
@@ -154,6 +155,27 @@ async def search(query: str, providers_cfg: Optional[Dict[str, Any]] = None) -> 
 
 
 # ── Result merging / formatting ────────────────────────────────────
+
+
+def _page_key(url: str) -> str:
+    """One key for the addresses of a page: http or https, www, ending slash, anchor."""
+    try:
+        parts = urlsplit(url.strip())
+    except ValueError:
+        return url
+    host = parts.netloc.lower().removeprefix("www.")
+    # "#/guide" is another page of the same app, "#guide" a place in one page.
+    route = parts.fragment if parts.fragment.startswith(("/", "!")) else ""
+    return f"{host}{parts.path.rstrip('/')}?{parts.query}#{route}"
+
+
+def without_repeats(results: List[Dict]) -> List[Dict]:
+    """Keep the first result of each page, so repeats do not use up the limit."""
+    pages: Dict[str, Dict] = {}
+    for number, result in enumerate(results):
+        url = result.get("url")
+        pages.setdefault(_page_key(url) if url else f"#{number}", result)
+    return list(pages.values())
 
 
 def interleave(by_provider: Dict[str, List[Dict]]) -> List[Dict]:
