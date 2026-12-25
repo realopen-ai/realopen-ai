@@ -23,7 +23,7 @@ def build(ids):
     used = set()
     for ident in ids:
         path, name, _ = media_converter.download(ident)
-        if not re.fullmatch(r"[a-z0-9-]+\.[a-z0-9]+", name):
+        if not re.fullmatch(r"[^\W_][\w-]*\.[a-z0-9]+", name):
             raise ValueError("Invalid archive filename")
         total += path.stat().st_size
         if total > MAX_ARCHIVE_BYTES:

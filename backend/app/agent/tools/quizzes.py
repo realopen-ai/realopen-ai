@@ -135,7 +135,8 @@ class CreateQuizTool(BaseTool):
                     **artifact,
                     "grounding": grounding_summary(body.questions),
                     "message": "Saved in Learn. Do not reveal questions or the answer key in chat.",
-                }
+                },
+                ensure_ascii=False,
             )
         except (ValidationError, ValueError, HTTPException) as exc:
             if isinstance(exc, QuizCitationError):

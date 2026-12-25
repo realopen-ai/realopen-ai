@@ -39,6 +39,7 @@ import httpx
 
 from app.config import settings
 from app.voice import models_store
+from app.services.download_names import attachment
 from app.services.inference import model_prefs
 from app.services.voice import settings as voice_settings
 
@@ -358,10 +359,7 @@ async def export_studio_audio(
         return Response(
             data,
             media_type=audio_exports.FORMATS[format][0],
-            headers={
-                "Content-Disposition": f'attachment; filename="{filename}"',
-                "Cache-Control": "no-store",
-            },
+            headers={**attachment(filename), "Cache-Control": "no-store"},
         )
     except (FileNotFoundError, ValueError, TypeError, KeyError) as exc:
         raise HTTPException(404, "Audio clip is unavailable.") from exc

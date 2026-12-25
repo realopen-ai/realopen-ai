@@ -463,6 +463,18 @@ export function ConverterStudio({ active = true }: { active?: boolean }) {
                   }
                   onFocus={() => setFocusedPreview("source")}
                 />
+                {(source.audio_tracks ?? 0) > 1 && (
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    {t("studio.convert.audioTracks", {
+                      count: source.audio_tracks ?? 0,
+                    })}
+                  </p>
+                )}
+                {!!source.subtitle_tracks && (
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    {t("studio.convert.subtitleTracks")}
+                  </p>
+                )}
                 {!!source.details?.length && (
                   <div className="mt-3 rounded-xl border border-border/70 p-3 text-xs">
                     <h4 className="font-medium">

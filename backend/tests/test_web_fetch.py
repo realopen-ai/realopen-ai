@@ -3,6 +3,7 @@
 import re
 from unittest.mock import AsyncMock
 
+import fitz
 import httpx
 import pytest
 
@@ -120,9 +121,7 @@ async def test_redirect_metadata_and_text_encoding(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "kind", ["application/pdf", "image/png", "application/octet-stream"]
-)
+@pytest.mark.parametrize("kind", ["image/png", "application/octet-stream"])
 async def test_binary_content_is_not_parsed_as_html(monkeypatch, kind):
     mock_http(
         monkeypatch,
@@ -240,3 +239,81 @@ async def test_agent_retains_full_page_and_pages_omitted_middle(agent, monkeypat
     )
     assert len(captures) == 3
     assert any(event.get("tool_call", {}).get("output") == raw for event in events)
+
+
+def respond(monkeypatch, body, kind):
+    mock_http(
+        monkeypatch,
+        lambda _: httpx.Response(200, headers={"content-type": kind}, content=body),
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("encoding", ["windows-1256", "utf-8"])
+async def test_the_encoding_named_in_the_page_is_used(monkeypatch, encoding):
+    text = "أعلنت الحكومة عن خطة جديدة للمدارس. " * 5
+    html = f"<head><meta charset='{encoding}'></head><body><p>{text}</p></body>"
+    respond(monkeypatch, html.encode(encoding), "text/html")
+    page = await web_fetch.fetch("https://example.org")
+    assert "أعلنت الحكومة عن خطة جديدة" in page.content
+
+
+@pytest.mark.asyncio
+async def test_a_wrong_encoding_name_does_not_break_the_page(monkeypatch):
+    html = "<head><meta charset='unknown-1'></head><body><p>L'été à Fès</p></body>"
+    respond(monkeypatch, html.encode(), "text/html")
+    assert "L'été à Fès" in (await web_fetch.fetch("https://example.org")).content
+
+
+def test_a_list_of_articles_and_a_page_in_a_form_are_read_whole(monkeypatch):
+    monkeypatch.setattr(web_fetch.trafilatura, "extract", lambda *a, **k: "")
+    news = "".join(f"<article><h2>News {n}</h2></article>" for n in range(3))
+    page = web_fetch.extract(f"<body>{news}</body>", "https://example.org")
+    assert all(f"News {n}" in page.content for n in range(3))
+    text = "The ticket costs 40 dirhams. " * 10
+    html = f"<form><h1>Prices</h1><p>{text}</p></form><form><p>Your email</p></form>"
+    page = web_fetch.extract(html, "https://example.org")
+    assert "# Prices" in page.content and "40 dirhams" in page.content
+    assert "Your email" not in page.content
+
+
+def pdf(*pages):
+    with fitz.open() as document:
+        for text in pages:
+            document.new_page().insert_text((60, 80), text)
+        return document.tobytes()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["application/pdf", "application/octet-stream"])
+async def test_a_pdf_is_read_with_its_pages(monkeypatch, kind):
+    respond(monkeypatch, pdf("Rent is 950 euros", "", "Two months"), kind)
+    result = await WebFetchTool().execute(url="https://example.org/my%20lease.pdf")
+    assert result.success, result.output
+    assert result.output.startswith("# my lease.pdf\n\nSource: https://example.org/")
+    assert "## Page 1\n\nRent is 950 euros\n\n## Page 3\n\nTwo months" in result.output
+
+
+@pytest.mark.asyncio
+async def test_pdfs_that_cannot_be_read_whole_say_so(monkeypatch):
+    monkeypatch.setattr(web_fetch, "MAX_PDF_PAGES", 2)
+    respond(monkeypatch, pdf("One", "Two", "Three"), "application/pdf")
+    page = await web_fetch.fetch("https://example.org/a.pdf")
+    assert "Three" not in page.content
+    assert page.content.endswith("[Only the first 2 pages were read.]")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "body,message", [(pdf(""), "only images"), (b"%PDF-broken", "could not be read")]
+)
+async def test_a_pdf_without_text_is_an_explained_failure(monkeypatch, body, message):
+    respond(monkeypatch, body, "application/pdf")
+    result = await WebFetchTool().execute(url="https://example.org/a.pdf")
+    assert not result.success and message in result.output
+
+
+@pytest.mark.asyncio
+async def test_json_is_shown_as_it_is(monkeypatch):
+    respond(monkeypatch, b'{"rate": 10.8}', "application/json")
+    assert (await web_fetch.fetch("https://example.org/r")).content == '{"rate": 10.8}'

@@ -89,7 +89,8 @@ def import_cues(data):
         parser = PlainText()
         parser.feed("\n".join(lines[index + 1 :]))
         parser.close()
-        content = "".join(parser.parts)
+        # Our own SRT files hide a space in "<b>" that is text, not a style.
+        content = "".join(parser.parts).replace("<\u200b", "<")
         content = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", content)
         cues.append(
             {

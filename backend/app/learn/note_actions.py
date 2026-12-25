@@ -44,7 +44,10 @@ async def propose_note(note, body):
                 else ' Return only JSON: {"content":"Markdown..."}.'
             ),
         },
-        {"role": "user", "content": json.dumps({"title": note.title, "content": content})},
+        {
+            "role": "user",
+            "content": json.dumps({"title": note.title, "content": content}, ensure_ascii=False),
+        },
     ]
     try:
         model = await model_prefs.resolve_task_model("chat")

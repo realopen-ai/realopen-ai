@@ -5,6 +5,7 @@ Energy boundaries estimate speech regions; they are not forced word alignment.
 
 import html
 import math
+import re
 import textwrap
 import wave
 from uuid import uuid4
@@ -120,6 +121,11 @@ def timestamp(seconds, separator):
     return f"{hours:02d}:{minutes:02d}:{seconds:02d}{separator}{milliseconds:03d}"
 
 
+def _srt_text(text):
+    """SRT has no codes for "&" and "<": a hidden space keeps "<b>" from being a style."""
+    return re.sub(r"<(?=[a-zA-Z/])", "<\u200b", text)
+
+
 def export(cues, duration, format):
     cues = validate_cues(cues, duration)
     if not cues or format not in {"srt", "vtt"}:
@@ -127,9 +133,9 @@ def export(cues, duration, format):
     separator = "," if format == "srt" else "."
     blocks = []
     for index, cue in enumerate(cues, 1):
-        blocks.append(
-            f"{index}\n{timestamp(cue['start'], separator)} --> {timestamp(cue['end'], separator)}\n{html.escape(cue['text'], quote=False)}\n"
-        )
+        start, end = timestamp(cue["start"], separator), timestamp(cue["end"], separator)
+        text = _srt_text(cue["text"]) if format == "srt" else html.escape(cue["text"], quote=False)
+        blocks.append(f"{index}\n{start} --> {end}\n{text}\n")
     return ("WEBVTT\n\n" if format == "vtt" else "") + "\n".join(blocks)
 
 
@@ -215,7 +221,7 @@ def aligned_cues(words, text, start, end):
         ):
             flush()
         group.append(span)
-        if span["text"].endswith((".", "!", "?", "。", "！", "？")):
+        if span["text"].endswith((".", "!", "?", "…", "؟", "。", "！", "？")):
             flush()
     flush()
     return validate_cues(cues, end)

@@ -8,6 +8,7 @@ import json
 import shutil
 import time
 import uuid
+from functools import partial
 from itertools import groupby
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
@@ -20,6 +21,7 @@ from fastapi import HTTPException
 
 from app.db.models import Artifact, ArtifactVersion, Document, DocumentChunk, Memory
 from app.services.artifacts.sources import sections_for
+from app.services.documents.extraction import extract
 from app.services.documents.file_check import UnreadableFile
 from app.services.lens.encoders import image_mime
 from app.services.memory.store import MemoryManager
@@ -29,6 +31,18 @@ MAX_ATTACHMENTS_BYTES = 64 * 1024 * 1024
 MAX_ATTACHMENTS = 24
 MAX_SESSIONS = 32
 SESSION_IDLE_SECONDS = 12 * 60 * 60
+# The answer waits for the scanned pages of an attachment.
+OCR_SECONDS = 5 * 60
+
+
+async def _read_pages(data: bytes, filename: str, progress=None):
+    try:
+        result, _ = await extract(data, filename, progress=progress, ocr_seconds=OCR_SECONDS)
+    except UnreadableFile:
+        raise
+    except ValueError:  # over the limits of scanned files: read the written text
+        result = await rag.extract_content_async(data, filename)
+    return result.pages
 
 
 def attachment_filename(filename: str | None) -> str:
@@ -177,7 +191,8 @@ class TemporaryChat:
             if item.message_id is None or item.message_id in self.active_message_ids
         ]
 
-    async def attach(self, files, message_index, *, message_id=None):
+    async def attach(self, files, message_index, *, message_id=None, progress=None):
+        """Add files. *progress* receives a file name and "3/40" for each scanned page."""
         count = len(self.attachments)
         size = sum(len(item.data) for item in self.attachments)
         if count + len(files) > MAX_ATTACHMENTS:
@@ -193,7 +208,9 @@ class TemporaryChat:
                 pages = (
                     []
                     if image
-                    else (await rag.extract_content_async(data, filename)).pages
+                    else await _read_pages(
+                        data, filename, progress and partial(progress, filename)
+                    )
                 )
             except UnreadableFile as error:
                 problem = HTTPException(422, str(error))

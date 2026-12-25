@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db.models import AppState, Memory
+from app.services.memory.difference import states_another_fact
 from app.services.retrieval.embeddings import get_embedding
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,9 @@ VALID_CATEGORIES = {
     "goal",
 }
 VALID_SOURCES = {"auto", "user", "ai_agent"}
+# Identity facts are pinned by themselves, so pinned memories can become many.
+MAX_PINNED = 20
+MIN_MATCHING = 3
 
 
 # ---------------------------------------------------------------------------
@@ -184,6 +188,15 @@ _CONTENT_STOPWORDS: frozenset = frozenset(
         "s",
         "t",  # stray apostrophe-split tokens
     }
+    # The same kinds of words in French and Arabic
+    | set(
+        "le la les un une des du de au aux ce cet cette ces je tu il elle on nous vous ils "
+        "elles me te se lui leur leurs mon ma mes ton ta tes son sa ses notre votre et ou "
+        "mais dans en sur pour par avec est sont était être ont avait avoir qui que aime "
+        "veut habite vit travaille préfère appelle utilisateur utilisatrice "
+        "في من على إلى عن مع هو هي هذا هذه التي الذي كان كانت لديه لديها له لها أن أو ثم "
+        "المستخدم المستخدمة يعيش تعيش يسكن تسكن يعمل تعمل يحب تحب يريد تريد يفضل تفضل".split()
+    )
 )
 
 
@@ -226,9 +239,13 @@ def is_likely_duplicate(
 ) -> Tuple[bool, str]:
     """Decide if two memory texts are the same fact, with content-aware guards.
 
+    text1 is the new memory and text2 the stored one. Another number, a
+    negation, one replaced word or an added detail is never a duplicate.
+
     Layered decision (any layer can declare a duplicate):
       1. Exact case-insensitive match  → duplicate
-      2. Content Jaccard >= MEMORY_DEDUP_TEXT_THRESHOLD (0.6) → duplicate.
+      2. No new content word and content Jaccard >=
+         MEMORY_DEDUP_TEXT_THRESHOLD (0.6) → duplicate.
          Uses CONTENT tokens (stop-word-stripped), not full text, so two
          sentences that share only function words ("User lives in Paris"
          vs "User lives in Berlin") are correctly seen as distinct.
@@ -257,12 +274,18 @@ def is_likely_duplicate(
     if t1.lower() == t2.lower():
         return True, "exact"
 
+    if states_another_fact(t1, t2, _CONTENT_STOPWORDS):
+        return False, "no_match"
+    new_words, old_words = content_tokens(t1), content_tokens(t2)
+    if len(old_words) > 1 and new_words > old_words:
+        return False, "no_match"  # the same fact with a detail that would be lost
+
     # Fuzzy text tier — CONTENT Jaccard (stop-word-stripped).
     # Full-text Jaccard would falsely match "User lives in Paris" vs
     # "User lives in Berlin" (0.75 shared) — content Jaccard correctly
     # returns 0.0 because the only content tokens are 'paris' and 'berlin'.
     cj, n1, n2 = content_jaccard(t1, t2)
-    if cj >= (settings.MEMORY_DEDUP_TEXT_THRESHOLD if settings else 0.6):
+    if new_words <= old_words and cj >= settings.MEMORY_DEDUP_TEXT_THRESHOLD:
         return True, "fuzzy_text"
 
     # Vector tier (only if caller supplied a similarity score)
@@ -513,7 +536,8 @@ class MemoryManager:
         db: AsyncSession,
         query: str,
         category: Optional[str],
-        top_k: int,
+        top_k: Optional[int],
+        always_pinned: bool = True,
     ) -> List[Tuple[float, Memory]]:
         """Return [(score, memory), ...] sorted by score descending.
 
@@ -524,7 +548,8 @@ class MemoryManager:
 
         Pinned memories are ALWAYS included with a high score (they bypass
         the gate/cutoff). This matches the "pinned = always in
-        context" contract.
+        context" contract. A search passes always_pinned=False: there a
+        pinned memory has to match like any other.
         """
         if not query or not query.strip():
             # No query — just return pinned memories with score 1.0
@@ -646,7 +671,7 @@ class MemoryManager:
             mid_str = str(m.id)
 
             # Pinned memories always pass — high score, skip gate/cutoff
-            if m.pinned:
+            if m.pinned and always_pinned:
                 scored.append((1.0, m))
                 continue
 
@@ -704,40 +729,13 @@ class MemoryManager:
     ) -> List[Memory]:
         """Get memories relevant to a query for system-prompt injection.
 
-        Hybrid retrieval: pgvector cosine + tsvector BM25 + recency.
-        Always includes pinned memories (they bypass the gate/cutoff).
+        Pinned memories are always in context, so they are not counted against
+        the ones that match the query: at least MIN_MATCHING of those are kept.
         """
-        print(f"[MemoryManager] get_relevant_memories query={query[:80]} top_k={top_k}")
-        scored = await self._hybrid_scored(db, query, category=None, top_k=top_k)
-
-        print(
-            f"[MemoryManager] scored {len(scored)} candidates: {[(round(s, 3), m.text[:40]) for s, m in scored]}"
-        )
-
-        # Ensure pinned memories that didn't make the cutoff are still included.
-        # (_hybrid_scored already pins them at score 1.0, but if top_k was
-        # very small and there were many pinned memories, some may have been
-        # trimmed. Re-add them here at the end.)
-        if len(scored) < top_k:
-            included_ids = {str(m.id) for _, m in scored}
-            stmt = select(Memory).where(Memory.pinned.is_(True))
-            result = await db.execute(stmt)
-            for m in result.scalars().all():
-                if str(m.id) not in included_ids:
-                    scored.append((1.0, m))
-                    if len(scored) >= top_k:
-                        break
-
-        # Re-sort: pinned first (score 1.0), then by score descending
-        scored.sort(key=lambda x: (x[1].pinned, x[0]), reverse=True)
-
-        print(
-            "[MemoryManager] get_relevant_memories query=%r -> %d results: %s",
-            query[:80],
-            len(scored),
-            [(round(s, 3), m.text[:40]) for s, m in scored],
-        )
-        return [m for _, m in scored[:top_k]]
+        scored = await self._hybrid_scored(db, query, category=None, top_k=None)
+        pinned = [m for _, m in scored if m.pinned][:MAX_PINNED]
+        matching = [m for _, m in scored if not m.pinned]
+        return pinned + matching[: max(MIN_MATCHING, top_k - len(pinned))]
 
     async def search_memories(
         self,
@@ -747,7 +745,9 @@ class MemoryManager:
         limit: int = 20,
     ) -> List[Memory]:
         """Search memories via hybrid retrieval (used by Brain UI search box)."""
-        scored = await self._hybrid_scored(db, query, category=category, top_k=limit)
+        scored = await self._hybrid_scored(
+            db, query, category=category, top_k=limit, always_pinned=False
+        )
         return [m for _, m in scored]
 
     # ------------------------------------------------------------------
@@ -773,7 +773,7 @@ class MemoryManager:
             short facts ("User's name is Abdel" vs "User's girlfriend is
             Clémence") get high cosine similarity from shared boilerplate.
         Tier 2 (exact): case-insensitive text equality.
-        Tier 3 (fuzzy): full-text Jaccard >= MEMORY_DEDUP_TEXT_THRESHOLD.
+        Tier 3 (fuzzy): is_likely_duplicate() on the texts alone.
 
         Returns all matching memories (any tier). Empty list = no dupes.
         """
@@ -890,9 +890,8 @@ class MemoryManager:
                 seen_ids.add(mid_str)
                 continue
 
-            # Tier 3: Jaccard
-            sim = get_text_similarity(_text, m.text or "")
-            if sim >= settings.MEMORY_DEDUP_TEXT_THRESHOLD:
+            # Tier 3: the same words, without a vector score
+            if is_likely_duplicate(_text, m.text or "")[0]:
                 duplicates.append(m)
                 seen_ids.add(mid_str)
 

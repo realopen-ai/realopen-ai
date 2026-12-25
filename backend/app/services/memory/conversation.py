@@ -14,6 +14,7 @@ from typing import Any, List, Optional
 
 from sqlalchemy import select, text, or_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from app.core.times import epoch
 from app.services.chat.branches import active_message_ids
@@ -96,14 +97,15 @@ async def maybe_summarize_conversation(
             if age_seconds < cooldown_seconds:
                 return False
 
-        # Count messages
         stmt = (
             select(Message)
             .where(
                 Message.conversation_id == conversation_id,
                 Message.id.in_(active_message_ids(conversation_id)),
             )
-            .limit(min_messages + 1)
+            .options(load_only(Message.role, Message.content))
+            # The summary is made from the first and the last messages.
+            .order_by(Message.created_at, Message.id)
         )
         result = await db.execute(stmt)
         messages = list(result.scalars().all())

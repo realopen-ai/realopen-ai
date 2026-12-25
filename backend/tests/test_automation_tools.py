@@ -190,3 +190,29 @@ def test_empty_monitoring_report_requires_completed_research():
         verify_findings(builder)
     builder.on_tool_call_update("search", {"status": "completed"})
     assert verify_findings(builder) == []
+
+
+@pytest.mark.parametrize("cited", ["http://example.com/job/7", "https://www.example.com/jobs/7"])
+def test_a_finding_may_name_the_address_before_or_after_a_redirect(cited):
+    from app.services.automations.findings import verify_findings
+    from app.services.web.fetch import FetchedPage
+
+    page = FetchedPage(
+        "http://example.com/job/7",
+        "https://www.example.com/jobs/7",
+        "Junior\n\nengineer",
+        "Requested URL: https://evil.example.com/",
+        "text",
+    )
+    builder = BlockBuilder()
+    builder.on_tool_call_start({"id": "fetch", "type": "webfetch", "status": "running"})
+    builder.on_tool_call_update(
+        "fetch", {"status": "completed", "query": page.url, "output": page.render()}
+    )
+    report = '{"findings":[{"title":"Job","url":"%s","summary":"Paris"}]}'
+    builder.on_message_token(report % cited)
+    # Always the same address, so that the next check knows this page.
+    assert [finding.url for finding in verify_findings(builder)] == [page.url]
+    builder.replace_text(report % "https://evil.example.com/")
+    with pytest.raises(ValueError, match="not fetched"):
+        verify_findings(builder)

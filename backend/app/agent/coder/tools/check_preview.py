@@ -59,12 +59,12 @@ async def execute(sandbox, args: dict, progress=None) -> tuple[str, dict | None]
                 json.loads(result.get("stdout", "")), args.get("api_path")
             )
         except (ValueError, TypeError) as error:
-            return json.dumps({**result, "exit_code": 1, "error": str(error)}), {
+            return json.dumps({**result, "exit_code": 1, "error": str(error)}, ensure_ascii=False), {
                 **event,
                 "exit_code": 1,
             }
-        return json.dumps({**result, "api_contract": contract}), {
+        return json.dumps({**result, "api_contract": contract}, ensure_ascii=False), {
             **event,
             "api_contract": contract,
         }
-    return json.dumps(result), event
+    return json.dumps(result, ensure_ascii=False), event
