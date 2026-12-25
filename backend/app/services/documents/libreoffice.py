@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -133,15 +134,19 @@ async def _run_soffice(
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             env={**os.environ, "HOME": profile_dir},
+            start_new_session=os.name != "nt",
         )
 
         try:
             stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
         except asyncio.TimeoutError:
-            proc.kill()
-            await proc.wait()
             preview_cache._log("soffice timed out after %ds", timeout)
             return -1, "", f"Timeout after {timeout}s"
+        finally:
+            # Also when the request was stopped: it would go on without anyone waiting.
+            if proc.returncode is None:
+                _kill(proc)
+                await proc.wait()
 
         rc = proc.returncode
         out = stdout.decode(errors="replace") if stdout else ""
@@ -150,6 +155,17 @@ async def _run_soffice(
 
     finally:
         shutil.rmtree(profile_dir, ignore_errors=True)
+
+
+def _kill(proc: asyncio.subprocess.Process) -> None:
+    """End LibreOffice with the programs it started: on Linux, soffice is a launcher."""
+    try:
+        if os.name == "nt":
+            proc.kill()
+        else:
+            os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
 
 
 async def _diagnose_soffice_failure() -> None:
@@ -175,10 +191,9 @@ async def _diagnose_soffice_failure() -> None:
 
     # Check 4: shared libraries
     if Path(_SOFFICE_BIN).exists():
-        import subprocess
-
         try:
-            result = subprocess.run(
+            result = await asyncio.to_thread(
+                subprocess.run,
                 ["ldd", _SOFFICE_BIN],
                 capture_output=True,
                 text=True,
