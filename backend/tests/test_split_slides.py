@@ -44,3 +44,16 @@ def test_a_broken_code_block_does_not_swallow_slides(deck):
 def test_a_whole_deck_in_a_code_block_is_still_a_deck(fence):
     deck = f"Here it is:\n{fence}\n# A\n- a\n---\n# B\n- b\n```"
     assert len(split_slides(deck)) == 2
+
+
+def test_comments_in_an_example_do_not_split_its_slide():
+    example = "```\n# first file\na: 1\n---\n# second file\nb: 2\n```"
+    deck = f"# Cover\n---\n# Settings\n{example}\n---\n# End\n- x"
+    slides = _parse_slides(deck)
+    assert [slide.title for slide in slides] == ["Cover", "Settings", "End"]
+    assert slides[1].code == ["# first file\na: 1\n---\n# second file\nb: 2"]
+
+
+def test_slides_in_a_block_after_the_cover_stay_slides():
+    deck = "# Cover\n---\n```\n# One\n- a\n---\n# Two\n- b\n```"
+    assert len(split_slides(deck)) == 3
