@@ -658,7 +658,7 @@ body {
 }
 
 /* ── Content sections ───────────────────────────────────────────── */
-.content { counter-reset: section; }
+.content { counter-reset: section; overflow-wrap: anywhere; }
 .content h1 {
     font-family: 'Liberation Serif', Georgia, 'Times New Roman', serif;
     font-size: 19pt;
@@ -756,6 +756,10 @@ tbody td {
     vertical-align: top;
 }
 tbody tr:nth-child(even) { background: #F4F6F9; }
+/* Words may only be cut in tables that would leave the page. */
+table { overflow-wrap: normal; }
+table.wide { table-layout: fixed; font-size: 8pt; overflow-wrap: anywhere; hyphens: auto; }
+.wide thead th, .wide tbody td { padding: 4pt; box-sizing: border-box; }
 thead { break-inside: avoid; break-after: avoid; }
 tr { break-inside: avoid; }
 
@@ -1380,6 +1384,18 @@ def _add_table(doc, node) -> None:
     table.style = "Table Grid"
     _style_table_borders(table)
     alignments = {"end": WD_ALIGN_PARAGRAPH.RIGHT, "center": WD_ALIGN_PARAGRAPH.CENTER}
+    size = Pt(8) if node.attrs.get("class") == "wide" else Pt(10)
+    section = doc.sections[0]
+    page = section.page_width - section.left_margin - section.right_margin
+    for column, share in zip(table.columns, node.meta["shares"]):
+        column.width = width = int(page * share)
+        for cell in column.cells:
+            cell.width = width
+    for index, row in enumerate(table.rows):
+        properties = row._tr.get_or_add_trPr()
+        properties.append(_oxml("w:cantSplit"))
+        if index == 0:  # Repeated at the top of every page.
+            properties.append(_oxml("w:tblHeader"))
 
     for r_idx, row in enumerate(rows):
         for c_idx, content in enumerate(row):
@@ -1387,17 +1403,18 @@ def _add_table(doc, node) -> None:
             # Fresh cells contain a single empty paragraph — write into it
             # directly so runs[0] is always the styled content run.
             paragraph = cell.paragraphs[0]
+            paragraph.paragraph_format.space_before = Pt(2)
             paragraph.paragraph_format.space_after = Pt(2)
             aligned = re.search(r"text-align:\s*(\w+)", str(content.attrs.get("style", "")))
             if aligned and aligned[1] in alignments:
                 paragraph.alignment = alignments[aligned[1]]
             if r_idx == 0:
                 _shade_cell(cell, NAVY)
-                _add_segments(paragraph, content, size=Pt(10), color="FFFFFF", bold=True)
+                _add_segments(paragraph, content, size=size, color="FFFFFF", bold=True)
             else:
                 if r_idx % 2 == 0:
                     _shade_cell(cell, ZEBRA)
-                _add_segments(paragraph, content, size=Pt(10))
+                _add_segments(paragraph, content, size=size)
 
     # Spacer after the table
     spacer = doc.add_paragraph()

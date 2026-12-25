@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 import re
 from dataclasses import dataclass, replace
-from typing import Iterator, List, Optional
+from typing import Iterator, List, Optional, Tuple
 
 from markdown_it import MarkdownIt
 from markdown_it.rules_block.table import escapedSplit
@@ -210,7 +210,66 @@ def _tokens(markdown: str) -> List[Token]:
                     first.content = f"{box} {first.content[task.end() :]}"
             token.children = _link_addresses(token.children)
         tokens.append(token)
+    _measure_tables(tokens)
     return tokens
+
+
+# Letters across a page, at the normal size of a table and at the small one.
+_PAGE_LETTERS, _SMALL_LETTERS = 96, 120
+_CELL_PADDING = 3
+# A longer word is cut, so that it does not take the room of the other columns.
+_LONGEST_WORD = 45
+
+
+def _column_shares(columns: List[List[str]]) -> Tuple[List[float], bool]:
+    """How to divide the width of a table, and whether its words need a small size."""
+    needed = [
+        _CELL_PADDING + max(len(word) for text in texts for word in re.split(r"[\s/?&-]+", text))
+        for texts in columns
+    ]
+    wide = sum(needed) > _PAGE_LETTERS
+    letters = _SMALL_LETTERS if wide else _PAGE_LETTERS
+    # Cut the longest words only: short ones stay whole beside them.
+    limit = _LONGEST_WORD
+    while limit > 1 and sum(min(need, limit) for need in needed) > letters:
+        limit -= 1
+    needed = [min(need, limit) for need in needed]
+    wanted = [
+        max(need, min(_LONGEST_WORD, max(map(len, texts)))) for need, texts in zip(needed, columns)
+    ]
+    extra = sum(wanted) - sum(needed)
+    share = min(1.0, (letters - sum(needed)) / extra) if extra else 0
+    widths = [need + share * (want - need) for need, want in zip(needed, wanted)]
+    return [width / sum(widths) for width in widths], wide
+
+
+def _measure_tables(tokens: List[Token]) -> None:
+    """Note the width of each column. Tables too wide for the page get the class "wide"."""
+    table: Optional[Token] = None
+    columns: List[List[str]] = []
+    heads: List[Token] = []
+    column = 0
+    for token in tokens:
+        if token.type == "table_open":
+            table, columns, heads = token, [], []
+        elif token.type == "tr_open":
+            column = 0
+        elif token.type == "th_open":
+            heads.append(token)
+        elif token.type == "inline" and table:
+            if column == len(columns):
+                columns.append([])
+            columns[column].append(plain_text(token.children or []))
+            column += 1
+        elif token.type == "table_close" and table:
+            shares, wide = _column_shares(columns)
+            table.meta["shares"] = shares
+            if wide:
+                table.attrSet("class", "wide")
+                for head, share in zip(heads, shares):
+                    style = str(head.attrGet("style") or "")
+                    head.attrSet("style", f"{style};width:{share:.1%}".lstrip(";"))
+            table = None
 
 
 def plain_text(children: List[Token]) -> str:

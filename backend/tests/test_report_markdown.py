@@ -328,10 +328,24 @@ def test_formulas_in_word_titles_and_slides(tmp_path):
     )
 
 
-def test_a_note_does_not_hold_the_next_one():
-    body, notes = notes_of("Text[^1][^2]\n\n[^1]: One\n\n    [^2]: Two\n\n[^3]: [^4]: Odd")
-    assert "Text{1}{2}" in body
-    assert notes == ["One", "Two", "[^4]: Odd"]
+def test_wide_tables_stay_on_the_page(tmp_path):
+    names = "Responsibility Communication Infrastructure Sustainability Transformation".split() * 2
+    row = "| " + " | ".join(names) + " |\n"
+    wide = row + "|" + "---|" * 10 + "\n" + row
+    page = markdown_to_html(f"{wide}\n| A | Text |\n|---|---|\n| 1 | {'some words ' * 20} |")
+    assert page.count('<table class="wide">') == 1 and page.count("<table>") == 1
+    widths = [float(width) for width in re.findall(r"width:([\d.]+)%", page)]
+    assert len(widths) == 10 and sum(widths) == pytest.approx(100, abs=1)
+
+    doc = word(tmp_path, f"| N | Text |\n|---|---|\n| 1 | {'some words ' * 20} |\n| 2 | b |")
+    (table,) = doc.tables
+    number, text = (column.width for column in table.columns)
+    section = doc.sections[0]
+    assert number < text / 4
+    assert number + text <= section.page_width - section.left_margin - section.right_margin
+    # The header is repeated on every page of a long table.
+    repeated = [row._tr.trPr.find(qn("w:tblHeader")) is not None for row in table.rows]
+    assert repeated == [True, False, False]
 
 
 def test_deep_lists_keep_moving_in(tmp_path):
@@ -350,3 +364,9 @@ def test_contents_show_the_level_of_each_title():
     page = report_gen._build_toc_html(entries)
     assert 'class="lvl2"' in page and 'class="lvl3"' in page
     assert all(f".toc-list li.{name}" in report_gen._PDF_CSS for name in ("lvl2", "lvl3"))
+
+
+def test_a_note_does_not_hold_the_next_one():
+    body, notes = notes_of("Text[^1][^2]\n\n[^1]: One\n\n    [^2]: Two\n\n[^3]: [^4]: Odd")
+    assert "Text{1}{2}" in body
+    assert notes == ["One", "Two", "[^4]: Odd"]
