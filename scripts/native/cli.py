@@ -118,6 +118,10 @@ def launch(cfg, dev=False, install=True, migrate=False):
                 "3600",
                 "--ws-ping-timeout",
                 "3600",
+                # An open tab must not hold up closing: after 20 seconds the
+                # process is killed, and running answers would not be saved.
+                "--timeout-graceful-shutdown",
+                "5",
             ]
             env = {
                 **cfg.env,
@@ -136,8 +140,6 @@ def launch(cfg, dev=False, install=True, migrate=False):
                     "--reload",
                     "--reload-dir",
                     str(cfg.root / "backend/app"),
-                    "--timeout-graceful-shutdown",
-                    "10",
                 ]
             backend = processes.start(
                 "backend", command, cfg.root / "backend", env, port

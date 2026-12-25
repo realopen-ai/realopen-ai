@@ -125,3 +125,52 @@ async def test_subscriber_cancel_during_idle_wait_does_not_cancel_agent_task(
     release.set()
     await stream.task
     assert stream.done
+
+
+@pytest.mark.asyncio
+async def test_closing_the_app_saves_the_answers_being_written(monkeypatch):
+    monkeypatch.setattr(chat_streams, "_active", {})
+    saved = []
+
+    async def answer(name):
+        try:
+            yield "data: {}\n\n"
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            await asyncio.sleep(0.01)  # writing to the database takes a moment
+            saved.append(name)
+
+    async def finished():
+        yield "data: [DONE]\n\n"
+
+    running = [await start_stream(name, answer(name)) for name in ("one", "two")]
+    done = await start_stream("done", finished())
+    await done.task
+    await asyncio.sleep(0)
+
+    await chat_streams.shutdown()
+
+    assert sorted(saved) == ["one", "two"]
+    assert all(stream.done for stream in running)
+    assert not done.cancel_requested
+
+
+@pytest.mark.asyncio
+async def test_an_answer_that_does_not_stop_cannot_hold_up_closing(monkeypatch):
+    monkeypatch.setattr(chat_streams, "_active", {})
+    monkeypatch.setattr(chat_streams, "SHUTDOWN_SECONDS", 0.01)
+    release = asyncio.Event()
+
+    async def stuck():
+        try:
+            yield "data: {}\n\n"
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            await release.wait()
+
+    stream = await start_stream("stuck", stuck())
+    await asyncio.sleep(0)
+    await asyncio.wait_for(chat_streams.shutdown(), 1)
+    assert not stream.done
+    release.set()
+    await stream.task

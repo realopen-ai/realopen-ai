@@ -11,6 +11,7 @@ from uuid import uuid4
 
 HEARTBEAT_SECONDS = 15.0
 FINISHED_RETENTION_SECONDS = 600.0
+SHUTDOWN_SECONDS = 5.0
 
 
 @dataclass
@@ -135,3 +136,19 @@ async def stop_stream(conversation_id: str) -> bool:
     stream.cancel_requested = True
     stream.task.cancel()
     return True
+
+
+async def shutdown() -> None:
+    """Stop the running answers, which saves what they have written so far.
+
+    The server ends the process right after the app has closed, so nothing else
+    would give them the time to do it.
+    """
+    tasks = []
+    for stream in _active.values():
+        if not stream.done and stream.task:
+            stream.cancel_requested = True
+            stream.task.cancel()
+            tasks.append(stream.task)
+    if tasks:
+        await asyncio.wait(tasks, timeout=SHUTDOWN_SECONDS)
