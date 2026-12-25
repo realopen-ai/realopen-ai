@@ -229,3 +229,23 @@ async def test_many_pictures_are_described_after_the_text(
     assert pictures() == (0 if later else 2) and len(library.rows) > 0
     await asyncio.gather(*rag._improving)
     assert library.error is None and pictures() == 2
+
+
+@pytest.mark.asyncio
+async def test_the_pages_read_are_reported(library):
+    with fitz.open() as pdf:
+        for _ in range(25):
+            pdf.new_page().insert_text((50, 50), "The rent is 950 euros. " * 3)
+        data = pdf.tobytes()
+    seen = []
+    await rag.digest_document(
+        library.session(),
+        file_bytes=data,
+        filename="a.pdf",
+        scope="public",
+        progress=lambda step: seen.append(step.details),
+    )
+    assert [text for text in seen if text.startswith("Reading page")] == [
+        "Reading page 10/25",
+        "Reading page 20/25",
+    ]
