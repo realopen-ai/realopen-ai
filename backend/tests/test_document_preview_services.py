@@ -2,6 +2,7 @@
 
 import asyncio
 import io
+import subprocess
 import sys
 from pathlib import Path
 from xml.etree import ElementTree
@@ -72,3 +73,36 @@ async def test_libreoffice_starts_with_macros_switched_off(tmp_path, monkeypatch
     }
     assert code == 0
     assert values == {"DisableMacrosExecution": "true", "MacroSecurityLevel": "3"}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="uses a shell script")
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stopped", [True, False])
+async def test_a_stopped_or_late_conversion_ends_with_its_helpers(tmp_path, monkeypatch, stopped):
+    """LibreOffice went on after the request was stopped."""
+    pids = tmp_path / "pids"
+    launcher = tmp_path / "soffice"
+    launcher.write_text(
+        f'#!/bin/sh\nsleep 60 &\necho $$ $! > "{pids}.new"\nmv "{pids}.new" "{pids}"\nwait\n'
+    )
+    launcher.chmod(0o700)
+    monkeypatch.setattr(libreoffice, "_find_soffice", lambda: str(launcher))
+
+    def alive(pid):
+        state = subprocess.run(["ps", "-o", "stat=", "-p", pid], capture_output=True, text=True)
+        return state.stdout.strip()[:1] not in ("", "Z")
+
+    task = asyncio.create_task(libreoffice._run_soffice([], timeout=60 if stopped else 2))
+    async with asyncio.timeout(20):
+        while not pids.exists():
+            await asyncio.sleep(0.02)
+        started = pids.read_text().split()
+        assert len(started) == 2 and all(map(alive, started))
+        if stopped:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        else:
+            assert (await task)[0] == -1
+        while any(map(alive, started)):
+            await asyncio.sleep(0.02)
