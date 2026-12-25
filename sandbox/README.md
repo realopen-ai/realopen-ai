@@ -52,4 +52,6 @@ This adds disk space and uses browser RAM only while tests run; it does not chan
 
 ## Safety
 
+Projects can use the internet, but not this computer or its local network: the app, Ollama, a router and other devices cannot be reached from a sandbox. The host runtime sets these rules at every start, and a project cannot change them.
+
 Containers separate coding workloads from the application, but are not a guarantee that arbitrary code is safe. Review generated code, imported skill scripts, and network access. Do not put secrets in workspaces unless the task explicitly requires them.

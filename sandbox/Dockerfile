@@ -6,7 +6,7 @@ ARG INSTALL_BROWSER_TESTS=false
 ENV DEBIAN_FRONTEND=noninteractive PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PATH=/home/ubuntu/.local/bin:/root/.local/bin:/workspace/.venv/bin:$PATH
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    bash ca-certificates curl git jq make ripgrep tree coreutils sqlite3 \
+    bash ca-certificates curl git jq make ripgrep tree coreutils sqlite3 nftables \
     python3 python3-pip python3-venv nodejs npm && \
     pip3 install --break-system-packages --no-cache-dir uv autopep8 && \
     npm install --global bun && \
@@ -18,6 +18,8 @@ RUN if [ "$INSTALL_BROWSER_TESTS" = "true" ]; then \
     chmod -R a+rX /opt/roai-browser /opt/roai-browsers && \
     rm -rf /var/lib/apt/lists/* /root/.npm; \
     fi
+# scripts/sandbox_runtime.py sets the rules; older images get nftables there.
+LABEL ai.realopen.sandbox.firewall=1
 COPY helpers/roai-tree /usr/local/bin/roai-tree
 COPY helpers/roai-read /usr/local/bin/roai-read
 COPY helpers/roai-write /usr/local/bin/roai-write
