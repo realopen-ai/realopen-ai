@@ -26,7 +26,9 @@ async def test_dictation_uses_configured_asr(monkeypatch, pcm):
             received.append("cancel")
 
     def create(spec):
-        assert spec == settings.get_voice_config().asr
+        configured = settings.get_voice_config().asr
+        assert (spec.provider, spec.model) == (configured.provider, configured.model)
+        assert spec.inference_timeout == 300
         return Engine()
 
     monkeypatch.setattr(settings, "VOICE_ENABLED", True)
