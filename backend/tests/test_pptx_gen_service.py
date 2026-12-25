@@ -1643,6 +1643,15 @@ async def test_bullets_that_already_have_a_label_are_not_labelled_again(monkeypa
 
 
 @pytest.mark.asyncio
+async def test_sub_points_are_not_flattened_by_the_redraw(monkeypatch):
+    monkeypatch.setattr(pg.providers, "chat_once", _editor("NONE", "1. One\n2. Two"))
+    nested = "# Systems\n- Pumps: move warmth\n  - Boilers: burn gas"
+    parts = [*_PLAIN_DECK[:2], nested, *_PLAIN_DECK[3:]]
+    result = await pg._vary_plain_deck(parts, "m")
+    assert result[2] == nested and result[1] != parts[1] and result[3] != parts[3]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("table", ["NONE", _COST_TABLE])
 async def test_the_line_above_the_bullets_is_kept(monkeypatch, table):
     monkeypatch.setattr(pg.providers, "chat_once", _editor(table, "1. One\n2. Two"))

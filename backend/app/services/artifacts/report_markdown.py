@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import html
+import math
 import re
 from dataclasses import dataclass, replace
-from typing import Iterator, List, Optional
+from typing import Iterator, List, Optional, Tuple
 
 from markdown_it import MarkdownIt
 from markdown_it.rules_block.table import escapedSplit
 from markdown_it.token import Token
 from markdown_it.tree import SyntaxTreeNode
+
+from app.services.artifacts.report_math import add_formulas, script_text
+from app.services.artifacts.report_notes import NOTE_LINK, add_notes, arrange_notes
 
 _PARSER = MarkdownIt("commonmark").enable(["table", "strikethrough"])
 # Only the description, as in Word: loading an image would send its address, which a
@@ -19,6 +23,8 @@ _PARSER.add_render_rule(
     "image",
     lambda self, tokens, index, options, env: f"<em>{html.escape(tokens[index].content)}</em>",
 )
+add_notes(_PARSER)
+add_formulas(_PARSER)
 
 _TAG_RE = re.compile(r"<!--.*?-->|</?[a-zA-Z][^>]*>", re.DOTALL)
 _BREAK_RE = re.compile(r"<br\s*/?>", re.IGNORECASE)
@@ -176,7 +182,7 @@ def _keep_all_cells(markdown: str) -> str:
 def _tokens(markdown: str) -> List[Token]:
     tokens: List[Token] = []
     used: set = set()
-    for token in _PARSER.parse(_keep_all_cells(markdown)):
+    for token in arrange_notes(_PARSER.parse(_keep_all_cells(markdown))):
         if token.type == "html_block":
             text = html.unescape(_TAG_RE.sub("", _BREAK_RE.sub("\n", token.content))).strip()
             if not text:
@@ -205,12 +211,87 @@ def _tokens(markdown: str) -> List[Token]:
                     first.content = f"{box} {first.content[task.end() :]}"
             token.children = _link_addresses(token.children)
         tokens.append(token)
+    _measure_tables(tokens)
     return tokens
+
+
+# Letters across a page, at the normal size of a table and at the small one.
+_PAGE_LETTERS, _SMALL_LETTERS = 96, 120
+_CELL_PADDING = 3
+# A longer word is cut, so that it does not take the room of the other columns.
+_LONGEST_WORD = 45
+
+
+def _column_shares(columns: List[List[str]]) -> Tuple[List[float], bool]:
+    """How to divide the width of a table, and whether its words need a small size."""
+    needed, numbers = [], []
+    for texts in columns:
+        # The bold letters of the header are wider.
+        words = [
+            (len(word) if row else math.ceil(len(word) * 1.12), word)
+            for row, text in enumerate(texts)
+            for word in re.split(r"[\s/?&-]+", text)
+        ]
+        needed.append(_CELL_PADDING + max(length for length, _ in words))
+        # "1,200,000" on two lines would be read as another amount.
+        numbers.append(
+            _CELL_PADDING
+            + max((length for length, word in words if not re.search(r"[^\W\d_]", word)), default=0)
+        )
+    wide = sum(needed) > _PAGE_LETTERS
+    letters = _SMALL_LETTERS if wide else _PAGE_LETTERS
+    # Cut the longest words only: short ones stay whole beside them.
+    limit = _LONGEST_WORD
+
+    def cut() -> List[int]:
+        return [min(need, max(limit, number)) for need, number in zip(needed, numbers)]
+
+    while limit > 1 and sum(cut()) > letters:
+        limit -= 1
+    needed = cut()
+    wanted = [
+        max(need, min(_LONGEST_WORD, max(map(len, texts)))) for need, texts in zip(needed, columns)
+    ]
+    extra = sum(wanted) - sum(needed)
+    share = max(0.0, min(1.0, (letters - sum(needed)) / extra)) if extra else 0
+    widths = [need + share * (want - need) for need, want in zip(needed, wanted)]
+    return [width / sum(widths) for width in widths], wide
+
+
+def _measure_tables(tokens: List[Token]) -> None:
+    """Note the width of each column. Tables too wide for the page get the class "wide"."""
+    table: Optional[Token] = None
+    columns: List[List[str]] = []
+    heads: List[Token] = []
+    column = 0
+    for token in tokens:
+        if token.type == "table_open":
+            table, columns, heads = token, [], []
+        elif token.type == "tr_open":
+            column = 0
+        elif token.type == "th_open":
+            heads.append(token)
+        elif token.type == "inline" and table:
+            if column == len(columns):
+                columns.append([])
+            columns[column].append(plain_text(token.children or []))
+            column += 1
+        elif token.type == "table_close" and table:
+            shares, wide = _column_shares(columns)
+            table.meta["shares"] = shares
+            if wide:
+                table.attrSet("class", "wide")
+                for head, share in zip(heads, shares):
+                    style = str(head.attrGet("style") or "")
+                    head.attrSet("style", f"{style};width:{share:.1%}".lstrip(";"))
+            table = None
 
 
 def plain_text(children: List[Token]) -> str:
     return "".join(
-        " " if token.type in ("softbreak", "hardbreak") else token.content for token in children
+        " " if token.type in ("softbreak", "hardbreak") else token.content
+        for token in children
+        if not token.meta.get("note")
     ).strip()
 
 
@@ -252,8 +333,21 @@ def inline_segments(node: SyntaxTreeNode, style: Segment = Segment("")) -> Itera
             yield from inline_segments(child, style)
 
 
+def is_note_mark(segment: Segment) -> bool:
+    return (segment.link or "").startswith(NOTE_LINK)
+
+
 def block_text(node: SyntaxTreeNode) -> str:
-    return "".join(segment.text for segment in inline_segments(node)).replace("\n", " ").strip()
+    """The text of a block on one line, without the numbers of its footnotes."""
+    return (
+        "".join(
+            script_text(segment.text, segment.position)
+            for segment in inline_segments(node)
+            if not is_note_mark(segment)
+        )
+        .replace("\n", " ")
+        .strip()
+    )
 
 
 def inline_text(markdown: str, addresses: bool = True) -> str:
@@ -261,7 +355,7 @@ def inline_text(markdown: str, addresses: bool = True) -> str:
     # Names such as __init__ are more likely than bold text written with underscores.
     parts = re.split(r"(`[^`]+`)", markdown)
     parts[::2] = [re.sub(r"(?<!\\)_", r"\\_", part) for part in parts[::2]]
-    tokens = _PARSER.parseInline("".join(parts))
+    tokens = _PARSER.parseInline("".join(parts), {"escaped_underscores": True})
     for token in tokens:
         token.children = _clean_inline(token.children or [])
     text, previous = "", None
@@ -270,7 +364,11 @@ def inline_text(markdown: str, addresses: bool = True) -> str:
             text += f" ({previous})"
         web = addresses and re.match(r"https?:", segment.link or "", re.IGNORECASE)
         previous = segment.link if web else None
-        text += segment.text if segment.code else _UNCLOSED_RE.sub("", segment.text)
+        text += (
+            segment.text
+            if segment.code
+            else script_text(_UNCLOSED_RE.sub("", segment.text), segment.position)
+        )
     if previous:
         text += f" ({previous})"
     return text.replace("\n", " ").strip()
