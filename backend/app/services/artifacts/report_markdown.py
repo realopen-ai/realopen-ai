@@ -12,6 +12,7 @@ from markdown_it.rules_block.table import escapedSplit
 from markdown_it.token import Token
 from markdown_it.tree import SyntaxTreeNode
 
+from app.services.artifacts.report_math import add_formulas, script_text
 from app.services.artifacts.report_notes import NOTE_LINK, add_notes, arrange_notes
 
 _PARSER = MarkdownIt("commonmark").enable(["table", "strikethrough"])
@@ -22,6 +23,7 @@ _PARSER.add_render_rule(
     lambda self, tokens, index, options, env: f"<em>{html.escape(tokens[index].content)}</em>",
 )
 add_notes(_PARSER)
+add_formulas(_PARSER)
 
 _TAG_RE = re.compile(r"<!--.*?-->|</?[a-zA-Z][^>]*>", re.DOTALL)
 _BREAK_RE = re.compile(r"<br\s*/?>", re.IGNORECASE)
@@ -264,7 +266,11 @@ def is_note_mark(segment: Segment) -> bool:
 def block_text(node: SyntaxTreeNode) -> str:
     """The text of a block on one line, without the numbers of its footnotes."""
     return (
-        "".join(segment.text for segment in inline_segments(node) if not is_note_mark(segment))
+        "".join(
+            script_text(segment.text, segment.position)
+            for segment in inline_segments(node)
+            if not is_note_mark(segment)
+        )
         .replace("\n", " ")
         .strip()
     )
@@ -275,7 +281,7 @@ def inline_text(markdown: str, addresses: bool = True) -> str:
     # Names such as __init__ are more likely than bold text written with underscores.
     parts = re.split(r"(`[^`]+`)", markdown)
     parts[::2] = [re.sub(r"(?<!\\)_", r"\\_", part) for part in parts[::2]]
-    tokens = _PARSER.parseInline("".join(parts))
+    tokens = _PARSER.parseInline("".join(parts), {"escaped_underscores": True})
     for token in tokens:
         token.children = _clean_inline(token.children or [])
     text, previous = "", None
@@ -284,7 +290,11 @@ def inline_text(markdown: str, addresses: bool = True) -> str:
             text += f" ({previous})"
         web = addresses and re.match(r"https?:", segment.link or "", re.IGNORECASE)
         previous = segment.link if web else None
-        text += segment.text if segment.code else _UNCLOSED_RE.sub("", segment.text)
+        text += (
+            segment.text
+            if segment.code
+            else script_text(_UNCLOSED_RE.sub("", segment.text), segment.position)
+        )
     if previous:
         text += f" ({previous})"
     return text.replace("\n", " ").strip()

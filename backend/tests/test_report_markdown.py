@@ -8,7 +8,12 @@ from docx import Document
 from docx.oxml.ns import qn
 
 from app.services.artifacts import report_gen
-from app.services.artifacts.report_markdown import block_text, markdown_blocks, markdown_to_html
+from app.services.artifacts.report_markdown import (
+    block_text,
+    inline_text,
+    markdown_blocks,
+    markdown_to_html,
+)
 
 
 def word(tmp_path, body):
@@ -247,3 +252,76 @@ def test_footnotes_in_titles(tmp_path):
     assert [entry[2] for entry in report_gen._extract_toc_entries(page)] == ["Costs"]
     texts = [p.text for p in word(tmp_path, body).paragraphs]
     assert "Costs" in texts and "Costs1" in texts
+
+
+def shown(markdown):
+    """A paragraph as text, with ^{ } and _{ } for raised and lowered parts."""
+    page = markdown_to_html(markdown).strip().removeprefix("<p>").removesuffix("</p>")
+    page = re.sub(r"<sup>(.*?)</sup>", r"^{\1}", page)
+    return html.unescape(re.sub(r"<sub>(.*?)</sub>", r"_{\1}", page))
+
+
+@pytest.mark.parametrize(
+    "markdown, text",
+    [
+        ("$E = mc^2$", "E = mc^{2}"),
+        (r"$\alpha \leq 2\pi r$ and $H_2O$", "α ≤ 2πr and H_{2}O"),
+        (r"\(a_1 * b_2 * c\)", "a_{1} * b_{2} * c"),
+        ("$n$ and the $k$-means of $f(x)$", "n and the k-means of f(x)"),
+        (r"$10^{-6}$, $90^\circ$, $\bar{x}$", "10^{−6}, 90°, x̄"),
+        (r"$F_{net} = \sum_{i=1}^{n} F_i$", "F_{net} = ∑_{i=1}^{n} F_{i}"),
+        (r"$$x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$$", "x = (−b ± √(b^{2} − 4ac))/(2a)"),
+        ("$$\na\n+ b\n= c\n$$", "a + b = c"),
+        (r"\[ \frac{\Delta y}{\Delta t} \to 0 \]", "Δy/Δt → 0"),
+        # The meaning must not change without the fraction bar.
+        (r"$\frac{a}{b}c + 2\frac{a}{b}$", "(a/b)c + 2(a/b)"),
+        (r"$a \div \frac{b}{c}$", "a ÷ (b/c)"),
+        (r"$\sin \frac{a}{b}$", "sin (a/b)"),
+        (r"${\frac{a}{b}}c$", "(a/b)c"),
+        (r"$\sqrt{x}y$", "√(x)y"),
+    ],
+)
+def test_simple_formulas_are_readable(markdown, text):
+    assert shown(markdown) == text
+
+
+@pytest.mark.parametrize(
+    "markdown",
+    [
+        "From $5 and $10 to US$20, or 5$",
+        "$5-$10, $5, or US$",
+        "cheap ($) to dear ($$$)",
+        "($$) and ($$$)",
+        "$20 (price=low) in US$",
+        "$HOME/$USER with $PATH=$HOME",
+        "$total = $price * $qty",
+        "$user_name$ and $x_max$",
+        "$5_000 and $6_000",
+        # Too complex for one line of text.
+        r"$\begin{pmatrix} a & b \\ c & d \end{pmatrix}$",
+        r"$1\frac{1}{2}$",
+        r"$\sqrt{x}^2$",
+        r"$\mathcal{L}_{a} * x * y_{b}$",
+    ],
+)
+def test_prices_and_complex_formulas_stay_as_typed(markdown):
+    assert shown(markdown) == markdown
+
+
+def test_formulas_leave_code_and_escaped_brackets_alone():
+    assert shown("`$x^2$`") == "<code>$x^2$</code>"
+    assert markdown_to_html("```\n$$\nx^2\n$$\n```").count("$$") == 2
+    assert shown(r"\[1\] Source \(see below\) \$5 and \$6") == "[1] Source (see below) $5 and $6"
+
+
+def test_formulas_in_word_titles_and_slides(tmp_path):
+    doc = word(tmp_path, "## Area $r^2$\n\nWater is $H_2O$.\n\n| A |\n|---|\n| $x^2$ |")
+    paragraph = next(p for p in doc.paragraphs if p.text == "Water is H2O.")
+    assert [run.text for run in paragraph.runs if run.font.subscript] == ["2"]
+    assert [p.text for p in doc.paragraphs].count("Area r²") == 2
+    assert doc.tables[0].cell(1, 0).text == "x2"
+    entries = report_gen._extract_toc_entries(markdown_to_html("## Area $r^2$"))
+    assert entries[0][2] == "Area r²"
+    assert inline_text("$x_1 + e^{-kt}$ costs $5, the 1<sup>st</sup> m<sup>2</sup>") == (
+        "x₁ + e^(−kt) costs $5, the 1st m²"
+    )

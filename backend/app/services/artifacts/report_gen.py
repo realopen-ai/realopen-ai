@@ -80,6 +80,7 @@ from app.services.artifacts.report_markdown import (
     markdown_blocks,
     markdown_to_html,
 )
+from app.services.artifacts.report_math import script_text
 from app.services.artifacts.report_notes import NOTE_LINK, without_note_marks
 from app.prompts import get_prompt, format_prompt
 from app.services.agent_runtime import settings as agent_settings
@@ -799,6 +800,7 @@ def _markdown_to_html(md: str) -> str:
 
 
 _H2_H3_RE = re.compile(r"<(h2|h3)\b([^>]*)>(.*?)</\1>", re.IGNORECASE | re.DOTALL)
+_SCRIPT_RE = re.compile(r"<(su[bp])>([^<]*)</\1>")
 _NOTE_MARK_RE = re.compile(rf'<sup><a href="{NOTE_LINK}\d+">[\d, ]+</a></sup>')
 
 
@@ -815,6 +817,7 @@ def _extract_toc_entries(body_html: str) -> list[tuple[str, str, str]]:
         if not id_match:
             continue
         inner = _NOTE_MARK_RE.sub("", m.group(3))
+        inner = _SCRIPT_RE.sub(lambda script: script_text(script[2], script[1]), inner)
         text = _html.unescape(re.sub(r"<[^>]+>", "", inner)).strip()
         if text:
             entries.append((level, id_match.group(1), text))
