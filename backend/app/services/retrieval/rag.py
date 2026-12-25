@@ -1364,7 +1364,17 @@ async def digest_document(
         # Keep this import lazy to avoid a circular module initialization.
         from app.services.documents.extraction import extract, save_snapshot
 
-        extraction, snapshot = await extract(file_bytes, filename)
+        extraction, snapshot = await extract(
+            file_bytes,
+            filename,
+            progress=lambda count: progress(
+                DigestProgress(
+                    stage="extracting_text",
+                    percent=10,
+                    details=f"Reading scanned page {count}",
+                )
+            ),
+        )
         try:
             await asyncio.to_thread(
                 save_snapshot, get_document_dir(doc_id) / "extraction.json", snapshot
