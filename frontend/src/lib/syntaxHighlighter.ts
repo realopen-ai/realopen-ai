@@ -1,5 +1,4 @@
-import { common, createStarryNight } from "@wooorm/starry-night";
-import tsx from "@wooorm/starry-night/source.tsx";
+import type { createHighlighter } from "./syntaxGrammars.ts";
 
 export const MAX_HIGHLIGHT_BYTES = 200_000;
 
@@ -17,24 +16,21 @@ export interface HighlightResult {
   children: HighlightNode[];
 }
 
-let starryNightPromise: ReturnType<typeof createStarryNight> | undefined;
+let starryNightPromise: ReturnType<typeof createHighlighter> | undefined;
 const cache = new Map<string, HighlightResult | null>();
 const MAX_CACHE_ENTRIES = 100;
 
+async function loadHighlighter() {
+  // The grammars are a third of the app: load them when code is first shown.
+  const { createHighlighter } = await import("./syntaxGrammars.ts");
+  return createHighlighter();
+}
+
 function highlighter() {
-  starryNightPromise ??= createStarryNight([
-    ...common.map((grammar) =>
-      grammar.scopeName === "text.html.basic"
-        ? { ...grammar, extensions: [...grammar.extensions, ".html"] }
-        : grammar,
-    ),
-    {
-      // TSX also parses JavaScript JSX; the common JS grammar only colors JS.
-      ...tsx,
-      extensions: [...tsx.extensions, ".jsx"],
-      names: [...tsx.names, "jsx", "javascriptreact"],
-    },
-  ]);
+  starryNightPromise ??= loadHighlighter().catch((error) => {
+    starryNightPromise = undefined; // try again with the next code
+    throw error;
+  });
   return starryNightPromise;
 }
 
