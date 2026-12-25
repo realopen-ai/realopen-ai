@@ -26,7 +26,9 @@ async def test_dictation_uses_configured_asr(monkeypatch, pcm):
             received.append("cancel")
 
     def create(spec):
-        assert spec == settings.get_voice_config().asr
+        configured = settings.get_voice_config().asr
+        assert (spec.provider, spec.model) == (configured.provider, configured.model)
+        assert spec.inference_timeout == 300
         return Engine()
 
     monkeypatch.setattr(settings, "VOICE_ENABLED", True)
@@ -91,3 +93,33 @@ async def test_dictation_asr_error_cleans_up(monkeypatch):
         response = await client.post("/api/voice/transcribe", content=b"\0\0")
     assert response.status_code == 502
     assert cleaned == [True]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "query,expected",
+    [("", "English"), ("?language=ar", "Arabic"), ("?language=auto", None), ("?language=xx", "English")],
+)
+async def test_dictation_in_the_language_of_the_user(monkeypatch, query, expected):
+    heard = []
+
+    class Engine:
+        async def start_stream(self): ...
+        async def feed_audio(self, pcm): ...
+        async def finish_stream(self):
+            return "text"
+
+        async def cancel(self): ...
+
+    monkeypatch.setattr(settings, "VOICE_ENABLED", True)
+    monkeypatch.setattr(
+        asr, "create_asr_engine", lambda spec: heard.append(spec.language) or Engine()
+    )
+    app = FastAPI()
+    app.include_router(voice.router, prefix="/api")
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(f"/api/voice/transcribe{query}", content=b"\0\0")
+    assert response.status_code == 200
+    assert heard == [expected]

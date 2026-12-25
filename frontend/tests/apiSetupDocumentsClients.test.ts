@@ -392,7 +392,8 @@ test("uploadDocumentStream() posts multipart and replays digestion progress", as
 });
 
 test("uploadDocumentStream() reports digest errors, HTTP failures, and dead streams", async () => {
-  let scenario: "digest-error" | "http" | "dead-stream" | "transport" =
+  let scenario:
+    "digest-error" | "http" | "refused" | "dead-stream" | "transport" =
     "digest-error";
   const mock = installFetch(() => {
     switch (scenario) {
@@ -406,6 +407,11 @@ test("uploadDocumentStream() reports digest errors, HTTP failures, and dead stre
         ]);
       case "http":
         return new Response("too large", { status: 413 });
+      case "refused":
+        return Response.json(
+          { detail: "This file is empty." },
+          { status: 422 },
+        );
       case "dead-stream":
         return sseResponse([
           sseData({
@@ -434,7 +440,16 @@ test("uploadDocumentStream() reports digest errors, HTTP failures, and dead stre
       scope: "public",
       onError: (e) => errors.push(e),
     });
-    assert.match(errors[0], /Upload failed \(HTTP 413\): too large/);
+    // The interface has its own text for a status, but not for raw content.
+    assert.deepEqual(errors, ["HTTP 413"]);
+
+    scenario = "refused";
+    errors.length = 0;
+    await documentsClient.uploadDocumentStream(file(), {
+      scope: "public",
+      onError: (e) => errors.push(e),
+    });
+    assert.deepEqual(errors, ["This file is empty."]);
 
     scenario = "dead-stream";
     errors.length = 0;

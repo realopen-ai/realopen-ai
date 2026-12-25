@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 import { translations, type Language } from "@/i18n";
+import type { SpeechLanguage } from "@/lib/speechLanguages";
 
 export type { Language } from "@/i18n";
 export type { TranslationKey } from "@/i18n";
@@ -18,6 +19,8 @@ interface SettingsState {
   contrast: Contrast;
   accentColor: AccentColor;
   language: Language;
+  /** Language the user speaks, for speech recognition. */
+  speechLanguage: SpeechLanguage;
   fontSize: FontSize;
 
   // Notifications
@@ -31,6 +34,7 @@ interface SettingsState {
   setContrast: (v: Contrast) => void;
   setAccentColor: (v: AccentColor) => void;
   setLanguage: (v: Language) => void;
+  setSpeechLanguage: (v: SpeechLanguage) => void;
   setFontSize: (v: FontSize) => void;
   setNotifyDeepSearch: (v: boolean) => void;
   setCompletionSound: (v: boolean) => void;
@@ -121,6 +125,7 @@ export const useSettingsStore = create<SettingsState>()(
       contrast: "medium",
       accentColor: "gray",
       language: "en",
+      speechLanguage: "app",
       fontSize: "14px" as FontSize,
       notifyDeepSearch: true,
       completionSound: true,
@@ -131,6 +136,7 @@ export const useSettingsStore = create<SettingsState>()(
       setContrast: (v) => set({ contrast: v }),
       setAccentColor: (v) => set({ accentColor: v }),
       setLanguage: (v) => set({ language: v }),
+      setSpeechLanguage: (v) => set({ speechLanguage: v }),
       setFontSize: (v) => set({ fontSize: v }),
       setNotifyDeepSearch: (v) => set({ notifyDeepSearch: v }),
       setCompletionSound: (v) => set({ completionSound: v }),
@@ -144,6 +150,13 @@ export const useSettingsStore = create<SettingsState>()(
     },
   ),
 );
+
+/** Language code sent with speech, or "auto" to let the model detect it. */
+export function spokenLanguage(
+  choice: SpeechLanguage = useSettingsStore.getState().speechLanguage,
+): string {
+  return choice === "app" ? useSettingsStore.getState().language : choice;
+}
 
 // ─── Helper hooks ───────────────────────────────────────────────
 

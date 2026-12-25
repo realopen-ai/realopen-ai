@@ -8,7 +8,7 @@ from pptx.util import Inches
 
 from app.prompts import get_prompt
 from app.services.artifacts import pptx_gen, pptx_render
-from app.services.artifacts.pptx_slides import _parse_slides
+from app.services.artifacts.pptx_slides import _parse_slides, point_level
 
 COVER = "# Deck\nA short subtitle\n---\n"
 
@@ -295,3 +295,141 @@ def test_arabic_text_is_measured_wide_enough():
     for text, width in (("سنة", 1.62), ("شبكة الكهرباء", 6.08)):
         assert width <= pptx_render._text_width(text, 72) <= 1.6 * width
     assert pptx_render._text_width("سَنَة", 72) == pptx_render._text_width("سنة", 72)
+
+
+def test_sub_points_keep_their_level():
+    slide, tabs, columns = _parse_slides(
+        "# A\n- One\n  - Two\n    - Three\n      - Four\n  - Five\n- Six\n---\n"
+        "# B\n1. One\n\t- Two\n   - Three\n2. Four\n   more\n---\n"
+        "# C\n### Left\n  - a\n    - b\n### Right\n- c"
+    )
+    assert slide.bullets == ["One", "Two", "Three", "Four", "Five", "Six"]
+    assert [point_level(text) for text in slide.bullets] == [0, 1, 2, 2, 1, 0]
+    assert [point_level(text) for text in tabs.bullets] == [0, 1, 1, 0, 1]
+    assert [[point_level(text) for text in texts] for _, texts in columns.columns] == [[0, 1], [0]]
+
+
+NESTED = "- Cost: rent\n  - Office\n  - **42%** energy\n- Time: none\n  - No commute"
+
+
+@pytest.mark.parametrize("theme", list(pptx_gen.BUILTIN_THEMES))
+@pytest.mark.parametrize(
+    "body",
+    [
+        NESTED,
+        f"An intro line\n{NESTED}\n- Third\n- Fourth",
+        f"### Left\n{NESTED}\n### Right\n- b1",
+        f"{NESTED}\n| H1 | H2 |\n|---|---|\n| c1 | c2 |",
+    ],
+)
+def test_sub_points_are_drawn_below_their_point(tmp_path, theme, body):
+    for title in ("The title", "Key takeaways"):
+        deck = draw(tmp_path, f"{COVER}# Other\n- z\n---\n# {title}\n{body}", theme)
+        found = {
+            paragraph.text: paragraph
+            for shape in deck.slides[2].shapes
+            if shape.has_text_frame
+            for paragraph in shape.text_frame.paragraphs
+        }
+        main, sub = found["Cost: rent"], found["Office"]
+        assert (main.level, sub.level, found["42% energy"].level) == (0, 1, 1)
+        assert int(sub._p.pPr.get("marL")) > int(main._p.pPr.get("marL"))
+        assert sub.runs[0].font.size < main.runs[0].font.size
+
+
+def test_many_sub_points_fit_the_slide():
+    points = _parse_slides("# A\n" + f"- Main\n{'  - ' + 'long words ' * 8}\n" * 9)[0].bullets
+    sizes = (26, 20, 16, 12, 10)
+    size = pptx_render._fit(points, 11.2, 4.6, sizes, gap=0.75)
+    assert pptx_render._text_height(points, size, 11.2, gap=0.75) <= 4.6
+    # The indent leaves less room for the text.
+    assert pptx_render._point_width(points[1], size, 11.2) < 11.2
+
+
+def test_long_lists_and_tables_continue_beside_themselves(tmp_path):
+    items = "".join(f"- Item number {n}\n  - Detail\n" for n in range(12))
+    rows = "".join(f"| Row {n} | {n} |\n" for n in range(30))
+    deck = draw(
+        tmp_path, f"{COVER}# List\n{items}---\n# Table\n| Name | Value |\n|---|---|\n{rows}"
+    )
+    boxes = [
+        shape for shape in deck.slides[1].shapes if "Item number" in shape.text_frame.text
+    ]
+    assert len(boxes) == 2 and boxes[0].left + boxes[0].width <= boxes[1].left
+    lines = [p.text for box in boxes for p in box.text_frame.paragraphs]
+    assert lines[::2] == [f"Item number {n}" for n in range(12)]
+    # A sub-point is never the first line of a column.
+    assert boxes[1].text_frame.paragraphs[0].level == 0
+
+    tables = [shape for shape in deck.slides[2].shapes if shape.has_table]
+    cells = [[row.cells[0].text for row in shape.table.rows] for shape in tables]
+    assert [column[0] for column in cells] == ["Name", "Name"]
+    assert [*cells[0][1:], *cells[1][1:]] == [f"Row {n}" for n in range(30)]
+    for shape in tables:
+        assert shape.top + sum(row.height for row in shape.table.rows) <= Inches(6.95)
+
+
+def test_footnotes_are_raised_and_shown_on_their_slide(tmp_path):
+    markdown = (
+        f"{COVER}# Costs\n- Seats cost 5 euros[^1][^b]\n- Second `[^1]`\n\n"
+        "[^1]: Company reports.\n[^b]: Our **own**\n    estimate.\n---\n"
+        "# Growth\n- Up[^late]\n- Not a note[^9]\n---\n# Thank you\n\n[^late]: Written last.\n"
+    )
+    _, costs, growth, end = _parse_slides(markdown)
+    assert costs.bullets == ["Seats cost 5 euros¹, ²", "Second [^1]"]
+    assert costs.footnotes == ["¹ Company reports.", "² Our own estimate."]
+    assert growth.bullets == ["Up³", "Not a note[^9]"]
+    assert growth.footnotes == ["³ Written last."]
+    assert not end.has_content and not end.footnotes
+
+    deck = draw(tmp_path, markdown)
+    assert "¹ Company reports.   ² Our own estimate." in texts(deck.slides[1])
+    assert "³ Written last." in texts(deck.slides[2])
+
+
+def test_footnotes_without_a_slide_of_their_own_stay_visible(tmp_path):
+    sources = _parse_slides("# A\n- Up[^1]\n---\n# Sources\n[^1]: Reports\n[^2]: Unused")
+    assert sources[0].footnotes == [] and sources[1].bullets == ["[1] Reports", "[2] Unused"]
+    (alone,) = _parse_slides("# A\n- Up\n\n[^1]: Nothing points here")
+    assert alone.footnotes == ["¹ Nothing points here"]
+    # Too long for the small line: whole in the speaker notes.
+    long = "many words " * 60
+    deck = draw(tmp_path, f"{COVER}# A\n- Up[^1]\n\n> Say this\n\n[^1]: {long}")
+    notes = deck.slides[1].notes_slide.notes_text_frame.text
+    assert notes.startswith("Say this") and long.strip() in notes
+    assert "…" in texts(deck.slides[1])
+
+
+@pytest.mark.parametrize("formula", ["$$x_i = 100$$", "$$\nx_i\n= 100\n$$", "\\[\nx_i = 100\n\\]"])
+def test_formulas_on_their_own_lines_are_text(formula):
+    (slide,) = _parse_slides(f"# A\n- One\n\n{formula}\n\n- Two")
+    assert slide.bullets == ["One", "xᵢ = 100", "Two"]
+    (code,) = _parse_slides(f"# A\n```\n{formula}\n[^1]: x\n```")
+    assert code.code == [f"{formula}\n[^1]: x"]
+
+
+def test_lists_and_tables_too_long_for_a_slide_go_on_to_the_next(tmp_path):
+    items = "".join(f"- Point number {n} with some words\n" for n in range(41))
+    rows = "".join(f"| Row {n} | {n} |\n" for n in range(41))
+    deck = draw(
+        tmp_path,
+        f"{COVER}# List\nIntro.\n{items}\n> Say this\n---\n"
+        f"# Table\n| Name | Value |\n|---|---|\n{rows}",
+    )
+    slides = list(deck.slides)
+    assert [texts(slide).split("\n")[0] for slide in slides[1:]] == ["List"] * 2 + ["Table"] * 2
+    shown = "\n".join(texts(slide) for slide in slides).split("\n")
+    assert [line for line in shown if line.startswith("Point")] == [
+        f"Point number {n} with some words" for n in range(41)
+    ]
+    assert [line for line in shown if line.startswith("Row")] == [f"Row {n}" for n in range(41)]
+    assert [slide.has_notes_slide for slide in slides[1:3]] == [True, False]
+    for slide in slides[3:]:
+        for table in (shape for shape in slide.shapes if shape.has_table):
+            assert table.table.cell(0, 0).text == "Name"
+            assert table.top + sum(row.height for row in table.table.rows) <= Inches(6.6)
+
+
+def test_a_list_that_fits_stays_on_one_slide(tmp_path):
+    items = "".join(f"- Point {n}\n" for n in range(24))
+    assert len(draw(tmp_path, f"{COVER}# List\n{items}").slides) == 2

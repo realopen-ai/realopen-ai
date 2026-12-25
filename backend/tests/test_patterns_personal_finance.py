@@ -442,12 +442,12 @@ class TestNetWorthCoercion:
             {
                 "assets": [
                     {"category": "Cash", "value": 100},  # no item → skipped
-                    {"item": "Wallet", "value": None},  # value → 0
+                    {"item": "Wallet", "value": None},  # stays blank
                     {"item": "  ", "value": 5},  # blank item → skipped
                 ]
             }
         )
-        assert p["assets"] == [("Other", "Wallet", 0.0)]
+        assert p["assets"] == [("Other", "Wallet", None)]
 
     def test_one_side_only_is_valid(self):
         p = ep.coerce_net_worth_params({"assets": [{"item": "Cash", "value": 5}]})

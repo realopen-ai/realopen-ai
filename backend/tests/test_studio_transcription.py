@@ -4,12 +4,14 @@ import asyncio
 import io
 import shutil
 import subprocess
+import wave
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 from fastapi import FastAPI, UploadFile
 import httpx
+import numpy as np
 import pytest
 
 from app.api import transcription as api
@@ -88,6 +90,9 @@ class Engine:
         self.chunks = []
         self.cancelled = 0
 
+    def set_language(self, language):
+        self.language = language
+
     async def start_stream(self):
         pass
 
@@ -119,7 +124,8 @@ async def test_bounded_chunks_offsets_cleanup_and_editable_exports(environment, 
         (30, 60),
         (60, 61),
     ]
-    assert len(record["text"].splitlines()) == 3 and all(lock.released for lock in environment[1])
+    assert record["text"] == " ".join(chunk["text"] for chunk in record["chunks"])
+    assert all(lock.released for lock in environment[1])
     assert not (service.folder(job["id"]) / "source").exists()
     assert not (service.folder(job["id"]) / "audio.pcm").exists()
     assert not list(media_converter.root().iterdir())
@@ -730,3 +736,153 @@ async def test_unsupported_alignment_language_rejected_before_copying_media(
             alignment_language="Arabic",
         )
     upload.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_long_audio_is_cut_in_pauses_and_none_is_lost(environment, monkeypatch, tmp_path):
+    rate = 16000
+    time = np.arange(70 * rate) / rate
+    speech = (8000 * np.sin(2 * np.pi * 220 * time)).astype("<i2")
+    for pause in (12, 24, 47):
+        speech[int(pause * rate) : int((pause + 0.5) * rate)] = 0
+    path = tmp_path / "speech.wav"
+    with wave.open(str(path), "wb") as target:
+        target.setparams((1, 2, rate, 0, "NONE", ""))
+        target.writeframes(speech.tobytes())
+    engine = Engine()
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: engine)
+    job = await submit(path.read_bytes())
+    await service._tasks[job["id"]]
+    record = service.read(job["id"])
+    assert record["state"] == "completed"
+    assert b"".join(engine.chunks) == speech.tobytes()
+    starts = [chunk["start"] for chunk in record["chunks"]]
+    assert starts[0] == 0 and 24 <= starts[1] <= 24.5 and 47 <= starts[2] <= 47.5
+    assert len(starts) == 3
+
+
+def test_only_finished_sentences_end_a_line():
+    assert service.joined("", "One") == "One"
+    assert service.joined("One", "") == "One"
+    assert service.joined("We met the", "farmers.") == "We met the farmers."
+    assert service.joined("We left.", "Then it rained") == "We left.\nThen it rained"
+    assert service.joined("هل وصلت؟", "نعم") == "هل وصلت؟\nنعم"
+    assert service.joined("cue", "cue", lines=True) == "cue\ncue"
+
+
+class Flaky(Engine):
+    """Fails the second piece ``failures`` times."""
+
+    def __init__(self, failures):
+        super().__init__()
+        self.failures = failures
+
+    async def finish_stream(self):
+        if len(self.chunks) >= 2 and self.failures:
+            self.failures -= 1
+            raise service.AsrError("runtime restarting")
+        return f"Part {len(self.chunks)}."
+
+
+@pytest.mark.asyncio
+async def test_a_piece_that_fails_is_tried_again(environment, wav, monkeypatch):
+    engine = Flaky(failures=2)
+    monkeypatch.setattr(service, "RETRY_DELAYS", (0, 0, 0))
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: engine)
+    job = await submit(wav)
+    await service._tasks[job["id"]]
+    record = service.read(job["id"])
+    assert record["state"] == "completed"
+    # The same audio was sent again, and no piece is missing or repeated.
+    assert engine.chunks[1] == engine.chunks[2] == engine.chunks[3]
+    assert [(c["start"], c["end"]) for c in record["chunks"]] == [(0, 30), (30, 60), (60, 61)]
+    assert all(lock.released for lock in environment[1])
+
+
+@pytest.mark.asyncio
+async def test_a_lasting_failure_ends_and_keeps_the_text_so_far(environment, wav, monkeypatch):
+    engine = Flaky(failures=99)
+    monkeypatch.setattr(service, "RETRY_DELAYS", (0, 0, 0))
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: engine)
+    job = await submit(wav)
+    await service._tasks[job["id"]]
+    record = service.read(job["id"])
+    assert (record["state"], record["text"]) == ("failed", "Part 1.")
+    assert len(engine.chunks) == 1 + 4
+
+
+@pytest.mark.asyncio
+async def test_cancelling_does_not_wait_for_the_next_try(environment, wav, monkeypatch):
+    monkeypatch.setattr(service, "RETRY_DELAYS", (60,))
+    engine = Flaky(failures=99)
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: engine)
+    job = await submit(wav)
+    while len(engine.chunks) < 2:
+        await asyncio.sleep(0.01)
+    service.cancel(job["id"])
+    await asyncio.wait_for(service._tasks[job["id"]], timeout=5)
+    assert service.read(job["id"])["state"] == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_cancelling_during_a_piece_that_fails_still_cancels(environment, wav, monkeypatch):
+    started = asyncio.Event()
+
+    class Busy(Engine):
+        async def finish_stream(self):
+            started.set()
+            await asyncio.sleep(0.5)
+            raise service.AsrError("runtime stopped")
+
+    engine = Busy()
+    monkeypatch.setattr(service, "RETRY_DELAYS", (0, 0, 0))
+    monkeypatch.setattr(service, "create_asr_engine", lambda spec: engine)
+    job = await submit(wav)
+    await started.wait()
+    service.cancel(job["id"])
+    await asyncio.wait_for(service._tasks[job["id"]], timeout=5)
+    assert service.read(job["id"])["state"] == "cancelled"
+    assert len(engine.chunks) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("chosen,expected", [("fr", "French"), ("auto", None), (None, "")])
+async def test_a_recording_is_read_in_the_chosen_language(
+    environment, wav, monkeypatch, chosen, expected
+):
+    specs = []
+    monkeypatch.setattr(
+        service, "create_asr_engine", lambda spec: specs.append(spec.language) or Engine()
+    )
+    job = await service.create(
+        upload=UploadFile(io.BytesIO(wav), filename="voice.wav"), language=chosen
+    )
+    await service._tasks[job["id"]]
+    assert specs == [expected]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sent,expected", [("Arabic", "Arabic"), ("", None)])
+async def test_the_host_service_uses_the_language_it_is_sent(environment, sent, expected):
+    import ast
+    from pathlib import Path
+    from fastapi import HTTPException
+
+    code = ast.parse((Path(__file__).parents[2] / "scripts/host-runtime-server.py").read_text())
+    node = next(value for value in code.body if getattr(value, "name", "") == "transcribe")
+    node.decorator_list = []
+    engine = Engine()
+    names = {
+        "asyncio": asyncio,
+        "HTTPException": HTTPException,
+        "Request": object,
+        "asr": engine,
+        "asr_lock": asyncio.Lock(),
+    }
+    exec(compile(ast.Module(body=[node], type_ignores=[]), "native-asr", "exec"), names)
+
+    async def stream():
+        yield b"\x00\x00"
+
+    await names["transcribe"](SimpleNamespace(stream=stream), language=sent)
+    assert engine.language == expected

@@ -19,7 +19,9 @@ import { Button } from "@/components/ui/button";
 import { confirmDialog } from "@/lib/appDialogs";
 import { transcriptDraft, unsavedTranscripts } from "@/lib/unsavedWork";
 import { jobText } from "@/lib/jobText";
-import { useT } from "@/store/settingsStore";
+import { SpeechLanguageSelect } from "@/components/ui/SpeechLanguageSelect";
+import { speechLanguageName, type SpeechLanguage } from "@/lib/speechLanguages";
+import { spokenLanguage, useSettingsStore, useT } from "@/store/settingsStore";
 
 /** The text of a transcript, with the changes left without saving. */
 const shownText = (detail: Transcript) =>
@@ -40,13 +42,21 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
     "aligned",
   );
   const [alignmentLanguage, setAlignmentLanguage] = useState("");
+  // A recording can be in another language than the user's own speech.
+  const [language, setLanguage] = useState<SpeechLanguage>(
+    () => useSettingsStore.getState().speechLanguage,
+  );
   const [installStatus, setInstallStatus] = useState("");
   const installation = useRef<AbortController | null>(null);
   useEffect(() => () => installation.current?.abort(), []);
   useEffect(() => {
-    const language = config?.asr?.language;
-    if (language && config?.alignment?.languages.includes(language))
-      setAlignmentLanguage((current) => current || language);
+    const supported = config?.alignment?.languages;
+    if (!supported?.length || alignmentLanguage) return;
+    const code = spokenLanguage();
+    const name = code === "auto" ? "" : speechLanguageName(code, "en");
+    if (supported.includes(name)) setAlignmentLanguage(name);
+    // Aligning in another language would also transcribe in that language.
+    else setTimingMethod("estimated");
   }, [config]);
   const [subtitleDirty, setSubtitleDirty] = useState(false);
   const [error, setError] = useState("");
@@ -187,7 +197,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
         timing_method: "aligned" as const,
         alignment_language: alignmentLanguage,
       }
-    : {};
+    : { language: spokenLanguage(language) };
   const media = preview || chosenAudio?.audio_url || chosenVideo?.media_url;
   return (
     <div className="h-full overflow-y-auto">
@@ -327,6 +337,17 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                   </span>
                 </span>
               </label>
+              {!alignmentRequired && (
+                <label className="block space-y-1 text-xs">
+                  <span>{t("speechLanguage.label")}</span>
+                  <SpeechLanguageSelect
+                    value={language}
+                    onValueChange={setLanguage}
+                    disabled={busy}
+                    className="w-full rounded-lg border border-border bg-background p-2"
+                  />
+                </label>
+              )}
               {withSubtitles && (
                 <div className="space-y-3 rounded-lg border border-border p-3 text-xs">
                   <label className="block space-y-1">

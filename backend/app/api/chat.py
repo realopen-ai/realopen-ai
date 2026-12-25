@@ -50,7 +50,7 @@ from app.services.chat.command_sources import (
     saved_selection_blocks,
     selection_blocks,
 )
-from app.services.documents.file_check import UnreadableFile
+from app.services.documents.file_check import UnreadableFile, check_image
 from app.services.safe_paths import confined_path
 from app.services.documents.previews import render_document_thumbnail
 from app.services.inference import model_prefs
@@ -841,9 +841,15 @@ async def _chat_stream(
 
             _log("   ❌ generate() exception: %s\n%s", e, traceback.format_exc())
             logger.exception("Response generation failed")
-            builder.on_error("Response generation failed. Check server logs.")
+            # A file that cannot be used is not a problem with the model.
+            error = (
+                e.detail
+                if temporary and isinstance(e, HTTPException)
+                else "Response generation failed. Check server logs."
+            )
+            builder.on_error(error)
             completion_status = "error"
-            yield f"data: {json.dumps({'event': 'error', 'error': 'Response generation failed. Check server logs.'})}\n\n"
+            yield f"data: {json.dumps({'event': 'error', 'error': error})}\n\n"
 
         response_duration = round(time.monotonic() - request_start, 3)
         builder.generation_duration = response_duration
@@ -1076,6 +1082,10 @@ async def chat_stream_multipart(
     image_buffers = []
     for img_file in images:
         content = await img_file.read()
+        try:
+            await asyncio.to_thread(check_image, content)
+        except UnreadableFile as error:
+            raise HTTPException(422, str(error)) from error
         b64 = base64.b64encode(content).decode("utf-8")
         image_b64_list.append(b64)
         image_buffers.append((img_file.filename, content))

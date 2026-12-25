@@ -722,6 +722,14 @@ FORMULA_TEXTS: Dict[str, Pair] = {
     "<>Completed": ("<>Terminé", "<>مكتمل"),
     " active / ": (" actif(s) / ", " نشطة / "),
     " cancelled": (" résilié(s)", " ملغاة"),
+    "This payment does not cover the interest: the loan is never repaid.": (
+        "Cette mensualité ne couvre pas les intérêts : le prêt n’est jamais remboursé.",
+        "هذا القسط لا يغطي الفوائد: لن يُسدَّد القرض أبدًا.",
+    ),
+    "This payment does not repay the loan within the term.": (
+        "Cette mensualité ne rembourse pas le prêt sur la durée prévue.",
+        "هذا القسط لا يسدد القرض خلال المدة المحددة.",
+    ),
     "no renewal dates": ("aucune date", "لا توجد تواريخ"),
     "Not reached": ("Non atteint", "لم يتحقق"),
     " of ": (" sur ", " من "),

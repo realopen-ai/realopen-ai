@@ -255,7 +255,12 @@ from app.services.artifacts.excel_formulas import (
 )
 from app.services.artifacts.excel_labels import KEYWORDS as TRANSLATED_KEYWORDS
 from app.services.artifacts.excel_labels import TRANSLATED_PATTERNS
-from app.services.artifacts.excel_left_out import left_out, left_out_warning
+from app.services.artifacts.excel_left_out import (
+    add_unread,
+    left_out,
+    left_out_warning,
+    unread_note,
+)
 from app.services.artifacts.excel_recalc import calculate, is_error, start_bars_at_zero
 from app.services.artifacts.excel_translate import (
     is_arabic,
@@ -3980,7 +3985,9 @@ async def _try_pattern_spec(
         return None
 
     # Drafted starter items are not the user's, so only the request's count.
-    if notes is not None and (missing := left_out(params, spec)):
+    written_in = language if pattern in TRANSLATED_PATTERNS else "en"
+    missing, unread = add_unread(params, left_out(params, spec), pattern, written_in)
+    if notes is not None and missing:
         _log("pattern %r left out %d items", pattern, len(missing))
         notes.append(left_out_warning(missing))
 
@@ -3990,6 +3997,9 @@ async def _try_pattern_spec(
         language,
         build_params,
     )
+    if unread:
+        first = normalized["sheets"][0]
+        first["notes"] = f"{unread_note(unread, written_in)} {first.get('notes') or ''}".strip()
     _log(
         "pattern %r applied: deterministic template spec, %d sheets",
         pattern,

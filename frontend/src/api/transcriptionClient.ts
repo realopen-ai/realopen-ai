@@ -18,6 +18,7 @@ export interface TranscriptionConfig {
 export interface SubtitleOptions {
   timing_method?: "estimated" | "aligned";
   alignment_language?: string;
+  language?: string;
 }
 export interface Transcript {
   subtitles?: boolean;
@@ -179,6 +180,7 @@ export const transcriptionClient = {
       query.set("timing_method", options.timing_method);
     if (options.alignment_language)
       query.set("alignment_language", options.alignment_language);
+    if (options.language) query.set("language", options.language);
     return parseTranscript(
       await (
         await request(`/upload?${query.toString()}`, {

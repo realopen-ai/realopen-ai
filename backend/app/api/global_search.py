@@ -4,17 +4,18 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import or_, select
+from sqlalchemy import case, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Artifact, Conversation, Document, Notebook, Project, StudyNote
 from app.db.session import get_db
-from app.services.chat.session_search import search_past_messages
+from app.services.chat.session_search import excerpt, search_past_messages
 
 router = APIRouter(tags=["search"])
 SearchKind = Literal["chats", "projects", "documents", "artifacts", "notes"]
 ALL_LIMIT = 6
 CATEGORY_LIMIT = 20
+SNIPPET_SIZE = 240
 
 
 async def search_items(db, model, title, query, limit, *conditions):
@@ -80,6 +81,30 @@ async def search_documents(db, query, limit):
     return [{"id": str(ident), "title": filename} for ident, filename in rows]
 
 
+async def search_notes(db, query, limit):
+    in_text = StudyNote.content.icontains(query, autoescape=True)
+    in_title = StudyNote.title.icontains(query, autoescape=True)
+    rows = await db.execute(
+        select(StudyNote.id, StudyNote.title, case((in_text, StudyNote.content)))
+        .where(or_(in_title, in_text))
+        .order_by(
+            StudyNote.title.istartswith(query, autoescape=True).desc(),
+            in_title.desc(),
+            StudyNote.title,
+            StudyNote.id,
+        )
+        .limit(limit)
+    )
+    return [
+        {
+            "id": str(ident),
+            "title": title,
+            "snippet": excerpt(content, query, SNIPPET_SIZE) if content else None,
+        }
+        for ident, title, content in rows
+    ]
+
+
 @router.get("/search")
 async def global_search(
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -101,7 +126,7 @@ async def global_search(
             db, Artifact, Artifact.title, query, limit, Artifact.document_id.is_(None)
         )
     if kind in (None, "notes"):
-        groups["notes"] = await search_items(db, StudyNote, StudyNote.title, query, limit)
+        groups["notes"] = await search_notes(db, query, limit)
     if kind in (None, "chats"):
         groups["chats"] = await search_chats(db, query, limit)
     return {"groups": groups}

@@ -48,7 +48,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional
 
-from app.services.patterns.utils import PCT_FMT, _pick, to_number, without_accents
+from app.services.patterns.utils import PCT_FMT, _pick, file_stem, to_number, without_accents
 
 # Registry key — must match the pattern stanza in
 # prompts/pattern_classifier.md.
@@ -563,7 +563,12 @@ def build_survey_results_spec(params: dict) -> dict:
         sheets.append(calc_sheet)
 
     return {
-        "filename": f"{_slug(survey_name, 'survey')}_survey_results.xlsx",
+        "filename": file_stem(
+            _slug(survey_name, "survey"),
+            "survey_results",
+            *("sondage", "enquete", "questionnaire", "استبيان", "الاستبيان", "استطلاع"),
+        )
+        + ".xlsx",
         "sheets": sheets,
     }
 

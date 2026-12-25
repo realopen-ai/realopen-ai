@@ -210,8 +210,9 @@ def _normalize_kpi(entry: Any) -> Optional[dict]:
 
     unit = _normalize_unit(_pick(entry, "unit", "units", "measure", "uom"))
     if unit == "percent":
-        target = to_rate(target)
-        actual = to_rate(actual)
+        # From the original text: "0.5%" is not 50%.
+        target = to_rate(_pick(entry, "target", "target_value", "goal", "plan"))
+        actual = to_rate(_pick(entry, "actual", "actual_value", "current", "result"))
         if target is None or actual is None:
             return None
 

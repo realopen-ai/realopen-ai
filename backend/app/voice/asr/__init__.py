@@ -36,7 +36,7 @@ concurrent sessions share one instance.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
 __all__ = [
     "AsrError",
@@ -65,10 +65,25 @@ class AsrError(Exception):
         return self.message
 
 
+def may_be_noise(text: str, language: Any) -> bool:
+    """Whether a transcript needs a second look before it counts as speech.
+
+    With a fixed language, Qwen3-ASR has to write something, so noise comes out as
+    "The.", "Ah." or "Yes.". Left free to choose the language it answers that nobody
+    spoke. Only a few words are ever made up, so longer transcripts are trusted.
+    """
+    return bool(language) and 0 < len(text.split()) <= 3
+
+
 class AsrProvider:
     """Streaming ASR interface (see module docstring for the contract)."""
 
     name = "base"
+    _language: Optional[str] = None
+
+    def set_language(self, language: Optional[str]) -> None:
+        """Expect this language from now on; None lets the model detect it."""
+        self._language = language or None
 
     async def start_stream(self) -> None:
         """Begin a new utterance stream (resets internal audio buffer)."""

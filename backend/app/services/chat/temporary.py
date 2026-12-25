@@ -22,7 +22,7 @@ from fastapi import HTTPException
 from app.db.models import Artifact, ArtifactVersion, Document, DocumentChunk, Memory
 from app.services.artifacts.sources import sections_for
 from app.services.documents.extraction import extract
-from app.services.documents.file_check import UnreadableFile
+from app.services.documents.file_check import UnreadableFile, check_image
 from app.services.lens.encoders import image_mime
 from app.services.memory.store import MemoryManager
 from app.services.retrieval import rag
@@ -205,6 +205,8 @@ class TemporaryChat:
                 raise HTTPException(413, "Temporary chat attachments exceed 64 MiB")
             filename = attachment_filename(upload.filename)
             try:
+                if image:
+                    await asyncio.to_thread(check_image, data)
                 pages = (
                     []
                     if image

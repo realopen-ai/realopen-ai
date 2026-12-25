@@ -9,6 +9,22 @@ export function encodePcm(samples: Float32Array): ArrayBuffer {
   return buffer;
 }
 
+export async function transcribe(
+  pcm: ArrayBuffer,
+  signal: AbortSignal,
+  language: string,
+): Promise<string> {
+  const query = new URLSearchParams({ language });
+  const response = await fetch(`/api/voice/transcribe?${query}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: pcm,
+    signal,
+  });
+  if (!response.ok) throw new Error("Transcription failed");
+  return String((await response.json()).text ?? "");
+}
+
 export function appendDictation(draft: string, text: string): string {
   const transcript = text.trim();
   return transcript

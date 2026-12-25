@@ -7,6 +7,47 @@ export interface ReadingState {
   speed: number;
 }
 
+interface Speech {
+  blob: Blob;
+  savedSpeed: number;
+}
+
+function post(path: string, text: string, signal: AbortSignal) {
+  return fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+    signal,
+  });
+}
+
+/** Clean text in short parts, so that long answers start quickly. */
+async function readingParts(
+  text: string,
+  signal: AbortSignal,
+): Promise<string[]> {
+  try {
+    const response = await post("/api/voice/speech/parts", text, signal);
+    const { parts } = await response.json();
+    if (response.ok && Array.isArray(parts) && parts.length) return parts;
+  } catch {
+    // Read the text as it is.
+  }
+  return [text];
+}
+
+async function requestSpeech(
+  text: string,
+  signal: AbortSignal,
+): Promise<Speech> {
+  const response = await post("/api/voice/speech", text, signal);
+  if (!response.ok) throw new Error("Speech unavailable");
+  const blob = await response.blob();
+  if (!blob.size) throw new Error("Empty speech audio");
+  const speed = Number(response.headers.get("X-Playback-Speed"));
+  return { blob, savedSpeed: [0.5, 1, 1.5, 2].includes(speed) ? speed : 1 };
+}
+
 export class ReadAloudPlayer {
   private controller: AbortController | null = null;
   private audio: HTMLAudioElement | null = null;
@@ -56,14 +97,22 @@ export class ReadAloudPlayer {
     this.update({ speed });
   }
 
-  stop(): void {
-    this.controller?.abort();
-    this.controller = null;
-    this.audio?.pause();
-    if (this.audio) this.audio.src = "";
+  private releaseAudio(): void {
+    if (this.audio) {
+      // Clearing the source must not count as a playback failure.
+      this.audio.onended = this.audio.onerror = null;
+      this.audio.pause();
+      this.audio.src = "";
+    }
     this.audio = null;
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = null;
+  }
+
+  stop(): void {
+    this.controller?.abort();
+    this.controller = null;
+    this.releaseAudio();
     if (this.utterance) window.speechSynthesis?.cancel();
     this.utterance = null;
     this.onState = null;
@@ -91,6 +140,10 @@ export class ReadAloudPlayer {
       if (controller.signal.aborted) return;
       this.stop();
     };
+    const parts = await readingParts(text, controller.signal);
+    if (controller.signal.aborted) return;
+    let index = 0;
+    let speed: number | null = null;
     let fallingBack = false;
     const fallback = () => {
       if (controller.signal.aborted || fallingBack) return;
@@ -99,50 +152,62 @@ export class ReadAloudPlayer {
         options.onUnavailable?.();
         return finish();
       }
-      this.audio?.pause();
-      this.audio = null;
-      if (this.url) URL.revokeObjectURL(this.url);
-      this.url = null;
+      this.releaseAudio();
       if (!("speechSynthesis" in window)) return finish();
-      const utterance = new SpeechSynthesisUtterance(text);
-      this.utterance = utterance;
       this.update({ loading: false, paused: false, canSeek: false, speed: 1 });
-      utterance.onend = finish;
-      utterance.onerror = finish;
       window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(utterance);
-    };
-    try {
-      const response = await fetch("/api/voice/speech", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-        signal: controller.signal,
+      // Continue with the part that failed, not from the beginning.
+      const utterances = parts
+        .slice(index)
+        .map((part) => new SpeechSynthesisUtterance(part));
+      utterances.forEach((utterance, position) => {
+        if (position === utterances.length - 1) utterance.onend = finish;
+        utterance.onerror = finish;
+        this.utterance = utterance;
+        window.speechSynthesis.speak(utterance);
       });
-      if (!response.ok) throw new Error("Speech unavailable");
-      const blob = await response.blob();
-      if (controller.signal.aborted) return;
-      if (!blob.size) throw new Error("Empty speech audio");
-      this.url = URL.createObjectURL(blob);
-      const audio = new Audio(this.url);
-      this.audio = audio;
-      const speed = Number(response.headers.get("X-Playback-Speed"));
-      audio.playbackRate = [0.5, 1, 1.5, 2].includes(speed) ? speed : 1;
-      audio.onloadedmetadata = () => {
+    };
+    const load = (position: number) => {
+      const speech = requestSpeech(parts[position], controller.signal);
+      // The error is handled when this part's turn comes.
+      speech.catch(() => {});
+      return speech;
+    };
+    const playPart = async (speech: Promise<Speech>): Promise<void> => {
+      try {
+        const { blob, savedSpeed } = await speech;
+        if (controller.signal.aborted) return;
+        this.releaseAudio();
+        this.url = URL.createObjectURL(blob);
+        const audio = new Audio(this.url);
+        this.audio = audio;
+        speed ??= savedSpeed;
+        audio.playbackRate = speed;
+        audio.onloadedmetadata = () => {
+          if (!controller.signal.aborted && !fallingBack)
+            this.update({ canSeek: Number.isFinite(audio.duration) });
+        };
+        const next = index + 1 < parts.length ? load(index + 1) : null;
+        audio.onended = () => {
+          if (controller.signal.aborted || fallingBack) return;
+          if (!next) return finish();
+          index += 1;
+          speed = audio.playbackRate;
+          this.update({ loading: true, canSeek: false });
+          void playPart(next);
+        };
+        audio.onerror = fallback;
+        await audio.play();
         if (!controller.signal.aborted && !fallingBack)
-          this.update({ canSeek: Number.isFinite(audio.duration) });
-      };
-      audio.onended = finish;
-      audio.onerror = fallback;
-      await audio.play();
-      if (!controller.signal.aborted && !fallingBack)
-        this.update({
-          loading: false,
-          canSeek: Number.isFinite(audio.duration),
-          speed: audio.playbackRate,
-        });
-    } catch {
-      fallback();
-    }
+          this.update({
+            loading: false,
+            canSeek: Number.isFinite(audio.duration),
+            speed: audio.playbackRate,
+          });
+      } catch {
+        fallback();
+      }
+    };
+    await playPart(load(0));
   }
 }

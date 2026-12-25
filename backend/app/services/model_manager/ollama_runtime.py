@@ -8,7 +8,7 @@ import httpx
 
 from app.config import settings
 from . import ollama_local
-from .downloads import cache_root, checksum
+from .downloads import cache_root, checksum, remove_files
 from .bundles import SPLIT_GGUF
 from .types import ModelManagerError
 from .validation import model_name
@@ -234,6 +234,9 @@ class OllamaRuntime:
             )
             response.raise_for_status()
             info = response.json()
+        if model.catalog == "huggingface":
+            # Ollama keeps its own copy, so this one would only fill the disk.
+            await asyncio.to_thread(remove_files, model, variant)
         yield {
             "stage": "verifying",
             "message": "Model registered; inference has not been tested",

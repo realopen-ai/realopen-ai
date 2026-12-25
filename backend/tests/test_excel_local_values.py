@@ -11,6 +11,7 @@ from app.services.patterns.subscription_tracker import coerce_subscription_track
 from app.services.patterns.utils import (
     currency_fmt,
     read_day_first,
+    to_amount,
     to_iso_date,
     to_number,
     to_rate,
@@ -32,6 +33,15 @@ from app.services.patterns.utils import (
         ("$1,234,567", 1234567),
         ("1.234.567", 1234567),
         ("12.500", 12.5),
+        ("1.250 €", 1250),
+        ("1.459 €/L", 1.459),
+        ("1.459 € par litre", 1.459),
+        ("1.250 € / lot", 1250),
+        ("MAD 12.500", 12500),
+        ("$12.500", 12.5),
+        ("12.500 DT", 12.5),  # Tunisian dinars have three decimals
+        ("1.250 k€", 1250),
+        ("0.500 €", 0.5),
         ("1'200.50 CHF", 1200.5),
         ("-$50", -50),
         (".5", 0.5),
@@ -155,3 +165,28 @@ def test_units_are_not_replaced_by_pieces():
     assert [row[2] for row in rows] == ["cups", "g", "pcs", "kg", "boîte", "pcs"]
     (units,) = [rule["values"] for rule in shopping["data_validation"]]
     assert {"cups", "boîte", "g"} <= set(units) and len(units) == len(set(units))
+
+
+@pytest.mark.parametrize(
+    "text,amount",
+    [
+        ("90 x 4", 360),
+        ("4 nights x 90 €", 360),
+        ("3 × 45,50 DH", 136.5),
+        ("1 200 X 2", 2400),
+        ("$1.2k * 3", 3600),
+        ("4 @ 90", 360),
+        ("٤ × ٩٠", 360),
+        ("2 x 3 x 10", 60),
+        ("120 €", 120),
+        (75, 75),
+        ("1000 x 10%", None),
+        ("90 - 120", None),
+        ("4 boxes 90", None),
+        ("x 90", 90),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_amounts_written_as_a_multiplication(text, amount):
+    assert to_amount(text) == amount

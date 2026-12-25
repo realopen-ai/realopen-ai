@@ -131,6 +131,7 @@ ul, ol { padding-left: 0; padding-right: 18pt; }
 .toc-list { padding-right: 0; }
 thead th { text-align: right; }
 pre, code { direction: ltr; text-align: left; }
+.formula { display: inline-block; direction: ltr; }
 """
 
 
@@ -163,6 +164,9 @@ def set_docx_right_to_left(doc) -> None:
             and paragraph.style.name == "Normal"
         ):
             set_bidi(paragraph._p.get_or_add_pPr(), "0")  # code
+            place = paragraph.paragraph_format
+            if place.left_indent:  # Its list item starts on the right.
+                place.right_indent, place.left_indent = place.left_indent, None
             continue
         for border in paragraph._p.iter(qn("w:pBdr")):
             for left in border.findall(qn("w:left")):

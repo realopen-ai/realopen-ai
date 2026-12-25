@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
+import { NOT_SHOWN } from "./helpers/serverMessagesNotShown.ts";
 import "./helpers/viteCompat.ts";
 
 // The settings store needs a localStorage before it is loaded.
@@ -118,8 +119,35 @@ test("server messages with details are translated too", () => {
       "Tesseract was not installed by this native runtime. Manage it.",
       "removeElsewhere",
     ],
+    ["Cannot connect to the AI engine. Is it running?", "engineOffline"],
+    [
+      "AI engine error: Client error '404 Not Found' for url 'http://localhost:11434/api/chat'\nFor more information check: https://example.com/404",
+      "engineModelMissing",
+    ],
+    [
+      "AI engine error: Client error '429 Too Many Requests' for url 'https://api.groq.com'",
+      "engineLimit",
+    ],
+    ["AI engine error: Client error '401 Unauthorized' for url", "engineKey"],
+    ["AI engine error: ", "responseFailed"],
+    [
+      "Cannot prepare a safe context budget: Narrow the request.",
+      "engineContext",
+    ],
+    ["/note is unavailable. Check Brain → Tools.", "commandOff"],
+    [
+      "Preview unavailable — LibreOffice is not installed.",
+      "libreOfficeMissing",
+    ],
+    ["Choose a mask under 20 MiB.", "imageTooLarge"],
   ])
     assert.equal(errorText(new Error(message)), fr[`errors.${key}`], message);
+  assert.equal(
+    errorText(
+      new Error("AI engine error: model requires more system memory (9 GiB)"),
+    ),
+    fr["job.lowMemory"],
+  );
   speak("en");
 });
 
@@ -141,13 +169,58 @@ test("every translated server message still exists on the server", () => {
   );
 });
 
+test("new server messages are translated or known not to be shown", () => {
+  const text = String.raw`((?:\s*f?"(?:[^"\\]|\\.)*")+)`;
+  const anywhere = [
+    // 499: the browser has already left.
+    String.raw`HTTPException\(\s*(?:status_code=)?(?!499)\d{3},\s*(?:detail=)?\(?${text}`,
+    String.raw`_sse_event\(\s*"error",\s*\{\s*"error":${text}`,
+  ];
+  // The reasons why a command such as /find cannot run.
+  const commands = String.raw`\n {8,16}error = \(?${text}(?:\s*if [^\n]+\s*else${text})?`;
+  const folder = new URL("../../backend/app/", import.meta.url);
+  const found = new Set<string>();
+  for (const name of readdirSync(folder, { recursive: true }).map(String)) {
+    if (!name.endsWith(".py")) continue;
+    const source = readFileSync(new URL(name, folder), "utf8");
+    const patterns = /agent.service\.py$/.test(name)
+      ? [...anywhere, commands]
+      : anywhere;
+    for (const pattern of patterns)
+      for (const match of source.matchAll(new RegExp(pattern, "g")))
+        for (const literal of match.slice(1).filter(Boolean))
+          found.add(
+            [...literal.matchAll(/"((?:[^"\\]|\\.)*)"/g)]
+              .map((part) => part[1])
+              .join("")
+              .replace(/\{[^}]*\}/g, "{}"),
+          );
+  }
+  assert.ok(found.size > 250);
+  speak("fr");
+  const english = [...found].filter((message) => {
+    const example = message.replaceAll("{}", "7");
+    return errorText(example) === example;
+  });
+  speak("en");
+  // Translate these in lib/errorText.ts, or add them to NOT_SHOWN.
+  assert.deepEqual(
+    english.filter((message) => !NOT_SHOWN.includes(message)),
+    [],
+  );
+  assert.deepEqual(
+    NOT_SHOWN.filter((message) => !english.includes(message)),
+    [],
+  );
+});
+
 test("screens do not show raw error messages", () => {
   const folder = new URL("../src/components/", import.meta.url);
   const raw = readdirSync(folder, { recursive: true })
     .map(String)
     .filter((name) => name.endsWith(".tsx"))
     .filter((name) =>
-      /set\w*Error\((?:\(\w+ as Error\)|\w+)\.message\)|set\w*Error\(String\(|\{(?:job|group|state)\.error\}|\{(?:error \|\| )?\w+Queue\.error\(\)\}|instanceof Error && \w+\.message\)/.test(
+      /set\w*Error\((?:\(\w+ as Error\)|\w+)\.message\)|set\w*Error\(String\(|\{(?:job|group|state)\.error\}|\{(?:error \|\| )?\w+Queue\.error\(\)\}|instanceof Error && \w+\.message\)|\{\w+\??\.indexing_error\}/.test(
         readFileSync(new URL(name, folder), "utf8"),
       ),
     );

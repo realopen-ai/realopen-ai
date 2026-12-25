@@ -31,7 +31,9 @@ export default defineConfig({
         // Sandbox terminals also live below /api. Without WebSocket proxying
         // enabled, Vite accepts the HTTP routes but drops terminal upgrades.
         ws: true,
-        changeOrigin: true,
+        // Keep the address the browser used: the backend compares it with the
+        // site a request comes from.
+        changeOrigin: false,
         // SSE streams can be long-running (thinking + generating + tool calls).
         // Set a generous timeout so the Vite proxy doesn't kill the connection.
         // The frontend's idle-timeout logic handles actual dead connections.
@@ -46,7 +48,7 @@ export default defineConfig({
       "/ws": {
         target: backendOrigin,
         ws: true,
-        changeOrigin: true,
+        changeOrigin: false,
       },
     },
   },

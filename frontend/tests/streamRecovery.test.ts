@@ -346,3 +346,56 @@ for (const outage of ["network", "gateway"]) {
     }
   });
 }
+
+test("large messages are not sent in the way browsers limit to 64 KiB", async () => {
+  const large = "é".repeat(40_000);
+  const sent: (boolean | undefined)[] = [];
+  const mock = installFetch((_url, init) => {
+    sent.push(init?.keepalive);
+    return sseResponse(["data: [DONE]\n\n"]);
+  });
+  const { callbacks } = recorder();
+  const ask = (content: string) => [{ role: "user", content }];
+  const options = { conversationId: "size" };
+  try {
+    await streamChat(ask("hi"), "m", callbacks, options);
+    await streamChat(ask(large), "m", callbacks, options);
+    for (const file of ["hi", large])
+      await streamChatWithFiles(
+        ask("read this"),
+        "m",
+        callbacks,
+        { documents: [new File([file], "a.txt")] },
+        options,
+      );
+    assert.deepEqual(sent, [true, false, true, false]);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("a refused message says why", async () => {
+  const reason = "Wait for the current response to finish";
+  const replies = [
+    Response.json({ detail: reason }, { status: 409 }),
+    Response.json({ detail: "Too many temporary chats" }, { status: 429 }),
+    Response.json({ detail: [{ msg: "field" }] }, { status: 422 }),
+    new Response("Bad Gateway", { status: 502 }),
+  ];
+  const mock = installFetch(() => replies.shift()!);
+  const { callbacks, errors } = recorder();
+  try {
+    await streamChat([], "m", callbacks);
+    await streamChatWithFiles([], "m", callbacks, {});
+    await streamChat([], "m", callbacks);
+    await streamChat([], "m", callbacks);
+    assert.deepEqual(errors, [
+      reason,
+      "Too many temporary chats",
+      "HTTP 422",
+      "HTTP 502",
+    ]);
+  } finally {
+    mock.restore();
+  }
+});

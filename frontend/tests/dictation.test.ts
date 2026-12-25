@@ -5,6 +5,7 @@ import {
   encodePcm,
   DictationRecorder,
   microphoneLevel,
+  transcribe,
 } from "../src/voice/dictation.ts";
 
 test("waveform reflects measured speech energy, not synthetic animation", () => {
@@ -66,4 +67,24 @@ test("dictation encodes clamped signed 16-bit little-endian audio", () => {
     Array.from({ length: 5 }, (_, i) => view.getInt16(i * 2, true)),
     [-32768, -32768, 0, 32767, 32767],
   );
+});
+
+test("a failed transcription is an error, so that the recording can be sent again", async () => {
+  const originalFetch = globalThis.fetch;
+  const pcm = new ArrayBuffer(8);
+  const sent: unknown[] = [];
+  globalThis.fetch = async (_url, init) => {
+    sent.push(init?.body);
+    return sent.length === 1
+      ? new Response(null, { status: 502 })
+      : Response.json({ text: "Hello" });
+  };
+  try {
+    const { signal } = new AbortController();
+    await assert.rejects(transcribe(pcm, signal));
+    assert.equal(await transcribe(pcm, signal), "Hello");
+    assert.deepEqual(sent, [pcm, pcm]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

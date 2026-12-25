@@ -57,6 +57,7 @@ from app.services.memory.extractor import maybe_run_memory_extraction
 from app.voice import FRAME_FAR, FRAME_MIC, FRAME_TTS, models_store
 from app.voice.aec import create_aec
 from app.voice.asr import AsrError, AsrProvider, create_asr_engine
+from app.voice.asr.languages import spoken_language
 from app.voice.audio import RollingBuffer, split_even_frames
 from app.voice.state import (
     INTERRUPTIBLE_STATES,
@@ -94,6 +95,11 @@ ASR_FINAL_TIMEOUT_S = 30.0
 # not a new user utterance. Without this quarantine they can form a 90 ms VAD
 # onset and Qwen commonly hallucinates a one-word turn such as "The.".
 POST_FINAL_MIC_QUARANTINE_S = 0.75
+
+# Sound heard before deciding whether it interrupts the assistant, including the
+# pre-roll. Speech recognition tells words from noise reliably from one second on.
+SPEECH_CHECK_MS = 1000
+SPEECH_CHECK_TIMEOUT_S = 5.0
 
 # How long the TTS worker waits on the sentence queue before re-checking
 # the chunker flush timeout.
@@ -193,6 +199,10 @@ class VoiceSession:
         self._tts_queue: Optional[asyncio.Queue] = None
         self._agent_builder: Optional[BlockBuilder] = None
         self._agent_turn_started_at: Optional[float] = None
+        self._answer_written = False
+        self._save_task: Optional[asyncio.Task] = None
+        # Sound that may be the user talking over the assistant.
+        self._speech_check: Optional[bytearray] = None
         self.generation_id: Optional[str] = None
         self._tts_interrupted = False
         self._model_label = "default"
@@ -290,7 +300,16 @@ class VoiceSession:
         elif mtype == "stop":
             await self._handle_stop()
         elif mtype == "interrupt":
-            await self._handle_barge_in()
+            if payload.get("check"):
+                if self.state_machine.in_state(*INTERRUPTIBLE_STATES):
+                    self._begin_speech_check()
+                else:  # the answer ended meanwhile
+                    await self._send_json({"type": "resume"})
+            else:
+                await self._handle_barge_in()
+        elif mtype == "language":
+            if self.asr is not None:
+                self._choose_language(payload)
         elif mtype == "playback_end":
             if str(payload.get("generation_id") or "") == str(self.generation_id or ""):
                 self._playback_done.set()
@@ -298,6 +317,11 @@ class VoiceSession:
             await self._send_json({"type": "pong"})
         else:
             logger.debug("voice: ignoring unknown frame type %r", mtype)
+
+    def _choose_language(self, payload: dict) -> None:
+        """Language the user speaks; it can change during the call."""
+        configured = getattr(settings.get_voice_config().asr, "language", None)
+        self.asr.set_language(spoken_language(payload.get("language"), configured))
 
     async def _handle_start(self, payload: dict) -> None:
         """Handshake: validate, build the pipeline, reply `ready`."""
@@ -399,6 +423,7 @@ class VoiceSession:
 
         try:
             self.asr = create_asr_engine(config.asr)
+            self._choose_language(payload)
             self.tts = create_tts_engine(config.tts)
         except (AsrError, TtsError) as e:
             await self._fatal_close(e.code, e.message)
@@ -554,6 +579,12 @@ class VoiceSession:
                     await self._fatal_close(e.code, e.message)
                     return
 
+        if self._speech_check is not None:
+            self._speech_check += cleaned_all
+            if len(self._speech_check) >= SPEECH_CHECK_MS * 32:
+                await self._finish_speech_check()
+            return
+
         events = self.tracker.feed_pcm(cleaned_all)
         for event in events:
             if event == "start":
@@ -572,6 +603,33 @@ class VoiceSession:
 
     # ── utterance lifecycle ──────────────────────────────────────────
 
+    def _begin_speech_check(self) -> None:
+        """Collect a second of sound before letting it interrupt the assistant."""
+        if self._speech_check is None:
+            self._speech_check = bytearray(self.preroll.snapshot())
+
+    async def _finish_speech_check(self) -> None:
+        """Interrupt the assistant if somebody spoke, or let it carry on."""
+        audio, self._speech_check = bytes(self._speech_check or b""), None
+        try:
+            await self.asr.start_stream()
+            await self.asr.feed_audio(audio)
+            words = await asyncio.wait_for(
+                self.asr.finish_stream(), timeout=SPEECH_CHECK_TIMEOUT_S
+            )
+            spoken = bool((words or "").strip())
+        except (AsrError, asyncio.TimeoutError) as e:
+            logger.warning("voice: speech check failed: %s", e)
+            spoken = True  # stopping for a noise is better than ignoring the user
+        self.tracker.reset()
+        if not spoken:
+            await self._send_json({"type": "resume"})
+            return
+        await self._handle_barge_in()
+        if not self._closed:
+            self.tracker.force_start()
+            await self._open_utterance(audio)
+
     async def _on_utterance_start(self) -> None:
         """VAD confirmed speech onset."""
         if self.state_machine.state == VoiceState.SPEAKING:
@@ -582,16 +640,17 @@ class VoiceSession:
             self.tracker.reset()
             self._utterance_active = False
             return
-        # Speech onset while the assistant is busy = barge-in (the
-        # interrupt cancels the turn first; the new utterance — already
-        # captured in the pre-roll — is seeded right after).
+        # Sound while the assistant is thinking is a barge-in only if
+        # somebody spoke: typing or a cough must not cancel the answer.
         if self.state_machine.in_state(*INTERRUPTIBLE_STATES):
-            await self._handle_barge_in()
-        if self._closed:
+            self._begin_speech_check()
             return
+        await self._open_utterance(self.preroll.snapshot())
+
+    async def _open_utterance(self, preroll: bytes) -> None:
+        """Start transcribing what the user says, from ``preroll`` on."""
         self._utterance_active = True
         self._utterance_id = uuid_mod.uuid4().hex
-        preroll = self.preroll.snapshot()
         self._last_partial_text = ""
         self._last_partial_emit = time.monotonic()
         try:
@@ -659,7 +718,12 @@ class VoiceSession:
         self._mic_leftover = b""
         self._ignore_mic_until = time.monotonic() + POST_FINAL_MIC_QUARANTINE_S
         if not transcript:
-            # Nothing intelligible was said — stay LISTENING.
+            # Nothing intelligible was said — stay LISTENING, without the words
+            # that were shown while the sound was being heard.
+            if self._last_partial_text:
+                await self._send_json(
+                    {"type": "asr_final", "utterance_id": utterance_id, "text": ""}
+                )
             return
         await self._send_json(
             {"type": "asr_final", "utterance_id": utterance_id, "text": transcript}
@@ -761,6 +825,7 @@ class VoiceSession:
         persist, and hand the turn back to LISTENING."""
         builder = BlockBuilder()
         self._agent_builder = builder
+        self._answer_written = False
         self._agent_turn_started_at = time.monotonic()
         conv_id_str = str(self.conversation_id)
         tts_task: Optional[asyncio.Task] = None
@@ -807,6 +872,7 @@ class VoiceSession:
                             self._enqueue_tts(sentence)
 
             # Generation done — flush remaining sentence text + sentinel.
+            self._answer_written = True
             assert self.chunker is not None
             for sentence in self.chunker.flush():
                 self._enqueue_tts(sentence)
@@ -814,7 +880,7 @@ class VoiceSession:
                 self._tts_queue.put_nowait(None)
             # Let TTS finish playing (tts_end) before finalizing the turn.
             if tts_task is not None:
-                await _suppress(tts_task)
+                await asyncio.wait({tts_task})
             if self._agent_turn_started_at is not None:
                 builder.generation_duration = round(
                     time.monotonic() - self._agent_turn_started_at, 3
@@ -829,6 +895,7 @@ class VoiceSession:
             await self._send_error(e.code, e.message, fatal=e.fatal)
             if tts_task is not None and not tts_task.done():
                 tts_task.cancel()
+            await self._save_answer()
             if e.fatal:
                 await self._fatal_close(e.code, e.message)
             else:
@@ -838,6 +905,7 @@ class VoiceSession:
             await self._send_error("agent_error", str(e), fatal=False)
             if tts_task is not None and not tts_task.done():
                 tts_task.cancel()
+            await self._save_answer()
             await self._recover_to_listening("agent_error")
         finally:
             self.current_agent_task = None
@@ -851,7 +919,7 @@ class VoiceSession:
 
     async def _finish_turn(self, builder: BlockBuilder) -> None:
         """Persist the assistant message, notify, extract memory, LISTEN."""
-        await self._persist_assistant(builder, interrupted=False)
+        await self._save_answer()
         content = builder.get_text_content()
         if content and not self.temporary_chat:
             # Fire-and-forget pattern from chat.py generate(): the inline
@@ -865,17 +933,28 @@ class VoiceSession:
                 logger.warning("voice: memory extraction failed: %s", e)
         if self.state_machine.in_state(VoiceState.PROCESSING, VoiceState.SPEAKING):
             await self._apply_state(VoiceState.LISTENING, "turn_complete")
-        self._agent_builder = None
         self._agent_turn_started_at = None
         self.generation_id = None
         self._current_transcript = ""
         self._history_messages = []
 
+    async def _save_answer(self) -> None:
+        """Save the answer of this turn, once, whichever way the turn ends.
+
+        Runs in a task of its own: hanging up cancels the turn, not the save.
+        """
+        builder, self._agent_builder = self._agent_builder, None
+        if builder is not None:
+            self._save_task = asyncio.create_task(
+                self._persist_assistant(builder, interrupted=not self._answer_written)
+            )
+        if self._save_task is not None:
+            await asyncio.wait({self._save_task})
+
     async def _persist_assistant(
         self, builder: BlockBuilder, interrupted: bool
     ) -> None:
-        """Persist (and announce) the assistant message — shared by the
-        normal end-of-turn and the barge-in partial path."""
+        """Persist (and announce) the assistant message, whole or partial."""
         builder.finish_open_thinking()
         if self._agent_turn_started_at is not None:
             builder.generation_duration = round(
@@ -914,22 +993,25 @@ class VoiceSession:
                 fatal=False,
             )
             return
-        await self._send_json(
-            {
-                "type": "assistant_message",
-                "message": {
-                    "id": str(msg_id),
-                    "role": "assistant",
-                    "content": content,
-                    "blocks": blocks,
-                    "deliverables": builder.deliverables or None,
-                    "modality": "voice",
-                    "model": self._model_label,
-                    "generationDuration": builder.generation_duration,
-                    "completionStatus": ("interrupted" if interrupted else "completed"),
-                },
-            }
-        )
+        try:
+            await self._send_json(
+                {
+                    "type": "assistant_message",
+                    "message": {
+                        "id": str(msg_id),
+                        "role": "assistant",
+                        "content": content,
+                        "blocks": blocks,
+                        "deliverables": builder.deliverables or None,
+                        "modality": "voice",
+                        "model": self._model_label,
+                        "generationDuration": builder.generation_duration,
+                        "completionStatus": ("interrupted" if interrupted else "completed"),
+                    },
+                }
+            )
+        except Exception:  # noqa: BLE001 — saved, but the call has already ended
+            pass
 
     # ── TTS worker (one per turn; sequential — never two streams) ────
 
@@ -1059,11 +1141,11 @@ class VoiceSession:
         # An explicit browser interrupt is a trusted new-speech signal and
         # overrides the post-ASR stale-frame quarantine.
         self._ignore_mic_until = 0.0
+        self._speech_check = None
         generation_id = self.generation_id
         await self._apply_state(VoiceState.INTERRUPTING, "barge_in", generation_id)
         # Snapshot mutable turn state BEFORE cancelling (the tasks' own
         # finally blocks reset their references).
-        builder = self._agent_builder
         agent_task = self.current_agent_task
         tts_task = self._tts_task
 
@@ -1095,12 +1177,7 @@ class VoiceSession:
             await self._send_json(
                 {"type": "interrupted", "generation_id": generation_id}
             )
-        # Persist partial assistant content — only when meaningful.
-        if builder is not None and builder.blocks:
-            try:
-                await self._persist_assistant(builder, interrupted=True)
-            except Exception as e:  # noqa: BLE001 — non-fatal
-                logger.error("voice: partial persist failed: %s", e)
+        await self._save_answer()
         # Reset for the new utterance.
         if self.chunker is not None:
             self.chunker.reset()
@@ -1110,14 +1187,13 @@ class VoiceSession:
             pass
         self._tts_interrupted = False
         self._agent_turn_started_at = None
-        self._agent_builder = None
         self.generation_id = None
         self._current_transcript = ""
         self._history_messages = []
         await self._apply_state(VoiceState.LISTENING, "barge_in_complete")
 
     async def _cancel_active_turn(self) -> None:
-        """Cancel the agent + TTS tasks without persisting (stop path)."""
+        """Cancel the agent + TTS tasks and save what was answered (stop path)."""
         agent_task = self.current_agent_task
         tts_task = self._tts_task
         self._tts_interrupted = True
@@ -1132,6 +1208,7 @@ class VoiceSession:
         if agent_task is not None and not agent_task.done():
             agent_task.cancel()
             await _suppress(agent_task)
+        await self._save_answer()
         self._tts_interrupted = False
 
     # ── errors / shutdown / cleanup ──────────────────────────────────
@@ -1249,6 +1326,7 @@ class VoiceSession:
         for task in pending:
             await _suppress(task)
         self._tasks.clear()
+        await self._save_answer()
         # Close engines (never leave a loaded runtime mid-generation).
         for cancel in (
             getattr(self.asr, "cancel", None),

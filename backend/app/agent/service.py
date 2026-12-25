@@ -81,6 +81,7 @@ from app.services.chat.temporary import (
 from app.services.artifacts.report_evidence import evidence_records
 from app.services.skills import store as skill_store
 from app.services.memory.conversation import build_cross_session_context
+from app.services.web.local_addresses import remember_typed
 from app.core import metrics as app_metrics
 from app.db.session import async_session_factory
 from app.db.models import Document
@@ -742,6 +743,9 @@ async def run_agent_stream(
 
     # ── Select relevant tools ──
     last_user = routing.user_message_content(original_user_message)
+    # The last message may be a hint of the app that names uploaded files.
+    typed = [str(m.get("content") or "") for m in messages if m.get("role") == "user"][:-1]
+    remember_typed([*typed, original_user_message])
     command_parts = last_user.strip().split(maxsplit=1)
     command = command_parts[0].casefold() if command_parts else ""
     command_text = command_parts[1] if len(command_parts) == 2 else ""
