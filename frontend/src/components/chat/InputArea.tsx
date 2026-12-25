@@ -56,7 +56,11 @@ import {
   type SourceSelection,
 } from "@/lib/chatDrafts";
 import { cn } from "@/lib/utils";
-import { DictationRecorder, appendDictation } from "@/voice/dictation";
+import {
+  DictationRecorder,
+  appendDictation,
+  transcribe,
+} from "@/voice/dictation";
 import { DictationWaveform, WAVEFORM_BARS } from "./DictationWaveform";
 import { CommandSourcePicker } from "./CommandSourcePicker";
 import { SelectedCommandSources } from "./SelectedCommandSources";
@@ -384,6 +388,8 @@ export function InputArea({
     "idle" | "starting" | "recording" | "transcribing"
   >("idle");
   const [dictationError, setDictationError] = useState(false);
+  // Speech that could not be transcribed, kept so that it can be sent again.
+  const [failedSpeech, setFailedSpeech] = useState<ArrayBuffer | null>(null);
   const [dictationLevels, setDictationLevels] = useState<number[]>(
     Array(WAVEFORM_BARS).fill(0),
   );
@@ -395,6 +401,7 @@ export function InputArea({
     dictationMounted.current = true;
     setDictation("idle");
     setDictationError(false);
+    setFailedSpeech(null);
     return () => {
       dictationMounted.current = false;
       dictationRef.current?.dispose();
@@ -406,25 +413,13 @@ export function InputArea({
   const stopDictation = async () => {
     if (dictationTimer.current) clearTimeout(dictationTimer.current);
     setDictation("transcribing");
-    const controller = new AbortController();
     const recorder = dictationRef.current;
-    dictationAbort.current = controller;
     try {
       const pcm = await recorder!.stop();
-      const response = await fetch("/api/voice/transcribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/octet-stream" },
-        body: pcm,
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error("Transcription failed");
-      const result = await response.json();
-      if (dictationMounted.current && !controller.signal.aborted) {
-        setInput((draft) => appendDictation(draft, String(result.text ?? "")));
-        textareaRef.current?.focus();
-      }
+      if (dictationMounted.current && dictationRef.current === recorder)
+        await sendSpeech(pcm);
     } catch {
-      if (dictationMounted.current && !controller.signal.aborted)
+      if (dictationMounted.current && dictationRef.current === recorder)
         setDictationError(true);
     } finally {
       recorder?.dispose();
@@ -432,10 +427,29 @@ export function InputArea({
         setDictation("idle");
     }
   };
+  const sendSpeech = async (pcm: ArrayBuffer) => {
+    const controller = new AbortController();
+    dictationAbort.current = controller;
+    setDictation("transcribing");
+    setDictationError(false);
+    setFailedSpeech(null);
+    try {
+      const text = await transcribe(pcm, controller.signal);
+      if (controller.signal.aborted) return;
+      setInput((draft) => appendDictation(draft, text));
+      textareaRef.current?.focus();
+    } catch {
+      if (controller.signal.aborted) return;
+      setDictationError(true);
+      setFailedSpeech(pcm);
+    }
+    setDictation("idle");
+  };
   const toggleDictation = async () => {
     if (dictation === "recording") return stopDictation();
     if (dictation !== "idle" || saving) return;
     setDictationError(false);
+    setFailedSpeech(null);
     setDictation("starting");
     setDictationLevels(Array(WAVEFORM_BARS).fill(0));
     const recorder = new DictationRecorder((level) => {
@@ -858,6 +872,15 @@ export function InputArea({
             {dictationError
               ? t("input.dictation.error")
               : t(`input.dictation.${dictation}`)}
+            {failedSpeech && (
+              <button
+                type="button"
+                onClick={() => void sendSpeech(failedSpeech)}
+                className="ms-1.5 cursor-pointer font-medium text-foreground underline underline-offset-2"
+              >
+                {t("common.retry")}
+              </button>
+            )}
           </p>
         )}
         {/* Slash Command Menu */}

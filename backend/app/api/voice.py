@@ -47,6 +47,8 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+DICTATION_TIMEOUT_S = 300
+
 
 class ReadAloudRequest(BaseModel):
     text: str = Field(min_length=1, max_length=20000)
@@ -147,7 +149,12 @@ async def transcribe_dictation(request: Request):
         pcm.extend(chunk)
     if not pcm or len(pcm) % 2:
         raise HTTPException(400, "Expected nonempty 16 kHz signed 16-bit PCM")
-    engine = create_asr_engine(settings.get_voice_config().asr)
+    spec = settings.get_voice_config().asr
+    # Minutes of speech, and perhaps loading the model first, need longer than a
+    # sentence in a voice call.
+    engine = create_asr_engine(
+        SimpleNamespace(**vars(spec), inference_timeout=DICTATION_TIMEOUT_S) if spec else spec
+    )
     try:
         await engine.start_stream()
         await engine.feed_audio(bytes(pcm))
