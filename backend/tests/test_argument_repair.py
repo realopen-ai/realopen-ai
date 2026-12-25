@@ -941,6 +941,8 @@ def test_a_list_written_in_two_parts_is_joined():
         ("Make 8 flashcards about mitosis", True),
         ("أنشئ اختبارا من ١٠ أسئلة", True),
         ("make two quizzes with 10 questions", False),
+        ("أنشئ اختبارين من ١٠ أسئلة", False),
+        ("أريد الاختبارات كلها", False),
         ("a quiz about rain and a quiz about snow", False),
         ("a quiz with 5 questions on rain, then 5 questions on snow", False),
         ("make a quiz and flashcards on rain", False),

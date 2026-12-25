@@ -226,7 +226,7 @@ _ITEMS_ASKED_RE = re.compile(
 
 _SEVERAL_RE = re.compile(
     r"(?<!\w)(?:quizz?es|decks|tests|sets|both|each|two|three|several|another|deux|trois|chaque"
-    r"|plusieurs|autre|كل|عدة|آخر|\w*(?:اختبارات|اختبارين|مجموعات|مجموعتين))(?!\w)",
+    r"|plusieurs|autre|كل|عدة|آخر|[ابلو]{0,3}(?:اختبارات|اختبارين|مجموعات|مجموعتين))(?!\w)",
     re.IGNORECASE,
 )
 _SET_RE = re.compile(r"quiz|flash ?cards?|اختبار|بطاقات", re.IGNORECASE)
