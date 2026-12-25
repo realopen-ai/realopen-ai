@@ -435,3 +435,12 @@ async def test_a_small_page_that_unpacks_to_a_huge_one_is_refused_early(monkeypa
 async def test_a_page_that_cannot_be_unpacked_says_so(monkeypatch, encoding, data, message):
     with pytest.raises(ValueError, match=message):
         await packed_page(monkeypatch, encoding, data)
+
+
+@pytest.mark.asyncio
+async def test_a_small_pdf_that_unpacks_to_a_huge_one_is_not_read(monkeypatch):
+    packed = zlib.compress(b"(a) Tj " * 2_000_000, 9)
+    body = b"%PDF-1.4\n4 0 obj\n<</Filter/FlateDecode>>stream\n" + packed + b"\nendstream"
+    respond(monkeypatch, body, "application/pdf")
+    with pytest.raises(ValueError, match="unusually large"):
+        await web_fetch.fetch("https://example.com/report.pdf")

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 import zipfile
+import zlib
 from io import BytesIO
 
 from PIL import Image, UnidentifiedImageError
@@ -37,6 +39,10 @@ _ENCRYPTED = "EncryptedPackage".encode("utf-16-le")
 # A large table packs 16 times, or 29 with the same sentence in every cell.
 _LARGE_PART = 50 * 1024**2
 _USUAL_PACKING = 100
+# PDFium takes about 40 times the size of a page's text.
+_LARGE_PDF_TEXT = 10 * 1024**2
+_PDF_PICTURE = re.compile(rb"/Subtype\s*/Image\b")
+_PDF_STREAM = re.compile(rb"(?<!end)stream\r?\n")
 
 
 class UnreadableFile(ValueError):
@@ -79,6 +85,36 @@ def _unpacks_too_large(buf: bytes) -> bool:
         return False  # damaged files are explained when they are read
 
 
+def pdf_unpacks_too_large(buf: bytes) -> bool:
+    """The same for a PDF: its packed parts are measured without keeping them.
+
+    Pictures are left out. A blank scan packs very well, and is read by its size.
+    """
+    total = 0
+    for found in _PDF_STREAM.finditer(buf):
+        about = buf[max(0, found.start() - 1000) : found.start()].rpartition(b"obj")[2]
+        if _PDF_PICTURE.search(about):
+            continue
+        stream, position, size = zlib.decompressobj(), found.end(), 0
+        try:
+            while not stream.eof and total + size <= _LARGE_PDF_TEXT:
+                piece = stream.unconsumed_tail
+                if not piece:
+                    piece = buf[position : position + 65536]
+                    position += len(piece)
+                    if not piece:
+                        break
+                size += len(stream.decompress(piece, 1024**2))
+        except zlib.error:
+            pass  # not packed, or packed in another way
+        rest = len(stream.unconsumed_tail) + len(stream.unused_data)
+        if size > _USUAL_PACKING * (position - found.end() - rest):
+            total += size
+            if total > _LARGE_PDF_TEXT:
+                return True
+    return False
+
+
 def check_file(buf: bytes, filename: str) -> None:
     """Raise UnreadableFile for empty and locked files, before reading them."""
     if not buf:
@@ -93,6 +129,8 @@ def check_file(buf: bytes, filename: str) -> None:
     if extension == "pdf":
         import pymupdf
 
+        if pdf_unpacks_too_large(buf):
+            raise UnreadableFile(UNPACKS_TOO_LARGE)
         try:
             with pymupdf.open(stream=buf, filetype="pdf") as document:
                 locked = bool(document.needs_pass)
