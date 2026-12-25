@@ -210,11 +210,33 @@ class TestCashflowCoercion:
         )
         m, label, amount, direction = p["extra_items"][0]
         assert (m, label, amount, direction) == (2, "Tax", 4200.0, "out")
-        # month clamped into the horizon
-        assert p["extra_items"][1][0] == 6
+        # kept in its own month, which is not one of the forecast
+        assert p["extra_items"][1][0] == 99
         assert p["extra_items"][1][3] == "in"
         # missing month -> 1, missing description -> generic label
         assert p["extra_items"][2] == (1, "One-off item", 50.0, "in")
+
+    def test_items_outside_of_the_forecast_are_not_moved(self):
+        params = {
+            "start_month": "2027-01",
+            "months": 6,
+            "monthly_income": [{"source": "Sales", "amount": 100}],
+            "extra_items": [
+                {"month": "2026-11", "description": "Old bill", "amount": 40},
+                {"month": 0, "description": "Now", "amount": 5},
+                {"month": "2027-09", "description": "Tax", "amount": 900},
+            ],
+        }
+        p = ep.coerce_cashflow_forecast_params(params)
+        assert p["months"] == 6
+        assert [item[0] for item in p["extra_items"]] == [-1, 1, 9]
+        sheet = ep.build_cashflow_forecast_spec(params)["sheets"][0]
+        items = next(t for t in sheet["tables"] if t.get("title", "").startswith("One-Off"))
+        assert [row[0] for row in items["rows"]] == [
+            "=EDATE($B$4,-2)",
+            "=EDATE($B$4,0)",
+            "=EDATE($B$4,8)",
+        ]
 
     def test_bad_start_month_falls_back(self):
         p = ep.coerce_cashflow_forecast_params(

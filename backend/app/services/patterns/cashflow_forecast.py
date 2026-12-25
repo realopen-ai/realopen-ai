@@ -80,6 +80,7 @@ PATTERN_KEYWORDS = (
 )
 
 MAX_FORECAST_MONTHS = 36
+MAX_ITEM_MONTHS = 600
 MAX_FLOW_LINES = 100
 MAX_EXTRA_ITEMS = 100
 MAX_ABS_MONEY = 1e12
@@ -165,7 +166,8 @@ def _month_index(value: Any, start: Tuple[int, int]) -> Optional[int]:
             return (number - start[1]) % 12 + 1
         if re.match(r"\s*\d{4}\s*-", value):
             return None
-    return to_int(value)
+    number = to_int(value)
+    return None if number is None else max(1, number)
 
 
 def _coerce_extra_items(
@@ -197,7 +199,7 @@ def _coerce_extra_items(
             continue  # nothing to book — drop rather than invent
         if month is None:
             month = 1  # unspecified month -> first projected month
-        month = max(1, min(MAX_FORECAST_MONTHS, month))
+        month = max(-MAX_ITEM_MONTHS, min(MAX_ITEM_MONTHS, month))
         if not label:
             label = "One-off item"
         amount = abs(amount)
@@ -246,7 +248,6 @@ def coerce_cashflow_forecast_params(params: dict) -> dict:
         # stanza: months null -> 12, or more to show every one-off item
         months = max([12, *(item[0] for item in extras)])
     months = max(1, min(months, MAX_FORECAST_MONTHS))
-    extras = [(min(month, months), *item) for month, *item in extras]
 
     income = _coerce_flow_lines(
         params,
@@ -376,7 +377,8 @@ def build_cashflow_forecast_spec(params: dict) -> dict:
 
     # ── One-off items (extra_items) ───────────────────────────────────
     # Month date is a live EDATE off the start-month input, so editing
-    # the month number or B4 keeps the SUMIFS keys in sync.
+    # the month number or B4 keeps the SUMIFS keys in sync. An item outside of
+    # the forecast is listed with its own month and counts in none.
     ex_first: Optional[int] = None
     ex_last: Optional[int] = None
     if extras:
