@@ -561,7 +561,7 @@ class MemoryManager:
             return [(1.0, m) for m in pinned]
 
         # 1. Embed the query (may fail — fall back to BM25-only)
-        query_embedding = await get_embedding(query.strip())
+        query_embedding = await get_embedding(query.strip(), question=True)
 
         # 2. Fetch candidate memories.
         # For correctness we need all memories in memory to compute BM25

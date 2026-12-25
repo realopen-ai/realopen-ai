@@ -1202,7 +1202,10 @@ async def digest_document(
         _log("digest: created doc row id=%s (session held briefly)", doc_id)
 
     progress(DigestProgress(stage="started", percent=0, details=filename))
+    # Imported here since it needs this module.
+    from app.services.retrieval import reembedding
 
+    held = False
     try:
         if reuse_doc_id is not None:
             # Reuse the existing on-disk raw file — its stored rel_path.
@@ -1384,6 +1387,8 @@ async def digest_document(
             )
         )
         t1 = time.time()
+        await reembedding.hold()
+        held = True
         embeddings = await get_embeddings([c.text for c in all_chunks])
         _log("digest: embedded %d chunks in %.2fs", len(all_chunks), time.time() - t1)
         for chunk, emb in zip(all_chunks, embeddings):
@@ -1590,6 +1595,9 @@ async def digest_document(
             )
         )
         raise
+    finally:
+        if held:
+            reembedding.release()
 
 
 # ---------------------------------------------------------------------------
@@ -1666,7 +1674,7 @@ async def search_documents(
         expanded_query = _expand_query(query)
 
     # Embed the (expanded) query
-    q_emb = await get_embedding(expanded_query)
+    q_emb = await get_embedding(expanded_query, question=True)
     if not q_emb:
         _log("query embedding failed, searching by words only")
         rerank = False  # the models do not answer

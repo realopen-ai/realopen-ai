@@ -23,6 +23,7 @@ from app.agent.tracing import flush_traces  # noqa: E402
 from app.api.health import router as health_router  # noqa: E402
 from app.api.frontend import install_frontend  # noqa: E402
 from app.api.coder_tasks import router as coder_tasks_router  # noqa: E402
+from app.services.retrieval import reembedding  # noqa: E402
 from app.services.retrieval.rag import (  # noqa: E402
     flag_unsearchable_documents,
     recover_interrupted_documents,
@@ -282,6 +283,11 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("Database migration failed; refusing to start") from e
 
     try:
+        await reembedding.start()
+    except Exception:
+        logger.exception("Could not check the embedding model of the saved texts")
+
+    try:
         await recover_interrupted_documents()
     except Exception:
         logger.exception("Could not recover interrupted documents")
@@ -416,6 +422,7 @@ async def lifespan(app: FastAPI):
         from app.services.media import studio_transcription
 
         await chat_streams.shutdown()
+        await reembedding.stop()
         await studio_transcription.shutdown()
         await video_jobs.shutdown()
         await flush_traces()

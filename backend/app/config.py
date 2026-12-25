@@ -576,8 +576,8 @@ class Settings(BaseSettings):
     # ── Memory system ────────────────────────────────────────────────────
     # These all have sensible defaults; override via env vars if needed.
     # Embedding model role (resolved via profiles.yml -> default_embedding).
-    # nomic-embed-text:v1.5 produces 768-dim vectors — matches the
-    # `memories.embedding` column after migration a8f3c2e1b7d4.
+    # It must produce 768 numbers, like the columns that hold them. A change
+    # of model is prepared in the background, see services/retrieval/reembedding.py.
     MEMORY_EMBEDDING_MODEL_ROLE: str = "default_embedding"
     # Extraction model role — defaults to the chat model. Users can swap to
     # a smaller utility model by adding a `default_utility` role to

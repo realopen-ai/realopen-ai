@@ -19,7 +19,7 @@ from sqlalchemy.orm import load_only
 from app.core.times import epoch
 from app.services.chat.branches import active_message_ids
 from app.db.models import Conversation, Message
-from app.services.retrieval.embeddings import get_embedding
+from app.services.retrieval.embeddings import get_embedding, kind
 from app.services.agent_runtime.context_compactor import summarize_conversation
 from app.config import settings
 from app.services.memory.relevance import relevant_context, topic_tokens
@@ -185,7 +185,7 @@ async def get_relevant_summaries(
     query: str,
     exclude_conversation_id: Optional[uuid.UUID] = None,
     top_k: int = 3,
-    threshold: float = 0.65,
+    threshold: Optional[float] = None,
 ) -> List[dict]:
     """Find conversation summaries relevant to the current user query.
 
@@ -195,7 +195,7 @@ async def get_relevant_summaries(
     if not topic_tokens(query):
         return []
     try:
-        query_embedding = await get_embedding(query)
+        query_embedding = await get_embedding(query, question=True)
         if query_embedding is None:
             return await _keyword_summary_search(
                 db, query, exclude_conversation_id, top_k
@@ -219,7 +219,7 @@ async def get_relevant_summaries(
         """
         ).bindparams(
             q=str(query_embedding),
-            thr=threshold,
+            thr=kind().related if threshold is None else threshold,
             lim=top_k * 2 if exclude_conversation_id else top_k,
         )
 
