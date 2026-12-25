@@ -35,6 +35,8 @@ def test_search_combines_chat_titles_messages_and_workspace_items(database, monk
                 Artifact(title="Atlas report", kind="report"),
                 Artifact(title="Atlas upload", kind="upload", document_id=document.id),
                 StudyNote(title="Atlas notes"),
+                StudyNote(title="Geography", content="Sand. " * 200 + "The Atlas is 2,500 km long."),
+                StudyNote(title="Cooking", content="Tagine"),
             ]
         )
         titled_id, by_message_id = str(titled.id), str(by_message.id)
@@ -64,7 +66,10 @@ def test_search_combines_chat_titles_messages_and_workspace_items(database, monk
         assert groups["chats"][1]["snippet"] == "Trip to Atlas"
         assert [item["title"] for item in groups["documents"]] == ["Renamed.txt"]
         assert [item["title"] for item in groups["artifacts"]] == ["Atlas report"]
-        assert [item["title"] for item in groups["notes"]] == ["Atlas notes"]
+        assert [item["title"] for item in groups["notes"]] == ["Atlas notes", "Geography"]
+        assert groups["notes"][0]["snippet"] is None
+        assert "The Atlas is 2,500 km long." in groups["notes"][1]["snippet"]
+        assert len(groups["notes"][1]["snippet"]) < 300
         assert [item["title"] for item in groups["projects"]] == ["Atlas project"]
         assert match.await_args.kwargs["one_per_conversation"] is True
 
