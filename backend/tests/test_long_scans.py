@@ -4,6 +4,7 @@ import asyncio
 import uuid
 from types import SimpleNamespace
 
+import fitz
 import pytest
 from sqlalchemy.sql import Delete, Update
 
@@ -189,3 +190,79 @@ async def test_reading_goes_on_after_a_restart(monkeypatch):
     monkeypatch.setattr(rag, "improve_in_background", started.append)
     await rag.resume_improvements()
     assert started == waiting
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("limit", "later"), [(0, True), (2, False)])
+async def test_many_pictures_are_described_after_the_text(
+    monkeypatch, library, tmp_path, limit, later
+):
+    with fitz.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((50, 50), "The rent is 950 euros. " * 3)
+        for number in range(2):
+            image = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 80, 80 + number))
+            image.clear_with(90)
+            image.set_rect(fitz.IRect(20, 20, 60, 60), (250, 250, 250))
+            page.insert_image(fitz.Rect(50, 100, 130, 180) + (90 * number, 0) * 2, pixmap=image)
+        data = pdf.tobytes()
+    (tmp_path / "a.pdf").write_bytes(data)
+
+    async def describe(image):
+        return "A drawing of a house"
+
+    async def save(*args):
+        return "images/1.png"
+
+    async def nothing(*args):
+        return ""
+
+    monkeypatch.setattr(rag, "PICTURES_AT_ONCE", limit)
+    monkeypatch.setattr(rag, "describe_image_with_vision", describe)
+    monkeypatch.setattr(rag, "save_image_file_async", save)
+    monkeypatch.setattr(rag, "text_in_picture", nothing)
+
+    def pictures():
+        return sum(row.chunk_type == "image_description" for row in library.rows)
+
+    await rag.digest_document(library.session(), file_bytes=data, filename="a.pdf", scope="public")
+    assert library.error == (rag.IMPROVING if later else None)
+    assert pictures() == (0 if later else 2) and len(library.rows) > 0
+    await asyncio.gather(*rag._improving)
+    assert library.error is None and pictures() == 2
+
+
+@pytest.mark.asyncio
+async def test_the_pages_read_are_reported(library):
+    with fitz.open() as pdf:
+        for _ in range(25):
+            pdf.new_page().insert_text((50, 50), "The rent is 950 euros. " * 3)
+        data = pdf.tobytes()
+    seen = []
+    await rag.digest_document(
+        library.session(),
+        file_bytes=data,
+        filename="a.pdf",
+        scope="public",
+        progress=lambda step: seen.append(step.details),
+    )
+    assert [text for text in seen if text.startswith("Reading page")] == [
+        "Reading page 10/25",
+        "Reading page 20/25",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_the_passages_embedded_are_reported(monkeypatch, library):
+    monkeypatch.setattr(rag, "EMBEDDED_AT_ONCE", 2)
+    with fitz.open() as pdf:
+        for number in range(5):
+            pdf.new_page().insert_text((50, 50), f"The rent of house {number} is 950 euros. " * 2)
+        data = pdf.tobytes()
+    seen = []
+    await rag.digest_document(
+        library.session(), file_bytes=data, filename="a.pdf", scope="public", progress=seen.append
+    )
+    steps = [(step.percent, step.details) for step in seen if step.stage == "embedding"]
+    assert steps[1:] == [(81, "Embedding 2/5"), (87, "Embedding 4/5")]
+    assert len(library.rows) == 5

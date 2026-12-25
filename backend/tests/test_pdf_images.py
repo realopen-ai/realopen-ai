@@ -7,7 +7,7 @@ from PIL import Image, ImageCms, ImageDraw
 from pptx import Presentation
 import pytest
 
-from app.services.documents import extraction, ocr
+from app.services.documents import extraction, ocr, pdf_images
 from app.services.documents.pdf_images import pdf_pictures
 from app.services.retrieval.rag import extract_content
 
@@ -99,22 +99,78 @@ async def test_a_scan_is_kept_only_when_its_page_has_no_text(monkeypatch, text, 
     assert len(result.images) == len(snapshot["images"]) == kept
 
 
-def test_the_user_is_told_when_pictures_of_a_long_pdf_are_skipped():
-    import asyncio
-
+def test_pictures_of_a_long_pdf_are_read():
     import pymupdf
 
-    from app.services.documents.extraction import extract
+    with pymupdf.open() as document:
+        for _ in range(230):
+            document.new_page().insert_text((50, 50), "Enough words on this page to skip OCR.")
+        document[220].insert_image(pymupdf.Rect(50, 100, 130, 180), stream=picture())
+        result = extract_content(document.tobytes(), "a.pdf")
+    assert [image.page_number for image in result.images] == [221]
 
-    def warnings(pages: int) -> list:
-        with pymupdf.open() as document:
-            for _ in range(pages):
-                document.new_page().insert_text((50, 50), "Enough words on this page to skip OCR.")
-            picture = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 80, 80))
-            picture.clear_with(90)
-            document[0].insert_image(pymupdf.Rect(50, 100, 130, 180), pixmap=picture)
-            _, snapshot = asyncio.run(extract(document.tobytes(), "a.pdf", "eng"))
-        return snapshot["warnings"]
 
-    assert warnings(200) == []
-    assert warnings(201) == ["Pictures are not read in PDFs over 200 pages"]
+def test_scans_do_not_take_the_place_of_pictures(monkeypatch):
+    import pymupdf
+
+    monkeypatch.setattr(pdf_images, "MAX_PICTURES", 2)
+    monkeypatch.setattr(pdf_images, "MAX_FULL_PAGES", 1)
+    with pymupdf.open() as document:
+        for number in range(4):
+            page = document.new_page(width=600, height=800)
+            page.insert_image(page.rect, stream=picture(size=(300, 400 + number)))
+        for number in range(3):
+            page = document.new_page(width=600, height=800)
+            box = pymupdf.Rect(50, 100, 130, 180)
+            page.insert_image(box, stream=picture(size=(100, 100 + number)))
+        found = list(pdf_images.pdf_pictures(document.tobytes()))
+    assert [(item.page_number, item.fills_page) for item in found] == [
+        (1, True),
+        (5, False),
+        (6, False),
+    ]
+
+
+def test_a_scan_is_not_decoded_to_find_its_number(monkeypatch):
+    asked = []
+    original = fitz.Page.get_image_info
+
+    def info(page, hashes=False, xrefs=False):
+        asked.append(xrefs)
+        return original(page, hashes=hashes, xrefs=xrefs)
+
+    monkeypatch.setattr(fitz.Page, "get_image_info", info)
+    one = pdf([(picture(), BOX)])
+    two = pdf([(picture(), BOX), (picture(size=(90, 90)), (100, 400, 200, 500))])
+    assert len(list(pdf_pictures(one))) == 1 and asked == [False]
+    assert len(list(pdf_pictures(two))) == 2 and asked == [False, True]
+
+
+def drawn(draw=lambda pen: None, background="white", size=(400, 300)):
+    image = Image.new("RGB", size, background)
+    draw(ImageDraw.Draw(image))
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("data", "empty"),
+    [
+        (drawn(background="black"), True),
+        (drawn(lambda pen: pen.rectangle((2, 2, 397, 297), outline="black", width=8)), True),
+        (drawn(lambda pen: pen.line((60, 60, 340, 240), fill="black")), False),
+        (drawn(lambda pen: pen.ellipse((150, 100, 250, 200), outline="gray")), False),
+        (drawn(lambda pen: pen.text((180, 140), "Aorta", fill="black")), False),
+        (b"not a picture", False),
+    ],
+)
+def test_an_empty_picture_is_recognized(data, empty):
+    assert pdf_images.is_empty(data) is empty
+
+
+@pytest.mark.asyncio
+async def test_empty_pictures_are_not_kept():
+    file = pdf([(drawn(), BOX), (picture(), (100, 400, 300, 520))], text="Some words. " * 20)
+    result, snapshot = await extraction.extract(file, "a.pdf", "eng")
+    assert len(result.images) == len(snapshot["images"]) == 1
