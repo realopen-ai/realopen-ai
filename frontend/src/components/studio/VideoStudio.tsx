@@ -857,65 +857,68 @@ export function VideoStudio({ active }: { active: boolean }) {
                     {t("studio.video.models")}
                   </Button>
                 </section>
-                <Button
-                  className="w-full"
-                  disabled={
-                    busy ||
-                    !ready ||
-                    (workspace === "extend"
-                      ? !selected || !canExtendVideo(selected, draft.seconds)
-                      : !image && !imageId) ||
-                    !draft.prompt.trim() ||
-                    !seedValid ||
-                    !durationValid ||
-                    pending.length >= 8
-                  }
-                  onClick={() =>
-                    void action(async () => {
-                      const job =
-                        workspace === "extend" && selected
-                          ? await videoClient.extend({
-                              source_id: selected.id,
-                              model: chosenModel?.id,
-                              prompt: draft.prompt,
-                              seconds: draft.seconds,
-                              seed: draft.random ? null : Number(draft.seed),
-                            })
-                          : await videoClient.generate({
-                              model: chosenModel?.id,
-                              prompt: draft.prompt,
-                              ...(image
-                                ? { image: image.split(",")[1] }
-                                : { image_id: imageId }),
-                              seconds: draft.seconds,
-                              seed: draft.random ? null : Number(draft.seed),
-                            });
-                      submitted.current = {
-                        id: job.id,
-                        selected,
-                        options,
-                        trim,
-                      };
-                      await videoQueue.refresh();
-                      setMobile("preview");
-                    })
-                  }
-                >
-                  {busy ? (
-                    <Loader2 className="animate-spin" />
-                  ) : pending.length > 0 ? (
-                    <ListPlus />
-                  ) : (
-                    <WandSparkles />
-                  )}
-                  {t(
-                    pending.length > 0
-                      ? "studio.video.addToQueue"
-                      : workspace === "extend"
-                        ? "studio.video.extend"
-                        : "studio.video.generate",
-                  )}
-                </Button>
+                <div className="sticky bottom-0 z-10 bg-background pb-3 pt-2">
+                  {" "}
+                  <Button
+                    className="h-10 w-full disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100"
+                    disabled={
+                      busy ||
+                      !ready ||
+                      (workspace === "extend"
+                        ? !selected || !canExtendVideo(selected, draft.seconds)
+                        : !image && !imageId) ||
+                      !draft.prompt.trim() ||
+                      !seedValid ||
+                      !durationValid ||
+                      pending.length >= 8
+                    }
+                    onClick={() =>
+                      void action(async () => {
+                        const job =
+                          workspace === "extend" && selected
+                            ? await videoClient.extend({
+                                source_id: selected.id,
+                                model: chosenModel?.id,
+                                prompt: draft.prompt,
+                                seconds: draft.seconds,
+                                seed: draft.random ? null : Number(draft.seed),
+                              })
+                            : await videoClient.generate({
+                                model: chosenModel?.id,
+                                prompt: draft.prompt,
+                                ...(image
+                                  ? { image: image.split(",")[1] }
+                                  : { image_id: imageId }),
+                                seconds: draft.seconds,
+                                seed: draft.random ? null : Number(draft.seed),
+                              });
+                        submitted.current = {
+                          id: job.id,
+                          selected,
+                          options,
+                          trim,
+                        };
+                        await videoQueue.refresh();
+                        setMobile("preview");
+                      })
+                    }
+                  >
+                    {busy ? (
+                      <Loader2 className="animate-spin" />
+                    ) : pending.length > 0 ? (
+                      <ListPlus />
+                    ) : (
+                      <WandSparkles />
+                    )}
+                    {t(
+                      pending.length > 0
+                        ? "studio.video.addToQueue"
+                        : workspace === "extend"
+                          ? "studio.video.extend"
+                          : "studio.video.generate",
+                    )}
+                  </Button>
+                </div>
               </>
             ) : (
               <>

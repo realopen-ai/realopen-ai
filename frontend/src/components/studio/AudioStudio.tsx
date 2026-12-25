@@ -301,14 +301,21 @@ function SpeechStudio({ active: pageActive = true }: { active?: boolean }) {
                 </Button>
               </div>
             )}
-            <Button type="submit" className="w-full" disabled={!canRun}>
-              {loading ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Mic2 className="size-4" />
-              )}
-              {t(active ? "images.addToQueue" : "studio.generateAudio")}
-            </Button>
+            <div className="sticky bottom-0 z-10 bg-background pb-3 pt-2">
+              {" "}
+              <Button
+                type="submit"
+                className="h-10 w-full disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100"
+                disabled={!canRun}
+              >
+                {loading ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Mic2 className="size-4" />
+                )}
+                {t(active ? "images.addToQueue" : "studio.generateAudio")}
+              </Button>
+            </div>
             <p className="text-xs text-muted-foreground">
               {t("studio.audioQueueHint")}
             </p>

@@ -1311,30 +1311,6 @@ function CreateImages({
                     <span className="text-[11.5px] font-medium text-muted-foreground">
                       {t("images.model")}
                     </span>
-                    {model && (
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-1.5 text-[11px] text-muted-foreground",
-                          modelReady && "text-foreground/70",
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "size-1.5 rounded-full",
-                            modelReady
-                              ? "bg-success"
-                              : "bg-muted-foreground/40",
-                          )}
-                        />
-                        {t(
-                          modelReady
-                            ? "images.ready"
-                            : model.installed
-                              ? "images.backendUnavailable"
-                              : "images.notInstalled",
-                        )}
-                      </span>
-                    )}
                   </div>
                   <div className="flex gap-1.5">
                     <select
