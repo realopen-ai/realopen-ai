@@ -948,7 +948,8 @@ async def text_in_picture(data: bytes) -> str:
         return ""
     sure = [word["text"] for word in found.words if word["confidence"] >= 60]
     # Patterns in a photo are read as a few unsure, short words.
-    if len("".join(sure)) < 4 or len(sure) * 2 < len(found.words):
+    letters = len("".join(sure))
+    if letters < 4 or (letters < 30 and len(sure) * 2 < len(found.words)):
         return ""
     return _sanitize_text_for_pg(found.text.strip())[:_PICTURE_TEXT]
 
