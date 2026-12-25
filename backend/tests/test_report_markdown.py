@@ -176,3 +176,9 @@ def test_a_pipe_in_code_does_not_end_a_cell():
 def test_tables_in_quotes_keep_their_cells():
     [quote] = markdown_blocks("> | A | B |\n> |---|---|\n> | 1 | 2 | 3 |")
     assert "3" in block_text(quote.children[0].children[1].children[0].children[2])
+
+
+def test_images_show_their_description_and_are_never_loaded():
+    page = markdown_to_html("Before ![Sales <2026>](http://localhost:8000/api/x?q=1) after")
+    assert "<em>Sales &lt;2026&gt;</em>" in page
+    assert "<img" not in page and "localhost" not in page

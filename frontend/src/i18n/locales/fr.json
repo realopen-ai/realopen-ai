@@ -2222,6 +2222,7 @@
   "common.copy": "Copier",
   "common.copied": "Copié",
   "common.copyCode": "Copier le code",
+  "common.showOutsideImage": "Afficher l’image de {host}",
   "common.retry": "Réessayer",
   "common.actionsFor": "Actions pour {name}",
   "common.open": "Ouvrir {name}",
