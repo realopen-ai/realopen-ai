@@ -50,6 +50,8 @@ from app.services.patterns.utils import (
     _fmt_num,
     _pick,
     col_letter,
+    distinct_names,
+    file_stem,
     to_number,
     to_rate,
 )
@@ -177,22 +179,14 @@ def coerce_price_list_params(params: dict) -> dict:
 
 
 def _unique_categories(products: List[dict]) -> List[str]:
-    seen: List[str] = []
-    for p in products:
-        cat = p["category"] or "Uncategorized"
-        if cat not in seen:
-            seen.append(cat)
-    return seen[:MAX_CATEGORIES]
+    return distinct_names(p["category"] or "Uncategorized" for p in products)[:MAX_CATEGORIES]
 
 
 def _filename(list_name: str) -> str:
     slug = re.sub(r"[^\w\s-]", "", list_name)[:40].strip().lower()
     slug = re.sub(r"[\s_-]+", "_", slug).strip("_")
-    if not slug or slug == "price_list":
-        return "price_list.xlsx"
-    if slug.endswith("_price_list") or slug.endswith("_pricelist"):
-        return f"{slug}.xlsx"
-    return f"{slug}_price_list.xlsx"
+    names = ("pricelist", "liste_de_prix", "liste_des_prix", "tarifs", "قائمة_الأسعار")
+    return file_stem(slug, "price_list", *names) + ".xlsx"
 
 
 def build_price_list_spec(params: dict) -> dict:
@@ -243,7 +237,7 @@ def build_price_list_spec(params: dict) -> dict:
         row: List[Any] = [
             prod["sku"],
             prod["name"],
-            prod["category"],
+            prod["category"] or "Uncategorized",  # counted on the Categories sheet
             prod["cost"],
             prod["price"],
             f'=IF(AND(D{r}>0,E{r}<>""),(E{r}-D{r})/D{r},"n/a")',

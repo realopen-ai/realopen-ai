@@ -34,9 +34,10 @@ from app.services.patterns.utils import (
     MONEY_FMT,
     _currency_fmt,
     _pick,
+    file_stem,
     to_int,
     to_iso_date,
-    to_number,
+    to_amount,
 )
 
 # Registry key — must match the pattern stanza in
@@ -115,13 +116,13 @@ def _normalize_booking(entry: Any) -> Optional[dict]:
     )
     if not btype and not provider:
         return None
-    cost = to_number(_pick(entry, "cost", "price", "amount", "total"))
+    cost = to_amount(_pick(entry, "cost", "price", "amount", "total"))
     status = _clean_text(_pick(entry, "status", "state"), 40)
     return {
         "type": btype,
         "provider": provider,
         "date": to_iso_date(_pick(entry, "date", "booking_date")),
-        "cost": cost or 0.0,
+        "cost": cost,  # blank when unknown, not free
         "status": status,
         "paid": _truthy(_pick(entry, "paid", "is_paid")),  # true only when stated
     }
@@ -151,7 +152,7 @@ def _normalize_activity(entry: Any) -> Optional[dict]:
         "date": to_iso_date(_pick(entry, "date")),
         "time": _clean_text(_pick(entry, "time", "start_time"), 20),
         "activity": activity,
-        "estimated_cost": to_number(
+        "estimated_cost": to_amount(
             _pick(entry, "estimated_cost", "est_cost", "cost", "price")
         ),
     }
@@ -623,7 +624,7 @@ def build_travel_planner_spec(params: dict) -> dict:
         safe = re.sub(r"[^\w\s-]", "", base)[:40].strip()
         safe = re.sub(r"[\s_-]+", "_", safe).strip("_")
         if safe:
-            fname = f"{safe}_trip"
+            fname = file_stem(safe, "trip", "travel", "voyage", "رحلة")
     else:
         fname = "travel_planner"
 

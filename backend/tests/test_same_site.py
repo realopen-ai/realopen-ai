@@ -1,0 +1,95 @@
+"""Other websites open in the browser must not control the app."""
+
+import pytest
+from fastapi import FastAPI, WebSocket
+from fastapi.testclient import TestClient
+from starlette.datastructures import Headers
+from starlette.websockets import WebSocketDisconnect
+
+from app.core.same_site import SameSiteMiddleware, from_another_site
+
+
+@pytest.mark.parametrize(
+    "headers,refused",
+    [
+        # Not a browser, or a request the browser itself calls same-origin.
+        ({"host": "localhost"}, False),
+        (
+            {"origin": "https://ai.home", "host": "backend:8000", "sec-fetch-site": "same-origin"},
+            False,
+        ),
+        # The app under each of its addresses; nginx drops the port.
+        ({"origin": "http://localhost:8080", "host": "localhost"}, False),
+        ({"origin": "http://127.0.0.1:5173", "host": "localhost:8000"}, False),
+        ({"origin": "http://[::1]:5173", "host": "localhost:8000"}, False),
+        ({"origin": "http://192.168.1.5:5173", "host": "192.168.1.5:5173"}, False),
+        ({"origin": "https://AI.home", "host": "ai.home"}, False),
+        ({"origin": "https://ai.home", "host": "backend", "x-forwarded-host": "ai.home"}, False),
+        ({"origin": "http://localhost:5173", "host": "backend:8000"}, False),  # CORS_ORIGINS
+        # Everything else.
+        ({"origin": "https://evil.example", "host": "localhost"}, True),
+        (
+            {"origin": "https://evil.example", "host": "localhost", "sec-fetch-site": "cross-site"},
+            True,
+        ),
+        ({"origin": "https://localhost.evil.example", "host": "localhost"}, True),
+        ({"origin": "https://127.0.0.1.evil.example", "host": "127.0.0.1"}, True),
+        ({"origin": "http://localhost@evil.example", "host": "localhost"}, True),
+        ({"origin": "null", "host": "localhost"}, True),
+        ({"origin": "", "host": ""}, True),
+        ({"origin": "http://[bad", "host": "localhost"}, True),
+    ],
+)
+def test_who_sent_it(headers, refused):
+    assert from_another_site(Headers(headers)) is refused
+
+
+@pytest.fixture
+def client():
+    app = FastAPI()
+    app.add_middleware(SameSiteMiddleware)
+    done = []
+
+    @app.post("/do")
+    async def do():
+        done.append("post")
+        return "done"
+
+    @app.get("/read")
+    async def read():
+        return "read"
+
+    @app.websocket("/terminal")
+    async def terminal(websocket: WebSocket):
+        await websocket.accept()
+        done.append("terminal")
+        await websocket.send_text("$ ")
+
+    client = TestClient(app, base_url="http://localhost")
+    client.done = done
+    return client
+
+
+def test_another_website_can_neither_act_nor_open_the_terminal(client):
+    evil = {"origin": "https://evil.example"}
+    answer = client.post("/do", headers=evil)
+    assert answer.status_code == 403
+    assert answer.json() == {"detail": "This request came from another website."}
+    with pytest.raises(WebSocketDisconnect), client.websocket_connect("/terminal", headers=evil):
+        pass
+    assert client.done == []
+
+
+def test_the_app_itself_works_as_before(client):
+    own = {"origin": "http://localhost:5173"}
+    assert client.post("/do", headers=own).status_code == 200
+    assert client.post("/do").status_code == 200
+    assert client.get("/read", headers={"origin": "https://evil.example"}).status_code == 200
+    with client.websocket_connect("/terminal", headers=own) as terminal:
+        assert terminal.receive_text() == "$ "
+
+
+def test_the_real_app_is_protected():
+    from app.main import app
+
+    assert SameSiteMiddleware in [item.cls for item in app.user_middleware]

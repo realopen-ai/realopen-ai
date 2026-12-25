@@ -28,7 +28,8 @@ PARAMETER SEMANTICS (per the classifier stanza):
   members   the request's people list. A paid_by name the members list
             misses is added to it (a payer is necessarily a
             participant) — nothing else is ever invented.
-  expenses  description and amount required; paid_by must be a member;
+  expenses  description and amount required (negative for a refund);
+            paid_by must be a member;
             unusable entries are skipped.
   shares    per-member weights ONLY when the request states unequal
             shares ({"Alice": 2, "Bob": 1}); null → an equal split
@@ -51,7 +52,9 @@ from app.services.patterns.utils import (
     MONEY_FMT,
     _currency_fmt,
     _pick,
+    file_stem,
     fmt_num,
+    to_amount,
     to_number,
     without_accents,
 )
@@ -141,8 +144,8 @@ def _normalize_expense(entry: Any, members: List[str]) -> Optional[dict]:
     )
     if not description:
         return None
-    amount = to_number(_pick(entry, "amount", "cost", "value", "total"))
-    if amount is None or amount <= 0:
+    amount = to_amount(_pick(entry, "amount", "cost", "value", "total"))
+    if not amount:  # a refund is negative: its payer got the money back
         return None
 
     paid_by_raw = _pick(entry, "paid_by", "payer", "paid", "by")
@@ -217,6 +220,11 @@ def coerce_expense_split_params(params: dict) -> dict:
             normalized = _normalize_expense(entry, members)
             if normalized is not None:
                 expenses.append(normalized)
+
+    # Only negative amounts: spending written with a minus, not refunds.
+    if all(e["amount"] < 0 for e in expenses):
+        for e in expenses:
+            e["amount"] = -e["amount"]
 
     # The request must give both sides — never invent people or costs.
     if not members:
@@ -675,7 +683,12 @@ def build_expense_split_spec(params: dict) -> dict:
         sheets.append(calc_sheet)
 
     return {
-        "filename": f"{_slug(group_name, 'group')}_expense_split.xlsx",
+        "filename": file_stem(
+            _slug(group_name, "group"),
+            "expense_split",
+            *("shared_expenses", "depenses_partagees", "المصاريف_المشتركة"),
+        )
+        + ".xlsx",
         "sheets": sheets,
     }
 

@@ -181,3 +181,97 @@ def test_slide_diagrams():
         parse_xml(f'<d:relIds xmlns:d="{diagram}" xmlns:r="{relations}" r:dm="{link}"/>')
     )
     assert _text(deck, "a.pptx") == "Plan\nBuild"
+
+
+_BOX = """<w:r xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+ xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:AlternateContent>
+<mc:Choice Requires="wps"><w:txbxContent><w:p><w:r><w:t>Boxed</w:t></w:r></w:p></w:txbxContent>
+</mc:Choice><mc:Fallback><w:txbxContent><w:p><w:r><w:t>Boxed</w:t></w:r></w:p></w:txbxContent>
+</mc:Fallback></mc:AlternateContent></w:r>"""
+
+
+def test_text_boxes_in_cells_and_headers_are_read_once():
+    document = Document()
+    document.add_table(1, 2).cell(0, 0).paragraphs[0]._p.append(parse_xml(_BOX))
+    document.sections[0].header.paragraphs[0]._p.append(parse_xml(_BOX))
+    text = _text(document, "a.docx")
+    assert "[Header] Boxed\n" in text
+    assert "| Boxed |  |" in text
+
+
+def test_word_equations_and_endnotes():
+    document = Document()
+    paragraph = document.add_paragraph("Energy ")
+    paragraph._p.append(
+        parse_xml(
+            '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">'
+            "<m:r><m:t>E=mc</m:t></m:r></m:oMath>"
+        )
+    )
+    paragraph._p.append(
+        parse_xml(f'<w:r {nsdecls("w")}><w:endnoteReference w:id="2"/></w:r>')
+    )
+    notes = (
+        f'<w:endnotes {nsdecls("w")}><w:endnote w:id="2"><w:p><w:r><w:t>Source</w:t></w:r></w:p>'
+        "</w:endnote></w:endnotes>"
+    )
+    kind = "application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml"
+    part = Part(PackURI("/word/endnotes.xml"), kind, notes.encode(), document.part.package)
+    document.part.relate_to(
+        part, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes"
+    )
+    text = _text(document, "a.docx")
+    assert "Energy E=mc[^e2]" in text
+    assert "[^e2]: Source" in text
+
+
+def test_a_cell_far_away_does_not_fill_the_sheet_with_empty_rows():
+    book = Workbook()
+    sheet = book.active
+    sheet["B2"] = "near"
+    sheet["A4"] = "next"
+    sheet["C100000"] = "far"
+    text = _text(book, "a.xlsx")
+    assert text.startswith("# Sheet: Sheet\n\n,near\n\nnext\n")
+    assert text.endswith("\n,,far")
+    assert text.count("\n") < 200
+
+
+def test_spreadsheet_currencies_and_codes():
+    book = Workbook()
+    sheet = book.active
+    sheet.append([1250.5, 3, 7, 123, 9])
+    formats = ['"$"#,##0.00', "#,##0.00\\ [$€-40C]", "[$MAD] #,##0", "00000", "[$-409]0.00"]
+    for cell, number_format in zip(sheet[1], formats):
+        cell.number_format = number_format
+    assert "1250.5 $,3 €,7 MAD,00123,9" in _text(book, "a.xlsx")
+
+
+def test_one_damaged_letter_does_not_garble_the_others():
+    text = decode_text("Élodie a payé à Orléans, été".encode() + b"\xff fin")
+    assert text == "Élodie a payé à Orléans, été\ufffd fin"
+
+
+def test_a_slide_title_comes_first():
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[5])
+    slide.shapes.add_textbox(0, 0, 9999, 9999).text_frame.text = "Body"
+    slide.shapes.title.text = "Title"
+    slide.shapes._spTree.append(slide.shapes.title._element)
+    assert _text(deck, "a.pptx") == "Title\nBody"
+
+
+def test_links_in_sheets_and_slides_keep_their_address():
+    book = Workbook()
+    book.active["A1"] = "Offer"
+    book.active["A1"].hyperlink = "https://example.com/offer"
+    assert "Offer (https://example.com/offer)" in _text(book, "a.xlsx")
+
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[6])
+    paragraph = slide.shapes.add_textbox(0, 0, 9999, 9999).text_frame.paragraphs[0]
+    for word in ("Our ", "offer"):
+        run = paragraph.add_run()
+        run.text = word
+        run.hyperlink.address = "https://example.com/offer"
+    assert _text(deck, "a.pptx") == "Our offer (https://example.com/offer)"

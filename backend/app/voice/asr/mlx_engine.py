@@ -41,7 +41,7 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 
 from app.voice.audio import pcm_to_float32
-from app.voice.asr import AsrError, AsrProvider
+from app.voice.asr import AsrError, AsrProvider, may_be_noise
 from app.voice.asr.qwen3 import (
     ASR_SAMPLE_RATE,
     BYTES_PER_SAMPLE,
@@ -116,6 +116,7 @@ class MlxQwen3AsrEngine(AsrProvider):
         if not self._stream_open:
             return
         if self._streaming_api:
+            self._buffer += pcm
             samples = np.asarray(pcm_to_float32(pcm), dtype=np.float32)
             if len(samples) == 0:
                 return
@@ -155,8 +156,10 @@ class MlxQwen3AsrEngine(AsrProvider):
                 self._last_partial_text = ""
                 if state is None:
                     return ""
+                pcm = bytes(self._buffer)
+                self._buffer.clear()
                 text = await asyncio.to_thread(self._finish_streaming, state)
-                return str(text or "").strip()
+                return await asyncio.to_thread(self._without_noise, str(text or "").strip(), pcm)
             pcm = bytes(self._buffer)
             self._buffer.clear()
             self._stream_open = False
@@ -164,7 +167,7 @@ class MlxQwen3AsrEngine(AsrProvider):
             if not pcm:
                 return ""
             text = await asyncio.to_thread(self._transcribe, pcm)
-        return text.strip()
+            return await asyncio.to_thread(self._without_noise, text.strip(), pcm)
 
     async def cancel(self) -> None:
         async with self._lock:
@@ -359,6 +362,18 @@ class MlxQwen3AsrEngine(AsrProvider):
             except TypeError:
                 pass
         return str(getattr(state, "text", "") or "")
+
+    def _without_noise(self, text: str, pcm: bytes) -> str:
+        """The transcript, or nothing when the model hears no speech in it."""
+        transcribe = getattr(self._session, "transcribe", None)
+        if not callable(transcribe) or not may_be_noise(text, self._language):
+            return text
+        try:
+            heard = transcribe(np.asarray(pcm_to_float32(pcm), dtype=np.float32), language=None)
+            return text if self._extract_text(getattr(heard, "text", heard)).strip() else ""
+        except Exception as e:  # noqa: BLE001 — better a stray word than lost speech
+            logger.warning("speech check failed: %s", e)
+            return text
 
     # ── Buffered transcription fallback (older package surface) ──────
 

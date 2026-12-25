@@ -23,3 +23,12 @@ export function responseTransportForStop(
     ? "voice"
     : "text";
 }
+
+/** Speech must be this many times louder than the room to pause an answer. */
+export const VAD_NOISE_MULTIPLIER = 5;
+
+/** Room level after a sound turned out to be noise: only something clearly
+ * louder may pause the answer again. */
+export function noiseFloorAfter(floor: number, noise: number): number {
+  return Math.max(floor, (noise * 1.2) / VAD_NOISE_MULTIPLIER);
+}

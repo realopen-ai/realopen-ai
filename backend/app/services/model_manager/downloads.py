@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import re
 import shutil
+from contextlib import aclosing
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -11,6 +12,10 @@ import httpx
 from app.config import settings
 from app.services.safe_paths import confined_path
 from .types import ModelManagerError
+
+
+# Waits before a lost connection is tried again. Any progress starts them anew.
+RETRY_DELAYS = (2, 5, 15, 30, 60)
 
 
 def cache_root(model):
@@ -70,12 +75,63 @@ async def _response(client, url, offset):
     raise ModelManagerError("Too many redirects while downloading the model.")
 
 
+def _saved_bytes(root, files):
+    """What earlier attempts already left on the disk."""
+    saved = 0
+    for item in files:
+        for path in (item.path, item.path + ".part"):
+            path = confined_path(root, path)
+            if path.is_file():
+                saved += min(path.stat().st_size, item.size)
+                break
+    return saved
+
+
+def remove_files(model, variant):
+    """Delete the downloaded copy once a runtime holds its own."""
+    root = cache_root(model)
+    for item in variant.files:
+        confined_path(root, item.path).unlink(missing_ok=True)
+
+
+async def _fetch(client, url, item, partial):
+    """Append the missing part of one file; yields its size so far."""
+    offset = partial.stat().st_size if partial.exists() else 0
+    if offset == item.size and partial.exists():
+        return
+    response = await _response(client, url, offset)
+    try:
+        if response.status_code == 206:
+            content_range = response.headers.get("content-range", "")
+            match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", content_range)
+            if not match or int(match[1]) != offset or int(match[3]) != item.size:
+                raise ModelManagerError("Invalid resume response. Retry the model download.")
+        elif offset:
+            offset = 0  # Server ignored Range: restart, never append a full file.
+        with partial.open("ab" if offset else "wb") as stream:
+            async for chunk in response.aiter_bytes(1024 * 1024):
+                offset += len(chunk)
+                if offset > item.size:
+                    raise ModelManagerError("The downloaded file exceeds its catalog size.")
+                await asyncio.to_thread(stream.write, chunk)
+                yield offset
+    finally:
+        await response.aclose()
+
+
+def _temporary(exc):
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.status_code == 429 or exc.response.status_code >= 500
+    return isinstance(exc, httpx.TransportError)
+
+
 async def download_files(model, variant):
     root = cache_root(model)
     required = variant.size or sum(f.size for f in variant.files)
+    missing = max(0, required - await asyncio.to_thread(_saved_bytes, root, variant.files))
     # Keep room for Ollama's blob import as well as the source cache. Ollama may
     # use another disk; its adapter must still report import-side disk failures.
-    if shutil.disk_usage(root).free < required * 2 + 256 * 1024 * 1024:
+    if shutil.disk_usage(root).free < missing + required + 256 * 1024 * 1024:
         raise ModelManagerError(
             "Not enough free space for the model cache and runtime import. Free disk space and retry."
         )
@@ -101,43 +157,31 @@ async def download_files(model, variant):
                 }
                 continue
             partial = confined_path(root, item.path + ".part")
-            offset = partial.stat().st_size if partial.exists() else 0
-            if offset > item.size:
+            if partial.exists() and partial.stat().st_size > item.size:
                 partial.unlink()
-                offset = 0
-            if offset != item.size or not partial.exists():
-                url = f"https://huggingface.co/{quote(model.id, safe='/')}/resolve/{model.revision}/{quote(item.path, safe='/')}"
-                response = await _response(client, url, offset)
+            url = f"https://huggingface.co/{quote(model.id, safe='/')}/resolve/{model.revision}/{quote(item.path, safe='/')}"
+            attempt = 0
+            while True:
                 try:
-                    if response.status_code == 206:
-                        content_range = response.headers.get("content-range", "")
-                        match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", content_range)
-                        if (
-                            not match
-                            or int(match[1]) != offset
-                            or int(match[3]) != item.size
-                        ):
-                            raise ModelManagerError(
-                                "Invalid resume response. Retry the model download."
-                            )
-                    elif offset:
-                        offset = 0  # Server ignored Range: restart, never append a full file.
-                    with partial.open("ab" if offset else "wb") as stream:
-                        async for chunk in response.aiter_bytes(1024 * 1024):
-                            offset += len(chunk)
-                            if offset > item.size:
-                                raise ModelManagerError(
-                                    "The downloaded file exceeds its catalog size."
-                                )
-                            await asyncio.to_thread(stream.write, chunk)
+                    async with aclosing(_fetch(client, url, item, partial)) as fetched:
+                        async for offset in fetched:
+                            attempt = 0
                             yield {
                                 "stage": "downloading",
                                 "message": f"Downloading {item.path}",
                                 "completed": completed + offset,
                                 "total": required,
                             }
-                finally:
-                    await response.aclose()
+                    break
+                except httpx.HTTPError as exc:
+                    if not _temporary(exc):
+                        raise
+                    if attempt == len(RETRY_DELAYS):
+                        raise ModelManagerError(
+                            "The connection was interrupted. Retry to resume the saved download."
+                        ) from exc
+                    await asyncio.sleep(RETRY_DELAYS[attempt])
+                    attempt += 1
             if partial.stat().st_size != item.size:
                 raise ModelManagerError(
                     "The downloaded file is incomplete. Retry to resume it."

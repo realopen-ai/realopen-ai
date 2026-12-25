@@ -45,8 +45,11 @@ from app.services.patterns.utils import (
     MONEY_FMT,
     _currency_fmt,
     _first_of_next_month,
+    _month_number,
     _pick,
     to_int,
+    to_amount,
+    to_iso_date,
     to_number,
 )
 
@@ -100,7 +103,8 @@ def _coerce_start_month(value: Any) -> Optional[Tuple[int, int]]:
     """start_month param ("YYYY-MM", ISO date, or None) -> (year, month)."""
     if not isinstance(value, str):
         return None
-    m = _START_MONTH_RE.match(value.strip())
+    # "March 2027" is read as well.
+    m = _START_MONTH_RE.match(to_iso_date(f"1 {value.strip()}") or value.strip())
     if not m:
         return None
     y, mo = int(m.group(1)), int(m.group(2))
@@ -124,10 +128,10 @@ def _coerce_flow_lines(
     for entry in raw[:MAX_FLOW_LINES]:
         if isinstance(entry, dict):
             label = _pick(entry, *label_keys)
-            amount = to_number(_pick(entry, "amount", "value", "monthly_amount"))
+            amount = to_amount(_pick(entry, "amount", "value", "monthly_amount"))
         elif isinstance(entry, list) and len(entry) >= 2:
             label = entry[0]
-            amount = to_number(entry[1])
+            amount = to_amount(entry[1])
         else:
             continue
         label = _clean_text(label, 120)
@@ -154,9 +158,13 @@ def _normalize_direction(value: Any) -> str:
 
 def _month_index(value: Any, start: Tuple[int, int]) -> Optional[int]:
     """1 for the first projected month, from a number or a date such as "2027-03"."""
-    if isinstance(value, str) and re.match(r"\s*\d{4}\s*-", value):
-        named = _coerce_start_month(value)
-        return (named[0] - start[0]) * 12 + named[1] - start[1] + 1 if named else None
+    if isinstance(value, str):
+        if named := _coerce_start_month(value):
+            return (named[0] - start[0]) * 12 + named[1] - start[1] + 1
+        if number := _month_number(value):  # the next March
+            return (number - start[1]) % 12 + 1
+        if re.match(r"\s*\d{4}\s*-", value):
+            return None
     return to_int(value)
 
 
@@ -176,12 +184,12 @@ def _coerce_extra_items(
             label = _clean_text(
                 _pick(entry, "description", "desc", "item", "name", "label"), 120
             )
-            amount = to_number(_pick(entry, "amount", "value", "cost"))
+            amount = to_amount(_pick(entry, "amount", "value", "cost"))
             direction = _pick(entry, "direction", "type", "flow")
         elif isinstance(entry, list) and len(entry) >= 3:
             month = _month_index(entry[0], start)
             label = _clean_text(entry[1], 120)
-            amount = to_number(entry[2])
+            amount = to_amount(entry[2])
             direction = entry[3] if len(entry) >= 4 else None
         else:
             continue

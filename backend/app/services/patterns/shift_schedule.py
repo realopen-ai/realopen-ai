@@ -65,6 +65,7 @@ from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.services.patterns.utils import (
+    _DIGITS,
     QTY_FMT,
     _pick,
     to_iso_date,
@@ -104,7 +105,8 @@ PATTERN_KEYWORDS = (
 PATTERN_FILL = True
 
 MAX_STAFF = 100
-MAX_CODES = 12
+MAX_CODES = 50  # codes given in shift_codes; codes used in the rota are always listed
+MAX_CODE_LENGTH = 40  # fits a split shift such as "09:00-12:30 / 14:00-18:30"
 MIN_STAFF_ROWS = 8  # blank scaffold rows in template mode
 
 # Default shift codes when the request doesn't give its own
@@ -147,6 +149,93 @@ DAY_LETTERS = ("C", "D", "E", "F", "G", "H", "I")
 
 _WS_RE = re.compile(r"\s+")
 
+# Days without work: 0 hours is right for these, not a missing value.
+_OFF_WORDS = frozenset(
+    (
+        "o, off, day off, off day, free, rest, rest day, leave, annual leave, holiday, vacation, "
+        "pto, sick, sick leave, absent, unavailable, not working, closed, n/a, x, -, –, —, /, "
+        "repos, congé, congés, conge, conges, vacances, absente, maladie, férié, jour férié, "
+        "fermé, libre, عطلة, إجازة, راحة"
+    ).split(", ")
+)
+
+_TIME = (
+    r"(?:(\d{1,2})\s*[:h.]\s*(\d{2})|(\d{1,2})(\d{2})|(\d{1,2})\s*h?)(?!\d)"
+    r"\s*(am|pm|a\.m\.?|p\.m\.?|ص|م)?"
+)
+_RANGE_RE = re.compile(
+    r"(?:(?:from|de|من)\s+)?"
+    + _TIME
+    + r"\s*(?:-+>?|[–—−→]|to|till|until|à|a|au|إلى|الى|حتى)\s*"
+    + _TIME
+)
+_BETWEEN_RANGES_RE = re.compile(r"(?:[\s/+&,;|]|and|then|et|puis|و)*")
+_HOURS_RE = re.compile(r"(\d{1,2}(?:[.,]\d{1,2})?)\s*(h|hrs?|hours?|heures?)?")
+
+
+def _clock(groups: Tuple[Optional[str], ...]) -> Optional[Tuple[float, Optional[str]]]:
+    """The groups of _TIME → (hour as a number, "am" / "pm" / None)."""
+    hour = float(groups[0] or groups[2] or groups[4])
+    minutes = int(groups[1] or groups[3] or 0)
+    half = {"a": "am", "ص": "am", "p": "pm", "م": "pm"}.get((groups[5] or " ")[0])
+    if minutes > 59 or hour + minutes / 60 > 24 or (half and not 1 <= hour < 13):
+        return None
+    if half:
+        hour = hour % 12 + (12 if half == "pm" else 0)
+    return hour + minutes / 60, half
+
+
+def _range_hours(match: re.Match) -> Optional[float]:
+    first, last = _clock(match.groups()[:6]), _clock(match.groups()[6:])
+    if first is None or last is None:
+        return None
+    (start, start_half), (end, end_half) = first, last
+    if end_half and not start_half and 1 <= start < 13:
+        # "1-5pm" starts in the afternoon, "9-5pm" in the morning
+        same = start % 12 + (12 if end_half == "pm" else 0)
+        start = same if same < end else (same + 12) % 24
+    elif end < 1 and end <= start:
+        end += 24  # midnight
+    elif end <= start and not end_half and 1 <= end <= 12.99 and (start_half or 1 <= start < 13):
+        end += 12  # "9-5"
+    if end <= start:
+        end += 24  # overnight
+    return end - start
+
+
+def _shift_hours(text: Any) -> Optional[float]:
+    """Hours of a shift written as times ("9-17", "9-12 / 14-18"); None for other texts."""
+    if not isinstance(text, str):
+        return None
+    text = text.translate(_DIGITS).strip().lower()
+    total, position = 0.0, 0
+    for match in _RANGE_RE.finditer(text):
+        hours = _range_hours(match)
+        if hours is None or not _BETWEEN_RANGES_RE.fullmatch(text[position : match.start()]):
+            return None
+        total, position = total + hours, match.end()
+    if not position or text[position:].strip() or total > 24:
+        return None
+    return round(total, 2)
+
+
+def _stated_hours(text: Any) -> Optional[float]:
+    """Hours in a code or label: times, "8h", "Morning (9-17)", or 0 for a day off."""
+    if not isinstance(text, str):
+        return None
+    if text.strip().lower() in _OFF_WORDS:
+        return 0.0
+    hours = _shift_hours(text)
+    inner = re.fullmatch(r"\D*?[\s(:](\d[^()]*)\)?", text)
+    if hours is None and inner:
+        hours = _shift_hours(inner[1])
+    if hours is None and (plain := _HOURS_RE.fullmatch((inner or [text] * 2)[1].strip().lower())):
+        number = float(plain[1].replace(",", "."))
+        # A small number alone can be the name of a shift ("1", "Team 2").
+        if number <= 24 and (plain[2] or (number >= 4 and not inner)):
+            hours = number
+    return hours
+
 
 def _monday_of(d: date) -> date:
     """The Monday of the week containing d (d itself when Monday)."""
@@ -179,46 +268,74 @@ def _clean_text(value: Any, cap: int) -> Optional[str]:
     return s[:cap] if s else None
 
 
-def _normalize_code(value: Any, code: str) -> Optional[Tuple[str, str, float]]:
-    """One shift_codes value → (code, label, hours); None when unusable."""
+def _clean_code(value: Any) -> Optional[str]:
+    """A code as it stands in the rota and in the Codes table.
+
+    Both go through here: a code that differs between the two counts as 0 hours.
+    """
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        value = f"{value:g}"
+    code = _clean_text(value, MAX_CODE_LENGTH)
+    if code is None:
+        return None
+    return code.lower() if _shift_hours(code) is not None else code.upper()
+
+
+def _normalize_code(value: Any, code: str) -> Tuple[str, str, Optional[float]]:
+    """One shift_codes value → (code, label, hours); hours None when not stated."""
     label: Optional[str] = None
     hours: Optional[float] = None
     if isinstance(value, dict):
-        label = _clean_text(_pick(value, "label", "name", "description"), 30)
-        hours = to_number(_pick(value, "hours", "duration", "length"))
+        label = _clean_text(_pick(value, "label", "name", "description"), MAX_CODE_LENGTH)
+        stated = _pick(value, "hours", "duration", "length")
+        hours = _shift_hours(stated)
+        if hours is None:
+            hours = to_number(stated)
+        if hours is None:
+            hours = _shift_hours(f"{_pick(value, 'start')}-{_pick(value, 'end')}")
     elif isinstance(value, (int, float)) and not isinstance(value, bool):
         hours = float(value)
     elif isinstance(value, str):
-        label = _clean_text(value, 30)
+        label = _clean_text(value, MAX_CODE_LENGTH)
     if hours is None:
-        hours = 0.0
-    hours = max(0.0, min(hours, 24.0))
+        hours = _stated_hours(label)
+    if hours is None:
+        hours = _stated_hours(code)
+    if hours is not None:
+        hours = max(0.0, min(hours, 24.0))
     return (code, label or code, hours)
 
 
-def _normalize_codes(raw: Any) -> List[Tuple[str, str, float]]:
-    """The shift_codes param → ordered [(code, label, hours)]."""
-    codes: List[Tuple[str, str, float]] = []
-    if isinstance(raw, dict) and raw:
+def _normalize_codes(raw: Any) -> List[Tuple[str, str, Optional[float]]]:
+    """The shift_codes param → ordered [(code, label, hours)], each code once."""
+    codes: Dict[str, Tuple[str, str, Optional[float]]] = {}
+    if isinstance(raw, dict):
         for key, value in list(raw.items())[:MAX_CODES]:
-            code = _clean_text(key, 4)
-            if not code:
+            code = _clean_code(key)
+            if code and code not in codes:
+                codes[code] = _normalize_code(value, code)
+    return list(codes.values()) or list(DEFAULT_SHIFT_CODES)
+
+
+def _match_codes(staff: List[dict], codes: List[Tuple[str, str, Optional[float]]]) -> None:
+    """Make every day of the rota a code of the table.
+
+    A label ("Morning") becomes its code; other values are added to the codes,
+    without hours when the text does not say them, so that the user can fill them in.
+    """
+    known = {code for code, _, _ in codes}
+    by_label: Dict[str, str] = {}
+    for code, label, _ in codes:
+        by_label.setdefault(_clean_code(label) or code, code)
+    for person in staff:
+        for i, day in enumerate(person["days"]):
+            if day is None or day in known:
                 continue
-            normalized = _normalize_code(value, code.upper())
-            if normalized is None:
+            if day in by_label:
+                person["days"][i] = by_label[day]
                 continue
-            codes.append(normalized)
-    if not codes:
-        codes = list(DEFAULT_SHIFT_CODES)
-    # dedupe by code, keep first occurrence
-    seen: set = set()
-    unique: List[Tuple[str, str, float]] = []
-    for code, label, hours in codes:
-        if code in seen:
-            continue
-        seen.add(code)
-        unique.append((code, label, hours))
-    return unique[:MAX_CODES]
+            known.add(day)
+            codes.append((day, day, _stated_hours(day)))
 
 
 def _normalize_staff_entry(entry: Any) -> Optional[dict]:
@@ -241,10 +358,7 @@ def _normalize_staff_entry(entry: Any) -> Optional[dict]:
             if key in raw and raw[key] is not None:
                 value = raw[key]
                 break
-        if isinstance(value, str) and value.strip():
-            days.append(value.strip().upper())
-        else:
-            days.append(None)  # blank day — cell stays empty
+        days.append(_clean_code(value))  # None: blank day — cell stays empty
     return {
         "name": name,
         "role": _clean_text(_pick(raw, "role", "position", "job"), 30),
@@ -286,6 +400,7 @@ def coerce_shift_schedule_params(params: dict) -> dict:
     week_start = week.isoformat()
 
     codes = _normalize_codes(_pick(params, "shift_codes", "codes"))
+    _match_codes(staff, codes)
 
     team_name = _clean_text(_pick(params, "team_name", "team", "name"), 60)
 
@@ -323,9 +438,18 @@ def build_shift_schedule_spec(params: dict) -> dict:
     p = coerce_shift_schedule_params(params)
     team_name = p["team_name"]
     week_start = p["week_start"]
-    codes: List[Tuple[str, str, float]] = p["shift_codes"]
+    codes: List[Tuple[str, str, Optional[float]]] = p["shift_codes"]
     staff: List[dict] = p["staff"]
     notes = p["notes"]
+
+    code_width = max(len(code) for code, _, _ in codes) + 2
+    label_width = max(len(label) for _, label, _ in codes) + 2
+    # VLOOKUP reads * ? ~ in the looked-up text as wildcards.
+    lookup = "Rota!{L}{r}"
+    if any(char in code for code, _, _ in codes for char in "*?~"):
+        lookup = (
+            'SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(Rota!{L}{r},"~","~~"),"*","~*"),"?","~?")'
+        )
 
     n = len(staff)
     n_rows = n or MIN_STAFF_ROWS  # template scaffold rows
@@ -377,7 +501,7 @@ def build_shift_schedule_spec(params: dict) -> dict:
         "column_widths": {
             "A": 24,
             "B": 16,
-            **{letter: 9 for letter in DAY_LETTERS},
+            **{letter: max(9, code_width) for letter in DAY_LETTERS},
             "J": 12,
         },
         "text_blocks": [
@@ -403,7 +527,8 @@ def build_shift_schedule_spec(params: dict) -> dict:
                 "start_cell": "A4",
                 "headers": (["Staff Member", "Role"] + day_headers + ["Weekly Hours"]),
                 "rows": rota_rows,
-                "number_formats": {"J": QTY_FMT},
+                # Text: Excel would turn a chosen "9-12" into a date
+                "number_formats": {**{letter: "@" for letter in DAY_LETTERS}, "J": QTY_FMT},
                 "alignments": {
                     **{letter: "center" for letter in DAY_LETTERS},
                     "J": "center",
@@ -535,7 +660,7 @@ def build_shift_schedule_spec(params: dict) -> dict:
         "name": "Codes",
         "tab_color": STEEL,
         "freeze_panes": "A5",
-        "column_widths": {"A": 10, "B": 18, "C": 10},
+        "column_widths": {"A": max(10, code_width), "B": max(18, label_width), "C": 10},
         "text_blocks": [
             {
                 "cell": "A1",
@@ -560,7 +685,7 @@ def build_shift_schedule_spec(params: dict) -> dict:
                 "start_cell": "A4",
                 "headers": ["Code", "Label", "Hours"],
                 "rows": codes_rows,
-                "number_formats": {"C": QTY_FMT},
+                "number_formats": {"A": "@", "C": QTY_FMT},
                 "alignments": {"A": "center", "C": "center"},
             }
         ],
@@ -581,11 +706,10 @@ def build_shift_schedule_spec(params: dict) -> dict:
         r = rota_r0 + i
         day_cells = [
             # code → hours: no staff yet → blank; a blank day counts 0;
-            # unknown codes count 0 (the dropdown keeps the grid to
-            # valid codes anyway)
+            # codes typed later that are not in the Codes tab count 0
             (
                 '=IF($B{r}="","",IF(Rota!{L}{r}="",0,IFERROR('
-                "VLOOKUP(Rota!{L}{r},{codes},3,FALSE),0)))"
+                "VLOOKUP(" + lookup + ",{codes},3,FALSE),0)))"
             ).format(r=r, L=letter, codes=vlookup_range)
             for letter in DAY_LETTERS
         ]

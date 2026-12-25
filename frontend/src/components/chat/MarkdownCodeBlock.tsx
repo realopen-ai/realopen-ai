@@ -1,5 +1,6 @@
 import { isValidElement, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
+import { MarkdownImage } from "@/components/chat/MarkdownImage";
 import { HighlightedCode } from "@/components/ui/HighlightedCode";
 import { useT } from "@/store/settingsStore";
 
@@ -75,4 +76,5 @@ export const markdownCodeComponents = {
   code: MarkdownCode,
   pre: MarkdownPre,
   table: MarkdownTable,
+  img: MarkdownImage,
 };

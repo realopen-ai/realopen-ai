@@ -15,10 +15,11 @@ every pattern (current and future) can rely on it.
 
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 from datetime import date, timedelta
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 # ── Shared number formats ──────────────────────────────────────────────
 
@@ -87,6 +88,17 @@ _NUMBER_RE = re.compile(r"-?\d+(?:[.,'’]\d+|\s\d{3}(?!\d))*|-?[.,]\d+")
 _THOUSAND_RE = re.compile(r"\s*k(?![a-z])", re.IGNORECASE)
 _MILLION_RE = re.compile(r"\s*(?:M(?![A-Za-z])|(?i:millions?|mn)(?![A-Za-z])|مليون|ملايين)")
 _BILLION_RE = re.compile(r"\s*(?:(?i:billions?|bn|milliards?)(?![A-Za-z])|مليار)")
+# Euros and dirhams have two decimals, so "1.250 €" is 1250.
+_THOUSANDS_DOT_RE = re.compile(r"-?[1-9]\d{0,2}\.\d{3}")
+_TWO_DECIMALS_RE = re.compile(
+    r"€|(?<![^\W\d_])(?:eur|euros?|dhs?|mad)(?![^\W\d_])|درهم", re.IGNORECASE
+)
+# Prices of fuel and energy have three decimals: "1.459 €/L".
+_THREE_DECIMALS_RE = re.compile(
+    r"(?:/|\b(?:per|par|le|the|a)\b)\s*(?:l|lit(?:er|re)|kwh)\b", re.IGNORECASE
+)
+# "4 x 90", "90€ × 4", "4 @ 90", but not the x of a word.
+_TIMES_RE = re.compile(r"(?<![^\W\d_])[x×*@](?![^\W\d_])", re.IGNORECASE)
 _ISO_DATE_RE = re.compile(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:T[\d:.Z+-]*)?$")
 _NUMERIC_DATE_RE = re.compile(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$")
 _NAMED_DATE_RE = re.compile(
@@ -160,11 +172,32 @@ def to_number(value: Any) -> Optional[float]:
             number *= 1_000_000
         elif number is not None and _BILLION_RE.match(text, found[0].end()):
             number *= 1_000_000_000
+        elif (
+            _THOUSANDS_DOT_RE.fullmatch(found[0][0])
+            and _TWO_DECIMALS_RE.search(text)
+            and not _THREE_DECIMALS_RE.search(text)
+        ):
+            number *= 1000
         # "-$50": the sign stands before the currency.
         if number and number > 0 and re.match(r"-\s*\D", text):
             number = -number
         return number
     return None
+
+
+def to_amount(value: Any) -> Optional[float]:
+    """A total sum of money, also written as a multiplication: "4 nights x 90 €" is 360.
+
+    For totals only: in a unit price, a count or "3 x 10" repetitions the parts
+    mean something else.
+    """
+    number = to_number(value)
+    if number is not None or not isinstance(value, str) or "%" in value.translate(_DIGITS):
+        return number
+    parts = [to_number(part) for part in _TIMES_RE.split(value)]
+    if len(parts) < 2 or None in parts:
+        return None
+    return round(math.prod(parts), 2)
 
 
 def to_rate(value: Any) -> Optional[float]:
@@ -312,6 +345,33 @@ def col_letter(idx: int) -> str:
         n, r = divmod(n - 1, 26)
         s = chr(65 + r) + s
     return s
+
+
+def distinct_names(names: Iterable[str]) -> List[str]:
+    """Each name once, as first written. SUMIF and COUNTIF ignore capitals, so
+    separate rows for "Food" and "food" would both show the total of the two."""
+    first: Dict[str, str] = {}
+    for name in names:
+        first.setdefault(name.strip().lower(), name)
+    return list(first.values())
+
+
+def file_stem(name: str, kind: str, *same_kind: str) -> str:
+    """A file name such as "rome_trip" that does not repeat what *name* already says.
+
+    *same_kind*: other words for the kind of document, also in French and Arabic.
+    """
+    if not name:
+        return kind
+    plain = f"_{without_accents(name)}_"
+    if any(f"_{without_accents(word)}_" in plain for word in (kind, *same_kind)):
+        return name
+    words = kind.split("_")
+    for count in range(len(words) - 1, 0, -1):
+        start = "_".join(words[:count])
+        if plain.endswith(f"_{start}_"):  # "customer_survey" and "survey_results"
+            return name + kind[len(start) :]
+    return f"{name}_{kind}"
 
 
 def monday_of(d: date) -> date:

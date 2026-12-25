@@ -1,5 +1,7 @@
 """Text prepared for reading aloud keeps its meaning."""
 
+import time
+
 import pytest
 
 from app.services.artifacts.report_gen import _parse_title
@@ -37,3 +39,19 @@ def test_an_arabic_question_ends_a_sentence():
 )
 def test_report_titles_keep_their_text(heading, title):
     assert _parse_title(f"{heading}\n\nText")[0] == title
+
+
+@pytest.mark.parametrize(
+    "unit", ["![\\", "![](", "[\\", "[](", "[^", "\t", " ", "|\t", "__a", "**a", "*a", "~~", "> "]
+)
+def test_cleaning_stays_fast_on_repeated_marks(unit):
+    text = "x\n" + unit * (100_000 // len(unit)) + "\ny"
+    started = time.perf_counter()
+    clean_for_tts(text)
+    # Scanning again from every mark took a minute or more here.
+    assert time.perf_counter() - started < 5
+
+
+def test_quoted_lists_links_with_parentheses_and_images_after_titles():
+    text = "# Paris ![logo](a.png)\n> - [City](https://x.org/Paris_(city))\n> - **Big**\n"
+    assert clean_for_tts(text) == "Paris. City. Big."

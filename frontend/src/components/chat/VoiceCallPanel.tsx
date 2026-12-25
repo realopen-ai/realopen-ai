@@ -7,6 +7,7 @@ import {
 import {
   Expand,
   Grip,
+  Languages,
   Mic,
   MicOff,
   Minimize2,
@@ -15,7 +16,8 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { t } from "@/store/settingsStore";
+import { SpeechLanguageSelect } from "@/components/ui/SpeechLanguageSelect";
+import { t, useSettingsStore } from "@/store/settingsStore";
 import { useVoiceStore } from "@/voice/voiceStore";
 import {
   nearestCallOverlayCorner,
@@ -45,6 +47,8 @@ export function VoiceCallPanel({
   const isMicMuted = useVoiceStore((s) => s.isMicMuted);
   const micLevel = useVoiceStore((s) => s.micLevel);
   const partialTranscript = useVoiceStore((s) => s.partialTranscript);
+  const speechLanguage = useSettingsStore((s) => s.speechLanguage);
+  const setSpeechLanguage = useSettingsStore((s) => s.setSpeechLanguage);
   const [minimized, setMinimized] = useState(false);
   const [corner, setCorner] = useState<CallOverlayCorner>("top-right");
   const [dragging, setDragging] = useState(false);
@@ -144,6 +148,19 @@ export function VoiceCallPanel({
           <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
           {stateLabel}
         </div>
+        {!minimized && (
+          <label
+            className="ms-auto me-1 flex h-8 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground transition-colors focus-within:ring-2 focus-within:ring-ring/60 hover:bg-surface-hover hover:text-foreground"
+            title={t("speechLanguage.label")}
+          >
+            <Languages className="size-3.5 shrink-0" />
+            <SpeechLanguageSelect
+              value={speechLanguage}
+              onValueChange={setSpeechLanguage}
+              className="min-w-0 max-w-44 cursor-pointer truncate bg-transparent outline-none"
+            />
+          </label>
+        )}
         <Button
           variant="ghost"
           size="icon"

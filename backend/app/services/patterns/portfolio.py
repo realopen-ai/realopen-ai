@@ -275,7 +275,7 @@ def _holdings_from_transactions(transactions: List[dict]) -> List[dict]:
     positions: Dict[str, Dict[str, Any]] = {}
     for txn in ordered:
         pos = positions.setdefault(
-            txn["symbol"],
+            txn["symbol"].upper(),
             {
                 "symbol": txn["symbol"],
                 "name": None,

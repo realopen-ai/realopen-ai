@@ -22,12 +22,16 @@ from app.services.media import (
 )
 from app.services.video import studio as studio_video
 from app.services.images import diffusion
-from app.voice.asr import create_asr_engine
+from app.voice.asr import AsrError, create_asr_engine
+from app.voice.asr.languages import spoken_language
 
 logger = logging.getLogger(__name__)
 PENDING = {"waiting", "running", "cancelling"}
 CHUNK_BYTES = 30 * 16000 * 2
 MAX_TEXT = 1_000_000
+# Waits before a piece is tried again: a speech service that restarts or is busy
+# for a moment must not cost half an hour of finished work.
+RETRY_DELAYS = (2, 10, 30)
 _tasks = {}
 
 
@@ -124,6 +128,7 @@ async def create(
     subtitles=False,
     timing_method="estimated",
     alignment_language=None,
+    language=None,
 ):
     if sum(value is not None for value in (upload, audio_id, video_id)) != 1:
         raise ValueError("Choose exactly one source")
@@ -146,8 +151,11 @@ async def create(
         key: getattr(spec, key, None)
         for key in ("provider", "model", "revision", "runtime", "language")
     }
-    if timing_method == "aligned":
-        values["language"] = alignment_language
+    values["language"] = (
+        alignment_language
+        if timing_method == "aligned"
+        else spoken_language(language, values["language"])
+    )
     upload_info = None
     directory = None
     try:
@@ -232,6 +240,51 @@ def public(record):
     return value
 
 
+def joined(text, more, *, lines=False):
+    """Add what was recognized next; a sentence that goes on stays on its line."""
+    if not text or not more:
+        return text or more
+    ended = lines or text[-1] in ".!?…؟。！？"
+    return text + ("\n" if ended else " ") + more
+
+
+async def recognize_once(engine, audio):
+    """Speech in one piece; a cancelled job waits for the running inference."""
+    hardware = None
+    if not settings.VOICE_RUNTIME_URL:
+        hardware = await diffusion._lock()
+    try:
+
+        async def infer():
+            await engine.start_stream()
+            await engine.feed_audio(audio)
+            return await engine.finish_stream()
+
+        inference = asyncio.create_task(infer())
+        try:
+            return await asyncio.shield(inference)
+        except asyncio.CancelledError:
+            with suppress(AsrError):
+                await inference
+            raise
+    finally:
+        try:
+            await engine.cancel()
+        finally:
+            if hardware:
+                hardware.release()
+
+
+async def recognize(engine, audio):
+    for delay in RETRY_DELAYS:
+        try:
+            return await recognize_once(engine, audio)
+        except AsrError as error:
+            logger.warning("Speech recognition failed, trying again in %ss: %s", delay, error)
+        await asyncio.sleep(delay)
+    return await recognize_once(engine, audio)
+
+
 async def run(record, lock):
     directory = folder(record["id"])
     operation = watcher = None
@@ -278,6 +331,11 @@ async def run(record, lock):
                 with pcm.open("rb") as stream:
                     offset = 0
                     while data := stream.read(CHUNK_BYTES):
+                        if offset + len(data) < size:
+                            data = data[
+                                : await asyncio.to_thread(subtitle_service.pause_cut, data)
+                            ]
+                            stream.seek(offset + len(data))
                         record.update(
                             message="Transcribing audio",
                             percent=5
@@ -290,28 +348,7 @@ async def run(record, lock):
                             else [(0, len(data))]
                         )
                         for begin, finish in regions:
-                            hardware = None
-                            if not settings.VOICE_RUNTIME_URL:
-                                hardware = await diffusion._lock()
-                            try:
-
-                                async def recognize():
-                                    await engine.start_stream()
-                                    await engine.feed_audio(data[begin:finish])
-                                    return await engine.finish_stream()
-
-                                inference = asyncio.create_task(recognize())
-                                try:
-                                    text = await asyncio.shield(inference)
-                                except asyncio.CancelledError:
-                                    await inference
-                                    raise
-                            finally:
-                                try:
-                                    await engine.cancel()
-                                finally:
-                                    if hardware:
-                                        hardware.release()
+                            text = await recognize(engine, data[begin:finish])
                             if not isinstance(text, str):
                                 raise ValueError("Invalid ASR response")
                             chunk = {
@@ -319,8 +356,8 @@ async def run(record, lock):
                                 "end": round(min(record["duration"], (offset + finish) / 32000), 3),
                                 "text": text.strip(),
                             }
-                            combined = "\n".join(
-                                value for value in (record["text"], chunk["text"]) if value
+                            combined = joined(
+                                record["text"], chunk["text"], lines=record.get("subtitles")
                             )
                             if len(combined) > MAX_TEXT:
                                 raise ValueError("Transcript exceeds its size limit")

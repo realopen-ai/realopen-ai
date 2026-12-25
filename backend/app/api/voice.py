@@ -47,10 +47,24 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+DICTATION_TIMEOUT_S = 300
+
 
 class ReadAloudRequest(BaseModel):
     text: str = Field(min_length=1, max_length=20000)
     voice: str | None = Field(default=None, min_length=1, max_length=160)
+
+
+class ReadingRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=400000)
+
+
+@router.post("/voice/speech/parts")
+def reading_parts(request: ReadingRequest):
+    """Prepare an answer for reading: no Markdown, in parts of a few sentences."""
+    from app.voice.tts.chunker import split_for_reading
+
+    return {"parts": split_for_reading(request.text)}
 
 
 @router.post("/voice/speech")
@@ -118,13 +132,14 @@ async def read_aloud(request: ReadAloudRequest):
 
 
 @router.post("/voice/transcribe")
-async def transcribe_dictation(request: Request):
+async def transcribe_dictation(request: Request, language: Optional[str] = None):
     """One-shot dictation using the same configured ASR as voice calls.
 
     Input is mono signed 16-bit little-endian PCM at 16 kHz, max 5 minutes.
     No agent loop or TTS is invoked.
     """
     from app.voice.asr import AsrError, create_asr_engine
+    from app.voice.asr.languages import spoken_language
 
     if not settings.VOICE_ENABLED:
         raise HTTPException(503, "Voice is disabled")
@@ -135,7 +150,15 @@ async def transcribe_dictation(request: Request):
         pcm.extend(chunk)
     if not pcm or len(pcm) % 2:
         raise HTTPException(400, "Expected nonempty 16 kHz signed 16-bit PCM")
-    engine = create_asr_engine(settings.get_voice_config().asr)
+    spec = settings.get_voice_config().asr
+    # Minutes of speech, and perhaps loading the model first, need longer than a
+    # sentence in a voice call.
+    if spec:
+        spec = SimpleNamespace(
+            **{**vars(spec), "language": spoken_language(language, spec.language)},
+            inference_timeout=DICTATION_TIMEOUT_S,
+        )
+    engine = create_asr_engine(spec)
     try:
         await engine.start_stream()
         await engine.feed_audio(bytes(pcm))

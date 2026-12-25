@@ -23,6 +23,7 @@ class Source(BaseModel):
     subtitles: bool = False
     timing_method: Literal["estimated", "aligned"] = "estimated"
     alignment_language: str | None = Field(default=None, max_length=20)
+    language: str | None = Field(default=None, max_length=20)
     audio_id: UUID | None = None
     video_id: UUID | None = None
 
@@ -113,6 +114,7 @@ async def upload(
     subtitles: bool = False,
     timing_method: Literal["estimated", "aligned"] = "estimated",
     alignment_language: str | None = None,
+    language: str | None = None,
 ):
     try:
         return await service.create(
@@ -120,6 +122,7 @@ async def upload(
             subtitles=subtitles,
             timing_method=timing_method,
             alignment_language=alignment_language,
+            language=language,
         )
     except (OSError, ValueError, RuntimeError):
         raise HTTPException(

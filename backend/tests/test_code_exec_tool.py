@@ -15,15 +15,15 @@ Scope:
 Mocks:
 - app.services.sandbox.commands.persist_general_code_command is patched
   (never a real DB session).
-- subprocess.run is patched to raise TimeoutExpired for the timeout
-  branch (no real slow child processes).
 - config_store.get_tool_config is patched where a persisted tool
   configuration is needed.
 """
 
-import subprocess
+import asyncio
+import os
 import sys
 import tempfile
+import time
 import uuid
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -182,7 +182,9 @@ class TestCodeExecExecute:
 
 class TestRunCodeGuards:
     def test_unsupported_language_direct(self):
-        stdout, stderr, code = CodeExecTool()._run_code("print(1)", "javascript")
+        stdout, stderr, code = asyncio.run(
+            CodeExecTool()._run_code("print(1)", "javascript")
+        )
         assert (stdout, code) == ("", 1)
         assert "Unsupported language: javascript" in stderr
 
@@ -198,7 +200,7 @@ class TestRunCodeGuards:
         ],
     )
     def test_workspace_markers_blocked(self, code):
-        stdout, stderr, code_rc = CodeExecTool()._run_code(code, "python")
+        stdout, stderr, code_rc = asyncio.run(CodeExecTool()._run_code(code, "python"))
         assert stdout == ""
         assert code_rc == 1
         assert "cannot build or modify workspace" in stderr
@@ -213,36 +215,67 @@ class TestRunCodeGuards:
         ],
     )
     def test_dangerous_operations_blocked(self, snippet):
-        stdout, stderr, code_rc = CodeExecTool()._run_code(snippet, "python")
+        stdout, stderr, code_rc = asyncio.run(CodeExecTool()._run_code(snippet, "python"))
         assert stdout == ""
         assert code_rc == 1
         assert stderr.startswith("Blocked dangerous operation:")
 
-    def test_timeout_returns_error_tuple(self):
-        def raise_timeout(*args, **kwargs):
-            raise subprocess.TimeoutExpired(cmd="python3", timeout=30)
+    @pytest.mark.asyncio
+    async def test_timeout_keeps_what_was_printed_and_the_server_responsive(self):
+        beats = []
 
-        with (
-            patch("app.agent.tools.code_exec.subprocess.run", raise_timeout),
-            patch("app.agent.tools.code_exec._configured_timeout_s", lambda: 30),
-        ):
-            stdout, stderr, code = CodeExecTool()._run_code("import time", "python")
-        assert stdout == ""
-        assert code == 1
-        assert stderr == "Error: Code execution timed out (30s)"
+        async def beat():
+            while True:
+                beats.append(time.monotonic())
+                await asyncio.sleep(0.02)
+
+        heart = asyncio.create_task(beat())
+        with patch("app.agent.tools.code_exec._configured_timeout_s", lambda: 1):
+            result = await CodeExecTool().execute(
+                code="import time\nprint('étape 1')\ntime.sleep(60)"
+            )
+        heart.cancel()
+        assert result.success is False
+        assert "étape 1" in result.output
+        assert "Error: Code execution timed out (1s)" in result.output
+        # Other chats go on while code runs.
+        assert max(b - a for a, b in zip(beats, beats[1:])) < 0.5
 
     @pytest.mark.asyncio
-    async def test_timeout_surfaces_as_failed_result(self):
-        def raise_timeout(*args, **kwargs):
-            raise subprocess.TimeoutExpired(cmd="python3", timeout=30)
+    async def test_stopping_ends_the_script(self, tmp_path):
+        mark = tmp_path / "pid"
+        code = (
+            f"import os, time\nopen({str(mark)!r}, 'w').write(str(os.getpid()))\ntime.sleep(60)"
+        )
+        task = asyncio.create_task(CodeExecTool().execute(code=code))
+        async with asyncio.timeout(20):
+            while not (mark.exists() and mark.read_text()):
+                await asyncio.sleep(0.02)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        with pytest.raises(ProcessLookupError):
+            os.kill(int(mark.read_text()), 0)
 
-        with (
-            patch("app.agent.tools.code_exec.subprocess.run", raise_timeout),
-            patch("app.agent.tools.code_exec._configured_timeout_s", lambda: 30),
-        ):
-            result = await CodeExecTool().execute(code="import time; time.sleep(60)")
-        assert result.success is False
-        assert "timed out (30s)" in result.output
+    @pytest.mark.asyncio
+    async def test_code_cannot_read_the_keys_of_the_server(self, monkeypatch):
+        monkeypatch.setenv("EXAMPLE_API_KEY", "server-only")
+        result = await CodeExecTool().execute(code="import os\nprint(dict(os.environ))")
+        assert result.success is True
+        assert "server-only" not in result.output
+
+    @pytest.mark.asyncio
+    async def test_endless_or_binary_output_is_bounded_and_readable(self):
+        code = "import sys\nsys.stdout.buffer.write(b'\\xff ok ' + b'x' * 3_000_000)"
+        result = await CodeExecTool().execute(code=code)
+        assert result.success is True
+        assert " ok " in result.output and result.output.endswith("[output cut]")
+        assert len(result.output) < 1_100_000
+
+    @pytest.mark.asyncio
+    async def test_a_flask_in_a_chemistry_question_is_not_a_web_app(self):
+        result = await CodeExecTool().execute(code="flask_ml = 250\nprint('flask:', flask_ml * 2)")
+        assert "flask: 500" in result.output
 
     def test_temp_script_file_is_cleaned_up(self):
         created = []
@@ -256,8 +289,8 @@ class TestRunCodeGuards:
         with patch(
             "app.agent.tools.code_exec.tempfile.NamedTemporaryFile", side_effect=spy
         ):
-            stdout, stderr, code = CodeExecTool()._run_code(
-                "print('cleanup')", "python"
+            stdout, stderr, code = asyncio.run(
+                CodeExecTool()._run_code("print('cleanup')", "python")
             )
 
         assert code == 0

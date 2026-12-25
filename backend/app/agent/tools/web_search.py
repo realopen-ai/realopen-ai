@@ -260,8 +260,12 @@ async def validate_google_secret(value: str) -> tuple:
                 return True, "ok"
             if response.status_code in (400, 401, 403):
                 return False, _google_error_detail(response.text)
+            if response.status_code == 429 or response.status_code >= 500:
+                # The searches of the day are used up, or Google has a
+                # problem: neither says that the key is wrong.
+                return True, "unverified (Google busy)"
             return False, f"Google returned HTTP {response.status_code}"
-    except (httpx.TimeoutException, httpx.ConnectError):
+    except httpx.TransportError:
         # Offline / unreachable — accept the key unverified
         return True, "unverified (Google unreachable)"
     except Exception as e:  # pragma: no cover - defensive

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Optional
 
@@ -30,7 +30,9 @@ from app.services.artifacts.pptx_slides import (
     _deck_end,
     _is_closing_slide,
     _is_sources_slide,
+    _sanitize_point,
     _sanitize_text,
+    point_level,
 )
 
 # ── Colour helpers ────────────────────────────────────────────────────
@@ -363,9 +365,33 @@ def _line_count(text: str, size: float, width: float, bold: bool = False) -> int
     return total
 
 
+# Sub-points are smaller, closer to the line above, and start further in.
+_SUB_SIZE = 0.88
+_SUB_GAP = 0.4
+_SUB_INDENT = 1.25  # em per level
+
+
+def _point_size(text: str, size: float) -> float:
+    """Font size of a bullet in a list whose main points have *size*."""
+    return max(8, round(size * _SUB_SIZE ** point_level(text))) if point_level(text) else size
+
+
+def _point_width(text: str, size: float, width: float) -> float:
+    return width - point_level(text) * _SUB_INDENT * size / 72
+
+
+def _gap_before(text: str, size: float, gap: float) -> float:
+    """Space in points between a bullet and the one above it."""
+    return size * gap * (_SUB_GAP if point_level(text) else 1)
+
+
 def _text_height(texts, size, width, *, gap=0.0, bold=False) -> float:
-    lines = sum(_line_count(text, size, width, bold) for text in texts)
-    return lines * size * 1.2 / 72 + max(0, len(texts) - 1) * gap * size / 72
+    points = sum(
+        _line_count(text, _point_size(text, size), _point_width(text, size, width), bold)
+        * _point_size(text, size) * 1.2
+        for text in texts
+    )
+    return (points + sum(_gap_before(text, size, gap) for text in texts[1:])) / 72
 
 
 def _fit(texts, width, height, sizes, *, gap=0.0, bold=False) -> float:
@@ -475,11 +501,17 @@ def _add_text(
     return box
 
 
-def _bullet_style(paragraph, size, color: RGBColor, numbered=False) -> None:
+def _bullet_style(paragraph, size, color: RGBColor, numbered=False, level=0) -> None:
     """A real list bullet with a hanging indent, so wrapped lines align."""
     properties = paragraph._p.get_or_add_pPr()
     indent = int(Pt(size) * (1.7 if numbered else 1.15))
-    properties.set("marL", str(indent))
+    margin = indent
+    if level:
+        # Under the text of the main point. Its numbers go on after the level.
+        properties.set("lvl", str(level))
+        margin += int(Pt(size) * _SUB_INDENT) * level
+        indent, numbered = int(Pt(size)), False
+    properties.set("marL", str(margin))
     properties.set("indent", str(-indent))
     for tag in ("a:buClr", "a:buFont", "a:buChar", "a:buAutoNum"):
         for old in properties.findall(qn(tag)):
@@ -493,7 +525,7 @@ def _bullet_style(paragraph, size, color: RGBColor, numbered=False) -> None:
     else:
         marks = [
             properties.makeelement(qn("a:buFont"), {"typeface": "Arial"}),
-            properties.makeelement(qn("a:buChar"), {"char": "•"}),
+            properties.makeelement(qn("a:buChar"), {"char": "–" if level else "•"}),
         ]
     properties.extend([bullet_color, *marks])
 
@@ -507,18 +539,22 @@ def _labelled(text: str) -> Optional[tuple[str, str]]:
     return (match[1], match[2]) if match else None
 
 
+_LIST_SIZES = (26, 24, 22, 20, 18, 16, 14, 12, 11, 10)
+_LIST_GAP = 0.75
+
+
 def _draw_list(
     slide,
     area: Area,
     items,
     theme: ThemeSpec,
     *,
-    sizes=(26, 24, 22, 20, 18, 16, 14, 12, 11, 10),
+    sizes=_LIST_SIZES,
     anchor="top",
     numbered=False,
     links=False,
 ) -> None:
-    gap = 0.75
+    gap = _LIST_GAP
     size = _fit(items, area.w - 0.5, area.h, sizes, gap=gap)
     box = slide.shapes.add_textbox(*area.emu())
     frame = box.text_frame
@@ -528,9 +564,9 @@ def _draw_list(
         paragraph.alignment = PP_ALIGN.LEFT
         paragraph.line_spacing = 1.05
         if index < len(items) - 1:
-            paragraph.space_after = Pt(size * gap)
-        _bullet_style(paragraph, size, theme.accent_text(), numbered)
-        style = {"size": size, "font": theme.body_font}
+            paragraph.space_after = Pt(_gap_before(items[index + 1], size, gap))
+        _bullet_style(paragraph, size, theme.accent_text(), numbered, point_level(item))
+        style = {"size": _point_size(item, size), "font": theme.body_font}
         label = None if links else _labelled(item)
         if label:
             _add_run(
@@ -542,6 +578,23 @@ def _draw_list(
         url = _URL_RE.search(item) if links else None
         if url:
             run.hyperlink.address = url[0].rstrip(".,;")
+
+
+def _draw_wide_list(slide, area: Area, items, theme: ThemeSpec) -> None:
+    """A list across the slide, in two columns when one would be tiny or too tall."""
+    single = _fit(items, area.w - 0.5, area.h, _LIST_SIZES, gap=_LIST_GAP)
+    if single < 16:
+        left, right = area.columns(2, gap=0.5)
+        cut = _halves(items, left.w - 0.5)
+        halves = [items[:cut], items[cut:]] if cut else [items]
+        size = min(_fit(half, left.w - 0.5, area.h, _LIST_SIZES, gap=_LIST_GAP) for half in halves)
+        tallest = max(_text_height(half, size, left.w - 0.5, gap=_LIST_GAP) for half in halves)
+        whole = _text_height(items, single, area.w - 0.5, gap=_LIST_GAP)
+        if cut and (size > single + 1 or tallest < whole > area.h):
+            for place, half in zip((left, right), halves):
+                _draw_list(slide, place, half, theme, sizes=(size,))
+            return
+    _draw_list(slide, area, items, theme)
 
 
 # ── Slide parts ───────────────────────────────────────────────────────
@@ -603,15 +656,19 @@ def _draw_cards(slide, area: Area, cards, theme: ThemeSpec) -> None:
             font=theme.title_font,
             bold=True,
         )
-        for text in texts:
+        for text, following in zip(texts, [*texts[1:], ""]):
             paragraph = frame.add_paragraph()
             paragraph.alignment = PP_ALIGN.LEFT
             paragraph.line_spacing = 1.05
-            paragraph.space_after = Pt(size * 0.45)
+            paragraph.space_after = Pt(_gap_before(following, size, 0.45))
             if len(texts) > 1:
-                _bullet_style(paragraph, size, theme.accent_text(surface))
+                _bullet_style(paragraph, size, theme.accent_text(surface), level=point_level(text))
             _add_run(
-                paragraph, text, size=size, color=theme.body, font=theme.body_font
+                paragraph,
+                text,
+                size=_point_size(text, size),
+                color=theme.body,
+                font=theme.body_font,
             )
 
 
@@ -656,10 +713,9 @@ def _draw_figures(slide, area: Area, figures, theme: ThemeSpec) -> None:
 _NUMBER_RE = re.compile(r"^[~<>+−±≈$€£¥-]?\s?\d[\d.,\s]*\s?[%\w€$£¥]{0,4}$")
 
 
-def _draw_table(slide, area: Area, rows, theme: ThemeSpec) -> None:
-    """A native, editable table with one header row."""
-    count = max(len(row) for row in rows)
-    rows = [[*row, *[""] * (count - len(row))] for row in rows]
+def _table_layout(rows, area: Area):
+    """The font size, column widths and row heights of a table in *area*."""
+    count = len(rows[0])
     # Share the width by content, without starving short columns.
     weights = [
         min(40, max(8, max(len(row[index]) for row in rows))) for index in range(count)
@@ -675,7 +731,23 @@ def _draw_table(slide, area: Area, rows, theme: ThemeSpec) -> None:
 
     sizes = (20, 18, 16, 14, 12, 11, 10, 9, 8)
     size = next((size for size in sizes if sum(row_heights(size)) <= area.h), sizes[-1])
-    heights = row_heights(size)
+    return size, widths, row_heights(size)
+
+
+def _draw_table(slide, area: Area, rows, theme: ThemeSpec) -> None:
+    """A native, editable table with one header row."""
+    count = max(len(row) for row in rows)
+    rows = [[*row, *[""] * (count - len(row))] for row in rows]
+    size, widths, heights = _table_layout(rows, area)
+    if size < 12 and count <= 4 and len(rows) > 9 and area.w > 8:
+        # A long, narrow table goes on beside itself, under the same header.
+        middle = len(rows) // 2 + 1
+        halves = [rows[:middle], [rows[0], *rows[middle:]]]
+        places = area.columns(2, gap=0.5)
+        if min(_table_layout(half, places[0])[0] for half in halves) > size:
+            for half, place in zip(halves, places):
+                _draw_table(slide, place, half, theme)
+            return
     # Let the rows breathe when there is room, up to 1.5 times their height.
     stretch = max(1.0, min(1.5, area.h / sum(heights)))
     heights = [height * stretch for height in heights]
@@ -967,7 +1039,7 @@ def _draw_content_slide(
     _set_bg(slide, theme.bg)
     title = _sanitize_text(sd.title)
     lead = _sanitize_text(sd.lead)
-    bullets = [text for text in map(_sanitize_text, sd.bullets) if text]
+    bullets = [text for text in map(_sanitize_point, sd.bullets) if text]
 
     if closing and bullets and not sd.has_visuals:
         _draw_split(slide, title, bullets, theme, numbered=True, lead=lead)
@@ -983,7 +1055,7 @@ def _draw_content_slide(
         return
     if bullets and not sd.has_visuals:
         labels = [_labelled(text) for text in bullets]
-        if 2 <= len(bullets) <= 6 and all(labels):
+        if 2 <= len(bullets) <= 6 and all(labels) and not sd.has_sub_points:
             area = _draw_heading(slide, title, theme, section, lead)
             _draw_cards(
                 slide, area, [(a, [b[0].upper() + b[1:]]) for a, b in labels], theme
@@ -992,14 +1064,14 @@ def _draw_content_slide(
             _draw_split(slide, title, bullets, theme, section, lead=lead)
         else:
             area = _draw_heading(slide, title, theme, section, lead)
-            _draw_list(slide, area, bullets, theme)
+            _draw_wide_list(slide, area, bullets, theme)
         return
 
     area = _draw_heading(slide, title, theme, section, lead)
     parts = []
     if sd.columns:
         cards = [
-            (_sanitize_text(heading), [_sanitize_text(text) for text in texts])
+            (_sanitize_text(heading), [_sanitize_point(text) for text in texts])
             for heading, texts in sd.columns
         ]
         parts.append(lambda area: _draw_cards(slide, area, cards, theme))
@@ -1041,6 +1113,28 @@ def _draw_footer(slide, theme: ThemeSpec, topic: str, page: int, total: int) -> 
     _add_text(
         slide, *Area(11.03, 6.95, 1.5, 0.3).emu(), f"{page} / {total}", align="right", **style
     )
+
+
+def _draw_footnotes(slide, sd: Slide, theme: ThemeSpec, x: float, width: float) -> str:
+    """Small notes above the footer. Returns them when they are too long to show whole."""
+    texts = [text for text in map(_sanitize_text, sd.footnotes) if text]
+    if not texts:
+        return ""
+    place = Area(x, 6.52, width, 0.4)
+    sizes = (10, 9, 8)
+    lines, whole = ["   ".join(texts)], ""
+    if _text_height(lines, sizes[-1], width) > place.h:
+        whole = "\n".join(texts)
+        room = int(2 * width / (0.6 * sizes[-1] / 72) / len(texts)) - 4
+        lines = [
+            "   ".join(text if len(text) <= room else f"{text[:room].rstrip()}…" for text in texts)
+        ]
+    size = _fit(lines, width, place.h, sizes)
+    _add_text(
+        slide, *place.emu(), lines[0], size=size, color=theme.muted, font=theme.body_font,
+        anchor="bottom",
+    )
+    return whole
 
 
 def _set_notes(slide, notes: str) -> None:
@@ -1122,6 +1216,90 @@ def _mirror(slide) -> None:
                 properties.set("rtl", "1")
 
 
+def _halves(items, width: float) -> int:
+    """Where the second of two columns starts, without cutting a point from its sub-points."""
+    starts = [n for n in range(1, len(items)) if not point_level(items[n])]
+
+    def height(texts):
+        return _text_height(texts, 12, width, gap=_LIST_GAP)
+
+    return min(starts, key=lambda n: (max(height(items[:n]), height(items[n:])), -n), default=0)
+
+
+def _list_fits(items, area: Area, size: float, columns: bool) -> bool:
+    halves = [items]
+    width = area.w - 0.5
+    if columns and (cut := _halves(items, area.columns(2, gap=0.5)[0].w - 0.5)):
+        halves, width = [items[:cut], items[cut:]], area.columns(2, gap=0.5)[0].w - 0.5
+    return all(_text_height(half, size, width, gap=_LIST_GAP) <= area.h for half in halves)
+
+
+def _table_fits(rows, area: Area, size: float) -> bool:
+    count = max(map(len, rows))
+    rows = [[*row, *[""] * (count - len(row))] for row in rows]
+
+    def fits(rows, area):
+        found, _, heights = _table_layout(rows, area)
+        return found >= size and sum(heights) <= area.h
+
+    if fits(rows, area):
+        return True
+    middle = len(rows) // 2 + 1
+    return count <= 4 and len(rows) > 9 and area.w > 8 and all(
+        fits(half, area.columns(2, gap=0.5)[0])
+        for half in (rows[:middle], [rows[0], *rows[middle:]])
+    )
+
+
+def _chunks(items, starts, fits) -> list:
+    """*items* in the fewest even parts that fit, each beginning at one of *starts*."""
+    for count in range(2, len(starts) + 1):
+        cuts = [starts[len(starts) * part // count] for part in range(count)]
+        parts = [items[a:b] for a, b in zip(cuts, [*cuts[1:], len(items)])]
+        if all(map(fits, parts)):
+            return parts
+    return [items]
+
+
+def _continued(slides: list[Slide]) -> list[Slide]:
+    """The deck, with lists and tables that no size fits on a slide going on to the next."""
+    result = []
+    end = _deck_end(slides)
+    for index, sd in enumerate(slides):
+        lead = _text_height([sd.lead], 20, _CONTENT.w) + 0.25 if sd.lead else 0
+        area = Area(_CONTENT.x, _CONTENT.y, _CONTENT.w, _CONTENT.h - lead)
+        parts: list[dict] = []
+        if len(sd.tables) == 1 and not (sd.columns or sd.code):
+            (rows,) = sd.tables
+            place = Area(5.3, area.y, 7.23, area.h) if sd.bullets else area
+            if len(rows) > 2 and not _table_fits(rows, place, 8):
+                bodies = _chunks(
+                    rows[1:],
+                    range(len(rows) - 1),
+                    lambda body: _table_fits([rows[0], *body], place, 11),
+                )
+                parts = [{"tables": [[rows[0], *body]]} for body in bodies]
+        elif len(sd.bullets) > 6 and not sd.has_visuals:
+            columns = not (_is_sources_slide(sd) or _is_closing_slide(sd, index, end))
+            smallest = 8 if _is_sources_slide(sd) else 10
+            if not _list_fits(sd.bullets, area, smallest, columns):
+                starts = [
+                    n for n, text in enumerate(sd.bullets) if n == 0 or not point_level(text)
+                ]
+                bodies = _chunks(
+                    sd.bullets, starts, lambda body: _list_fits(body, area, 12, columns)
+                )
+                parts = [{"bullets": body} for body in bodies]
+        if len(parts) < 2:
+            result.append(sd)
+            continue
+        result.append(replace(sd, **parts[0]))
+        for part in parts[1:]:
+            rest = {"bullets": [], "lead": "", "notes": "", **part}
+            result.append(replace(sd, **rest))
+    return result
+
+
 def _render_deck(
     slides: list[Slide], theme: ThemeSpec, topic: str, output_path: Path
 ) -> None:
@@ -1137,6 +1315,8 @@ def _render_deck(
     total = len(slides)
     end = _deck_end(slides)
     deck_name = _sanitize_text(slides[0].title) if slides else ""
+    if slides and slides[0].footnotes:
+        deck_name = deck_name.rstrip("⁰¹²³⁴⁵⁶⁷⁸⁹, ")
     right_to_left = _reads_right_to_left(slides)
     section_no = 0
     section = ""
@@ -1161,10 +1341,19 @@ def _render_deck(
             _draw_content_slide(slide, sd, theme, section=section, closing=closing)
             page_theme = theme.inverted() if closing and not sd.has_visuals else theme
             _draw_footer(slide, page_theme, deck_name or topic, i + 1, total)
+        # Beside the panel or the art of a slide that has one.
+        shapes = slide.shapes
+        panel = len(shapes) > 0 and shapes[0].left == 0 and shapes[0].width == Inches(4.7)
+        cover = i == 0 and short and not sd.has_visuals
+        x, width = (5.4, 7.1) if panel else (0.8, 7.0) if cover else (0.8, 11.73)
+        colors = theme.inverted() if cover or closing and not sd.has_visuals else theme
+        if sd.is_section and not sd.has_content:
+            colors = replace(theme, muted=_readable(theme.on_accent, theme.accent))
+        too_long = _draw_footnotes(slide, sd, colors, x, width)
         if right_to_left:
             _mirror(slide)
-        if sd.notes:
-            _set_notes(slide, sd.notes)
+        if sd.notes or too_long:
+            _set_notes(slide, "\n".join(filter(None, [sd.notes, too_long])))
 
     # Atomic-ish save: write to a sibling temp file, then move over.
     tmp = output_path.with_suffix(output_path.suffix + ".tmp")

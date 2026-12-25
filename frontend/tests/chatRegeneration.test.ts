@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { regenerationHistory, retryPlan } from "../src/lib/chatRegeneration.ts";
+import {
+  filesNeverArrived,
+  regenerationHistory,
+  retryPlan,
+} from "../src/lib/chatRegeneration.ts";
 
 const messages = [
   { id: "user-1", role: "user", content: "hi" },
@@ -47,4 +51,37 @@ test("a retry never replaces the answer of another question", () => {
     { id: "a2", role: "assistant", content: "next answer" },
   ];
   assert.equal(retryPlan(shown, shown.slice(2), 1), "send");
+});
+
+test("files that a temporary chat never got are sent again", () => {
+  const file = new File(["x"], "x.txt");
+  const turn = (id: string, role: "user" | "assistant", rest = {}) => ({
+    id,
+    role,
+    content: role === "user" ? "Read this" : "",
+    isStreaming: false,
+    createdAt: 0,
+    ...rest,
+  });
+  const question = turn("q", "user", { localDocumentFiles: [file] });
+  const answer = turn("a", "assistant", { completionStatus: "error" });
+  const lost = (q = question, a = answer, rest = {}) =>
+    filesNeverArrived({ messages: [q, a], ...rest }, 1);
+  assert.equal(lost(), true);
+  assert.equal(lost(turn("q", "user", { localImageFiles: [file] })), true);
+  assert.equal(lost(turn("q", "user")), false);
+  const read = [
+    { filename: "x.txt", stage: "done", percent: 100, details: "" },
+  ];
+  assert.equal(lost({ ...question, digestProgress: read } as never), false);
+  assert.equal(lost(question, { ...answer, content: "Half" }), false);
+  assert.equal(lost(question, turn("a", "assistant")), false);
+  assert.equal(
+    lost(question, answer, { temporaryMessageTree: { q: question } }),
+    false,
+  );
+  assert.equal(
+    filesNeverArrived({ messages: [question, answer, turn("q2", "user")] }, 1),
+    false,
+  );
 });

@@ -47,16 +47,23 @@ import {
   TooltipContent,
 } from "@/components/ui/tooltip";
 import { useChatStore } from "@/store/chatStore";
-import { t, useT } from "@/store/settingsStore";
+import { spokenLanguage, t, useT } from "@/store/settingsStore";
 import { useVoiceStore } from "@/voice/voiceStore";
+import { DropHint } from "@/components/ui/DropHint";
 import { LoadError } from "@/components/ui/LoadError";
 import {
   chatDrafts as drafts,
   type AttachedFile,
   type SourceSelection,
 } from "@/lib/chatDrafts";
+import { DOCUMENT_TYPES, pastedFiles, sortFiles } from "@/lib/attachFiles";
+import { useFileDrop } from "@/lib/useFileDrop";
 import { cn } from "@/lib/utils";
-import { DictationRecorder, appendDictation } from "@/voice/dictation";
+import {
+  DictationRecorder,
+  appendDictation,
+  transcribe,
+} from "@/voice/dictation";
 import { DictationWaveform, WAVEFORM_BARS } from "./DictationWaveform";
 import { CommandSourcePicker } from "./CommandSourcePicker";
 import { SelectedCommandSources } from "./SelectedCommandSources";
@@ -384,6 +391,8 @@ export function InputArea({
     "idle" | "starting" | "recording" | "transcribing"
   >("idle");
   const [dictationError, setDictationError] = useState(false);
+  // Speech that could not be transcribed, kept so that it can be sent again.
+  const [failedSpeech, setFailedSpeech] = useState<ArrayBuffer | null>(null);
   const [dictationLevels, setDictationLevels] = useState<number[]>(
     Array(WAVEFORM_BARS).fill(0),
   );
@@ -395,6 +404,7 @@ export function InputArea({
     dictationMounted.current = true;
     setDictation("idle");
     setDictationError(false);
+    setFailedSpeech(null);
     return () => {
       dictationMounted.current = false;
       dictationRef.current?.dispose();
@@ -406,25 +416,13 @@ export function InputArea({
   const stopDictation = async () => {
     if (dictationTimer.current) clearTimeout(dictationTimer.current);
     setDictation("transcribing");
-    const controller = new AbortController();
     const recorder = dictationRef.current;
-    dictationAbort.current = controller;
     try {
       const pcm = await recorder!.stop();
-      const response = await fetch("/api/voice/transcribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/octet-stream" },
-        body: pcm,
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error("Transcription failed");
-      const result = await response.json();
-      if (dictationMounted.current && !controller.signal.aborted) {
-        setInput((draft) => appendDictation(draft, String(result.text ?? "")));
-        textareaRef.current?.focus();
-      }
+      if (dictationMounted.current && dictationRef.current === recorder)
+        await sendSpeech(pcm);
     } catch {
-      if (dictationMounted.current && !controller.signal.aborted)
+      if (dictationMounted.current && dictationRef.current === recorder)
         setDictationError(true);
     } finally {
       recorder?.dispose();
@@ -432,10 +430,29 @@ export function InputArea({
         setDictation("idle");
     }
   };
+  const sendSpeech = async (pcm: ArrayBuffer) => {
+    const controller = new AbortController();
+    dictationAbort.current = controller;
+    setDictation("transcribing");
+    setDictationError(false);
+    setFailedSpeech(null);
+    try {
+      const text = await transcribe(pcm, controller.signal, spokenLanguage());
+      if (controller.signal.aborted) return;
+      setInput((draft) => appendDictation(draft, text));
+      textareaRef.current?.focus();
+    } catch {
+      if (controller.signal.aborted) return;
+      setDictationError(true);
+      setFailedSpeech(pcm);
+    }
+    setDictation("idle");
+  };
   const toggleDictation = async () => {
     if (dictation === "recording") return stopDictation();
     if (dictation !== "idle" || saving) return;
     setDictationError(false);
+    setFailedSpeech(null);
     setDictation("starting");
     setDictationLevels(Array(WAVEFORM_BARS).fill(0));
     const recorder = new DictationRecorder((level) => {
@@ -544,38 +561,55 @@ export function InputArea({
   // ── One draft per conversation ──
   // Runs after the effect above, which clears a prefilled text on leaving.
   const draftKeyRef = useRef(draftKey);
+  const draftLoading = useRef(false);
   useEffect(() => {
     const previous = draftKeyRef.current;
     if (previous === draftKey) return;
     draftKeyRef.current = draftKey;
+    draftLoading.current = true;
     // The same conversation, now saved under its real ID.
     if (
       previous.startsWith("local-") &&
       !useChatStore.getState().conversations.some((c) => c.id === previous)
     ) {
+      draftLoading.current = false;
       drafts.move(previous, draftKey);
       return;
     }
-    if (artifactDraft && consumedDraft.current === location.key) return;
     const draft = drafts.get(draftKey);
-    setInput(draft?.input ?? "");
     setAttachments(draft?.attachments ?? []);
+    setRefusedFiles([]);
+    if (artifactDraft && consumedDraft.current === location.key) return;
+    setInput(draft?.input ?? "");
     setSourceSelection(draft?.sourceSelection);
   }, [draftKey, artifactDraft, location.key]);
   // The copy of the composer that the screen size hides never changes its
   // text, so it does not write over the draft of the visible one.
   useEffect(() => {
+    // Right after a change of chat, this is still the draft of the last one.
+    if (draftLoading.current) {
+      draftLoading.current = false;
+      return;
+    }
     drafts.set(draftKeyRef.current, {
       input,
       attachments,
       sourceSelection,
       temporary,
     });
-  }, [input, attachments, sourceSelection, temporary]);
+  }, [draftKey, input, attachments, sourceSelection, temporary]);
+  // Files attached before a reload come back a moment after the page.
+  useEffect(() => {
+    void drafts.restored.then(() => {
+      const files = drafts.get(draftKeyRef.current)?.attachments;
+      if (files?.length) setAttachments(files);
+    });
+  }, []);
   const sourcePickerRef = useRef<{ openFromComposer: () => void }>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const imageInputRef = useRef<HTMLInputElement>(null);
-  const docInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
+  const [refusedFiles, setRefusedFiles] = useState<string[]>([]);
 
   // ── Slash menu filtering ──
   const slashFilter = useMemo(() => {
@@ -650,33 +684,21 @@ export function InputArea({
 
   // ── File attachment handling ──
 
-  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files) return;
-
-    const newAttachments: AttachedFile[] = [];
-    for (const file of Array.from(files)) {
-      if (file.type.startsWith("image/")) {
-        const previewUrl = URL.createObjectURL(file);
-        newAttachments.push({ file, type: "image", previewUrl });
-      }
-    }
-    setAttachments((prev) => [...prev, ...newAttachments]);
-    // Reset the input so the same file can be selected again
-    e.target.value = "";
+  const addFiles = (files: File[]) => {
+    const { accepted, refused } = sortFiles(files);
+    setRefusedFiles(refused);
+    setAttachments((prev) => [
+      ...prev,
+      ...accepted.map((added) =>
+        added.type === "image"
+          ? { ...added, previewUrl: URL.createObjectURL(added.file) }
+          : added,
+      ),
+    ]);
+    textareaRef.current?.focus();
   };
-
-  const handleDocumentSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files) return;
-
-    const newAttachments: AttachedFile[] = [];
-    for (const file of Array.from(files)) {
-      newAttachments.push({ file, type: "document" });
-    }
-    setAttachments((prev) => [...prev, ...newAttachments]);
-    e.target.value = "";
-  };
+  const canAddFiles = canAttach && !isStreaming && !saving;
+  const isDropping = useFileDrop(composerRef, canAddFiles, addFiles);
 
   const removeAttachment = (index: number) => {
     setAttachments((prev) => {
@@ -711,6 +733,7 @@ export function InputArea({
     if (
       (!trimmed && (!canAttach || attachments.length === 0)) ||
       isStreaming ||
+      saving ||
       isChangingBranch ||
       commandNeedsText ||
       commandUnavailable
@@ -747,6 +770,7 @@ export function InputArea({
     setInput("");
     setSourceSelection(undefined);
     setAttachments([]);
+    setRefusedFiles([]);
     setShowSlashMenu(false);
     if (textareaRef.current) textareaRef.current.style.height = "auto";
   };
@@ -858,6 +882,20 @@ export function InputArea({
             {dictationError
               ? t("input.dictation.error")
               : t(`input.dictation.${dictation}`)}
+            {failedSpeech && (
+              <button
+                type="button"
+                onClick={() => void sendSpeech(failedSpeech)}
+                className="ms-1.5 cursor-pointer font-medium text-foreground underline underline-offset-2"
+              >
+                {t("common.retry")}
+              </button>
+            )}
+          </p>
+        )}
+        {refusedFiles.length > 0 && (
+          <p role="alert" className="mb-2 break-words text-xs text-danger">
+            {t("input.filesRefused", { files: refusedFiles.join(", ") })}
           </p>
         )}
         {/* Slash Command Menu */}
@@ -870,7 +908,11 @@ export function InputArea({
         )}
 
         {/* ── Composer — one cohesive floating input surface ── */}
-        <div className="input-glow rounded-xl border border-border/70 bg-card shadow-[0_8px_30px_var(--color-shadow-soft)] transition-all">
+        <div
+          ref={composerRef}
+          className="input-glow relative rounded-xl border border-border/70 bg-card shadow-[0_8px_30px_var(--color-shadow-soft)] transition-all"
+        >
+          {isDropping && <DropHint className="absolute inset-0 z-10" />}
           {/* Attachment Previews */}
           {canAttach && attachments.length > 0 && (
             <div className="flex flex-wrap gap-1.5 px-3.5 pt-3">
@@ -943,6 +985,12 @@ export function InputArea({
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
+              onPaste={(e) => {
+                const files = canAddFiles ? pastedFiles(e.clipboardData) : [];
+                if (!files.length) return;
+                e.preventDefault();
+                addFiles(files);
+              }}
               placeholder={
                 hasImages ? t("input.imagePlaceholder") : t("input.placeholder")
               }
@@ -956,38 +1004,28 @@ export function InputArea({
 
           {/* Control row — inside the composer surface, no mini-borders */}
           <div className="flex items-center gap-1 px-2 pb-2.5 pt-1">
-            {/* Hidden file inputs */}
             <input
-              ref={imageInputRef}
+              ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept={`image/*,${DOCUMENT_TYPES}`}
               multiple
               className="hidden"
-              onChange={handleImageSelect}
-            />
-            <input
-              ref={docInputRef}
-              type="file"
-              accept=".pdf,.txt,.md,.markdown,.csv,.tsv,.doc,.docx,.xls,.xlsx,.ppt,.pptx"
-              multiple
-              className="hidden"
-              onChange={handleDocumentSelect}
+              onChange={(e) => {
+                addFiles(Array.from(e.target.files ?? []));
+                // Reset the input so the same file can be selected again
+                e.target.value = "";
+              }}
             />
 
-            {/* Attach button (opens image picker on click, document on right-click) */}
             {canAttach && (
               <Button
                 variant="ghost"
                 size="icon-sm"
                 className="text-muted-foreground/80 hover:text-muted-foreground shrink-0"
                 disabled={isStreaming}
-                onClick={() => imageInputRef.current?.click()}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  docInputRef.current?.click();
-                }}
-                aria-label={t("input.attachImage")}
-                title={t("input.attachImage")}
+                onClick={() => fileInputRef.current?.click()}
+                aria-label={t("input.attachFiles")}
+                title={t("input.attachFiles")}
               >
                 <Paperclip className="h-4 w-4" />
               </Button>

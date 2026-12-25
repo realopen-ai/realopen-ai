@@ -75,6 +75,22 @@ export interface StreamCallbacks {
  */
 const STREAM_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 
+/**
+ * `keepalive` lets a message arrive although the page is left at once, but
+ * browsers refuse such requests above 64 KiB, all open ones together.
+ */
+const KEEPALIVE_MAX_BYTES = 32 * 1024;
+
+/** Why the server refused a message, when it says so. */
+async function refusal(response: Response): Promise<Error> {
+  const body = (await response.json().catch(() => null)) as {
+    detail?: unknown;
+  } | null;
+  return new Error(
+    typeof body?.detail === "string" ? body.detail : `HTTP ${response.status}`,
+  );
+}
+
 const activeControllers = new Set<AbortController>();
 const temporaryControllers = new Map<string, AbortController>();
 
@@ -172,14 +188,16 @@ export async function streamChat(
       `   request body: messages=${messages.length}  model=${model}  stream=true  convId=${options?.conversationId ?? "none"}  modelOverride=${options?.modelOverride ?? "none"}`,
     );
 
+    const body = JSON.stringify(requestBody);
     const response = await fetch(
       options?.temporary ? "/api/chat/temporary/stream" : "/api/chat/stream",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(requestBody),
+        body,
         signal: controller.signal,
-        keepalive: !options?.temporary,
+        keepalive:
+          !options?.temporary && new Blob([body]).size <= KEEPALIVE_MAX_BYTES,
       },
     );
 
@@ -192,7 +210,7 @@ export async function streamChat(
       dbgError(
         `❌ streamChat response NOT OK  status=${response.status}  statusText=${response.statusText}`,
       );
-      throw new Error(`HTTP ${response.status}`);
+      throw await refusal(response);
     }
 
     log("✅ streamChat response OK — starting SSE parse");
@@ -272,7 +290,11 @@ export async function streamChatWithFiles(
     );
 
     const formData = new FormData();
-    formData.append("messages", JSON.stringify(messages));
+    const text = JSON.stringify(messages);
+    formData.append("messages", text);
+    const size = [text, ...(files.images ?? []), ...(files.documents ?? [])]
+      .map((part) => new Blob([part]).size)
+      .reduce((total, bytes) => total + bytes, 0);
     if (model) formData.append("model", model);
     if (temporaryId) {
       formData.append("temporary_id", temporaryId);
@@ -314,7 +336,7 @@ export async function streamChatWithFiles(
         method: "POST",
         body: formData,
         signal: controller.signal,
-        keepalive: !options?.temporary,
+        keepalive: !options?.temporary && size <= KEEPALIVE_MAX_BYTES,
       },
     );
 
@@ -326,7 +348,7 @@ export async function streamChatWithFiles(
       dbgError(
         `❌ streamChatWithFiles response NOT OK  status=${response.status}`,
       );
-      throw new Error(`HTTP ${response.status}`);
+      throw await refusal(response);
     }
 
     log("✅ streamChatWithFiles response OK — starting SSE parse");

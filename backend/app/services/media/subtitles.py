@@ -18,6 +18,36 @@ RATE = 16000
 FRAME_SAMPLES = 1600
 
 
+def _energies(samples):
+    return [
+        float(np.sqrt(np.mean(frame.astype(np.float32) ** 2)))
+        for i in range(0, len(samples), FRAME_SAMPLES)
+        if len(frame := samples[i : i + FRAME_SAMPLES])
+    ]
+
+
+def pause_cut(pcm: bytes) -> int:
+    """Where to end a block of audio that goes on: in a pause, not inside a word.
+
+    The quietest moment of the last ten seconds, or the end of the block when
+    nothing before it is clearly quieter.
+    """
+    energy = _energies(np.frombuffer(pcm, dtype="<i2"))
+    first = max(1, len(energy) - 100)
+    # Three frames at a time: a pause lasts longer than the gap inside a word.
+    around = {
+        index: sum(energy[index - 1 : index + 2]) / 3 for index in range(first, len(energy) - 1)
+    }
+    if not around:
+        return len(pcm)
+    quietest = min(around.values())
+    if quietest >= 0.5 * sum(energy[-3:]) / 3:
+        return len(pcm)
+    # The latest of the equal pauses keeps the blocks long.
+    best = max(index for index, value in around.items() if value <= quietest * 1.2 + 1)
+    return (best * FRAME_SAMPLES + FRAME_SAMPLES // 2) * 2
+
+
 def speech_regions(pcm: bytes):
     """Find speech-sized regions in at most one 30-second PCM window."""
     if len(pcm) > 30 * 32000 or len(pcm) % 2:
@@ -25,11 +55,7 @@ def speech_regions(pcm: bytes):
     samples = np.frombuffer(pcm, dtype="<i2")
     if not len(samples) or not np.any(samples):
         return []
-    energy = [
-        float(np.sqrt(np.mean(frame.astype(np.float32) ** 2)))
-        for i in range(0, len(samples), FRAME_SAMPLES)
-        if len(frame := samples[i : i + FRAME_SAMPLES])
-    ]
+    energy = _energies(samples)
     active = [value >= 180 for value in energy]
     if not any(active):
         # Quiet speech must not be discarded just because it misses the threshold.

@@ -605,3 +605,33 @@ def test_a_comment_in_code_is_not_the_title():
 )
 def test_only_a_wrapper_around_the_report_is_removed(content, expected):
     assert report_gen._unwrap(content) == expected
+@PDF_GATED
+@FITZ_GATED
+def test_pdf_long_words_and_wide_tables_stay_on_the_page(tmp_path):
+    import fitz
+
+    names = "Responsibility Communication Infrastructure Sustainability Transformation".split() * 2
+    row = "| " + " | ".join(names) + " |\n"
+    body = f"Word {'x' * 150} and `{'y' * 150}`.\n\n{row}|{'---|' * 10}\n{row}"
+    out = tmp_path / "r.pdf"
+    report_gen._generate_pdf(f"# Title\n\n## One\n\n{body}", out)
+    page = fitz.open(str(out))[2]
+    assert max(word[2] for word in page.get_text("words")) <= page.rect.width - 50
+
+
+@PDF_GATED
+@FITZ_GATED
+def test_pdf_formulas_read_from_the_left_in_arabic(tmp_path):
+    import fitz
+
+    out = tmp_path / "r.pdf"
+    report_gen._generate_pdf("# تقرير\n\n## الطاقة\n\nكتب العالم الصيغة $E = mc^7$ هنا.", out)
+    spans = [
+        span
+        for block in fitz.open(str(out))[2].get_text("dict")["blocks"]
+        for line in block.get("lines", [])
+        for span in line["spans"]
+    ]
+    base = next(span for span in spans if "mc" in span["text"])
+    raised = next(span for span in spans if span["text"].strip() == "7")
+    assert raised["bbox"][0] >= base["bbox"][0]

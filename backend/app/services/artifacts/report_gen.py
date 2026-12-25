@@ -76,9 +76,12 @@ from app.services.artifacts.report_markdown import (
     block_text,
     inline_segments,
     inline_text,
+    is_note_mark,
     markdown_blocks,
     markdown_to_html,
 )
+from app.services.artifacts.report_math import script_text
+from app.services.artifacts.report_notes import NOTE_LINK, without_note_marks
 from app.prompts import get_prompt, format_prompt
 from app.services.agent_runtime import settings as agent_settings
 
@@ -445,7 +448,7 @@ def _parse_title(markdown_content: str, topic: Optional[str] = None):
     for i, line in enumerate(lines):
         stripped = line.strip()
         if i in headings and stripped.startswith("# "):
-            title = _strip_md_inline(stripped[2:])
+            title = _strip_md_inline(without_note_marks(stripped[2:], source))
             before = "\n".join(lines[:i]).strip()
             if "\n\n" not in before and not before.startswith(("#", "```", "~~~", "|")):
                 before = ""
@@ -461,7 +464,7 @@ def _parse_title(markdown_content: str, topic: Optional[str] = None):
             candidate = lines[j].strip()
             m = re.fullmatch(r"\*(.+?)\*|_(.+?)_", candidate)
             if m:
-                subtitle = (m.group(1) or m.group(2) or "").strip()
+                subtitle = without_note_marks(m.group(1) or m.group(2) or "", source).strip()
                 start = j + 1
 
     if not title:
@@ -655,7 +658,7 @@ body {
 }
 
 /* ── Content sections ───────────────────────────────────────────── */
-.content { counter-reset: section; }
+.content { counter-reset: section; overflow-wrap: anywhere; }
 .content h1 {
     font-family: 'Liberation Serif', Georgia, 'Times New Roman', serif;
     font-size: 19pt;
@@ -690,6 +693,13 @@ body {
     margin: 14pt 0 5pt 0;
     break-after: avoid;
 }
+.content h4, .content h5, .content h6 {
+    font-size: 10.5pt;
+    font-weight: 700;
+    color: #1B3A5C;
+    margin: 11pt 0 4pt 0;
+    break-after: avoid;
+}
 .content h3::before {
     content: "";
     display: inline-block;
@@ -719,6 +729,11 @@ ul, ol { margin: 6pt 0 8pt 0; padding-left: 18pt; }
 li { margin: 2.5pt 0; }
 li::marker { color: #C9A227; }
 
+/* Footnotes, and other small raised or lowered text */
+sup, sub { font-size: 70%; line-height: 0; }
+sup a[href^="__NOTE_LINK__"] { color: #1B3A5C; text-decoration: none; }
+.notes { font-size: 9.5pt; line-height: 1.45; color: #4A5462; }
+
 /* Tables */
 table {
     width: 100%;
@@ -741,6 +756,10 @@ tbody td {
     vertical-align: top;
 }
 tbody tr:nth-child(even) { background: #F4F6F9; }
+/* Words may only be cut in tables that would leave the page. */
+table { overflow-wrap: normal; }
+table.wide { table-layout: fixed; font-size: 8pt; overflow-wrap: anywhere; hyphens: auto; }
+.wide thead th, .wide tbody td { padding: 4pt; box-sizing: border-box; }
 thead { break-inside: avoid; break-after: avoid; }
 tr { break-inside: avoid; }
 
@@ -772,6 +791,8 @@ pre {
     white-space: pre-wrap;
     break-inside: avoid;
 }
+/* Longer than a page anyway: start right under its heading. */
+pre.long { break-inside: auto; }
 pre code { background: none; padding: 0; }
 
 /* Misc */
@@ -788,10 +809,14 @@ img { max-width: 100%; }
 
 def _markdown_to_html(md: str) -> str:
     """HTML with an id on every heading, used by the table of contents."""
-    return markdown_to_html(md)
+    return re.sub(
+        r"<pre>(?=((?:[^\n<]|<(?!/pre>))*\n){40})", '<pre class="long">', markdown_to_html(md)
+    )
 
 
 _H2_H3_RE = re.compile(r"<(h2|h3)\b([^>]*)>(.*?)</\1>", re.IGNORECASE | re.DOTALL)
+_SCRIPT_RE = re.compile(r"<(su[bp])>([^<]*)</\1>")
+_NOTE_MARK_RE = re.compile(rf'<sup><a href="{NOTE_LINK}\d+">[\d, ]+</a></sup>')
 
 
 def _extract_toc_entries(body_html: str) -> list[tuple[str, str, str]]:
@@ -806,7 +831,9 @@ def _extract_toc_entries(body_html: str) -> list[tuple[str, str, str]]:
         id_match = re.search(r'id="([^"]+)"', attrs, re.IGNORECASE)
         if not id_match:
             continue
-        text = _html.unescape(re.sub(r"<[^>]+>", "", m.group(3))).strip()
+        inner = _NOTE_MARK_RE.sub("", m.group(3))
+        inner = _SCRIPT_RE.sub(lambda script: script_text(script[2], script[1]), inner)
+        text = _html.unescape(re.sub(r"<[^>]+>", "", inner)).strip()
         if text:
             entries.append((level, id_match.group(1), text))
     return entries
@@ -889,7 +916,7 @@ def _build_toc_html(
     items = []
     for level, anchor, text in entries:
         items.append(
-            f'<li class="lvl{level}"><a href="#{_html.escape(anchor, quote=True)}">'
+            f'<li class="lvl{level[1:]}"><a href="#{_html.escape(anchor, quote=True)}">'
             f"{_html.escape(text)}</a></li>"
         )
     return (
@@ -951,6 +978,7 @@ def _generate_pdf(
     header_title = _css_escape(title if len(title) <= 60 else title[:57] + "...")
     css = _PDF_CSS + (RIGHT_TO_LEFT_CSS if language.right_to_left else "")
     for name, value in (
+        ("__NOTE_LINK__", NOTE_LINK),
         ("__PAGE__", language.page),
         ("__OF__", language.of),
         ("__DOC_DATE__", _css_escape(_format_date(language))),
@@ -1346,8 +1374,13 @@ def _add_segments(paragraph, node, *, size=None, color: Optional[str] = None, **
             run.font.color.rgb = _rgb(color)
 
 
-def _add_table(doc, node) -> None:
+# How far each list level starts from the margin, in points.
+_LIST_INDENT = 18
+
+
+def _add_table(doc, node, level: int = 0) -> None:
     """Add a styled table: navy header row, zebra striping, hairline borders."""
+    from docx.oxml.ns import qn
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.shared import Pt
 
@@ -1356,6 +1389,27 @@ def _add_table(doc, node) -> None:
     table.style = "Table Grid"
     _style_table_borders(table)
     alignments = {"end": WD_ALIGN_PARAGRAPH.RIGHT, "center": WD_ALIGN_PARAGRAPH.CENTER}
+    size = Pt(8) if node.attrs.get("class") == "wide" else Pt(10)
+    section = doc.sections[0]
+    page = section.page_width - section.left_margin - section.right_margin
+    if level:  # Under the text of its list item, and no wider than the page.
+        indent = Pt(_LIST_INDENT * level)
+        page -= indent
+        place = _oxml("w:tblInd")
+        place.set(qn("w:w"), str(indent.twips))
+        place.set(qn("w:type"), "dxa")
+        table._tbl.tblPr.insert_element_before(
+            place, "w:tblBorders", "w:shd", "w:tblLayout", "w:tblCellMar", "w:tblLook"
+        )
+    for column, share in zip(table.columns, node.meta["shares"]):
+        column.width = width = int(page * share)
+        for cell in column.cells:
+            cell.width = width
+    for index, row in enumerate(table.rows):
+        properties = row._tr.get_or_add_trPr()
+        properties.append(_oxml("w:cantSplit"))
+        if index == 0:  # Repeated at the top of every page.
+            properties.append(_oxml("w:tblHeader"))
 
     for r_idx, row in enumerate(rows):
         for c_idx, content in enumerate(row):
@@ -1363,24 +1417,25 @@ def _add_table(doc, node) -> None:
             # Fresh cells contain a single empty paragraph — write into it
             # directly so runs[0] is always the styled content run.
             paragraph = cell.paragraphs[0]
+            paragraph.paragraph_format.space_before = Pt(2)
             paragraph.paragraph_format.space_after = Pt(2)
             aligned = re.search(r"text-align:\s*(\w+)", str(content.attrs.get("style", "")))
             if aligned and aligned[1] in alignments:
                 paragraph.alignment = alignments[aligned[1]]
             if r_idx == 0:
                 _shade_cell(cell, NAVY)
-                _add_segments(paragraph, content, size=Pt(10), color="FFFFFF", bold=True)
+                _add_segments(paragraph, content, size=size, color="FFFFFF", bold=True)
             else:
                 if r_idx % 2 == 0:
                     _shade_cell(cell, ZEBRA)
-                _add_segments(paragraph, content, size=Pt(10))
+                _add_segments(paragraph, content, size=size)
 
     # Spacer after the table
     spacer = doc.add_paragraph()
     spacer.paragraph_format.space_after = Pt(4)
 
 
-def _add_code_block(doc, code_lines: list[str]) -> None:
+def _add_code_block(doc, code_lines: list[str], level: int = 0) -> None:
     """Render a fenced code block as shaded monospace paragraphs."""
     from docx.shared import Pt
 
@@ -1388,6 +1443,8 @@ def _add_code_block(doc, code_lines: list[str]) -> None:
         return
     for i, line in enumerate(code_lines):
         p = doc.add_paragraph()
+        if level:
+            p.paragraph_format.left_indent = Pt(_LIST_INDENT * level)
         p.paragraph_format.space_after = Pt(0)
         p.paragraph_format.space_before = Pt(4) if i == 0 else Pt(0)
         run = p.add_run(line if line.strip() else " ")
@@ -1444,6 +1501,8 @@ def _add_list(doc, node, level: int = 0) -> None:
                 continue
             p = doc.add_paragraph(style=style if position == 0 else "List Continue" + suffix)
             p.paragraph_format.space_after = Pt(3)
+            if level > 2:
+                p.paragraph_format.left_indent = Pt(_LIST_INDENT * (level + 1))
             if position == 0 and numbering is not None:
                 properties = p._p.get_or_add_pPr().get_or_add_numPr()
                 properties.get_or_add_ilvl().val = 0
@@ -1453,13 +1512,15 @@ def _add_list(doc, node, level: int = 0) -> None:
 
 def _add_block(doc, node, level: int = 0) -> None:
     if node.type == "heading":
-        doc.add_heading(block_text(node), level=min(int(node.tag[1]), 4))
+        heading = doc.add_heading(block_text(node), level=min(int(node.tag[1]), 4))
+        for segment in filter(is_note_mark, inline_segments(node)):
+            heading.add_run(segment.text).font.superscript = True
     elif node.type in ("bullet_list", "ordered_list"):
         _add_list(doc, node, level)
     elif node.type == "table":
-        _add_table(doc, node)
+        _add_table(doc, node, level)
     elif node.type in ("fence", "code_block"):
-        _add_code_block(doc, node.content.rstrip("\n").split("\n"))
+        _add_code_block(doc, node.content.rstrip("\n").split("\n"), level)
     elif node.type == "blockquote":
         for block in node.children:
             if block.type == "paragraph":

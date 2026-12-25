@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from io import BytesIO
+
+from PIL import Image, UnidentifiedImageError
+
 EMPTY = "This file is empty."
 LOCKED = "This file is protected by a password. Remove the password, then add it again."
 DAMAGED = "This file is damaged or has the wrong type. Save a new copy, then add it again."
+IMAGE = "This image could not be read. Choose a valid image file."
 OLD_FORMAT = "This is an old Office format. Save it as docx, xlsx or pptx, or install LibreOffice in Settings, then add it again."
 
 # Office files with a password are stored in the container of the old formats.
@@ -14,6 +19,17 @@ _ENCRYPTED = "EncryptedPackage".encode("utf-16-le")
 
 class UnreadableFile(ValueError):
     """A file that cannot be read; the message is written for the user."""
+
+
+def check_image(buf: bytes) -> None:
+    """Raise UnreadableFile for an image that no vision model could open."""
+    try:
+        with Image.open(BytesIO(buf)):
+            pass
+    except UnidentifiedImageError as error:
+        raise UnreadableFile(IMAGE) from error
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return  # a known format: the model decides
 
 
 def check_file(buf: bytes, filename: str) -> None:

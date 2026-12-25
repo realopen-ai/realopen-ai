@@ -48,8 +48,9 @@ from app.services.patterns.utils import (
     PCT_FMT,
     _currency_fmt,
     _pick,
+    distinct_names,
     to_iso_date,
-    to_number,
+    to_amount,
 )
 
 # Registry key — must match the pattern stanza in
@@ -142,7 +143,7 @@ def _normalize_expense(entry: Any) -> Optional[dict]:
         description = _clean_text(
             _pick(entry, "description", "desc", "detail", "details", "item"), 200
         )
-        amount = to_number(_pick(entry, "amount", "value", "cost", "price", "total"))
+        amount = to_amount(_pick(entry, "amount", "value", "cost", "price", "total"))
         paid_by = _pick(
             entry, "paid_by", "payer", "paid_with", "payment_method", "paid"
         )
@@ -154,11 +155,11 @@ def _normalize_expense(entry: Any) -> Optional[dict]:
         if len(entry) >= 4:
             category = _clean_text(entry[1], 80)
             description = _clean_text(entry[2], 200)
-            amount = to_number(entry[3])
+            amount = to_amount(entry[3])
         else:
             category = ""
             description = _clean_text(entry[1], 200)
-            amount = to_number(entry[2])
+            amount = to_amount(entry[2])
         paid_by = None
         billable = None
         receipt = None
@@ -319,10 +320,7 @@ def build_expense_report_spec(params: dict) -> dict:
 
     # ── Per-category totals (omitted with zero categories — there is
     # nothing to break down and no honest pie to draw) ────────────────
-    categories: List[str] = []
-    for exp in expenses:
-        if exp["category"] not in categories:
-            categories.append(exp["category"])
+    categories = distinct_names(exp["category"] for exp in expenses)
 
     cat_anchor = log_total + 2
     cat_first = cat_anchor + 2  # table carries a title

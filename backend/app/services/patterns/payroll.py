@@ -50,6 +50,7 @@ from app.services.patterns.utils import (
     _currency_fmt,
     _pick,
     col_letter,
+    file_stem,
     to_iso_date,
     to_number,
     to_rate,
@@ -480,7 +481,8 @@ def build_payroll_spec(params: dict) -> dict:
         slug = re.sub(r"[^\w\s-]", "", p["pay_period"])[:40].strip().lower()
         slug = re.sub(r"[\s_-]+", "_", slug).strip("_")
         if slug and slug != "payroll":
-            fname = f"payroll_{slug}"
+            names_it = file_stem(slug, "payroll", "paie", "رواتب", "الرواتب") == slug
+            fname = slug if names_it else f"payroll_{slug}"
 
     return {
         "filename": f"{fname}.xlsx",

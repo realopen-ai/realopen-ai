@@ -7,7 +7,8 @@ import "./helpers/viteCompat.ts";
 (globalThis as { window?: unknown }).window = {
   localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
 };
-const { digestText } = await import("../src/lib/digestProgress.ts");
+const { digestText, progressByFile } =
+  await import("../src/lib/digestProgress.ts");
 const { useSettingsStore } = await import("../src/store/settingsStore.ts");
 
 const read = (path: string) =>
@@ -59,5 +60,21 @@ test("images are counted and errors are explained", () => {
       details: "Digestion failed: This file is empty.",
     }),
     "Ce fichier est vide.",
+  );
+});
+
+test("each file has one line, also when two files have the same name", () => {
+  const step = (filename: string, stage: string) => ({ filename, stage });
+  assert.deepEqual(
+    progressByFile([
+      step("a.txt", "started"),
+      step("b.txt", "started"),
+      step("a.txt", "error"),
+      step("b.txt", "done"),
+      step("b.txt", "done"),
+      step("a.txt", "started"),
+      step("a.txt", "done"),
+    ]),
+    [step("a.txt", "error"), step("b.txt", "done"), step("a.txt", "done")],
   );
 });

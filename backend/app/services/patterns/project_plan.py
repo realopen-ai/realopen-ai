@@ -55,6 +55,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.services.patterns.utils import (
     PCT_FMT,
     _pick,
+    file_stem,
     to_iso_date,
     to_number,
 )
@@ -203,6 +204,10 @@ def _normalize_task_entry(entry: Any) -> Optional[dict]:
         if not (0 < progress < 1 or (progress == 1 and done)):
             progress = min(max(progress, 0.0), 100.0) / 100.0
 
+    status = _normalize_status(_pick(entry, "status", "state"))
+    if status is None and progress == 1:
+        status = "Completed"  # or it would be counted as overdue
+
     owner = str(
         _pick(entry, "owner", "assigned_to", "assignee", "responsible", "who") or ""
     ).strip()
@@ -215,7 +220,7 @@ def _normalize_task_entry(entry: Any) -> Optional[dict]:
             _pick(entry, "end_date", "end", "due_date", "finish", "target")
         ),
         "progress": progress,
-        "status": _normalize_status(_pick(entry, "status", "state")),
+        "status": status,
         "milestone": _truthy(
             _pick(entry, "milestone", "is_milestone", "milestone_flag")
         ),
@@ -617,7 +622,7 @@ def build_project_plan_spec(params: dict) -> dict:
         safe = re.sub(r"[^\w\s-]", "", project_name)[:40].strip()
         safe = re.sub(r"[\s_-]+", "_", safe).strip("_")
         if safe:
-            fname = f"{safe}_project_plan"
+            fname = file_stem(safe, "project_plan", "plan", "projet", "خطة", "مشروع")
 
     return {
         "filename": f"{fname}.xlsx",
