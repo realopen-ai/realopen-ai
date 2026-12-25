@@ -11,7 +11,14 @@ import { SubtitleEditor } from "./SubtitleEditor";
 import { useSearchParams } from "react-router-dom";
 import { transcriptionQueue } from "@/lib/transcriptionQueue";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { FileText, Loader2, Upload, Trash2, Download } from "lucide-react";
+import {
+  FileText,
+  Loader2,
+  Upload,
+  Trash2,
+  Download,
+  Settings,
+} from "lucide-react";
 import {
   transcriptionClient as client,
   transcriptionPending,
@@ -301,11 +308,11 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
               {t("transcribe.uploadLimit")}
             </p>
             {!config?.ready && (
-              <div className="space-y-1 text-xs text-muted-foreground">
+              <div className="space-y-2 pb-1 text-xs text-muted-foreground">
                 <p>{t("transcribe.unavailable")}</p>
                 <Button
-                  size="xs"
-                  variant="ghost"
+                  size="sm"
+                  variant="outline"
                   onClick={() =>
                     window.dispatchEvent(
                       new CustomEvent("realopen-open-settings", {
@@ -314,6 +321,7 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                     )
                   }
                 >
+                  <Settings />
                   {t("settings.voice.openSettings")}
                 </Button>
               </div>

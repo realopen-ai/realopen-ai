@@ -7,7 +7,7 @@ import { VoicePreview } from "@/components/settings/VoiceTools";
 import { confirmDialog } from "@/lib/appDialogs";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Headphones, Loader2, Mic2 } from "lucide-react";
+import { Headphones, Loader2, Mic2, Settings } from "lucide-react";
 import { audioClient, type AudioClip } from "@/api/audioClient";
 import { fetchVoiceSettings, fetchVoices } from "@/api/client";
 import { canGenerateSpeech } from "@/lib/speechReadiness";
@@ -270,8 +270,8 @@ function SpeechStudio({
             />
             <Button
               type="button"
-              size="xs"
-              variant="ghost"
+              size="sm"
+              variant="outline"
               onClick={() =>
                 window.dispatchEvent(
                   new CustomEvent("realopen-open-settings", {
@@ -280,15 +280,16 @@ function SpeechStudio({
                 )
               }
             >
+              <Settings />
               {t("settings.voice.openSettings")}
             </Button>
             <p className="text-xs text-muted-foreground">
               {t("studio.englishHint")}
             </p>
-            <details className="text-xs text-muted-foreground">
-              <summary className="cursor-pointer">{t("images.model")}</summary>
-              <p className="mt-2">Pocket TTS</p>
-            </details>
+            <p className="flex justify-between gap-3 text-xs text-muted-foreground">
+              <span>{t("images.model")}</span>
+              <span className="text-foreground">Pocket TTS</span>
+            </p>
           </section>
           {!ready && !loading && (
             <div className="space-y-2 rounded-xl border border-border p-3 text-xs">

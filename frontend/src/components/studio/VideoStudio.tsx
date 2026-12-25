@@ -20,6 +20,7 @@ import {
   Trash2,
   Upload,
   WandSparkles,
+  Settings,
 } from "lucide-react";
 import {
   videoClient,
@@ -697,7 +698,6 @@ export function VideoStudio({ active }: { active: boolean }) {
                     >
                       <label className="flex items-center gap-2 text-[11px] text-foreground">
                         <input
-                          className="accent-primary"
                           type="checkbox"
                           checked={draft.random}
                           onChange={(event) =>
@@ -855,8 +855,8 @@ export function VideoStudio({ active }: { active: boolean }) {
                     </p>
                   )}
                   <Button
-                    size="xs"
-                    variant="ghost"
+                    size="sm"
+                    variant="outline"
                     onClick={() =>
                       window.dispatchEvent(
                         new CustomEvent("realopen-open-settings", {
@@ -865,6 +865,7 @@ export function VideoStudio({ active }: { active: boolean }) {
                       )
                     }
                   >
+                    <Settings />
                     {t("studio.video.models")}
                   </Button>
                 </section>

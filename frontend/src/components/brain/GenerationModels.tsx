@@ -2,7 +2,7 @@ import { jobText } from "@/lib/jobText";
 import { errorText } from "@/lib/errorText";
 import { useChatStore } from "@/store/chatStore";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Film, Image as ImageIcon, Loader2 } from "lucide-react";
+import { Film, Image as ImageIcon, Loader2, Settings } from "lucide-react";
 import { installModuleModels } from "@/api/client";
 import {
   fetchGenerationModels,
@@ -147,8 +147,11 @@ export function GenerationModels({
                 {t("models.generation.disabled")}
               </span>
             )}
-            <button
-              className="ms-auto text-xs text-muted-foreground hover:underline"
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="ms-auto"
               onClick={() =>
                 window.dispatchEvent(
                   new CustomEvent("realopen-open-settings", {
@@ -157,8 +160,9 @@ export function GenerationModels({
                 )
               }
             >
+              <Settings />
               {t("models.generation.settings")}
-            </button>
+            </Button>
           </div>
           {group.error && (
             <p role="status" className="px-4 pb-3 text-xs text-warning">
