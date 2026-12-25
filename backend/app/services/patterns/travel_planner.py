@@ -34,6 +34,7 @@ from app.services.patterns.utils import (
     MONEY_FMT,
     _currency_fmt,
     _pick,
+    file_stem,
     to_int,
     to_iso_date,
     to_amount,
@@ -121,7 +122,7 @@ def _normalize_booking(entry: Any) -> Optional[dict]:
         "type": btype,
         "provider": provider,
         "date": to_iso_date(_pick(entry, "date", "booking_date")),
-        "cost": cost or 0.0,
+        "cost": cost,  # blank when unknown, not free
         "status": status,
         "paid": _truthy(_pick(entry, "paid", "is_paid")),  # true only when stated
     }
@@ -623,7 +624,7 @@ def build_travel_planner_spec(params: dict) -> dict:
         safe = re.sub(r"[^\w\s-]", "", base)[:40].strip()
         safe = re.sub(r"[\s_-]+", "_", safe).strip("_")
         if safe:
-            fname = f"{safe}_trip"
+            fname = file_stem(safe, "trip", "travel", "voyage", "رحلة")
     else:
         fname = "travel_planner"
 

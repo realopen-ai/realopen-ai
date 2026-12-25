@@ -926,6 +926,14 @@ def build_inventory_spec(params: dict) -> dict:
 
     # Items that are no longer owned stay listed but have no value or stock.
     gone = '{"Sold","Lost","Retired"}'
+    # Gain or loss of the items with both a price and a value: an item without
+    # a current value has not lost all of its price.
+    priced = f'Inventory!$I${R0}:$I${RN},"<>"'
+    valued = f'Inventory!$J${R0}:$J${RN},"<>"'
+    gain = (
+        f"=SUMIFS({inv_t},{priced})-SUMPRODUCT(SUMIFS({inv_t},{priced},{inv_n},{gone}))"
+        f"-SUMIFS({inv_s},{valued})+SUMPRODUCT(SUMIFS({inv_s},{valued},{inv_n},{gone}))"
+    )
 
     kpi_blocks: List[dict] = [
         {
@@ -980,7 +988,7 @@ def build_inventory_spec(params: dict) -> dict:
         {"cell": "A10", "text": "Unrealized Gain / Loss"},
         {
             "cell": "B10",
-            "text": "=$B$9-$B$8",
+            "text": gain,
             "number_format": money_fmt,
             "bold": True,
         },
@@ -1214,8 +1222,8 @@ def build_inventory_spec(params: dict) -> dict:
         "notes": (
             "Every value updates live from the Inventory sheet. Items "
             "Tracked counts named rows; Unique Item Names de-duplicates "
-            "them. Unrealized Gain / Loss = total current value minus "
-            "total purchase value. Low Stock counts rows whose Qty "
+            "them. Unrealized Gain / Loss = current value minus purchase "
+            "value of the items that have both. Low Stock counts rows whose Qty "
             "dropped to their Min Stock; Warranty Expiring counts "
             "expiries inside the next 60 days. Top 5 ranks by Total "
             "Current Value (ties broken by row). Recently Added lists "

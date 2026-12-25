@@ -631,7 +631,9 @@ class TestMealPlannerBuilder:
         assert shop["conditional_formats"][0]["range"] == "F5:F12"
         blocks = {b["cell"]: b["text"] for b in shop["text_blocks"]}
         assert blocks["B14"] == "=COUNTA($A$5:$A$12)"
-        assert blocks["B15"] == '=COUNTIF($F$5:$F$12,">0")'
+        assert blocks["B15"] == (
+            '=COUNTIF($F$5:$F$12,">0")+COUNTIFS($A$5:$A$12,"<>",$B$5:$B$12,"")'
+        )
 
     def test_math_verified_independently(self):
         """To-buy quantities recomputed in pure Python from the params."""

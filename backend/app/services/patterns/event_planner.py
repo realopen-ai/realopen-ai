@@ -36,6 +36,7 @@ from app.services.patterns.utils import (
     PCT_FMT,
     _currency_fmt,
     _pick,
+    file_stem,
     to_iso_date,
     to_amount,
     to_number,
@@ -167,7 +168,7 @@ def _normalize_vendor(entry: Any) -> Optional[dict]:
     return {
         "name": name or category,  # row identity: name, else its category
         "category": category,
-        "cost": cost or 0.0,
+        "cost": cost,  # blank when unknown, not free
         "deposit_paid": deposit or 0.0,  # stanza default: 0 when not stated
         "status": _VENDOR_STATUS_NAMES.get(status.lower(), status) if status else None,
     }
@@ -547,7 +548,8 @@ def build_event_planner_spec(params: dict) -> dict:
     for i in range(vcount):
         r = vfirst + i
         # Nothing more is owed to a cancelled vendor.
-        balance = f'=IF($A{r}="","",IF($F{r}="Cancelled",0,C{r}-D{r}))'
+        # What is owed for an unknown cost is unknown too.
+        balance = f'=IF(OR($A{r}="",$C{r}=""),"",IF($F{r}="Cancelled",0,C{r}-D{r}))'
         if i < len(vendors):
             v = vendors[i]
             vendor_rows.append(
@@ -832,7 +834,7 @@ def build_event_planner_spec(params: dict) -> dict:
     safe = re.sub(r"[^\w\s-]", "", event_name)[:40].strip()
     safe = re.sub(r"[\s_-]+", "_", safe).strip("_")
     if safe:
-        fname = f"{safe}_event_plan"
+        fname = file_stem(safe, "event_plan", "plan", "planner", "planning", "خطة")
 
     return {
         "filename": f"{fname}.xlsx",

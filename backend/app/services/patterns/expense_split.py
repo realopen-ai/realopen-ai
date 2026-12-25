@@ -52,6 +52,7 @@ from app.services.patterns.utils import (
     MONEY_FMT,
     _currency_fmt,
     _pick,
+    file_stem,
     fmt_num,
     to_amount,
     to_number,
@@ -682,7 +683,12 @@ def build_expense_split_spec(params: dict) -> dict:
         sheets.append(calc_sheet)
 
     return {
-        "filename": f"{_slug(group_name, 'group')}_expense_split.xlsx",
+        "filename": file_stem(
+            _slug(group_name, "group"),
+            "expense_split",
+            *("shared_expenses", "depenses_partagees", "المصاريف_المشتركة"),
+        )
+        + ".xlsx",
         "sheets": sheets,
     }
 

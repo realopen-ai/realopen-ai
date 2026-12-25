@@ -31,6 +31,7 @@ from app.services.patterns.utils import (
     _currency_fmt,
     _fmt_num,
     _pick,
+    file_stem,
     to_iso_date,
     to_amount,
     to_number,
@@ -440,9 +441,11 @@ def build_invoice_spec(params: dict) -> dict:
 
     fname = "invoice"
     if inv_number:
-        safe = re.sub(r"[^\w-]", "", inv_number)[:40]
+        safe = re.sub(r"[\s/.]+", "_", inv_number.strip())
+        safe = re.sub(r"[^\w-]", "", safe)[:40]
         if safe:
-            fname = f"invoice_{safe}"
+            names_it = file_stem(safe, "invoice", "facture", "فاتورة") == safe
+            fname = safe if names_it else f"invoice_{safe}"
 
     return {
         "filename": f"{fname}.xlsx",

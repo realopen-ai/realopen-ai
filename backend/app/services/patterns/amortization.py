@@ -10,6 +10,7 @@ construction.
 Layout (Amortization sheet):
   row 1      title
   rows 2-5   inputs: B2 loan, B3 rate, B4 term, B5 payment (PMT)
+  row 6      warning when a stated payment does not repay the loan
   row 7      table headers (start_cell A7, no table title)
   rows 8..   data: Month | Payment | Principal | Interest | Balance
   row N+1    totals (SUM over the exact data rows)
@@ -134,7 +135,10 @@ def build_amortization_spec(params: dict) -> dict:
         rows.append(
             [
                 f"{y:04d}-{mo:02d}-01",
-                "=$B$5",
+                # A stated payment may be higher than needed: the last one pays the rest.
+                "=$B$5"
+                if pay_override is None
+                else f"=MIN($B$5,{'$B$2' if i == 0 else f'E{r - 1}'}+D{r})",
                 f"=B{r}-D{r}",
                 ("=$B$2*$B$3/12" if i == 0 else f"=E{r - 1}*$B$3/12"),
                 ("=$B$2-C%d" % r if i == 0 else f"=E{r - 1}-C{r}"),
@@ -169,6 +173,18 @@ def build_amortization_spec(params: dict) -> dict:
             "number_format": money,
         },
     ]
+
+    summary_blocks: List[dict] = []
+    if pay_override is not None:
+        # Less than one payment left at the end comes from rounding the payment.
+        warning = (
+            '=IF($B$5<=$B$2*$B$3/12,"This payment does not cover the interest: '
+            'the loan is never repaid.",'
+            f'IF($E${last_data}>$B$5,"This payment does not repay the loan within the term.",""))'
+        )
+        style = {"bold": True, "font_color": "9C0006"}
+        blocks.append({"cell": "A6", "text": warning, **style})
+        summary_blocks.append({"cell": "A1", "text": "=Amortization!$A$6", **style})
 
     sched: Dict[str, Any] = {
         "name": "Amortization",
@@ -230,6 +246,7 @@ def build_amortization_spec(params: dict) -> dict:
         "name": "Summary",
         "tab_color": "C9A227",
         "column_widths": {"A": 26, "B": 16},
+        "text_blocks": summary_blocks,
         "tables": [
             {
                 "start_cell": "A3",

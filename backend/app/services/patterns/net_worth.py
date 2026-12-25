@@ -29,6 +29,7 @@ from app.services.patterns.utils import (
     PCT_FMT,
     _currency_fmt,
     _pick,
+    distinct_names,
     to_iso_date,
     to_amount,
 )
@@ -69,7 +70,7 @@ def _coerce_entry_lines(params: dict, list_keys: Tuple[str, ...]) -> List[_Entry
     Accepts dicts (category/item/value with the usual alias keys) and
     bare [item, value] / [category, item, value] lists. Entries without
     an item name are skipped — never invent items. A missing value
-    counts as 0; a missing category falls back to "Other".
+    stays blank; a missing category falls back to "Other".
     """
     raw = None
     for key in list_keys:
@@ -102,24 +103,19 @@ def _coerce_entry_lines(params: dict, list_keys: Tuple[str, ...]) -> List[_Entry
         item = str(item).strip()[:120]
         category = str(category).strip()[:60] if category else ""
         category = category.strip() or "Other"
-        if value is None:
-            value = 0.0
         # An overdrawn account is a negative asset. A debt is often written with
         # a minus sign, and is owed all the same.
-        value = min(max(float(value), -1e12), 1e12)
-        if "liabilities" in list_keys:
-            value = abs(value)
+        if value is not None:
+            value = min(max(float(value), -1e12), 1e12)
+            if "liabilities" in list_keys:
+                value = abs(value)
         lines.append((category, item, value))
     return lines
 
 
 def _distinct_categories(lines: List[_Entry]) -> List[str]:
     """First-appearance category order (stable rollup rows)."""
-    seen: List[str] = []
-    for category, _item, _value in lines:
-        if category not in seen:
-            seen.append(category)
-    return seen
+    return distinct_names(category for category, _item, _value in lines)
 
 
 def coerce_net_worth_params(params: dict) -> dict:

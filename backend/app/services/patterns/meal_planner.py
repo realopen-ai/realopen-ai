@@ -594,7 +594,11 @@ def build_meal_planner_spec(params: dict) -> dict:
             },
             {
                 "cell": f"B{sN + 3}",
-                "text": '=COUNTIF($F${s0}:$F${sN},">0")'.format(s0=s0, sN=sN),
+                "text": (
+                    # An item without a quantity has to be bought too.
+                    '=COUNTIF($F${s0}:$F${sN},">0")'
+                    '+COUNTIFS($A${s0}:$A${sN},"<>",$B${s0}:$B${sN},"")'
+                ).format(s0=s0, sN=sN),
                 "number_format": _INT_FMT,
                 "bold": True,
             },

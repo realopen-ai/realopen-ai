@@ -10,12 +10,14 @@ scrolls the budget freely; nothing stays pinned.
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.services.patterns.utils import (
     MONEY_FMT,
     _currency_fmt,
     _pick,
+    file_stem,
     to_amount,
 )
 
@@ -236,7 +238,10 @@ def build_budget_spec(params: dict) -> dict:
         sheet_spec["charts"] = charts
 
     return {
-        "filename": f"{period.lower()}_budget.xlsx",
+        "filename": file_stem(
+            re.sub(r"[\s/-]+", "_", period.lower()), "budget", "ميزانية", "الميزانية"
+        )
+        + ".xlsx",
         "sheets": [sheet_spec],
     }
 
