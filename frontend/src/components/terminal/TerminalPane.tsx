@@ -34,6 +34,13 @@ function writeHistoryEntry(xterm: XTerm, entry: string, accent: string) {
   }
 }
 
+/** A closed panel keeps its terminal, which must not take the keyboard. */
+function isOnScreen(element: HTMLElement | null): boolean {
+  if (!element?.checkVisibility({ visibilityProperty: true })) return false;
+  const box = element.getBoundingClientRect();
+  return box.width > 0 && box.left >= -1 && box.right <= window.innerWidth + 1;
+}
+
 export type TerminalMode = "coder" | "shell";
 
 export function TerminalPane({
@@ -154,7 +161,14 @@ export function TerminalPane({
           nextSocket.send(
             JSON.stringify({ cols: xterm.cols, rows: xterm.rows }),
           );
-          xterm.focus();
+          // Connecting can take a while: leave a field in use alone.
+          if (
+            isOnScreen(terminalRef.current) &&
+            !document.activeElement?.closest(
+              "input, textarea, [contenteditable], [role=dialog]",
+            )
+          )
+            xterm.focus();
         };
         nextSocket.onmessage = (event) => {
           if (!disposed)
@@ -215,7 +229,7 @@ export function TerminalPane({
     if (!active) return;
     try {
       fitAddonRef.current?.fit();
-      xtermRef.current?.focus();
+      if (isOnScreen(terminalRef.current)) xtermRef.current?.focus();
     } catch {
       /* the panel can still be transitioning from display:none */
     }
