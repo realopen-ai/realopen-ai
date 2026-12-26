@@ -21,6 +21,7 @@ import httpx
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.agent.claimed_files import claimed_file_tool, not_made_notice
 from app.agent.base import ToolCall, ToolType, get_tool_registry
 from app.agent.protocol import (
     assistant_call_message,
@@ -695,11 +696,23 @@ async def _document_tables(conversation_id, document_ids, temporary_chat) -> tup
 
 
 # Tools suitable for a scheduled research or document-creation run.
-AUTOMATION_TOOLS = frozenset({
-    "use_websearch", "use_webfetch", "rag_search", "query_tables", "extract_fields", "list_artifacts", "read_artifact",
-    "summarize_artifact", "use_report_gen", "use_pptx_gen", "use_excel_gen",
-    "discover_tools", "read_tool_result",
-})
+AUTOMATION_TOOLS = frozenset(
+    {
+        "use_websearch",
+        "use_webfetch",
+        "rag_search",
+        "query_tables",
+        "extract_fields",
+        "list_artifacts",
+        "read_artifact",
+        "summarize_artifact",
+        "use_report_gen",
+        "use_pptx_gen",
+        "use_excel_gen",
+        "discover_tools",
+        "read_tool_result",
+    }
+)
 
 
 # ── Main agent loop ──
@@ -1297,7 +1310,13 @@ async def run_agent_stream(
     # auto-extracted from past conversations and could contain injected
     # content from a malicious document).
     try:
-        if notebook is None and project is None and not automated and not explicit_sources and last_user.strip():
+        if (
+            notebook is None
+            and project is None
+            and not automated
+            and not explicit_sources
+            and last_user.strip()
+        ):
             async with async_session_factory() as db:
                 relevant = await get_relevant_memories(
                     db, last_user, top_k=settings.MEMORY_INJECTION_TOP_K
@@ -1626,6 +1645,8 @@ async def run_agent_stream(
     # A tool that was called, but only had its schema loaded so far.
     pending_tool = None
     pending_tool_retried = False
+    file_claim_checked = False
+    turn_start = len(messages)
     execution_state = ExecutionState()
     repair_plans = {}
     count_checked = set()
@@ -2284,6 +2305,42 @@ async def run_agent_stream(
                 },
             )
             return
+
+        if not tool_calls:
+            attempted = {item["tool"] for item in execution_state.successes}
+            unmade = claimed_file_tool(
+                original_user_message,
+                full_response,
+                available_tools,
+                attempted | set(execution_state.failures),
+            )
+            if unmade and file_claim_checked:
+                notice = not_made_notice(original_user_message)
+                yield _sse_event(
+                    "message", {"message": {"role": "assistant", "content": f"\n\n{notice}"}}
+                )
+            elif unmade:
+                file_claim_checked = True
+                if unmade not in selected_tools:
+                    await load_tools([unmade])
+                # The model keeps to its own earlier claims, so it does not see them again.
+                for message in messages[turn_start:]:
+                    if message.get("tool_calls") and claimed_file_tool(
+                        original_user_message,
+                        str(message.get("content") or ""),
+                        {unmade},
+                        (),
+                    ):
+                        message["content"] = ""
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": format_prompt("agent_file_not_made", tool_name=unmade),
+                        "metadata": {"agent_context": True, "trusted": True},
+                    }
+                )
+                yield _sse_event("message", {"message": {"role": "assistant", "content": "\n\n"}})
+                continue
 
         if not tool_calls:
             observe("finish", "completed", "model returned no executable tool calls")
