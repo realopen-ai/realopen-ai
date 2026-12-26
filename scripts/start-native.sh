@@ -16,7 +16,7 @@ if command -v apt-get >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 &&
     ! python3 -c 'import ensurepip' >/dev/null 2>&1; then
     # Ubuntu and Debian ship Python without the part that creates environments.
     sudo apt-get update
-    sudo apt-get install -y python3-venv
+    sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv
 fi
 if command -v python3.12 >/dev/null 2>&1; then
     exec python3.12 "$ROOT/scripts/run-native.py" "$@"
@@ -30,7 +30,7 @@ if ! command -v python3 >/dev/null 2>&1; then
         export PATH="/opt/homebrew/opt/python@3.12/bin:/usr/local/opt/python@3.12/bin:$PATH"
     elif command -v apt-get >/dev/null 2>&1; then
         sudo apt-get update
-        sudo apt-get install -y python3 python3-venv
+        sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y python3 python3-venv
     else
         echo "Install Python 3.11+ first, then rerun this script." >&2
         exit 1
