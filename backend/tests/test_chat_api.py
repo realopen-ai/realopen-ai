@@ -56,6 +56,7 @@ if str(BACKEND_ROOT) not in sys.path:
 from app.api import chat as chat_module  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.db.session import get_db  # noqa: E402
+from app.services.documents.file_check import LOCKED, UnreadableFile  # noqa: E402
 
 app = FastAPI()
 app.include_router(chat_module.router, prefix="/api")
@@ -1237,6 +1238,25 @@ async def test_multipart_digest_failure_yields_error_event(client, env):
     # no digest_done and no hint injected
     assert not [ev for ev in events if ev.get("event") == "document_digest_done"]
     assert "rag_search" not in env.agent_calls[0]["messages"][-1]["content"]
+    # the model is told, instead of making up what the file says
+    hint = env.agent_calls[0]["messages"][-1]["content"]
+    assert "broken.pdf: Processing failed." in hint and "bad pdf" not in hint
+
+
+@pytest.mark.asyncio
+async def test_the_model_hears_why_a_file_was_not_read(client, env):
+    env.digest_error = UnreadableFile(LOCKED)
+    await client.post(
+        "/api/chat/stream/multipart",
+        data={
+            "messages": json.dumps([{"role": "user", "content": "summarize"}]),
+            "conversation_id": str(CONV_ID),
+        },
+        files={"documents": ("locked.pdf", b"%PDF-fake", "application/pdf")},
+    )
+    messages = env.agent_calls[0]["messages"]
+    assert messages[0]["content"] == "summarize"
+    assert f"locked.pdf: {LOCKED}" in messages[-1]["content"]
 
 
 @pytest.mark.asyncio
