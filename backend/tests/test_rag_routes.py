@@ -47,13 +47,14 @@ def test_chunks_image_route_is_get():
     raise AssertionError("Route /documents/chunks/{chunk_id}/image not found")
 
 
-def test_documents_router_has_fourteen_routes():
-    """The documents router should have exactly 14 routes after the
-    realopen-ai23 changes (Workspace Documents: thumbnail, pages,
-    pages/{n}, reindex/stream, knowledge removal + collections PATCH)."""
+def test_documents_router_has_fifteen_routes():
+    """The documents router should have exactly 15 routes: the realopen-ai23
+    changes (Workspace Documents: thumbnail, pages, pages/{n},
+    reindex/stream, knowledge removal + collections PATCH) and
+    reindex-outdated."""
     routes = list(router.routes)
-    assert len(routes) == 14, (
-        f"Expected 14 routes in documents router, got {len(routes)}: "
+    assert len(routes) == 15, (
+        f"Expected 15 routes in documents router, got {len(routes)}: "
         f"{[getattr(r, 'path', '') for r in routes]}"
     )
 
@@ -73,6 +74,7 @@ def test_all_expected_routes_exist():
         "/documents/{document_id}/pages",
         "/documents/{document_id}/pages/{page_number}",
         "/documents/{document_id}/reindex/stream",
+        "/documents/reindex-outdated",
         "/documents/{document_id}/knowledge",
         "/conversations/{conversation_id}/documents",
     }
