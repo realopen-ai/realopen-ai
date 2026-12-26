@@ -200,12 +200,15 @@ def keep_postgresql_movable():
     compiler has built the old length into the programs, so they then no longer
     notice that they were moved, and look for their files here.
     """
+    restored = set()
     for record in (ENV / "conda-meta").glob("*.json"):
         package = json.loads(record.read_text(encoding="utf-8"))
         if package["name"] not in ("postgresql", "libpq"):
             continue
         packed = Path(package["extracted_package_dir"])
-        for entry in package["paths_data"]["paths"]:
+        # The installed record does not say which files were changed.
+        listed = json.loads((packed / "info/paths.json").read_text(encoding="utf-8"))
+        for entry in listed["paths"]:
             stand_in = entry.get("prefix_placeholder")
             if not stand_in or entry.get("file_mode") != "binary":
                 continue
@@ -221,6 +224,9 @@ def keep_postgresql_movable():
             shutil.copymode(source, target)
             if MAC and changed != content:
                 run("codesign", "--force", "--sign", "-", target)
+            restored.add(entry["_path"])
+    if not {"bin/initdb", "bin/postgres"} <= restored:
+        raise SystemExit("PostgreSQL would only work in the folder it was built in.")
 
 
 def project():
