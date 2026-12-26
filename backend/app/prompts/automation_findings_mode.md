@@ -17,5 +17,5 @@ and relevant experience. Use an empty findings array when you completed the
 check and found no verified matches.
 
 ```json
-{"findings":[{"title":"Specific result","url":"https://example.com/verified-detail-page","summary":"Verified details and why this matches."}]}
+{{"findings":[{{"title":"Specific result","url":"https://example.com/verified-detail-page","summary":"Verified details and why this matches."}}]}}
 ```
