@@ -478,7 +478,9 @@ function AudioRecent({
             onClick={() => onChoose(clip)}
             className="block w-full rounded-xl border border-border p-3 text-start text-xs hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <p className="line-clamp-2">{clip.text}</p>
+            <p dir="auto" className="align-interface line-clamp-2">
+              {clip.text}
+            </p>
             <p className="mt-2 text-muted-foreground">
               {voices.find((value) => value.id === clip.voice)?.name ||
                 (clip.voice.startsWith("custom:")

@@ -157,7 +157,10 @@ export function NotebookSourcePreview({
     <>
       {embedded ? (
         <header className="flex items-center gap-3">
-          <h2 dir="auto" className="font-medium truncate flex-1 min-w-0">
+          <h2
+            dir="auto"
+            className="align-interface font-medium truncate flex-1 min-w-0"
+          >
             {detail?.title ?? title}
           </h2>
           <Button

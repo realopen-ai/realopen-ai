@@ -10,7 +10,9 @@ export function NoteArtifact({ id, title }: { id: string; title: string }) {
     >
       <FileText className="size-5 text-muted-foreground shrink-0" />
       <div className="min-w-0">
-        <p className="font-medium truncate">{title}</p>
+        <p dir="auto" className="align-interface font-medium truncate">
+          {title}
+        </p>
         <p className="text-xs text-muted-foreground mt-1">
           {t("learn.openNote")}
         </p>

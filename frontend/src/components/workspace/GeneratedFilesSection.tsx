@@ -257,10 +257,16 @@ export function GeneratedFilesSection({
 
                       {/* File info */}
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13.5px] font-medium text-foreground">
+                        <p
+                          dir="auto"
+                          className="align-interface truncate text-[13.5px] font-medium text-foreground"
+                        >
                           {file.filename}
                         </p>
-                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                        <p
+                          dir="auto"
+                          className="align-interface mt-0.5 truncate text-xs text-muted-foreground"
+                        >
                           {date} ·{" "}
                           {t(
                             `workspace.generated.type.${file.deliverable_type}`,

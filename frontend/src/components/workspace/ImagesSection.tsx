@@ -153,7 +153,9 @@ export function ImagesSection() {
 
         {reference && (
           <div className="flex w-fit max-w-full items-center gap-2 rounded-lg border border-border px-2 py-1 text-xs">
-            <span className="truncate">{reference.name}</span>
+            <span dir="auto" className="align-interface truncate">
+              {reference.name}
+            </span>
             <Button
               variant="ghost"
               size="icon-sm"
@@ -237,7 +239,10 @@ export function ImagesSection() {
                 decoding="async"
                 className="aspect-4/3 w-full bg-background/60 object-contain"
               />
-              <span className="block truncate px-3 py-2 text-sm">
+              <span
+                dir="auto"
+                className="align-interface block truncate px-3 py-2 text-sm"
+              >
                 {image.generation_id
                   ? t("images.createdInStudio") + " · " + image.filename
                   : image.filename}

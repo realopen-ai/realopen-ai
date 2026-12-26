@@ -260,17 +260,26 @@ function SearchPanel({
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="min-w-0 truncate text-sm font-medium">
+                        <span
+                          dir="auto"
+                          className="align-interface min-w-0 truncate text-sm font-medium"
+                        >
                           {item.title || t("chat.newChat")}
                         </span>
                         {item.project_name && (
-                          <span className="max-w-full truncate text-xs text-muted-foreground">
+                          <span
+                            dir="auto"
+                            className="align-interface max-w-full truncate text-xs text-muted-foreground"
+                          >
                             {item.project_name}
                           </span>
                         )}
                       </div>
                       {item.snippet && (
-                        <p className="mt-0.5 line-clamp-2 wrap-break-word text-xs leading-relaxed text-muted-foreground">
+                        <p
+                          dir="auto"
+                          className="align-interface mt-0.5 line-clamp-2 wrap-break-word text-xs leading-relaxed text-muted-foreground"
+                        >
                           {item.snippet}
                         </p>
                       )}

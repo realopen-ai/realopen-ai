@@ -223,8 +223,9 @@ export function MediaPicker({
             <Images className="size-4 shrink-0 text-muted-foreground" />
           )}
           <span
+            dir="auto"
             className={cn(
-              "min-w-0 flex-1 truncate",
+              "align-interface min-w-0 flex-1 truncate",
               !current && "text-muted-foreground",
             )}
           >
@@ -286,7 +287,10 @@ export function MediaPicker({
                   </span>
                 )}
               </span>
-              <span className="block truncate px-1.5 py-1 text-[11px] text-muted-foreground">
+              <span
+                dir="auto"
+                className="align-interface block truncate px-1.5 py-1 text-[11px] text-muted-foreground"
+              >
                 {item.label}
               </span>
             </button>
@@ -357,7 +361,10 @@ export function RecentPrompts({
                 src={item.thumbnail}
                 className="size-10 shrink-0 rounded-md"
               />
-              <span dir={textDirection(item.label)} className="line-clamp-2">
+              <span
+                dir={textDirection(item.label)}
+                className="align-interface line-clamp-2"
+              >
                 {item.label}
               </span>
             </button>

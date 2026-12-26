@@ -96,7 +96,12 @@ export function GenerationQueue({
                   className="aspect-square w-full rounded-lg object-contain"
                 />
               </button>
-              <p className="mt-2 line-clamp-2 text-xs">{value.prompt}</p>
+              <p
+                dir="auto"
+                className="align-interface mt-2 line-clamp-2 text-xs"
+              >
+                {value.prompt}
+              </p>
               <p className="mt-1 text-[11px] text-muted-foreground">
                 {t("images.seed")}: {value.seed}
               </p>
@@ -133,7 +138,9 @@ export function GenerationQueue({
               </button>
             )}
             <div className="min-w-0 flex-1">
-              <p className="line-clamp-2 text-xs">{job.prompt}</p>
+              <p dir="auto" className="align-interface line-clamp-2 text-xs">
+                {job.prompt}
+              </p>
               <p
                 className="mt-1 text-[11px] text-muted-foreground"
                 role="status"

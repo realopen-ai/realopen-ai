@@ -72,7 +72,10 @@ function ResultRow({
       <div className="min-w-0 flex-1">
         {/* Title + metadata */}
         <div className="flex items-baseline justify-between gap-3">
-          <h3 className="truncate text-[13.5px] font-medium text-foreground">
+          <h3
+            dir="auto"
+            className="align-interface truncate text-[13.5px] font-medium text-foreground"
+          >
             {result.conversation_title}
           </h3>
           <p className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -90,7 +93,10 @@ function ResultRow({
           </p>
         </div>
         {/* Clamped excerpt */}
-        <p className="mt-1.5 line-clamp-3 wrap-break-word text-[13px] leading-relaxed text-muted-foreground">
+        <p
+          dir="auto"
+          className="align-interface mt-1.5 line-clamp-3 wrap-break-word text-[13px] leading-relaxed text-muted-foreground"
+        >
           <HighlightedExcerpt text={result.content_snippet} query={query} />
         </p>
         {/* Open conversation */}

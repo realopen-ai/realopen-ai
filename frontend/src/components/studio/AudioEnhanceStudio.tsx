@@ -241,7 +241,7 @@ export function AudioEnhanceStudio() {
                 onClick={() => input.current?.click()}
               >
                 <Upload className="size-4" />
-                <span className="truncate">
+                <span dir="auto" className="align-interface truncate">
                   {file?.name || t("enhance.upload")}
                 </span>
               </Button>

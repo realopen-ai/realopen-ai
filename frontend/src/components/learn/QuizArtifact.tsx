@@ -39,7 +39,7 @@ export function QuizArtifact({
       <div className="flex gap-3 items-center">
         <BookOpen aria-hidden="true" className="size-5 text-primary shrink-0" />
         <div className="min-w-0">
-          <h3 dir="auto" className="font-medium truncate">
+          <h3 dir="auto" className="align-interface font-medium truncate">
             {title}
           </h3>
           <p className="text-xs text-muted-foreground">

@@ -203,7 +203,8 @@ function SourceCards({
                   )}
                   <FileText className="w-3 h-3 text-muted-foreground shrink-0" />
                   <span
-                    className="text-[11.5px] font-medium text-foreground truncate flex-1"
+                    dir="auto"
+                    className="align-interface text-[11.5px] font-medium text-foreground truncate flex-1"
                     title={s.document_filename}
                   >
                     {s.document_filename}
@@ -213,7 +214,8 @@ function SourceCards({
                   )}
                   {location && (
                     <span
-                      className="max-w-[40%] shrink-0 truncate text-[11px] text-muted-foreground"
+                      dir="auto"
+                      className="align-interface max-w-[40%] shrink-0 truncate text-[11px] text-muted-foreground"
                       title={location}
                     >
                       {location}
@@ -301,7 +303,11 @@ function DigestProgressIndicator({
               ) : (
                 <AlertCircle className="w-3 h-3 shrink-0" />
               )}
-              <span className="font-medium truncate flex-1" title={filename}>
+              <span
+                dir="auto"
+                className="align-interface font-medium truncate flex-1"
+                title={filename}
+              >
                 {filename}
               </span>
               <span className="opacity-80 shrink-0 tabular-nums">
@@ -781,8 +787,9 @@ function ToolCallBlockView({
           <Check className="w-3.5 h-3.5 shrink-0 text-success" />
         )}
         <span
+          dir="auto"
           className={cn(
-            "text-[12.5px] transition-colors truncate",
+            "align-interface text-[12.5px] transition-colors truncate",
             tc.status === "warning" && !cutOff
               ? "text-warning"
               : "text-muted-foreground group-hover:text-foreground",
@@ -791,7 +798,10 @@ function ToolCallBlockView({
           {displayLabel}
         </span>
         {shortTarget && (
-          <span className="text-[11.5px] text-muted-foreground truncate">
+          <span
+            dir="auto"
+            className="align-interface text-[11.5px] text-muted-foreground truncate"
+          >
             {shortTarget}
           </span>
         )}
@@ -857,7 +867,9 @@ function ToolCallBlockView({
                       <span className="w-1 h-1 rounded-full bg-muted-foreground/40" />
                     </span>
                   )}
-                  <span className="truncate">{s.label}</span>
+                  <span dir="auto" className="align-interface truncate">
+                    {s.label}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -1279,13 +1291,22 @@ function WebSearchDetail({ tc }: { tc: ToolCallResult }) {
                   {i + 1}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-[12.5px] font-medium text-foreground truncate">
+                  <p
+                    dir="auto"
+                    className="align-interface text-[12.5px] font-medium text-foreground truncate"
+                  >
                     {r.title}
                   </p>
-                  <p className="text-[11.5px] text-muted-foreground line-clamp-2 mt-0.5 leading-relaxed">
+                  <p
+                    dir="auto"
+                    className="align-interface text-[11.5px] text-muted-foreground line-clamp-2 mt-0.5 leading-relaxed"
+                  >
                     {r.snippet}
                   </p>
-                  <p className="text-[11px] text-primary/60 truncate mt-1">
+                  <p
+                    dir="auto"
+                    className="align-interface text-[11px] text-primary/60 truncate mt-1"
+                  >
                     {r.url}
                   </p>
                 </div>
@@ -1541,7 +1562,10 @@ function CoderToolResultDetail({
                 className="flex min-w-0 items-center gap-2 rounded-lg border border-border/70 px-2.5 py-1.5"
               >
                 <FileCode className="h-3.5 w-3.5 shrink-0 text-primary" />
-                <span className="truncate font-mono text-[11.5px] text-foreground/85">
+                <span
+                  dir="auto"
+                  className="align-interface truncate font-mono text-[11.5px] text-foreground/85"
+                >
                   {path}
                 </span>
               </li>
@@ -1573,7 +1597,10 @@ function CoderToolResultDetail({
                   ? translate(FACT_TEXTS[fact.label])
                   : fact.label}
               </dt>
-              <dd className="truncate text-[11.5px] text-foreground/85">
+              <dd
+                dir="auto"
+                className="align-interface truncate text-[11.5px] text-foreground/85"
+              >
                 {VALUE_TEXTS[`${fact.label} ${fact.value}`]
                   ? translate(VALUE_TEXTS[`${fact.label} ${fact.value}`])
                   : fact.value}
@@ -1798,7 +1825,10 @@ function ReportDeliverableBadge({
           <FileType className="h-3.5 w-3.5" />
         </span>
         <span className="flex-1 min-w-0">
-          <span className="block text-[12.5px] font-medium text-foreground truncate">
+          <span
+            dir="auto"
+            className="align-interface block text-[12.5px] font-medium text-foreground truncate"
+          >
             {filename}
           </span>
           <span className="block text-[11px] text-muted-foreground">

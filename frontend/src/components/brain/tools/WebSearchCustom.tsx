@@ -91,7 +91,10 @@ function ProviderCard({
           <div className="text-[13.5px] font-medium text-foreground">
             {title}
           </div>
-          <div className="truncate text-xs text-muted-foreground">
+          <div
+            dir="auto"
+            className="align-interface truncate text-xs text-muted-foreground"
+          >
             {subtitle}
           </div>
         </div>
@@ -197,7 +200,10 @@ function SecretField({
         <KeyRound className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span className="text-[13px] text-foreground">{label}</span>
         {status.set && !editing && (
-          <span className="truncate rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+          <span
+            dir="auto"
+            className="align-interface truncate rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+          >
             {status.masked}
           </span>
         )}

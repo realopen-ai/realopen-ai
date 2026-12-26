@@ -64,7 +64,7 @@ export function SelectedCommandSources({
             className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border border-border/70 bg-background/50 px-2 py-1 text-xs text-muted-foreground"
           >
             <FileText aria-hidden="true" className="size-3.5 shrink-0" />
-            <span dir="auto" className="truncate" title={title}>
+            <span dir="auto" className="align-interface truncate" title={title}>
               {title}
             </span>
             {onRemove && (

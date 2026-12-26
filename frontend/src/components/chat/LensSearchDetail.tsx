@@ -44,7 +44,10 @@ export function LensSearchDetail({ call }: { call: ToolCallResult }) {
               className="h-14 w-20 shrink-0 rounded-md bg-secondary object-contain"
             />
             <span className="min-w-0">
-              <span className="block truncate text-xs font-medium">
+              <span
+                dir="auto"
+                className="align-interface block truncate text-xs font-medium"
+              >
                 {image.filename}
               </span>
               {image.page_number && (
@@ -57,7 +60,7 @@ export function LensSearchDetail({ call }: { call: ToolCallResult }) {
               {image.excerpt && (
                 <span
                   dir="auto"
-                  className="mt-1 line-clamp-2 break-words text-xs text-muted-foreground"
+                  className="align-interface mt-1 line-clamp-2 break-words text-xs text-muted-foreground"
                 >
                   {image.excerpt}
                 </span>

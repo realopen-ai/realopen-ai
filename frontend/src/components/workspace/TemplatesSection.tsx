@@ -613,7 +613,7 @@ function TemplateForm({
                 )}
               >
                 <Upload className="h-4 w-4 shrink-0" />
-                <span className="truncate">
+                <span dir="auto" className="align-interface truncate">
                   {file ? file.name : t("workspace.templates.uploadPptx")}
                 </span>
               </button>

@@ -263,7 +263,11 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
               {t("transcribe.upload")}
             </Button>
             {file && (
-              <p className="truncate text-xs" title={file.name}>
+              <p
+                dir="auto"
+                className="align-interface truncate text-xs"
+                title={file.name}
+              >
                 {file.name}
               </p>
             )}
@@ -632,7 +636,9 @@ export function TranscriptionStudio({ active }: { active: boolean }) {
                 disabled={busy}
                 onClick={() => void action(() => choose(job))}
               >
-                <p className="truncate">{job.name}</p>
+                <p dir="auto" className="align-interface truncate">
+                  {job.name}
+                </p>
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   {transcriptionPending(job)
                     ? t("transcribe.processing")

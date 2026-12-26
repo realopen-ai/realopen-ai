@@ -1277,7 +1277,8 @@ export function VideoStudio({ active }: { active: boolean }) {
                     />
                   )}
                   <p
-                    className="truncate text-xs text-muted-foreground"
+                    dir="auto"
+                    className="align-interface truncate text-xs text-muted-foreground"
                     title={selected.name}
                   >
                     {selected.name}
@@ -1464,7 +1465,12 @@ export function VideoStudio({ active }: { active: boolean }) {
                     className="aspect-video w-full object-cover"
                   />
                   <div className="space-y-1 p-2">
-                    <p className="line-clamp-2 text-xs">{v.name}</p>
+                    <p
+                      dir="auto"
+                      className="align-interface line-clamp-2 text-xs"
+                    >
+                      {v.name}
+                    </p>
                     <p className="text-[11px] text-muted-foreground">
                       {v.duration.toFixed(1)}s · {v.width} × {v.height}
                     </p>

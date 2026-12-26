@@ -32,7 +32,7 @@ export function TranscriptionQueuePanel({
           key={job.id}
           className="space-y-2 rounded-lg border border-border p-3 text-xs"
         >
-          <p className="truncate" title={job.name}>
+          <p dir="auto" className="align-interface truncate" title={job.name}>
             {job.name}
           </p>
           <p

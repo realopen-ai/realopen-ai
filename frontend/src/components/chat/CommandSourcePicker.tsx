@@ -171,7 +171,11 @@ export function CommandSourcePicker({
                     }
                   />
                 </span>
-                <span className="min-w-0 truncate" title={source.title}>
+                <span
+                  dir="auto"
+                  className="align-interface min-w-0 truncate"
+                  title={source.title}
+                >
                   {source.title}
                 </span>
               </DropdownMenuCheckboxItem>

@@ -308,7 +308,10 @@ export function FileViewerModal({
           embedded && "flex-wrap",
         )}
       >
-        <FileName className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-foreground">
+        <FileName
+          dir="auto"
+          className="align-interface min-w-0 flex-1 truncate text-[13.5px] font-medium text-foreground"
+        >
           {filename}
         </FileName>
 

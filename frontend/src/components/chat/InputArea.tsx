@@ -290,7 +290,10 @@ function AttachmentPreview({
         </div>
       )}
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] text-foreground truncate">
+        <p
+          dir="auto"
+          className="align-interface text-[11px] text-foreground truncate"
+        >
           {attachment.file.name}
         </p>
         <p className="text-[11px] text-muted-foreground">
@@ -1046,7 +1049,9 @@ export function InputArea({
                 <span className="flex h-3.5 w-3.5 items-center justify-center rounded-[5px] bg-primary/10 text-primary shrink-0">
                   <Cpu className="h-2.5 w-2.5" />
                 </span>
-                <span className="truncate">{getSelectedModelLabel()}</span>
+                <span dir="auto" className="align-interface truncate">
+                  {getSelectedModelLabel()}
+                </span>
                 {hasImages && (
                   <span className="text-[11px] px-1.5 py-0.5 rounded bg-primary/10 text-primary shrink-0">
                     {t("input.withVision")}
@@ -1102,10 +1107,20 @@ export function InputArea({
                                 )}
                                 aria-hidden="true"
                               />
-                              <span className="truncate">{name}</span>
+                              <span
+                                dir="auto"
+                                className="align-interface truncate"
+                              >
+                                {name}
+                              </span>
                             </div>
-                            <div className="text-[11px] text-muted-foreground truncate ps-4.5">
-                              {m.id} · {m.size}
+                            <div className="text-[11px] text-muted-foreground ps-4.5">
+                              <span
+                                dir="auto"
+                                className="align-interface block truncate"
+                              >
+                                {m.id} · {m.size}
+                              </span>
                             </div>
                           </button>
                         );

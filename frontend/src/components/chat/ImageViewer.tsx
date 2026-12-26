@@ -263,7 +263,10 @@ export function ImageViewer() {
           }}
         >
           <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2 pe-12">
-            <DialogTitle className="min-w-0 flex-1 truncate text-sm font-medium">
+            <DialogTitle
+              dir="auto"
+              className="align-interface min-w-0 flex-1 truncate text-sm font-medium"
+            >
               {current.filename}
             </DialogTitle>
             <button

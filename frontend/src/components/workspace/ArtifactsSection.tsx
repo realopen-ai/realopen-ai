@@ -79,7 +79,10 @@ function ArtifactList() {
             >
               <div className="flex items-center gap-2.5">
                 <FileText className="size-4 shrink-0 text-muted-foreground" />
-                <span className="truncate text-[13.5px] font-medium">
+                <span
+                  dir="auto"
+                  className="align-interface truncate text-[13.5px] font-medium"
+                >
                   {file.title}
                 </span>
               </div>
@@ -247,7 +250,10 @@ function ArtifactEditor({ id }: { id: string }) {
           >
             <ArrowLeft className="rtl:rotate-180" />
           </Button>
-          <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">
+          <h2
+            dir="auto"
+            className="align-interface min-w-0 flex-1 truncate text-lg font-semibold"
+          >
             {detail.title}
           </h2>
           <label className="flex items-center gap-2 text-sm">

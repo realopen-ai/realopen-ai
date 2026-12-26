@@ -42,7 +42,9 @@ export function DeckArtifact({
       <div className="flex gap-3 items-center">
         <Layers className="size-5 text-primary shrink-0" />
         <div className="min-w-0">
-          <p className="font-medium truncate">{title}</p>
+          <p dir="auto" className="align-interface font-medium truncate">
+            {title}
+          </p>
           <p className="text-xs text-muted-foreground">
             {t("learn.cardCount", { count })}
           </p>

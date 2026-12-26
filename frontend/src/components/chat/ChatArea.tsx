@@ -1194,7 +1194,10 @@ export function ChatArea({
       <div className={notebookMode ? "hidden" : "px-4 pt-3 pb-2 sm:px-6"}>
         <div className="max-w-210 mx-auto flex items-center gap-2">
           <MobileMenuButton />
-          <h2 className="text-[13.5px] font-medium text-foreground truncate">
+          <h2
+            dir="auto"
+            className="align-interface text-[13.5px] font-medium text-foreground truncate"
+          >
             {conv?.title ?? t("sidebar.newChat")}
           </h2>
           {conv &&

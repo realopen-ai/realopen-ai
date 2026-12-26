@@ -313,7 +313,8 @@ export function DocumentDetailModal({
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
             <h2
-              className="truncate text-[15px] font-semibold text-foreground"
+              dir="auto"
+              className="align-interface truncate text-[15px] font-semibold text-foreground"
               title={doc.original_filename}
             >
               {doc.filename}
@@ -653,7 +654,8 @@ export function DocumentDetailModal({
                   </div>
                   {doc.digestion_error && (
                     <p
-                      className="line-clamp-3 text-xs text-muted-foreground"
+                      dir="auto"
+                      className="align-interface line-clamp-3 text-xs text-muted-foreground"
                       title={errorText(doc.digestion_error)}
                     >
                       {errorText(doc.digestion_error)}
