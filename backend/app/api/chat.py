@@ -1174,6 +1174,7 @@ async def chat_stream_multipart(
         # searchable via rag_search. Without this hint the LLM doesn't
         # know it has fresh documents to look up.
         digested_doc_filenames: List[str] = []
+        unread_files: List[str] = []
 
         # Keep the first-message lifecycle consistent with the JSON stream:
         # persist user → title conversation → process inputs → run agent.
@@ -1275,17 +1276,20 @@ async def chat_stream_multipart(
                 if digestion_err[0] is not None:
                     e = digestion_err[0]
                     logger.exception("[chat] doc digestion failed for %s: %s", fname, e)
+                    problem = (
+                        str(e)
+                        if isinstance(e, UnreadableFile)
+                        else "Document processing failed. Check server logs."
+                    )
+                    known = isinstance(e, UnreadableFile)
+                    unread_files.append(f"{fname}: {problem if known else 'Processing failed.'}")
                     yield (
                         "data: "
                         + json.dumps(
                             {
                                 "event": "document_digest_error",
                                 "filename": fname,
-                                "error": (
-                                    str(e)
-                                    if isinstance(e, UnreadableFile)
-                                    else "Document processing failed. Check server logs."
-                                ),
+                                "error": problem,
                             }
                         )
                         + "\n\n"
@@ -1320,6 +1324,15 @@ async def chat_stream_multipart(
                 f"USE the rag_search tool to retrieve relevant excerpts "
                 f"BEFORE answering. Do not answer from generic knowledge "
                 f"when the documents may contain the specific information.]"
+            )
+            parsed_messages.append({"role": "user", "content": hint})
+        if unread_files:
+            # Without this, the model makes up what the file may say.
+            hint = (
+                "[System: The user attached files that could not be read, so you do not "
+                f"know what they contain:\n{chr(10).join(unread_files)}\n"
+                "If the question is about them, say so and give the reason. "
+                "Do not guess their content.]"
             )
             parsed_messages.append({"role": "user", "content": hint})
 
