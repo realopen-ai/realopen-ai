@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -10,7 +11,7 @@ import urllib.request
 import uuid
 from urllib.parse import urlsplit
 
-from .config import Config, atomic_json
+from .config import Config, atomic_json, choose_ports
 from .dependencies import Installer, run
 from .migration import check_legacy, restore_native
 from .processes import Processes, RuntimeLock, Stopped, wait_http
@@ -18,14 +19,21 @@ from .output import log
 from .services import Services
 
 
+def detect_hardware(cfg):
+    run(["bash", cfg.root / "scripts/detect-hardware.sh", cfg.data], cfg)
+
+
 def setup(cfg, dev):
+    if cfg.bundled:
+        detect_hardware(cfg)
+        return
     installer = Installer(cfg)
     installer.system()
     installer.app(dev)
     installer.vector()
     installer.search()
     if os.name != "nt":
-        run(["bash", cfg.root / "scripts/detect-hardware.sh", cfg.data], cfg)
+        detect_hardware(cfg)
     else:
         log(
             "Experimental Windows native mode. Configure HARDWARE_PROFILE in .env.native if needed.",
@@ -33,9 +41,33 @@ def setup(cfg, dev):
         )
 
 
+def start_ollama(cfg, processes):
+    if cfg.bundled and not shutil.which("ollama", path=cfg.env["PATH"]):
+        # The app opens without it and says what to install.
+        log("Ollama is not installed: https://ollama.com/download", "warning")
+        return
+    port = urlsplit(cfg.env["OLLAMA_BASE_URL"]).port or 11434
+    processes.start(
+        "ollama",
+        [cfg.tool("ollama"), "serve"],
+        cfg.home,
+        {**cfg.env, "OLLAMA_HOST": f"127.0.0.1:{port}"},
+        port,
+    )
+    wait_http(
+        cfg.env["OLLAMA_BASE_URL"] + "/api/version",
+        processes.owned["ollama"],
+        check=processes.check,
+    )
+
+
 def launch(cfg, dev=False, install=True, migrate=False):
     with RuntimeLock(cfg.runtime / "runner.lock"):
-        check_legacy(cfg.root)
+        if cfg.bundled:
+            choose_ports(cfg)
+            cfg = Config(cfg.root)
+        else:
+            check_legacy(cfg.root)
         if (
             not migrate
             and cfg.managed["DATABASE_URL"]
@@ -69,7 +101,8 @@ def launch(cfg, dev=False, install=True, migrate=False):
                 restore_native(cfg, services)
                 return
             services.database()
-            services.valkey()
+            if not cfg.bundled:  # only the search engines use it
+                services.valkey()
             if cfg.managed["OLLAMA_BASE_URL"]:
                 try:
                     with urllib.request.urlopen(
@@ -78,19 +111,7 @@ def launch(cfg, dev=False, install=True, migrate=False):
                         if "version" not in json.load(response):
                             raise RuntimeError("Endpoint is not Ollama")
                 except OSError:
-                    port = urlsplit(cfg.env["OLLAMA_BASE_URL"]).port or 11434
-                    processes.start(
-                        "ollama",
-                        [cfg.tool("ollama"), "serve"],
-                        cfg.root,
-                        {**cfg.env, "OLLAMA_HOST": f"127.0.0.1:{port}"},
-                        port,
-                    )
-                    wait_http(
-                        cfg.env["OLLAMA_BASE_URL"] + "/api/version",
-                        processes.owned["ollama"],
-                        check=processes.check,
-                    )
+                    start_ollama(cfg, processes)
             if cfg.managed["VOICE_RUNTIME_URL"]:
                 port = urlsplit(cfg.env["VOICE_RUNTIME_URL"]).port or 8766
                 process = processes.start(
@@ -262,7 +283,8 @@ def main():
         for key, managed in cfg.managed.items():
             # Do not print credentials or full connection URLs.
             log(f"{key}: {'managed' if managed else 'external'}")
-        check_legacy(cfg.root)
+        if not cfg.bundled:
+            check_legacy(cfg.root)
     elif args.command == "setup":
         with RuntimeLock(cfg.runtime / "runner.lock"):
             setup(cfg, args.dev)

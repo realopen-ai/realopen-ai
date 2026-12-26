@@ -76,7 +76,7 @@ def make(data):
     cli_processes = real(data)
     return cli_processes
 cli.Processes, cli.Services, cli.check_legacy = make, Services, lambda root: None
-cfg = types.SimpleNamespace(root=root, data=root, runtime=root, managed={{"DATABASE_URL": False}}, recovering_python=False)
+cfg = types.SimpleNamespace(root=root, data=root, runtime=root, managed={{"DATABASE_URL": False}}, recovering_python=False, bundled=False)
 cli.launch(cfg, install=False)
 """
 

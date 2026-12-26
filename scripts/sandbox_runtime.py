@@ -31,7 +31,8 @@ WORKSPACE = "/workspace"
 FRONTEND_PORT = 6767
 BACKEND_PORT = 6969
 PREVIEW_PORTS = (FRONTEND_PORT, BACKEND_PORT)
-WORKSPACES = Path(__file__).resolve().parents[1] / "data/sandboxes"
+DATA = os.environ.get("REALOPEN_DATA_DIR") or Path(__file__).resolve().parents[1] / "data"
+WORKSPACES = Path(DATA) / "sandboxes"
 MAX_FILE_READ_BYTES = 5 * 1024 * 1024
 # Set on images that have the tool for FIREWALL.
 FIREWALL_LABEL = "ai.realopen.sandbox.firewall"
