@@ -23,4 +23,6 @@ The app only works on the Mac it was built on and needs the project folder. The 
 | `texts.js`              | English, French and Arabic                             |
 | `build.js`              | Make `RealOpen-AI.app`                                 |
 
-`npm test` runs the tests, without Electron.
+`npm test` runs the tests, without Electron. `node test/built-app.js`
+builds the app around a small stand-in for the project, opens it and quits it. CI does
+this on a Mac when this folder changes.

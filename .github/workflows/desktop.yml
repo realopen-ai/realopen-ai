@@ -1,0 +1,37 @@
+name: Desktop
+
+# Builds the Mac window and opens it once. Not required for merging: it only runs
+# when the window changes, and a required check that never starts blocks merging.
+on:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "!desktop/**/*.md"
+      - ".github/workflows/desktop.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: Desktop window on macOS
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Build it as a user does
+        run: make desktop
+      - name: Build it around a stand-in, open it and quit it
+        run: node desktop/test/built-app.js
