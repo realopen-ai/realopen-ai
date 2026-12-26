@@ -817,6 +817,9 @@ class Settings(BaseSettings):
     # instead of mid-turn. Models were installed by the setup wizard, so
     # these loads are disk-bound, not network-bound.
     VOICE_EAGER_WARMUP: bool = True
+    # The speech models leave the memory after this many seconds without use.
+    # 0 keeps them loaded.
+    VOICE_UNLOAD_IDLE_SEC: int = 600
     # ASR compute dtype: "auto" (default — bfloat16 on CPU, float16 when a
     # CUDA device is visible; the official qwen-asr runtime handles both),
     # or an explicit "bfloat16" | "float16" | "float32". fp32 doubles the

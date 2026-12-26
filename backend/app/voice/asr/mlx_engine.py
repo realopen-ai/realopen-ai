@@ -40,6 +40,7 @@ from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 
+from app.voice import idle
 from app.voice.audio import pcm_to_float32
 from app.voice.asr import AsrError, AsrProvider, may_be_noise
 from app.voice.asr.qwen3 import (
@@ -98,6 +99,7 @@ class MlxQwen3AsrEngine(AsrProvider):
         self._last_partial_at = 0.0
         self._stream_open = False
         self._lock = asyncio.Lock()
+        idle.register(self)
 
     # ── AsrProvider interface ────────────────────────────────────────
 
@@ -193,7 +195,17 @@ class MlxQwen3AsrEngine(AsrProvider):
 
     # ── Session loading (lazy, shared, offline-guarded) ──────────────
 
+    def in_use(self) -> bool:
+        return self._stream_open or self._lock.locked() or _SESSION_CACHE_LOCK.locked()
+
+    def unload(self) -> bool:
+        held = self._session is not None or bool(_SESSION_CACHE)
+        self._session = None
+        _SESSION_CACHE.clear()
+        return held
+
     async def _ensure_session(self) -> Any:
+        idle.used()
         if self._session is not None:
             return self._session
         key = (self._model_id, self._revision)

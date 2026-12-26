@@ -49,6 +49,7 @@ from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 
+from app.voice import idle
 from app.voice.audio import pcm_to_float32, resample_linear
 from app.voice.asr import AsrError, AsrProvider, may_be_noise
 
@@ -203,6 +204,7 @@ class Qwen3AsrEngine(AsrProvider):
         self._stream_open = False
         # Serializes transcriptions of this engine instance (one session).
         self._lock = asyncio.Lock()
+        idle.register(self)
 
     # ── AsrProvider interface ────────────────────────────────────────
 
@@ -289,7 +291,17 @@ class Qwen3AsrEngine(AsrProvider):
 
     # ── Model loading (shared, lazy, negatively cached) ──────────────
 
+    def in_use(self) -> bool:
+        return self._stream_open or self._lock.locked() or _MODEL_CACHE_LOCK.locked()
+
+    def unload(self) -> bool:
+        held = self._loaded is not None or bool(_MODEL_CACHE)
+        self._loaded = None
+        _MODEL_CACHE.clear()
+        return held
+
     async def _ensure_model(self) -> _LoadedModel:
+        idle.used()
         if self._loaded is not None:
             return self._loaded
         key = (self._model_id, self._revision)

@@ -39,6 +39,7 @@ from app.core.same_site import SameSiteMiddleware  # noqa: E402
 from app.voice.asr import create_asr_engine  # noqa: E402
 from app.voice.tts import create_tts_engine  # noqa: E402
 from app.voice.hf_cache import online_hub  # noqa: E402
+from app.voice import idle as speech_idle  # noqa: E402
 from app.services.voice import catalog as voice_catalog  # noqa: E402
 from sandbox_runtime import (  # noqa: E402
     PREVIEW_PORTS,
@@ -73,9 +74,11 @@ CUSTOM_DIR.mkdir(parents=True, exist_ok=True)
 @contextlib.asynccontextmanager
 async def lifespan(_app: FastAPI):
     await model_jobs.start()
+    unloading = asyncio.create_task(speech_idle.monitor())
     try:
         yield
     finally:
+        unloading.cancel()
         await model_jobs.close()
         close = getattr(search_runtime, "close", None)
         if close is not None:
