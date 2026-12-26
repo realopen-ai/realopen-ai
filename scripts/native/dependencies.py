@@ -114,11 +114,20 @@ class Installer:
                     "tesseract-ocr-ara",
                     "libpango-1.0-0",
                     "libpangoft2-1.0-0",
-                    "libharfbuzz-subset0",
+                    "libharfbuzz0b",
                     "fontconfig",
                     "fonts-dejavu-core",
+                    "zstd",  # Ollama's installer needs it
                 ]
             )
+            # Older releases have it inside libharfbuzz0b.
+            if (
+                subprocess.run(
+                    ["apt-cache", "show", "libharfbuzz-subset0"], capture_output=True
+                ).returncode
+                == 0
+            ):
+                self.apt(["libharfbuzz-subset0"])
             if cfg.managed["DATABASE_URL"]:
                 if subprocess.run(
                     ["apt-cache", "show", "postgresql-17"], capture_output=True
