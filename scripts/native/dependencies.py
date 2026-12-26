@@ -52,8 +52,14 @@ class Installer:
         ]
         if missing:
             sudo = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
+            # Otherwise packages may stop to ask for a time zone or which
+            # services to restart.
+            quiet = ["env", "DEBIAN_FRONTEND=noninteractive"]
             run([*sudo, "apt-get", "update"], self.cfg)
-            run([*sudo, "apt-get", "install", "-y", "--no-upgrade", *missing], self.cfg)
+            run(
+                [*sudo, *quiet, "apt-get", "install", "-y", "--no-upgrade", *missing],
+                self.cfg,
+            )
 
     def system(self):
         cfg = self.cfg
