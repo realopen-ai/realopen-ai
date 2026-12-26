@@ -14,6 +14,7 @@ Covers:
 import os
 import json
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -705,3 +706,18 @@ def test_the_groq_key_file_is_private(tmp_path, monkeypatch, existing):
     providers.set_groq_key(" new ")
     assert path.read_text() == "new\n"
     assert path.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.asyncio
+async def test_a_model_for_several_tasks_is_listed_once(monkeypatch):
+    profile = [
+        {"id": "small:4b", "description": "Small — chat"},
+        {"id": "eyes:1b", "type": "vision"},
+        {"id": "small:4b", "description": "Small — memory"},
+    ]
+    monkeypatch.setattr(providers, "_fetch_ollama_tags", AsyncMock(return_value=[]))
+    monkeypatch.setattr(providers, "groq_status", AsyncMock(return_value={"connected": False}))
+    monkeypatch.setattr(type(providers.settings), "get_available_models", lambda _: profile)
+    models = (await providers.list_available_models())["models"]
+    assert [(m["id"], m["description"]) for m in models][0] == ("small:4b", "Small — chat")
+    assert [m["id"] for m in models] == ["small:4b", "eyes:1b"]

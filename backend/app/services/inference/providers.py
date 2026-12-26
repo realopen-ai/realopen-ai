@@ -388,7 +388,8 @@ async def list_available_models() -> Dict[str, Any]:
     profile_models: List[Dict[str, Any]] = []
     for m in settings.get_available_models():
         mid = m.get("id", "")
-        if mid and mid not in installed_ids:
+        # One model can serve several tasks.
+        if mid and mid not in installed_ids and mid not in {m["id"] for m in profile_models}:
             ready = False
             if mid.startswith(("diffusers:", "mflux:")):
                 from app.services.images.diffusion import is_installed

@@ -26,6 +26,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/dialog";
 import { EmptyState, FilterChip } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import {
@@ -391,12 +392,6 @@ const initialUpload: UploadState = {
   added: [],
 };
 
-const dialogPanelClass =
-  "w-full max-w-md overflow-hidden rounded-xl border border-border/60 bg-card shadow-[0_24px_70px_-12px_var(--color-shadow-strong)]";
-
-const overlayClass =
-  "fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4";
-
 function DialogChrome({
   title,
   onClose,
@@ -409,29 +404,21 @@ function DialogChrome({
   children: React.ReactNode;
 }) {
   return (
-    <div className={overlayClass} onClick={onClose}>
-      <div
-        className={dialogPanelClass}
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-border/60 px-4">
-          <h2 className="text-[15px] font-semibold text-foreground">{title}</h2>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onClose}
-            disabled={closeDisabled}
-            aria-label={t("common.close")}
-          >
-            <X />
-          </Button>
-        </div>
-        {children}
+    <Modal label={title} onClose={onClose} className="max-w-md">
+      <div className="flex h-12 shrink-0 items-center justify-between border-b border-border/60 px-4">
+        <h2 className="text-[15px] font-semibold text-foreground">{title}</h2>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={onClose}
+          disabled={closeDisabled}
+          aria-label={t("common.close")}
+        >
+          <X />
+        </Button>
       </div>
-    </div>
+      {children}
+    </Modal>
   );
 }
 
@@ -622,11 +609,14 @@ function UploadDialog({
               {ready.map((doc) => (
                 <p key={doc.id} className="break-words text-muted-foreground">
                   <bdi>{doc.filename}</bdi>:{" "}
-                  {t("workspace.documents.chunkCount", {
-                    count: doc.total_chunks,
-                  })}
+                  {t(
+                    doc.total_chunks === 1
+                      ? "workspace.documents.chunkCount_one"
+                      : "workspace.documents.chunkCount",
+                    { count: doc.total_chunks },
+                  )}
                   {doc.total_images > 0
-                    ? `, ${t("workspace.documents.imageCount", { count: doc.total_images })}`
+                    ? `, ${t(doc.total_images === 1 ? "workspace.documents.imageCount_one" : "workspace.documents.imageCount", { count: doc.total_images })}`
                     : ""}
                   .
                 </p>
