@@ -42,6 +42,27 @@ const TEXTS = {
     hide: "Hide RealOpen-AI",
     hideOthers: "Hide Others",
     quitApp: "Quit RealOpen-AI",
+    welcome: "Welcome to RealOpen-AI",
+    welcomeHint:
+      "Your chats and documents stay on this computer. Do you already have some in a project folder or a backup? Bring them over; the original stays as it is.",
+    begin: "Start",
+    bring: "Bring Data Over…",
+    bringing: "Bringing your data over",
+    bringFailed: "Your data could not be brought over",
+    bringFrom: "Where is your data?",
+    bringDetail:
+      "It is copied, and the original stays as it is. What this app holds now is saved as a backup first. API keys and downloaded models are not copied.",
+    project: "Project Folder…",
+    backupFile: "Backup File…",
+    cancel: "Cancel",
+    saveBackup: "Save a Backup…",
+    saveHere: "Save Here",
+    saved: "Backup saved",
+    savedDetail:
+      "It holds your private chats and files, but not your API keys. Copy it to another disk.",
+    saveFailed: "The backup could not be saved",
+    ok: "OK",
+    show: "Show File",
   },
   fr: {
     prepare: "Vérification de l’installation",
@@ -84,6 +105,27 @@ const TEXTS = {
     hide: "Masquer RealOpen-AI",
     hideOthers: "Masquer les autres",
     quitApp: "Quitter RealOpen-AI",
+    welcome: "Bienvenue dans RealOpen-AI",
+    welcomeHint:
+      "Vos discussions et documents restent sur cet ordinateur. Vous en avez déjà dans un dossier de projet ou une sauvegarde ? Importez-les ; l’original reste tel quel.",
+    begin: "Commencer",
+    bring: "Importer des données…",
+    bringing: "Importation de vos données",
+    bringFailed: "Vos données n’ont pas pu être importées",
+    bringFrom: "Où sont vos données ?",
+    bringDetail:
+      "Elles sont copiées et l’original reste tel quel. Le contenu actuel de l’application est d’abord sauvegardé. Les clés API et les modèles téléchargés ne sont pas copiés.",
+    project: "Dossier du projet…",
+    backupFile: "Fichier de sauvegarde…",
+    cancel: "Annuler",
+    saveBackup: "Enregistrer une sauvegarde…",
+    saveHere: "Enregistrer ici",
+    saved: "Sauvegarde enregistrée",
+    savedDetail:
+      "Elle contient vos discussions et fichiers privés, mais pas vos clés API. Copiez-la sur un autre disque.",
+    saveFailed: "La sauvegarde n’a pas pu être enregistrée",
+    ok: "OK",
+    show: "Afficher le fichier",
   },
   ar: {
     prepare: "التحقق من التثبيت",
@@ -126,6 +168,27 @@ const TEXTS = {
     hide: "إخفاء RealOpen-AI",
     hideOthers: "إخفاء الآخرين",
     quitApp: "إنهاء RealOpen-AI",
+    welcome: "مرحبًا بك في RealOpen-AI",
+    welcomeHint:
+      "تبقى محادثاتك ومستنداتك على هذا الحاسوب. هل لديك بعضها في مجلد مشروع أو نسخة احتياطية؟ انقلها إلى هنا، ويبقى الأصل كما هو.",
+    begin: "ابدأ",
+    bring: "نقل البيانات…",
+    bringing: "نقل بياناتك",
+    bringFailed: "تعذّر نقل بياناتك",
+    bringFrom: "أين توجد بياناتك؟",
+    bringDetail:
+      "تُنسخ البيانات ويبقى الأصل كما هو. يُحفظ محتوى التطبيق الحالي في نسخة احتياطية أولًا. لا تُنسخ مفاتيح API ولا النماذج المنزّلة.",
+    project: "مجلد المشروع…",
+    backupFile: "ملف نسخة احتياطية…",
+    cancel: "إلغاء",
+    saveBackup: "حفظ نسخة احتياطية…",
+    saveHere: "الحفظ هنا",
+    saved: "حُفظت النسخة الاحتياطية",
+    savedDetail:
+      "تحتوي على محادثاتك وملفاتك الخاصة، دون مفاتيح API. انسخها إلى قرص آخر.",
+    saveFailed: "تعذّر حفظ النسخة الاحتياطية",
+    ok: "حسنًا",
+    show: "إظهار الملف",
   },
 };
 
