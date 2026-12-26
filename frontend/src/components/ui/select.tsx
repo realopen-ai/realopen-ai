@@ -85,7 +85,7 @@ export function Select<T extends string | number>({
         )}
       >
         {current?.icon}
-        <span className="min-w-0 flex-1 truncate">
+        <span dir="auto" className="align-interface min-w-0 flex-1 truncate">
           <SelectPrimitive.Value
             placeholder={
               <span className="text-muted-foreground">{placeholder}</span>
@@ -123,7 +123,10 @@ export function Select<T extends string | number>({
                 >
                   {option.icon}
                   <span className="min-w-0 flex-1">
-                    <span className="line-clamp-2 break-words">
+                    <span
+                      dir="auto"
+                      className="align-interface line-clamp-2 break-words"
+                    >
                       <SelectPrimitive.ItemText>
                         {option.label}
                       </SelectPrimitive.ItemText>
