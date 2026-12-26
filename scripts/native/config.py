@@ -227,6 +227,9 @@ class Config:
         if fonts.is_dir():
             self.env["FONTCONFIG_PATH"] = str(fonts)
             self.env.setdefault("XDG_CACHE_HOME", str(self.data / "cache"))
+        certificates = prefix / ("Library/ssl/cacert.pem" if os.name == "nt" else "ssl/cacert.pem")
+        if certificates.is_file():
+            self.env.setdefault("SSL_CERT_FILE", str(certificates))
         words = prefix / ("Library/share/tessdata" if os.name == "nt" else "share/tessdata")
         if words.is_dir():
             self.env["TESSDATA_PREFIX"] = str(words)
@@ -276,6 +279,9 @@ class Config:
                     subprocess.check_output([pg_config, "--bindir"], text=True).strip()
                 )
             )
+        if is_bundle(ROOT):  # the installed app reads a project folder
+            folder = Path(sys.executable).parent
+            candidates.append(folder / "Library/bin" if os.name == "nt" else folder)
         for directory in candidates:
             path = directory / (name + ".exe" if os.name == "nt" else name)
             if path.exists():

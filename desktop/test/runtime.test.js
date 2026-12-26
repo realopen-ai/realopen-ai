@@ -7,7 +7,15 @@ const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
 
-const { Runtime, reasonOf, searchPath, stepOf } = require("../runtime.js");
+const {
+  Runtime,
+  backup,
+  homeFolder,
+  installed,
+  reasonOf,
+  searchPath,
+  stepOf,
+} = require("../runtime.js");
 
 // Stands in for scripts/start-native.sh.
 const STARTER = `
@@ -189,4 +197,49 @@ test("reads the starter's output", () => {
   assert.equal(reasonOf([]), "");
   assert.equal(searchPath("/mine:/usr/bin").split(":")[0], "/mine");
   assert.ok(searchPath().includes("/opt/homebrew/bin"));
+});
+
+test("each system has its own place for the data", () => {
+  const home = (system, env = {}) => homeFolder(system, env, "/me");
+  assert.equal(home("darwin"), "/me/Library/Application Support/RealOpen-AI");
+  assert.equal(home("linux"), "/me/.local/share/realopen-ai");
+  assert.equal(home("linux", { XDG_DATA_HOME: "/d" }), "/d/realopen-ai");
+  assert.equal(home("win32", { LOCALAPPDATA: "/l" }), "/l/RealOpen-AI");
+  assert.equal(home("linux", { REALOPEN_HOME: "/x" }), "/x");
+});
+
+test("the installed app brings its programs and keeps its data elsewhere", () => {
+  const mac = installed("/App/runtime", "/Users/me/Data", false);
+  assert.equal(mac.root, "/Users/me/Data");
+  assert.deepEqual(mac.command, [
+    path.join("/App/runtime", "env/bin/python3"),
+    path.join("/App/runtime", "scripts/run-native.py"),
+  ]);
+  assert.equal(mac.env.REALOPEN_HOME, "/Users/me/Data");
+  assert.match(installed("/App", "/D", true).command[0], /env\/python\.exe$/);
+});
+
+test("the backup tool reports its progress and its reason", async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "realopen-tool-"));
+  fs.writeFileSync(
+    path.join(folder, "backup.py"),
+    `console.log("Checking " + process.argv[2] + process.env.WHERE);
+if (process.argv[2] === "bad") { console.error("[error] It is damaged."); process.exit(1); }`,
+  );
+  const app = {
+    command: [process.execPath, path.join(folder, "run-native.py")],
+    env: { WHERE: "!" },
+  };
+  // Node.js runs the stand-in although it is called .py.
+  const seen = [];
+  assert.deepEqual(
+    await backup(app, ["good"], (line) => seen.push(line)).finished,
+    ["Checking good!"],
+  );
+  assert.deepEqual(seen, ["Checking good!"]);
+  await assert.rejects(
+    backup(app, ["bad"]).finished,
+    /^Error: It is damaged\.$/,
+  );
+  fs.rmSync(folder, { recursive: true });
 });

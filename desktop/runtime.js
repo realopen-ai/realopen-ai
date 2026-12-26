@@ -77,9 +77,10 @@ function searchPath(current = "") {
  * behind by a crash is still stopped on quitting, and one from a terminal is not.
  */
 class Runtime extends EventEmitter {
-  constructor({ root, ours, command, fetch: get = fetch }) {
+  constructor({ root, ours, command, env = {}, fetch: get = fetch }) {
     super();
-    this.root = root;
+    this.root = root; // the folder with "data" in it
+    this.env = env;
     this.ours = ours;
     this.command = command ?? [
       "/bin/bash",
@@ -173,7 +174,11 @@ class Runtime extends EventEmitter {
     const child = spawn(program, args, {
       cwd: this.root,
       detached: true, // a group of its own, to stop an installation with its helpers
-      env: { ...process.env, PATH: searchPath(process.env.PATH) },
+      env: {
+        ...process.env,
+        ...this.env,
+        PATH: searchPath(process.env.PATH),
+      },
       stdio: ["ignore", log, log],
     });
     fs.closeSync(log);
@@ -256,4 +261,72 @@ class Runtime extends EventEmitter {
   }
 }
 
-module.exports = { Runtime, lines, reasonOf, searchPath, stepOf };
+/**
+ * The backup tool of the installed app. `finished` resolves with everything it
+ * said and rejects with the reason; `stop()` ends it, and it tidies up first.
+ */
+function backup({ command, env }, args, progress = () => {}) {
+  const [python, starter] = command;
+  const tool = path.join(path.dirname(starter), "backup.py");
+  const child = spawn(python, [tool, ...args], {
+    env: { ...process.env, ...env, PATH: searchPath(process.env.PATH) },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let text = "";
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.setEncoding("utf8");
+    stream.on("data", (part) => {
+      text += part;
+      progress(lines(text).at(-1) ?? "");
+    });
+  }
+  const finished = new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("close", (code) =>
+      code === 0
+        ? resolve(lines(text))
+        : reject(new Error(reasonOf(lines(text)))),
+    );
+  });
+  return { finished, stop: () => child.kill("SIGTERM") };
+}
+
+/** How to start the program inside the installed app, with its data elsewhere. */
+function installed(folder, home, windows = process.platform === "win32") {
+  const python = windows ? "env/python.exe" : "env/bin/python3";
+  return {
+    root: home,
+    command: [
+      path.join(folder, python),
+      path.join(folder, "scripts/run-native.py"),
+    ],
+    env: { REALOPEN_HOME: home },
+  };
+}
+
+/** The installed app's own folder; the same as app_home() in scripts/native. */
+function homeFolder(system, env, user) {
+  if (env.REALOPEN_HOME) return env.REALOPEN_HOME;
+  if (system === "darwin")
+    return path.join(user, "Library/Application Support/RealOpen-AI");
+  if (system === "win32")
+    return path.join(
+      env.LOCALAPPDATA || path.join(user, "AppData/Local"),
+      "RealOpen-AI",
+    );
+  return path.join(
+    env.XDG_DATA_HOME || path.join(user, ".local/share"),
+    "realopen-ai",
+  );
+}
+
+module.exports = {
+  Runtime,
+  backup,
+  homeFolder,
+  installed,
+  lines,
+  reasonOf,
+  searchPath,
+  stepOf,
+};

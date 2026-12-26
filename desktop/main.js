@@ -15,14 +15,18 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { destination, permitted } = require("./links.js");
-const { Runtime } = require("./runtime.js");
+const { Runtime, backup, homeFolder, installed } = require("./runtime.js");
 const { TEXTS, language } = require("./texts.js");
 
 const SLOW_MS = 15_000;
+const MAC = process.platform === "darwin";
+const home = homeFolder(process.platform, process.env, app.getPath("home"));
 
 // Tests and a second installation keep their own settings.
 if (process.env.REALOPEN_DESKTOP_DATA)
   app.setPath("userData", process.env.REALOPEN_DESKTOP_DATA);
+// Apart from the data, and from the window around a project folder.
+else if (bundled()) app.setPath("userData", path.join(home, "window"));
 
 let window = null;
 let runtime = null;
@@ -30,6 +34,22 @@ let texts = TEXTS.en;
 let name = "en";
 let status = { step: "prepare", detail: "", reason: null, since: Date.now() };
 let stopped = false;
+let tool = null; // the backup tool, while it runs
+
+/** The programs inside the installed app; null for the one around a project. */
+function bundled() {
+  const folder = path.join(process.resourcesPath, "runtime");
+  return fs.existsSync(path.join(folder, "bundle.json")) ? folder : null;
+}
+
+/** What to start, and where its data is. */
+function program() {
+  const folder = bundled();
+  if (folder) return installed(folder, home);
+  const root = projectRoot();
+  fs.accessSync(path.join(root, "scripts/start-native.sh"));
+  return { root };
+}
 
 function projectRoot() {
   if (!app.isPackaged) return path.dirname(__dirname);
@@ -114,24 +134,45 @@ function guard(contents) {
 
 function showStatus() {
   if (!window || runtime?.url) return;
+  if (status.welcome)
+    return show({
+      title: texts.welcome,
+      hint: texts.welcomeHint,
+      buttons: ["begin", "bring"],
+    });
   const failed = status.reason !== null;
+  if (status.bringing)
+    return show(
+      failed
+        ? {
+            title: texts.bringFailed,
+            detail: status.reason,
+            buttons: ["begin", "bring", "quit"],
+          }
+        : { busy: true, title: `${texts.bringing}…`, detail: status.detail },
+    );
   const slow = Date.now() - status.since > SLOW_MS;
   let hint = slow ? texts.slow : "";
   if (failed) {
-    hint = texts.terminal;
-    if (/Port \d+ is already occupied/.test(status.reason))
+    hint = bundled() ? "" : texts.terminal;
+    if (!bundled() && /Port \d+ is already occupied/.test(status.reason))
       hint = texts.occupied;
     if (status.missing) hint = texts.missing;
   }
-  window.webContents.send("status", {
-    language: name,
-    failed,
+  show({
+    busy: !failed,
     title: failed ? texts.failed : `${texts[status.step]}…`,
     hint,
     detail: failed ? status.reason : slow ? status.detail : "",
-    retry: texts.retry,
-    log: texts.log,
-    quit: texts.quit,
+    buttons: failed ? ["retry", "log", "quit"] : [],
+  });
+}
+
+function show({ busy = false, title, hint = "", detail = "", buttons = [] }) {
+  window.webContents.send("status", {
+    language: name,
+    ...{ busy, title, hint, detail },
+    buttons: buttons.map((action) => ({ action, label: texts[action] })),
   });
 }
 
@@ -152,6 +193,7 @@ function openWindow() {
     minWidth: 380,
     minHeight: 480,
     title: "RealOpen-AI",
+    ...(MAC ? {} : { icon: path.join(__dirname, "icon.png") }),
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#09090b" : "#fafafa",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -168,17 +210,16 @@ function openWindow() {
 
 function start() {
   status = { step: "prepare", detail: "", reason: null, since: Date.now() };
-  let root;
+  let options;
   try {
-    root = projectRoot();
-    fs.accessSync(path.join(root, "scripts/start-native.sh"));
-  } catch {
-    status = { ...status, reason: root ?? "", missing: true };
+    options = program();
+  } catch (error) {
+    status = { ...status, reason: error.path ?? "", missing: true };
     showStatus();
     return;
   }
   runtime = new Runtime({
-    root,
+    ...options,
     ours: path.join(app.getPath("userData"), "run"),
   });
   runtime.on("progress", (progress) => {
@@ -196,6 +237,93 @@ function start() {
   });
 }
 
+/** Whether the installed app has nothing yet, so that there is a choice. */
+function isNew() {
+  return (
+    bundled() && !fs.existsSync(path.join(program().root, "data/postgres"))
+  );
+}
+
+/** Asks what to bring over; nothing happens until something is chosen. */
+async function chooseData() {
+  openWindow();
+  const { response } = await dialog.showMessageBox(window, {
+    type: "question",
+    message: texts.bringFrom,
+    detail: texts.bringDetail,
+    buttons: [texts.project, texts.backupFile, texts.cancel],
+    defaultId: 0,
+    cancelId: 2,
+  });
+  if (response === 2) return null;
+  const { filePaths } = await dialog.showOpenDialog(window, {
+    properties: [response === 0 ? "openDirectory" : "openFile"],
+    filters:
+      response === 1 ? [{ name: "RealOpen-AI", extensions: ["gz"] }] : [],
+  });
+  return filePaths[0] ?? null;
+}
+
+/** Copies data into the installed app, which is closed meanwhile. */
+async function bringData() {
+  if (tool) return;
+  const source = await chooseData();
+  if (!source || tool) return;
+  status = { ...status, welcome: false, bringing: true };
+  Object.assign(status, { detail: "", reason: null });
+  const before = runtime;
+  runtime = null;
+  load();
+  try {
+    // Taken before waiting, so that quitting now waits for it too.
+    tool = { finished: before?.stop() ?? Promise.resolve(), stop() {} };
+    await tool.finished;
+    if (stopped) return;
+    tool = backup(program(), ["bring", source], (detail) => {
+      status.detail = detail;
+      showStatus();
+    });
+    await tool.finished;
+    tool = null;
+    start();
+  } catch (error) {
+    tool = null;
+    status.reason = error.message;
+  }
+  showStatus();
+}
+
+async function saveBackup() {
+  if (tool) return;
+  openWindow();
+  const { filePaths } = await dialog.showOpenDialog(window, {
+    title: texts.saveBackup,
+    buttonLabel: texts.saveHere,
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (!filePaths[0] || tool) return;
+  tool = backup(program(), ["create", filePaths[0]]);
+  let result;
+  try {
+    const said = await tool.finished;
+    const file = said
+      .map((line) => line.match(/Backup saved: (.+) \(\d+ MB\)$/)?.[1])
+      .find(Boolean);
+    result = { file, message: texts.saved, detail: texts.savedDetail };
+  } catch (error) {
+    result = { message: texts.saveFailed, detail: error.message };
+  } finally {
+    tool = null;
+  }
+  if (stopped) return;
+  const { file, message, detail } = result;
+  const { response } = await dialog.showMessageBox({
+    ...{ type: file ? "info" : "error", message, detail },
+    buttons: file ? [texts.ok, texts.show] : [texts.ok],
+  });
+  if (response === 1) shell.showItemInFolder(file);
+}
+
 function menu() {
   const item = (role, label) => ({ role, label });
   const line = { type: "separator" };
@@ -206,9 +334,20 @@ function menu() {
         submenu: [
           item("about", texts.about),
           line,
-          item("hide", texts.hide),
-          item("hideOthers", texts.hideOthers),
-          line,
+          ...(bundled()
+            ? [
+                { label: texts.saveBackup, click: saveBackup },
+                { label: texts.bring, click: bringData },
+                line,
+              ]
+            : []),
+          ...(MAC
+            ? [
+                item("hide", texts.hide),
+                item("hideOthers", texts.hideOthers),
+                line,
+              ]
+            : []),
           item("quit", texts.quitApp),
         ],
       },
@@ -239,7 +378,15 @@ function menu() {
       {
         label: texts.window,
         submenu: [
-          { label: texts.newWindow, accelerator: "Cmd+N", click: openWindow },
+          ...(MAC
+            ? [
+                {
+                  label: texts.newWindow,
+                  accelerator: "Cmd+N",
+                  click: openWindow,
+                },
+              ]
+            : []),
           item("minimize", texts.minimize),
           item("close", texts.close),
           line,
@@ -273,7 +420,8 @@ function permissions() {
         return done(false);
       // macOS asks once for the whole app.
       done(
-        permission !== "media" ||
+        !MAC ||
+          permission !== "media" ||
           (await systemPreferences.askForMediaAccess("microphone")),
       );
     },
@@ -285,12 +433,14 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on("second-instance", openWindow);
   app.on("activate", () => app.isReady() && openWindow());
-  app.on("window-all-closed", () => {}); // stay in the Dock, as Mac apps do
+  // Mac apps stay in the Dock; elsewhere there would be no way back.
+  app.on("window-all-closed", () => MAC || app.quit());
   app.on("web-contents-created", (_event, contents) => guard(contents));
   app.on("will-quit", (event) => {
-    if (stopped || !runtime) return;
+    if (stopped || (!runtime && !tool)) return;
     event.preventDefault();
-    runtime.stop().finally(() => {
+    tool?.stop();
+    Promise.allSettled([tool?.finished, runtime?.stop()]).finally(() => {
       stopped = true;
       // Later: Electron ignores a second quit while it still handles this one.
       setTimeout(() => app.quit(), 0);
@@ -304,7 +454,9 @@ if (!app.requestSingleInstanceLock()) {
     if (action === "status") showStatus();
     if (action === "log") showLog();
     if (action === "quit") app.quit();
-    if (action === "retry" && status.reason !== null) {
+    if (action === "bring" && !runtime?.url) bringData();
+    const begin = action === "begin" && (status.welcome || status.bringing);
+    if (begin ? !tool : action === "retry" && status.reason !== null) {
       start();
       showStatus();
     }
@@ -316,7 +468,10 @@ if (!app.requestSingleInstanceLock()) {
     menu();
     permissions();
     openWindow();
-    start();
+    if (isNew()) {
+      status.welcome = true;
+      showStatus();
+    } else start();
     setInterval(() => status.reason === null && showStatus(), 5000).unref();
   });
 }
