@@ -2663,6 +2663,10 @@ def _fix_one_slip(text: str, decoder: json.JSONDecoder) -> Any:
     return next(iter(found.values()), None)
 
 
+# "number_formats": {"B": "0"},{"C": "0.00"} is one object in two parts.
+_SPLIT_SETTING_RE = re.compile(
+    r'("(?:number_formats|alignments|column_widths)"\s*:\s*\{[^{}]*?),?\s*\}\s*,\s*\{(?=[^{}]*\})'
+)
 _HEADERS_RE = re.compile(r'"headers"\s*:\s*(\[[^\[\]{}]*\])')
 _ROWS_RE = re.compile(r'"rows"\s*:\s*')
 _JSON_TOKEN_RE = re.compile(
@@ -2797,7 +2801,12 @@ def _extract_json_object(content: str) -> Any:
             pass
 
     # 4. brackets of table rows; what else is wrong is repaired below
-    if obj is None and (rebuilt := _rebuild_row_brackets(body)) != body:
+    rebuilt = body
+    if obj is None:
+        rebuilt = _rebuild_row_brackets(body)
+        while (joined := _SPLIT_SETTING_RE.sub(r"\1,", rebuilt)) != rebuilt:
+            rebuilt = joined
+    if obj is None and rebuilt != body:
         for candidate in (rebuilt, rebuilt.rstrip() + _missing_closers(rebuilt)):
             try:
                 obj, _ = decoder.raw_decode(candidate)
@@ -3033,6 +3042,8 @@ def _expand_total_row_shortcut(table: dict) -> None:
             own = rf"\s*=\s*SUM\(\s*\$?{get_column_letter(start_col + i)}\$?[\d{{]"
             if i in names and re.match(own, str(out[i]), re.IGNORECASE):
                 out[i] = None  # adds up the few invoice numbers without letters
+            if isinstance(out[i], str) and out[i].strip().lower() in ("null", "none"):
+                out[i] = None
             v = out[i]
             empty = v is None or (isinstance(v, str) and not v.strip())
             if empty and i in numeric - names:

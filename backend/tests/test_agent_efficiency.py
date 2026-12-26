@@ -2104,3 +2104,36 @@ async def test_tables_can_be_asked_only_when_a_file_has_one(agent, monkeypatch, 
         shown = [event["tool_call"] for event in events if event["event"] == "tool_call"][-1]
         assert (shown["type"], shown["status"]) == ("tables", "completed")
         assert (shown["code"], shown["language"]) == (question["sql"], "sql")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "question, hinted",
+    [
+        ("Put the total of every invoice in an Excel file.", True),
+        ("What does the invoice say about delivery?", False),
+    ],
+)
+async def test_a_search_for_an_excel_file_leads_to_the_extraction(
+    agent, monkeypatch, question, hinted
+):
+    from app.agent.tools.excel_gen import ExcelGenTool
+    from app.agent.tools.extract_fields import ExtractFieldsTool
+
+    registry = ToolRegistry()
+    for tool in (RagSearchTool(), ExtractFieldsTool(), ExcelGenTool()):
+        registry.register(tool)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(config_store, "get_all_tool_configs", lambda: {})
+    monkeypatch.setattr(config_store, "get_tool_config", lambda _: None)
+    chat = TemporaryChat(uuid.uuid4())
+    text = "Invoice A-1, total 40"
+    chunks = [(uuid.uuid4(), Chunk(text, 0, 1))]
+    chat.attachments = [Attachment(uuid.uuid4(), "a.txt", text.encode(), False, 0, chunks, 1)]
+    search = call({"query": "invoice total"}, name="rag_search")
+    captured = script(
+        monkeypatch,
+        [[{"tool_calls": [search], "done": True}], [{"content": "Done.", "done": True}]],
+    )
+    await run([{"role": "user", "content": question}], temporary=True, temporary_chat=chat)
+    assert ("call extract_fields now" in json.dumps(captured[1]["messages"])) is hinted

@@ -410,3 +410,16 @@ def test_a_sum_that_the_model_puts_under_names_is_left_out():
     table["total_row"] = ["=SUM(A2:A4)", "=SUM(B2:B4)"]
     excel_gen._post_process_spec({"sheets": [{"name": "S", "tables": [table]}]})
     assert table["total_row"] == [None, "=SUM(B2:B4)"]
+
+
+def test_a_setting_in_two_parts():
+    text = _reply(
+        '"rows":[["A-1",5]],"number_formats":{"A":"0"},{"B":"0.00"},{"C":"@"},"zebra":true,'
+        '"total_row":["null","null"]'
+    )
+    table = excel_gen._post_process_spec(excel_gen._extract_json_object(text))["sheets"][0][
+        "tables"
+    ][0]
+    assert table["number_formats"] == {"A": "0", "B": "0.00", "C": "@"}
+    assert table["rows"] == [["A-1", 5]] and table["zebra"] is True
+    assert table["total_row"][0] is None

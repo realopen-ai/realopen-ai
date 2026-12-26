@@ -44,7 +44,8 @@ def _report(names: List[str], results: List[tuple]) -> str:
         row = [source.filename]
         for name in names:
             values = found.values[name]
-            row.append("; ".join(f"{value.text} (p. {value.page})" for value in values))
+            # The pages stand below: in the cells they ended up in Excel files.
+            row.append("; ".join(value.text for value in values))
             checks += [
                 f'- {source.filename}, {name}, page {value.page}: "{value.near}"'
                 for value in values
@@ -59,7 +60,7 @@ def _report(names: List[str], results: List[tuple]) -> str:
         )
     if checks:
         parts.append("Where each value stands, to check that it is the right one:")
-        parts.append("\n".join(checks[:60]))
+        parts.append("\n".join(checks[: MAX_DOCUMENTS * MAX_FIELDS]))
     return "\n\n".join(parts + [f"Note: {note}" for note in notes])
 
 
@@ -72,7 +73,7 @@ class ExtractFieldsTool(BaseTool):
     description = (
         "Copy named values out of the user's documents, page by page: for example the date, "
         "number, supplier and total of invoices, or the parties and end date of a contract. "
-        "Gives one row per document with page numbers, and leaves empty what is not there. "
+        "Gives one row per document and the page of each value, and leaves empty what is not there. "
         "Call it once for all documents, also before making an Excel file or report of them. "
         "Use query_tables instead for the rows of a table."
     )
