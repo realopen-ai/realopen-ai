@@ -27,7 +27,10 @@ def _document(name="a.pdf", version=None, status="ready", error=None):
     [
         (_document(), True),
         (_document("a.DOCX"), True),
-        (_document("notes.md", version=rag.READING_VERSION - 1), True),
+        (_document("notes.md", version=1), True),
+        (_document("notes.md", version=2), False),
+        (_document("a.xlsx", version=2), True),
+        (_document("a.xlsx", version=3), False),
         (_document(version=rag.READING_VERSION), False),
         (_document("a.txt"), False),
         (_document("a.xls"), False),

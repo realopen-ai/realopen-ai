@@ -54,7 +54,7 @@ import { formatBytes, formatDate } from "@/lib/format";
 // ─── Helpers ─────────────────────────────────────────────────────────
 
 /** The notice about older documents was hidden, for this version of the reading. */
-const HIDDEN_KEY = "documents-outdated-hidden-2";
+const HIDDEN_KEY = "documents-outdated-hidden-3";
 
 function fileExt(name: string): string {
   return name.split(".").pop()?.toLowerCase() || "";
