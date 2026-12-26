@@ -173,11 +173,44 @@ except WebSocketDisconnect:
     assert result.stdout.split()[-1:] == ["REFUSED"], result.stderr[-2000:]
 
 
+def test_a_hanging_docker_does_not_hold_up_the_host_runtime(tmp_path):
+    script = Path(__file__).resolve().parents[2] / "scripts/host-runtime-server.py"
+    check = f"""
+import asyncio, runpy, sys, threading, time
+sys.path.insert(0, {str(script.parent)!r})
+health = runpy.run_path({str(script)!r}, run_name="host_runtime")["health"]
+asked, answer = [], threading.Event()
+class Docker:
+    def ping(self):
+        asked.append(1)
+        return answer.wait(30)
+health.__globals__["_sandboxes"] = Docker
+async def main():
+    start = time.monotonic()
+    states = await asyncio.gather(*(health() for _ in range(3)))
+    assert not any(state["docker"] for state in states) and time.monotonic() - start < 10
+    assert (await health())["ready"] and len(asked) == 1
+    answer.set()
+    assert (await health())["docker"]
+    print("FAST")
+asyncio.run(main())
+"""
+    env = {**os.environ, "REALOPEN_DATA_DIR": str(tmp_path)}
+    result = subprocess.run(
+        [sys.executable, "-c", check], env=env, capture_output=True, text=True, timeout=60
+    )
+    assert result.stdout.split()[-1:] == ["FAST"], result.stderr[-2000:]
+
+
 @pytest.mark.asyncio
 async def test_a_preview_under_the_address_of_the_app_is_kept_apart(monkeypatch):
     async def page(*args):
         html = b"<script>fetch('/api/conversations')</script>"
-        headers = {"content-type": "text/html", "content-security-policy": "none", "set-cookie": "a=b"}
+        headers = {
+            "content-type": "text/html",
+            "content-security-policy": "none",
+            "set-cookie": "a=b",
+        }
         return httpx.Response(200, content=html, headers=headers)
 
     monkeypatch.setattr(sandboxes, "get_one", AsyncMock())

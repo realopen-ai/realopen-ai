@@ -200,15 +200,30 @@ def _tts_for_voice(voice: str):
     return engine
 
 
-@app.get("/health")
-async def health() -> dict:
-    docker_ready = False
+def _ping_docker() -> bool:
     try:
-        docker_ready = _sandboxes().ping()
+        return _sandboxes().ping()
     except Exception:
         # Docker is optional: a stopped/unreachable daemon disables sandboxing
         # but must not make the shared voice runtime fail its health check.
-        pass
+        return False
+
+
+docker_ping: asyncio.Task | None = None
+
+
+async def _docker_ready() -> bool:
+    """Ask Docker, but not for long: while it quits it accepts calls and never answers."""
+    global docker_ping
+    if docker_ping is None or docker_ping.done():
+        docker_ping = asyncio.create_task(asyncio.to_thread(_ping_docker))
+    done, _ = await asyncio.wait({docker_ping}, timeout=2)
+    return bool(done) and docker_ping.result()
+
+
+@app.get("/health")
+async def health() -> dict:
+    docker_ready = await _docker_ready()
     return {
         "ready": True,
         "asr": asr.status(),
