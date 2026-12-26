@@ -217,3 +217,10 @@ def test_all_folders_the_app_writes_are_known():
     source = "".join(path.read_text() for path in (ROOT / "backend/app").rglob("*.py"))
     used = set(re.findall(r'get_data_dir\(\)\s*/\s*"([\w-]+)"', source))
     assert used - left_out - set(backup.FOLDERS) == set()
+
+
+def test_docker_lets_the_backend_close_by_itself():
+    """Without exec, the shell keeps the stop signal and Docker kills the app."""
+    for name in ("Dockerfile", "Dockerfile.dev"):
+        command = (ROOT / "backend" / name).read_text().rpartition("\nCMD ")[2]
+        assert re.search(r"&& (\w+=\S+ )?exec uvicorn ", command), name
