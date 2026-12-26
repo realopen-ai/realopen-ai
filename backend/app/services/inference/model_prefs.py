@@ -4,7 +4,7 @@ User-facing "task slots" control which model runs which job:
 
     chat               → the main chat / agent loop
     vision             → image understanding (vision tool, RAG OCR)
-    document_reasoning → RAG reranking & document reasoning
+    document_reasoning → RAG reranking (shown only with RAG_LLM_RERANK)
     report             → report + presentation generation
     excel              → Excel spec generation
     image              → image generation (diffusion models)
@@ -250,4 +250,8 @@ async def task_row(task: str) -> Dict[str, Any]:
 
 async def task_overview() -> List[Dict[str, Any]]:
     """All task slots (current selection + defaults) for the AI tab."""
-    return [await task_row(task) for task in TASK_SLOTS]
+    return [
+        await task_row(task)
+        for task in TASK_SLOTS
+        if task != "document_reasoning" or settings.RAG_LLM_RERANK
+    ]
