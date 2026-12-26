@@ -261,6 +261,36 @@ class Runtime extends EventEmitter {
   }
 }
 
+/**
+ * The backup tool of the installed app. `finished` resolves with everything it
+ * said and rejects with the reason; `stop()` ends it, and it tidies up first.
+ */
+function backup({ command, env }, args, progress = () => {}) {
+  const [python, starter] = command;
+  const tool = path.join(path.dirname(starter), "backup.py");
+  const child = spawn(python, [tool, ...args], {
+    env: { ...process.env, ...env, PATH: searchPath(process.env.PATH) },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let text = "";
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.setEncoding("utf8");
+    stream.on("data", (part) => {
+      text += part;
+      progress(lines(text).at(-1) ?? "");
+    });
+  }
+  const finished = new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("close", (code) =>
+      code === 0
+        ? resolve(lines(text))
+        : reject(new Error(reasonOf(lines(text)))),
+    );
+  });
+  return { finished, stop: () => child.kill("SIGTERM") };
+}
+
 /** How to start the program inside the installed app, with its data elsewhere. */
 function installed(folder, home, windows = process.platform === "win32") {
   const python = windows ? "env/python.exe" : "env/bin/python3";
@@ -276,6 +306,7 @@ function installed(folder, home, windows = process.platform === "win32") {
 
 module.exports = {
   Runtime,
+  backup,
   installed,
   lines,
   reasonOf,
