@@ -208,11 +208,6 @@ async def lifespan(app: FastAPI):
             "outputs are stored locally. Review traces before sharing."
         )
 
-    try:
-        await recover_interrupted_tasks()
-    except Exception:
-        logger.exception("Could not recover interrupted coding tasks")
-
     # Detect setup mode
     setup_mode = _detect_setup_mode()
     if setup_mode:
@@ -274,13 +269,21 @@ async def lifespan(app: FastAPI):
         alembic_cfg.set_main_option("script_location", str(backend_root / "alembic"))
         alembic_cfg.set_main_option("prepend_sys_path", str(backend_root))
         alembic_cfg.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
-        command.upgrade(alembic_cfg, "head")
+        # The app keeps its own logging.
+        alembic_cfg.attributes["keep_logging"] = True
+        # In a thread, since the migrations start an event loop of their own.
+        await asyncio.to_thread(command.upgrade, alembic_cfg, "head")
         if is_debug():
             logger.debug("🔧 Alembic migrations applied successfully")
     except Exception as e:
         # An outdated schema causes confusing failures later, so refuse to start.
         logger.error("Database migration on startup failed: %s", e)
         raise RuntimeError("Database migration failed; refusing to start") from e
+
+    try:
+        await recover_interrupted_tasks()
+    except Exception:
+        logger.exception("Could not recover interrupted coding tasks")
 
     try:
         await reembedding.start()

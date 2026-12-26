@@ -13,7 +13,7 @@ from app.db.models import Base
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
 
-if config.config_file_name is not None:
+if config.config_file_name is not None and not config.attributes.get("keep_logging"):
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
@@ -52,12 +52,9 @@ async def run_async_migrations() -> None:
 
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode."""
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        asyncio.run(run_async_migrations())
-    else:
-        loop.create_task(run_async_migrations())
+    # Fails inside a running event loop. Not waiting there would hide that the
+    # migrations did not run.
+    asyncio.run(run_async_migrations())
 
 
 if context.is_offline_mode():
