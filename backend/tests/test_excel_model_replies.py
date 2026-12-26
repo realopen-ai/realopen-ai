@@ -370,3 +370,35 @@ def test_a_text_that_can_be_meant_in_two_ways_is_not_guessed():
     text = _GOOD.replace('"INV-1", 258.6', '"INV-1, 7, 258.6')
     with pytest.raises(ValueError, match="near"):
         excel_gen._extract_json_object(text)
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        '[["A-1",5],[["A-2",6],[["A-3",7]]',
+        '[["A-1",5],"A-2",6],"A-3",7]',
+        '["A-1",5],["A-2",6],["A-3",7]',
+        '[["A-1",5],["A-2",6],["A-3",7]]]',
+    ],
+)
+def test_wrong_brackets_around_rows(rows):
+    for after in ("", ',"total_row":["Total",null],"zebra":true'):
+        spec = excel_gen._post_process_spec(
+            excel_gen._extract_json_object(_reply(f'"rows":{rows}{after}'))
+        )
+        table = spec["sheets"][0]["tables"][0]
+        assert table["rows"] == [["A-1", 5], ["A-2", 6], ["A-3", 7]]
+        assert table.get("zebra") is (True if after else None)
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        '[["A-1",5],[["A-2"],[["A-3",7]]',  # a cell is missing
+        '[["A-1",5],[["A-2",6,9],[["A-3",7]]',
+        '[["A-1",5],[["A-2",{"v":6}],[["A-3",7]]',
+    ],
+)
+def test_rows_that_do_not_come_out_even_are_not_rebuilt(rows):
+    text = _reply(f'"rows":{rows}')
+    assert excel_gen._rebuild_row_brackets(text) == text
