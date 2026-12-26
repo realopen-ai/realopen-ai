@@ -15,7 +15,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { destination, permitted } = require("./links.js");
-const { Runtime } = require("./runtime.js");
+const { Runtime, installed } = require("./runtime.js");
 const { TEXTS, language } = require("./texts.js");
 
 const SLOW_MS = 15_000;
@@ -30,6 +30,26 @@ let texts = TEXTS.en;
 let name = "en";
 let status = { step: "prepare", detail: "", reason: null, since: Date.now() };
 let stopped = false;
+
+/** The programs inside the installed app; null for the one around a project. */
+function bundled() {
+  const folder = path.join(process.resourcesPath, "runtime");
+  return fs.existsSync(path.join(folder, "bundle.json")) ? folder : null;
+}
+
+/** What to start, and where its data is. */
+function program() {
+  const folder = bundled();
+  if (folder)
+    return installed(
+      folder,
+      process.env.REALOPEN_HOME ??
+        path.join(app.getPath("appData"), "RealOpen-AI"),
+    );
+  const root = projectRoot();
+  fs.accessSync(path.join(root, "scripts/start-native.sh"));
+  return { root };
+}
 
 function projectRoot() {
   if (!app.isPackaged) return path.dirname(__dirname);
@@ -118,8 +138,8 @@ function showStatus() {
   const slow = Date.now() - status.since > SLOW_MS;
   let hint = slow ? texts.slow : "";
   if (failed) {
-    hint = texts.terminal;
-    if (/Port \d+ is already occupied/.test(status.reason))
+    hint = bundled() ? "" : texts.terminal;
+    if (!bundled() && /Port \d+ is already occupied/.test(status.reason))
       hint = texts.occupied;
     if (status.missing) hint = texts.missing;
   }
@@ -168,17 +188,16 @@ function openWindow() {
 
 function start() {
   status = { step: "prepare", detail: "", reason: null, since: Date.now() };
-  let root;
+  let options;
   try {
-    root = projectRoot();
-    fs.accessSync(path.join(root, "scripts/start-native.sh"));
-  } catch {
-    status = { ...status, reason: root ?? "", missing: true };
+    options = program();
+  } catch (error) {
+    status = { ...status, reason: error.path ?? "", missing: true };
     showStatus();
     return;
   }
   runtime = new Runtime({
-    root,
+    ...options,
     ours: path.join(app.getPath("userData"), "run"),
   });
   runtime.on("progress", (progress) => {

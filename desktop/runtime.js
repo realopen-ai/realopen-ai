@@ -77,9 +77,10 @@ function searchPath(current = "") {
  * behind by a crash is still stopped on quitting, and one from a terminal is not.
  */
 class Runtime extends EventEmitter {
-  constructor({ root, ours, command, fetch: get = fetch }) {
+  constructor({ root, ours, command, env = {}, fetch: get = fetch }) {
     super();
-    this.root = root;
+    this.root = root; // the folder with "data" in it
+    this.env = env;
     this.ours = ours;
     this.command = command ?? [
       "/bin/bash",
@@ -173,7 +174,11 @@ class Runtime extends EventEmitter {
     const child = spawn(program, args, {
       cwd: this.root,
       detached: true, // a group of its own, to stop an installation with its helpers
-      env: { ...process.env, PATH: searchPath(process.env.PATH) },
+      env: {
+        ...process.env,
+        ...this.env,
+        PATH: searchPath(process.env.PATH),
+      },
       stdio: ["ignore", log, log],
     });
     fs.closeSync(log);
@@ -256,4 +261,24 @@ class Runtime extends EventEmitter {
   }
 }
 
-module.exports = { Runtime, lines, reasonOf, searchPath, stepOf };
+/** How to start the program inside the installed app, with its data elsewhere. */
+function installed(folder, home, windows = process.platform === "win32") {
+  const python = windows ? "env/python.exe" : "env/bin/python3";
+  return {
+    root: home,
+    command: [
+      path.join(folder, python),
+      path.join(folder, "scripts/run-native.py"),
+    ],
+    env: { REALOPEN_HOME: home },
+  };
+}
+
+module.exports = {
+  Runtime,
+  installed,
+  lines,
+  reasonOf,
+  searchPath,
+  stepOf,
+};
