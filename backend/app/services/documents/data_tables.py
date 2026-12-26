@@ -37,7 +37,7 @@ _ISO_DATE = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T]00:00(?::00)?)?")
 _DATE = re.compile(r"(\d{1,2})([/.-])(\d{1,2})\2(\d{4})")
 _NOTHING = {"", "-", "–", "—", "n/a", "na", "nan", "none", "null", "/"}
 _RESERVED = set(
-    "all and as asc between by case check column create cross current date default delete desc "
+    "all and as asc between by case check column create cross current default delete desc "
     "distinct drop else end escape except exists filter for foreign from full group having if in "
     "index inner insert intersect into is join key left like limit natural not null of offset on "
     "or order outer over partition primary references right row rows select set table then time "
@@ -439,18 +439,33 @@ def _other_names(tables: List[DataTable]) -> Dict[str, DataTable]:
     return {name: same[0] for name, same in found.items() if len(same) == 1}
 
 
+def _bare(name: str) -> str:
+    """A column name without what a query often changes: spaces, marks and the Arabic article."""
+    return re.sub(r"^ال(?=\w{2})", "", re.sub(r"[\W_]+", " ", fold(name)).strip())
+
+
 def _with_known_names(sql: str, tables: List[DataTable]) -> str:
-    """Column names in quotes as the document writes them → the names in the tables."""
-    known = {column.label: column.name for table in tables for column in table.columns}
-    known = {fold(label).strip(): name for label, name in known.items()}
+    """Column names in quotes as the document writes them → the names in the tables.
+
+    Arabic names are also found without quotes: models drop or add their article.
+    """
+    known: Dict[str, set] = {}
+    for table in tables:
+        for column in table.columns:
+            for name in (column.label, column.name):
+                known.setdefault(_bare(name), set()).add(column.name)
 
     def replace(match: re.Match) -> str:
         if match[0].startswith("'"):
             return match[0]  # a text, not a name
-        name = known.get(fold(match[0][1:-1]).strip())
-        return f'"{name}"' if name else match[0]
+        names = known.get(_bare(match[0]), set())
+        return f'"{next(iter(names))}"' if len(names) == 1 else match[0]
 
-    return re.sub(r"""'(?:[^']|'')*'|"[^"]*"|`[^`]*`|\[[^\]]*\]""", replace, sql)
+    return re.sub(
+        r"""'(?:[^']|'')*'|"[^"]*"|`[^`]*`|\[[^\]]*\]|[\u0621-\u064a][\w\u064b-\u0652]*""",
+        replace,
+        sql,
+    )
 
 
 def query(tables: List[DataTable], sql: str) -> Answer:
