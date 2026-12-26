@@ -35,6 +35,9 @@ const SERVER_MESSAGES = new Map(
     "Finish the current turn before saving this chat": "errors.waitForResponse",
     "Workspace quota exceeded": "errors.workspaceFull",
     "Upload exceeds the 25 MB limit": "errors.sandboxFileTooLarge",
+    "The network access could not be changed.": "settings.network.failed",
+    "Network access can only be changed in the Docker version.":
+      "settings.network.failed",
     "This does not look like a Groq API key":
       "settings.ai.providers.connectError",
     "Invalid API key — Groq rejected it (401)":

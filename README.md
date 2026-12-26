@@ -145,6 +145,12 @@ make up
 
 Open **http://localhost** (or the port configured with `NGINX_PORT`). Production serves the frontend through Nginx; development uses Vite's API/WebSocket proxy.
 
+### Use it from your phone or another computer
+
+The app opens only on the computer it runs on. To allow every device on your network, turn on **Settings → General → Open to my network**, or run `make network-on`; both show the address to open. `make network-off` closes it again, and `make network` tells the current state. The choice is kept as `APP_BIND` in `.env`.
+
+There is no sign-in: everyone on that network can read your chats and files and use the app, so open it only on a network you trust. Browsers allow the microphone only on `localhost` or over HTTPS, so voice input does not work on other devices. If Docker Engine runs inside WSL without Docker Desktop, Windows also has to forward the port to WSL.
+
 ### Web search providers
 
 Setup recommends SearXNG, but you can choose any combination of providers or disable all for offline use. Change your choices later in **Brain → Tools → Web Search**. Preferences are saved in PostgreSQL; enabled providers search in parallel.
@@ -215,6 +221,7 @@ Model roles include `default` (general chat), `default_coder`, `default_utility`
 | `make dev-d` | Development environment in the background |
 | `make setup` | First-time hardware and model setup |
 | `make up` | Production environment |
+| `make network` / `make network-on` / `make network-off` | Show, open or close access from your network |
 | `make down` / `make re` | Stop services / restart development |
 | `make logs` / `make logs-backend` | Follow application logs |
 | `make health` | Check service health |
@@ -323,7 +330,7 @@ One file holds your chats, projects, memories, study material, settings, documen
 
 The host runtime binds to loopback and has Docker-management capabilities. Keep it private. Sandbox containers are a separation boundary, not a guarantee that arbitrary code is safe. Review imported skills/scripts and generated code before running them.
 
-The default configuration is intended for local use. Before exposing it remotely, review authentication, reverse-proxy access controls, TLS, service ports, and default database/Grafana credentials. Browser notifications require permission; background-tab delivery and sound also depend on browser and operating-system policies.
+By default only this computer can open the app, the database and the other services. Before exposing it remotely, review authentication, reverse-proxy access controls, TLS, service ports, and default database/Grafana credentials. Browser notifications require permission; background-tab delivery and sound also depend on browser and operating-system policies.
 
 ## License
 

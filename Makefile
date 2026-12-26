@@ -68,6 +68,17 @@ up: startup detect-hardware
 	@echo "  API Docs:	http://localhost/api/docs (proxied)"
 	@echo ""
 
+# ── Let other devices on the network open the Docker version, or not (default) ──
+.PHONY: network network-on network-off
+network:
+	@python3 scripts/network_access.py status
+
+network-on:
+	@python3 scripts/network_access.py on
+
+network-off:
+	@python3 scripts/network_access.py off
+
 # ── Stop all services ──
 .PHONY: down
 down:

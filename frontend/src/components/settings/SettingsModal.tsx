@@ -48,6 +48,7 @@ import {
 import { SettingRow } from "@/components/brain/ToolsTab";
 import { DependenciesTab } from "@/components/settings/DependenciesTab";
 import { AiTab } from "@/components/settings/AiTab";
+import { NetworkAccessSetting } from "@/components/settings/NetworkAccessSetting";
 import { VoiceTab } from "@/components/settings/VoiceTab";
 
 type TabKey =
@@ -682,6 +683,7 @@ export function SettingsModal({
                     ]}
                   />
                 </SettingRow>
+                <NetworkAccessSetting />
               </div>
             )}
 
