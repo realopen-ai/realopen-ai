@@ -8,6 +8,7 @@ are saved in it for readers that do not calculate, such as document search.
 from __future__ import annotations
 
 import asyncio
+import io
 import re
 import shutil
 import tempfile
@@ -142,6 +143,31 @@ def start_bars_at_zero(path: Path, results: Dict[Cell, Any]) -> None:
     }
     if changed:
         _rewrite(path, lambda filename, data: changed.get(filename, data))
+
+
+def _lacks_results(data: bytes) -> bool:
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return any(
+            _FORMULA_CELL_RE.search(archive.read(name).decode("utf-8", errors="replace"))
+            for name in archive.namelist()
+            if name.startswith("xl/worksheets/") and name.endswith(".xml")
+        )
+
+
+async def with_results(data: bytes) -> bytes:
+    """The workbook with the results of its formulas, for a file that was saved without.
+
+    Some programs write formulas only. The same bytes come back when nothing is
+    missing or LibreOffice is not there.
+    """
+    if not await asyncio.to_thread(_lacks_results, data):
+        return data
+    with tempfile.TemporaryDirectory(prefix="excel_read_") as directory:
+        path = Path(directory) / "workbook.xlsx"
+        await asyncio.to_thread(path.write_bytes, data)
+        if not await calculate(path):
+            return data
+        return await asyncio.to_thread(path.read_bytes)
 
 
 async def calculate(path: Path) -> Optional[Dict[Cell, Any]]:
