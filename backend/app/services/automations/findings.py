@@ -13,6 +13,23 @@ from app.db.models import AutomationFinding
 from app.services.web.fetch import requested_url
 
 _JSON_BLOCK = re.compile(r"```json\s*(.*?)```", re.IGNORECASE | re.DOTALL)
+_TEXTS = {
+    "en": {
+        "none": "No new verified matches in this check.",
+        "source": "Official source",
+        "left_out": "Left out, because their pages were not opened in this check:",
+    },
+    "fr": {
+        "none": "Aucun nouveau résultat vérifié lors de cette vérification.",
+        "source": "Source officielle",
+        "left_out": "Non retenus, car leurs pages n’ont pas été ouvertes lors de cette vérification :",
+    },
+    "ar": {
+        "none": "لا توجد نتائج جديدة مؤكدة في هذه العملية.",
+        "source": "المصدر الرسمي",
+        "left_out": "نتائج مستبعدة لأن صفحاتها لم تُفتح في هذه العملية:",
+    },
+}
 _TRACKING = {"fbclid", "gclid", "msclkid", "mc_cid", "mc_eid"}
 
 
@@ -56,6 +73,7 @@ def canonical_url(url):
 
 
 def verify_findings(builder):
+    """The findings whose page was opened, and the titles of the others."""
     # Research can contain interim prose. Only the last explicit JSON
     # report is authoritative and each finding needs a successful fetch.
     content = builder.get_text_content().strip()
@@ -80,12 +98,19 @@ def verify_findings(builder):
     if not researched:
         raise ValueError("No successful web research was recorded.")
     verified = {}
+    left_out = []
     for finding in report.findings:
-        url = fetched.get(canonical_url(finding.url))
+        try:
+            url = fetched.get(canonical_url(finding.url))
+        except ValueError:
+            url = None
         if url is None:
-            raise ValueError("A reported finding was not fetched successfully.")
-        verified[url] = finding.model_copy(update={"url": url})
-    return list(verified.values())
+            left_out.append(finding.title)
+        else:
+            verified[url] = finding.model_copy(update={"url": url})
+    if left_out and not verified:
+        raise ValueError("The reported findings were not fetched successfully.")
+    return list(verified.values()), left_out
 
 
 async def recent_findings(db, automation_id):
@@ -119,9 +144,8 @@ async def remember_findings(db, automation_id, findings, now):
     return new
 
 
-def render_new_findings(findings):
-    if not findings:
-        return "No new verified matches in this check."
+def render_new_findings(findings, left_out=(), language="en"):
+    texts = _TEXTS.get(language, _TEXTS["en"])
 
     def plain(text):
         return re.sub(r"([\\`*_{}\[\]()<>#|])", r"\\\1", " ".join(text.split()))
@@ -130,6 +154,10 @@ def render_new_findings(findings):
     for finding in findings:
         link = quote(finding.url, safe=":/?&=%+@!$,;~")
         lines.append(
-            f"- **{plain(finding.title)}** — {plain(finding.summary)} [Official source]({link})"
+            f"- **{plain(finding.title)}** — {plain(finding.summary)} [{texts['source']}]({link})"
         )
+    if not findings:
+        lines.append(texts["none"])
+    if left_out:
+        lines += ["", texts["left_out"], "", *(f"- {plain(title)}" for title in left_out)]
     return "\n".join(lines)
