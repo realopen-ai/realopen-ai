@@ -3199,6 +3199,29 @@ def _lift_nested_sheets(sheets: List[Any]) -> None:
         i += 1
 
 
+def _rows_as_arrays(table: dict) -> None:
+    """Accept rows given as named values, or as one flat list of cells.
+
+    Small models write ``{"Total": 258.6}`` or ``["A", 1, "B", 2]`` for rows and
+    repeat it when told. Only rows that fit the headers exactly are changed; the
+    validator reports the others.
+    """
+    headers, rows = table.get("headers"), table.get("rows")
+    if not isinstance(headers, list) or not isinstance(rows, list) or not headers or not rows:
+        return
+    names = [str(header).strip().casefold() for header in headers]
+    if len(set(names)) == len(names):
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict):
+                continue
+            cells = {str(key).strip().casefold(): value for key, value in row.items()}
+            if cells and len(cells) == len(row) and set(cells) <= set(names):
+                rows[index] = [cells.get(name) for name in names]
+    width = len(headers)
+    if len(rows) % width == 0 and not any(isinstance(cell, (dict, list)) for cell in rows):
+        table["rows"] = [rows[at : at + width] for at in range(0, len(rows), width)]
+
+
 def _post_process_spec(spec: Any) -> Any:
     """Expand LLM shortcut keys into concrete spec structures.
 
@@ -3213,6 +3236,7 @@ def _post_process_spec(spec: Any) -> Any:
     - model-invented ``data_validation`` shapes (maps keyed by
       column/header) → the documented array form
       (see _coerce_data_validation_shape)
+    - rows as objects or as one flat list → arrays (see _rows_as_arrays)
     - non-array ``conditional_formats`` / ``charts`` / ``text_blocks``
       / ``merged_cells`` → dropped (cosmetic fields must never kill a
       workbook)
@@ -3243,6 +3267,7 @@ def _post_process_spec(spec: Any) -> Any:
             sheet["tables"] = tables = filled
         for table in tables:
             if isinstance(table, dict):
+                _rows_as_arrays(table)
                 _expand_total_row_shortcut(table)
     return spec
 

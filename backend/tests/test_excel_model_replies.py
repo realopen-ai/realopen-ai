@@ -154,3 +154,39 @@ async def test_templates_respect_the_requested_sheets(monkeypatch, request_text,
     monkeypatch.setattr(excel_gen, "_call_llm", classify)
     assert await excel_gen._try_pattern_spec(request_text, "") is None
     assert bool(calls) is asks
+
+
+def _rows(headers, rows):
+    spec = {"sheets": [{"name": "Invoices", "tables": [{"headers": headers, "rows": rows}]}]}
+    spec = excel_gen._post_process_spec(spec)
+    return spec["sheets"][0]["tables"][0]["rows"], excel_gen.validate_workbook_spec(spec)[0]
+
+
+def test_rows_with_named_values_become_rows():
+    given = [
+        {"Number": "A-1", "Due date": None, "Total": 258.6},
+        {"total": 1440, " number ": "A-2"},
+        ["A-3", "2025-04-03", 90],
+    ]
+    rows, errors = _rows(["Number", "Due date", "Total"], given)
+    assert rows == [["A-1", None, 258.6], ["A-2", None, 1440], ["A-3", "2025-04-03", 90]]
+    assert not errors
+
+
+def test_one_flat_list_of_cells_becomes_rows():
+    rows, errors = _rows(["Number", "Total"], ["A-1", 258.6, "A-2", None])
+    assert rows == [["A-1", 258.6], ["A-2", None]]
+    assert not errors
+
+
+def test_rows_that_do_not_fit_the_headers_are_reported():
+    for headers, given in (
+        (["Number", "Total"], [{"Number": "A-1", "Amount": 5}]),  # a value would get lost
+        (["Number", "Total"], [{"Total": 1, "total": 2}]),
+        (["Total", "Total"], [{"Total": 1}]),
+        (["Number", "Total"], ["A-1", 258.6, "A-2"]),
+        (["Number", "Total"], ["A-1", ["A-2", 5]]),
+    ):
+        rows, errors = _rows(headers, given)
+        assert rows == given
+        assert any("must be an array" in error for error in errors)
