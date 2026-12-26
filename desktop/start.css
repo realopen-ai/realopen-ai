@@ -1,0 +1,121 @@
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#fafafa, #09090b);
+  --text: light-dark(#18181b, #ececef);
+  --muted: light-dark(#62626b, #9a9aa5);
+  --line: light-dark(#dcdce0, #26262d);
+  --button: light-dark(#ffffff, #17171c);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  height: 100vh;
+  display: grid;
+  place-items: center;
+  background: var(--background);
+  color: var(--text);
+  font: 14px/1.5 system-ui;
+  cursor: default;
+}
+main {
+  width: min(460px, calc(100vw - 48px));
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+}
+h1 {
+  margin: 6px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+p {
+  margin: 0;
+  color: var(--muted);
+  max-width: 100%;
+}
+p:empty {
+  display: none;
+}
+#detail {
+  font:
+    12px/1.5 ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+#detail:empty {
+  display: none;
+}
+.failed #detail {
+  -webkit-line-clamp: 6;
+  user-select: text;
+}
+#bar {
+  width: 180px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+#bar span {
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--muted);
+  animation: move 1.4s ease-in-out infinite alternate;
+}
+.failed #bar {
+  display: none;
+}
+#buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+#buttons[hidden] {
+  display: none;
+}
+button {
+  font: inherit;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--button);
+  color: var(--text);
+}
+button.main {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--background);
+}
+button:hover {
+  opacity: 0.85;
+}
+button:focus-visible {
+  outline: 2px solid var(--muted);
+  outline-offset: 2px;
+}
+@keyframes move {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(150%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #bar span {
+    width: 100%;
+    animation: none;
+    opacity: 0.5;
+  }
+}

@@ -1,0 +1,141 @@
+"use strict";
+
+const TEXTS = {
+  en: {
+    prepare: "Checking the installation",
+    database: "Starting the database",
+    models: "Starting the AI programs",
+    app: "Starting the app",
+    slow: "The first start, and the start after an update, can take several minutes.",
+    failed: "RealOpen-AI could not start",
+    occupied:
+      "Another program uses a port the app needs, probably the Docker version of RealOpen-AI. Stop it with “make down”, then try again.",
+    missing:
+      "The project folder is not there anymore. Run “make desktop” in its new place.",
+    terminal:
+      "If this is the first start, run “make native” once in a terminal: it can ask for your password.",
+    retry: "Try again",
+    log: "Show the log",
+    quit: "Quit",
+    leave: "Leave this page?",
+    leaveDetail: "Changes that are not saved will be lost.",
+    leaveYes: "Leave",
+    leaveNo: "Stay",
+    newWindow: "Open Window",
+    edit: "Edit",
+    view: "View",
+    window: "Window",
+    undo: "Undo",
+    redo: "Redo",
+    cut: "Cut",
+    copy: "Copy",
+    paste: "Paste",
+    selectAll: "Select All",
+    reload: "Reload",
+    actualSize: "Actual Size",
+    zoomIn: "Zoom In",
+    zoomOut: "Zoom Out",
+    fullScreen: "Full Screen",
+    minimize: "Minimize",
+    close: "Close Window",
+    about: "About RealOpen-AI",
+    hide: "Hide RealOpen-AI",
+    hideOthers: "Hide Others",
+    quitApp: "Quit RealOpen-AI",
+  },
+  fr: {
+    prepare: "Vérification de l’installation",
+    database: "Démarrage de la base de données",
+    models: "Démarrage des programmes d’IA",
+    app: "Démarrage de l’application",
+    slow: "Le premier démarrage et celui qui suit une mise à jour peuvent prendre plusieurs minutes.",
+    failed: "RealOpen-AI n’a pas pu démarrer",
+    occupied:
+      "Un autre programme utilise un port nécessaire, probablement la version Docker de RealOpen-AI. Arrêtez-la avec « make down », puis réessayez.",
+    missing:
+      "Le dossier du projet n’est plus là. Lancez « make desktop » dans son nouvel emplacement.",
+    terminal:
+      "Si c’est le premier démarrage, lancez une fois « make native » dans un terminal : il peut demander votre mot de passe.",
+    retry: "Réessayer",
+    log: "Afficher le journal",
+    quit: "Quitter",
+    leave: "Quitter cette page ?",
+    leaveDetail: "Les modifications non enregistrées seront perdues.",
+    leaveYes: "Quitter",
+    leaveNo: "Rester",
+    newWindow: "Ouvrir la fenêtre",
+    edit: "Édition",
+    view: "Présentation",
+    window: "Fenêtre",
+    undo: "Annuler",
+    redo: "Rétablir",
+    cut: "Couper",
+    copy: "Copier",
+    paste: "Coller",
+    selectAll: "Tout sélectionner",
+    reload: "Recharger",
+    actualSize: "Taille réelle",
+    zoomIn: "Agrandir",
+    zoomOut: "Réduire",
+    fullScreen: "Plein écran",
+    minimize: "Placer dans le Dock",
+    close: "Fermer la fenêtre",
+    about: "À propos de RealOpen-AI",
+    hide: "Masquer RealOpen-AI",
+    hideOthers: "Masquer les autres",
+    quitApp: "Quitter RealOpen-AI",
+  },
+  ar: {
+    prepare: "التحقق من التثبيت",
+    database: "تشغيل قاعدة البيانات",
+    models: "تشغيل برامج الذكاء الاصطناعي",
+    app: "تشغيل التطبيق",
+    slow: "قد يستغرق التشغيل الأول، والتشغيل بعد التحديث، عدة دقائق.",
+    failed: "تعذّر تشغيل RealOpen-AI",
+    occupied:
+      "يستخدم برنامج آخر منفذًا يحتاجه التطبيق، وهو على الأرجح نسخة Docker من RealOpen-AI. أوقفها بالأمر «make down» ثم أعد المحاولة.",
+    missing:
+      "لم يعد مجلد المشروع في مكانه. شغّل «make desktop» في مكانه الجديد.",
+    terminal:
+      "إذا كان هذا هو التشغيل الأول، فشغّل «make native» مرة واحدة في الطرفية، فقد يطلب كلمة المرور.",
+    retry: "إعادة المحاولة",
+    log: "عرض السجل",
+    quit: "إنهاء",
+    leave: "مغادرة هذه الصفحة؟",
+    leaveDetail: "ستفقد التغييرات غير المحفوظة.",
+    leaveYes: "مغادرة",
+    leaveNo: "البقاء",
+    newWindow: "فتح النافذة",
+    edit: "تحرير",
+    view: "عرض",
+    window: "نافذة",
+    undo: "تراجع",
+    redo: "إعادة",
+    cut: "قص",
+    copy: "نسخ",
+    paste: "لصق",
+    selectAll: "تحديد الكل",
+    reload: "إعادة التحميل",
+    actualSize: "الحجم الفعلي",
+    zoomIn: "تكبير",
+    zoomOut: "تصغير",
+    fullScreen: "ملء الشاشة",
+    minimize: "تصغير النافذة",
+    close: "إغلاق النافذة",
+    about: "حول RealOpen-AI",
+    hide: "إخفاء RealOpen-AI",
+    hideOthers: "إخفاء الآخرين",
+    quitApp: "إنهاء RealOpen-AI",
+  },
+};
+
+/** The first of the computer's languages that the app speaks. */
+function language(preferred) {
+  for (const tag of preferred) {
+    const name = tag.toLowerCase().split("-")[0];
+    if (name in TEXTS) return name;
+  }
+  return "en";
+}
+
+module.exports = { TEXTS, language };

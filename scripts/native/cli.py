@@ -4,8 +4,8 @@ import argparse
 import json
 import os
 import signal
+import subprocess
 import sys
-import threading
 import urllib.request
 import uuid
 from urllib.parse import urlsplit
@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from .config import Config, atomic_json
 from .dependencies import Installer, run
 from .migration import check_legacy, restore_native
-from .processes import Processes, RuntimeLock, wait_http
+from .processes import Processes, RuntimeLock, Stopped, wait_http
 from .output import log
 from .services import Services
 
@@ -54,7 +54,7 @@ def launch(cfg, dev=False, install=True, migrate=False):
                 "Run make native-setup to create a local Python environment."
             )
         processes = Processes(cfg.data)
-        stop = threading.Event()
+        stop = processes.stopping
         stopping = [signal.SIGINT, signal.SIGTERM]
         # Closing the terminal window; nohup asks to ignore it.
         hangup = getattr(signal, "SIGHUP", None)
@@ -89,6 +89,7 @@ def launch(cfg, dev=False, install=True, migrate=False):
                     wait_http(
                         cfg.env["OLLAMA_BASE_URL"] + "/api/version",
                         processes.owned["ollama"],
+                        check=processes.check,
                     )
             if cfg.managed["VOICE_RUNTIME_URL"]:
                 port = urlsplit(cfg.env["VOICE_RUNTIME_URL"]).port or 8766
@@ -99,11 +100,17 @@ def launch(cfg, dev=False, install=True, migrate=False):
                     {**cfg.env, "HOST_RUNTIME_PORT": str(port)},
                     port,
                 )
-                wait_http(cfg.env["VOICE_RUNTIME_URL"] + "/health", process)
+                wait_http(
+                    cfg.env["VOICE_RUNTIME_URL"] + "/health",
+                    process,
+                    check=processes.check,
+                )
             # Extension availability is checked even for external PostgreSQL;
             # use that server's credentials, never provision it via local OS tools.
             script = "import asyncio,os,asyncpg\nasync def main():\n c=await asyncpg.connect(os.environ['DATABASE_URL'].replace('postgresql+asyncpg:', 'postgresql:'))\n try:\n  await c.execute('CREATE EXTENSION IF NOT EXISTS vector')\n finally:\n  await c.close()\nasyncio.run(main())"
+            processes.check()
             run([cfg.python, "-c", script], cfg)
+            processes.check()
             run(
                 [cfg.python, "-m", "alembic", "upgrade", "head"],
                 cfg,
@@ -149,7 +156,9 @@ def launch(cfg, dev=False, install=True, migrate=False):
             backend = processes.start(
                 "backend", command, cfg.root / "backend", env, port
             )
-            wait_http(f"http://127.0.0.1:{port}/api/health", backend)
+            wait_http(
+                f"http://127.0.0.1:{port}/api/health", backend, check=processes.check
+            )
             address = f"http://127.0.0.1:{port}"
             if dev:
                 frontend_port = int(cfg.env.get("NATIVE_FRONTEND_PORT", "5173"))
@@ -171,7 +180,7 @@ def launch(cfg, dev=False, install=True, migrate=False):
                     frontend_port,
                 )
                 address = f"http://127.0.0.1:{frontend_port}"
-                wait_http(address, process)
+                wait_http(address, process, check=processes.check)
             atomic_json(
                 cfg.runtime / "run.json",
                 {
@@ -199,6 +208,11 @@ def launch(cfg, dev=False, install=True, migrate=False):
                 ]
                 if exited:
                     raise RuntimeError("Managed process exited: " + ", ".join(exited))
+        except (Stopped, subprocess.CalledProcessError):
+            # Ctrl+C also reaches the running command, which then fails.
+            if not stop.is_set():
+                raise
+            log("Stopped before the start was complete")
         finally:
             processes.close()
             (cfg.runtime / "run.json").unlink(missing_ok=True)

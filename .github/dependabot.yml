@@ -16,6 +16,11 @@ updates:
       frontend:
         patterns: ["*"]
 
+  - package-ecosystem: npm
+    directory: /desktop
+    schedule:
+      interval: weekly
+
   - package-ecosystem: pip
     directory: /backend
     schedule:

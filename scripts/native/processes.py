@@ -5,6 +5,7 @@ from pathlib import Path
 import signal
 import socket
 import subprocess
+import threading
 import time
 import urllib.request
 
@@ -19,9 +20,10 @@ def port_open(host, port):
         return False
 
 
-def wait_http(url, process=None, timeout=90):
+def wait_http(url, process=None, timeout=90, check=lambda: None):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
+        check()
         if process and process.poll() is not None:
             raise RuntimeError(
                 f"Service exited during startup. See data/logs/native/. Endpoint: {url}"
@@ -38,14 +40,33 @@ def wait_http(url, process=None, timeout=90):
     )
 
 
+class Stopped(Exception):
+    """Asked to stop before the start was complete."""
+
+
 class Processes:
     def __init__(self, data, groups=True):
         self.logs = Path(data) / "logs/native"
         self.logs.mkdir(parents=True, exist_ok=True)
         self.owned = {}
         self.groups = groups
+        self.stopping = threading.Event()
 
-    def start(self, name, command, cwd, env, port=None):
+    def check(self):
+        """End the start here if asked to. Never in the middle of a command:
+
+        a killed initdb would leave half a database behind.
+        """
+        if self.stopping.is_set():
+            raise Stopped
+
+    def start(self, *args, **kwargs):
+        self.check()
+        process = self._start(*args, **kwargs)
+        self.check()
+        return process
+
+    def _start(self, name, command, cwd, env, port=None):
         current = self.owned.get(name)
         if current and current.poll() is None:
             return current

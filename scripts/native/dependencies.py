@@ -414,7 +414,41 @@ class Installer:
             run([cfg.tool("npm"), "ci"], cfg, cfg.root / "frontend")
             atomic_json(stamp, {"dependencies": digest})
         if not dev:
-            run([cfg.tool("npm"), "run", "build"], cfg, cfg.root / "frontend")
+            self.build_frontend()
+
+    def build_frontend(self):
+        """Build the interface, unless nothing it is made of changed since then."""
+        stamp = self.cfg.runtime / "frontend.json"
+        inputs = self.frontend_inputs()
+        built = self.cfg.root / "frontend/dist/index.html"
+        previous = json.loads(stamp.read_text()) if stamp.exists() else {}
+        if built.exists() and previous == {
+            "inputs": inputs,
+            "built": built.stat().st_mtime_ns,
+        }:
+            return
+        run([self.cfg.tool("npm"), "run", "build"], self.cfg, self.cfg.root / "frontend")
+        atomic_json(stamp, {"inputs": inputs, "built": built.stat().st_mtime_ns})
+
+    def frontend_inputs(self):
+        """A fingerprint of the files and settings that end up in the interface."""
+        folder = self.cfg.root / "frontend"
+        files = [path for path in folder.iterdir() if path.suffix != ".tsbuildinfo"]
+        files.append(folder / "node_modules/.package-lock.json")
+        for name in ("src", "public"):
+            files += (folder / name).rglob("*")
+        parts = [
+            f"{path.relative_to(folder)} {path.stat().st_size} {path.stat().st_mtime_ns}"
+            for path in sorted(files)
+            if path.is_file()
+        ]
+        # From .env, .env.native or the terminal; Vite writes them into the pages.
+        parts += sorted(
+            f"{key}={value}"
+            for key, value in self.cfg.env.items()
+            if key.startswith("VITE_") or key == "NODE_ENV"
+        )
+        return hashlib.sha256("\n".join(parts).encode()).hexdigest()
 
     def clone(self, name, url):
         directory = self.cfg.runtime / "sources" / name

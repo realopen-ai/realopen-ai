@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'"
+    />
+    <title>RealOpen-AI</title>
+    <link rel="stylesheet" href="start.css" />
+  </head>
+  <body>
+    <main>
+      <img src="icon.png" alt="" width="72" height="72" />
+      <h1 id="title" role="status">RealOpen-AI</h1>
+      <div id="bar" aria-hidden="true"><span></span></div>
+      <p id="hint"></p>
+      <p id="detail" dir="ltr"></p>
+      <div id="buttons" hidden>
+        <button id="retry" class="main" type="button"></button>
+        <button id="log" type="button"></button>
+        <button id="quit" type="button"></button>
+      </div>
+    </main>
+    <script src="start.js"></script>
+  </body>
+</html>

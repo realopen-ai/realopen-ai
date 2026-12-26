@@ -45,6 +45,10 @@ jobs:
         run: npm test
       - name: Build production frontend
         run: npm run build
+      - name: Check the desktop window
+        run: |
+          npx prettier --check ../desktop
+          node --test --test-timeout=30000 ../desktop/test/*.test.js
 
   backend:
     name: Backend · lint, test, migrations

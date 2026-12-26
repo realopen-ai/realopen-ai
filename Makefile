@@ -252,6 +252,11 @@ native-setup:
 native-stop:
 	@python3 scripts/run-native.py stop
 
+# The native version in a window of its own (macOS): desktop/dist/RealOpen-AI.app
+.PHONY: desktop
+desktop:
+	cd desktop && npm ci --no-fund --no-audit && npm run build
+
 migrate-storage:
 	@python3 scripts/migrate-storage.py
 
