@@ -705,6 +705,8 @@ class Document(Base):
 
     digestion_status = Column(String(16), nullable=False, default="pending")
     digestion_error = Column(Text, nullable=True)
+    # The READING_VERSION it was indexed with; empty for older documents.
+    reading_version = Column(Integer, nullable=True)
 
     # User-assignable knowledge groups (Workspace > Documents detail
     # modal, e.g. ["Company", "Strategy"]). JSON list of strings — kept

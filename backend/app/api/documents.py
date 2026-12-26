@@ -10,6 +10,7 @@ Endpoints under /api/documents:
   GET    /documents/{id}/thumbnail             — card thumbnail JPEG (any format, LibreOffice/PIL)
   GET    /documents/{id}/pages                 — page-image manifest for the preview viewer
   GET    /documents/{id}/pages/{page}          — one page JPEG (variant=full|thumb)
+  POST   /documents/reindex-outdated           — read older documents again
   POST   /documents/{id}/reindex/stream        — re-digest with SSE progress
   DELETE /documents/{id}/knowledge             — remove chunks (keep the file)
   GET    /documents/chunks/{id}/image          — get the image bytes for a chunk
@@ -36,6 +37,7 @@ from pydantic import BaseModel
 
 from app.db.session import async_session_factory
 from app.services.retrieval import rag as rag_service
+from app.services.retrieval.embeddings import clear_ollama_down_latch
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -75,6 +77,8 @@ def _parse_optional_uuid(s: Optional[str]) -> Optional[uuid.UUID]:
 # Acceptable upload extensions. Any type the RAG pipeline can digest AND
 # the preview renderer can rasterize. Old Office, OpenDocument and RTF files
 # are converted to their modern equivalents by LibreOffice at digestion time.
+MODEL_OFF = "The embedding model is not available. Start Ollama, then try again."
+
 _ALLOWED_EXTENSIONS = {
     "txt",
     "md",
@@ -574,6 +578,17 @@ async def get_document_page(document_id: str, page_number: int, variant: str = "
 # ---------------------------------------------------------------------------
 # Endpoints — AI knowledge management (reindex / remove)
 # ---------------------------------------------------------------------------
+
+
+@router.post("/documents/reindex-outdated")
+async def reindex_outdated_documents():
+    """Index the documents again that an older version of the app has read."""
+    clear_ollama_down_latch()  # it may have been started just now
+    # A new text each time: answers to earlier ones are remembered.
+    if not await rag_service.get_embedding(f"test {uuid.uuid4()}"):
+        raise HTTPException(status_code=503, detail=MODEL_OFF)
+    async with async_session_factory() as db:
+        return {"started": await rag_service.reindex_outdated(db)}
 
 
 @router.post("/documents/{document_id}/reindex/stream")

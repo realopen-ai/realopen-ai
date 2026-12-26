@@ -58,6 +58,8 @@ export interface DocumentDTO {
   total_images: number;
   digestion_status: DigestionStatus;
   digestion_error: string | null;
+  /** Read by an older version of the app: indexing it again gives more. */
+  outdated?: boolean;
   /** User-assignable knowledge groups (e.g. ["Company", "Strategy"]). */
   collections: string[];
   created_at: number; // ms epoch
@@ -397,6 +399,15 @@ export function documentPageUrl(
 }
 
 // ─── AI knowledge management ─────────────────────────────────────────
+
+/** Index the older documents again in the background. */
+export async function reindexOutdatedDocuments(): Promise<number> {
+  const res = await fetch("/api/documents/reindex-outdated", {
+    method: "POST",
+  });
+  if (!res.ok) throw await failure(res);
+  return ((await res.json()) as { started: number }).started;
+}
 
 /** False when the text was saved while the embedding model was unavailable. */
 export function isSearchable(doc: DocumentDTO): boolean {
