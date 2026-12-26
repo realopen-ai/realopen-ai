@@ -44,4 +44,4 @@ ENV WATCHFILES_FORCE_POLLING=true
 
 # Hot reload via uvicorn --reload. Voice sessions use an application-level
 # heartbeat, so keep uvicorn's transport ping from expiring during inference.
-CMD ["sh", "-c", "alembic upgrade head && cd /app/app && PYTHONPATH=/app uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir . --timeout-graceful-shutdown 10 --ws-ping-interval 3600 --ws-ping-timeout 3600"]
+CMD ["sh", "-c", "alembic upgrade head && cd /app/app && PYTHONPATH=/app exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir . --timeout-graceful-shutdown 10 --ws-ping-interval 3600 --ws-ping-timeout 3600"]

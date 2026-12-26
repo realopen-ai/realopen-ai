@@ -49,6 +49,9 @@ Thumbs.db
 *.db
 *.sqlite3
 
+# Backups (private chats and documents)
+backups/
+
 # Logs
 *.log
 *.pid
