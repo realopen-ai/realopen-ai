@@ -179,6 +179,14 @@ def _raw_tables(pages: Iterable[Tuple[int, str]], filename: str) -> List[_Raw]:
 # ── Numbers and dates ────────────────────────────────────────────────
 
 
+_CURRENCIES = set(
+    "EUR USD GBP CHF CAD AUD NZD JPY CNY INR MAD DH DHS TND DZD EGP AED SAR QAR KWD BHD OMR JOD "
+    "LBP LYD MRU TRY RUB PLN CZK HUF RON SEK NOK DKK ISK BRL R$ MXN ARS CLP COP PEN ZAR NGN KES "
+    "GHS XOF XAF KRW SGD HKD TWD THB IDR MYR RM PHP VND PKR BDT LKR ILS UAH US$ CA$ AU$ FR RS "
+    "د.م د.إ ر.س".split()
+)
+
+
 def _number(cell: str, comma_decimal: bool) -> Optional[Tuple[float, str]]:
     """The value and the unit of a cell such as "1 250,50 €", or None."""
     text = cell.strip()
@@ -193,6 +201,10 @@ def _number(cell: str, comma_decimal: bool) -> Optional[Tuple[float, str]]:
         whole, parts = "".join([whole, *parts]), []
     units = [match[name] for name in ("before", "before2", "after") if match[name]]
     if len(units) > 1:
+        return None
+    # "Room 12", "Week 3" and "A1" are names. Only a currency is written before its number.
+    before = match["before"] or match["before2"] or ""
+    if before[:1].isalpha() and before.rstrip(".").upper() not in _CURRENCIES:
         return None
     value = float(".".join([whole, *parts]))
     if negative or match["sign"] in ("-", "−"):

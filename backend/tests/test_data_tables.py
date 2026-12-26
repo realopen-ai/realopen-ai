@@ -65,6 +65,7 @@ def test_accents_and_capitals_do_not_matter():
         (["(120)", "-5", "−7"], [-120, -5, -7]),
         (["40%", "12.5 %"], [40, 12.5]),
         (["$1,200", "$-3"], [1200, -3]),
+        (["MAD 1,200", "MAD 30"], [1200, 30]),
     ],
 )
 def test_numbers_are_read_as_they_are_written(cells, expected):
@@ -73,7 +74,13 @@ def test_numbers_are_read_as_they_are_written(cells, expected):
 
 
 @pytest.mark.parametrize(
-    "cells", [["007", "012"], ["0612345678", "0698765432"], ["A1", "B2", "C3", "D4", "E5"]]
+    "cells",
+    [
+        ["007", "012"],
+        ["0612345678", "0698765432"],
+        ["A1", "B2", "C3", "D4", "E5"],
+        ["Room 1", "Room 2"],
+    ],
 )
 def test_codes_stay_text(cells):
     column, values, _ = _column(cells)

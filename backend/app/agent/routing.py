@@ -79,6 +79,7 @@ _TRANSLATED_KEYWORDS = {
 NOTEBOOK_TOOLS = frozenset(
     {
         "rag_search",
+        "query_tables",
         "list_artifacts",
         "read_artifact",
         "summarize_artifact",

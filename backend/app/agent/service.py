@@ -97,6 +97,7 @@ from app.services.chat.command_sources import (
     pinned_source,
     restrict_citations,
 )
+from app.services.documents.document_tables import readable_sources
 from app.learn.notebooks import for_conversation, selected_document_ids, source_catalog
 
 logger = logging.getLogger(__name__)
@@ -232,6 +233,7 @@ _TOOL_TAGS = {
     "use_code_exec",
     "use_vision",
     "rag_search",
+    "query_tables",
     "use_image_gen",
     "use_video_gen",
     "use_report_gen",
@@ -328,6 +330,8 @@ def _fenced_args_to_call(tag: str, content: str) -> Dict:
         args["query"] = lines[0]
     elif tag_lower == "use_webfetch":
         args["url"] = lines[0]
+    elif tag_lower == "query_tables":
+        args["sql"] = content
     elif tag_lower == "use_code_exec":
         args["code"] = content
     elif tag_lower == "use_vision":
@@ -665,9 +669,17 @@ async def _find_attachment_text(
     yield _sse_event("done", {})
 
 
+async def _has_tables(conversation_id, document_ids, temporary_chat) -> bool:
+    try:
+        return bool(await readable_sources(conversation_id, document_ids, temporary_chat))
+    except Exception:
+        logger.exception("Could not look for tables in the documents")
+        return False
+
+
 # Tools suitable for a scheduled research or document-creation run.
 AUTOMATION_TOOLS = frozenset({
-    "use_websearch", "use_webfetch", "rag_search", "list_artifacts", "read_artifact",
+    "use_websearch", "use_webfetch", "rag_search", "query_tables", "list_artifacts", "read_artifact",
     "summarize_artifact", "use_report_gen", "use_pptx_gen", "use_excel_gen",
     "discover_tools", "read_tool_result",
 })
@@ -1012,11 +1024,13 @@ async def run_agent_stream(
                 in {
                     learn_tool,
                     "rag_search",
+                    "query_tables",
                     "read_artifact",
                     "summarize_artifact",
                     "read_tool_result",
                 }
                 and (name != "rag_search" or source_documents or command == "/find")
+                and (name != "query_tables" or source_documents)
             }
             selected_tools.intersection_update(available_tools)
             context_messages = [
@@ -1198,6 +1212,21 @@ async def run_agent_stream(
             document_scope = project_document_ids if project is not None else None
         if document_scope is not None or library_requested:
             selected_tools.update({"rag_search"} & available_tools.keys())
+
+    # Offered when there is a table to ask, so that small models are not distracted.
+    if (
+        "query_tables" in available_tools
+        and not command.startswith("/")
+        and (
+            document_scope is not None
+            or notebook is not None
+            or selected_tools & {"rag_search", "query_tables"}
+        )
+    ):
+        if await _has_tables(conversation_id, document_scope, temporary_chat):
+            selected_tools.add("query_tables")
+        else:
+            selected_tools.discard("query_tables")
 
     if routing.is_sources_command(original_user_message):
         heading, sources, has_more = await _list_search_sources(
@@ -2758,7 +2787,7 @@ async def run_agent_stream(
             if temporary:
                 exec_args.pop("conversation_id", None)
                 exec_args["_temporary_chat"] = temporary_chat
-            if tool_name == "rag_search":
+            if tool_name in {"rag_search", "query_tables"}:
                 exec_args["conversation_id"] = conversation_id
                 exec_args["_attachment_ids"] = document_scope
             elif tool_name == "search_past_conversations":

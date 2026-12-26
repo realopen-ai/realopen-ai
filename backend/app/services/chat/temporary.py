@@ -94,6 +94,7 @@ READ_TOOLS = {
     "use_vision",
     "search_images",
     "rag_search",
+    "query_tables",
     "search_past_conversations",
     "load_skill",
     "discover_tools",
