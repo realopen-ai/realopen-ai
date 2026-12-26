@@ -673,6 +673,13 @@ async def _find_attachment_text(
     yield _sse_event("done", {})
 
 
+# With passages alone, small models forget documents and fill gaps with other dates.
+_EXTRACT_HINT = (
+    "\n\nA search shows passages, not every document. For the same values out of several "
+    "documents, call extract_fields now: it reads each one and leaves empty what is not there."
+)
+
+
 async def _document_tables(conversation_id, document_ids, temporary_chat) -> tuple[bool, str]:
     """Whether a document of this chat has a table, and the names a query can use."""
     try:
@@ -2964,6 +2971,12 @@ async def run_agent_stream(
                 if report_token is not None:
                     report_output_directory.reset(report_token)
 
+            if (
+                tool_name == "rag_search"
+                and result.success
+                and {"extract_fields", "use_excel_gen"} <= selected_tools
+            ):
+                result.output += _EXTRACT_HINT
             # Raw results remain in UI/DB/traces. Only the subsequent model
             # transcript receives a loss-aware view, with exact paging access.
             if result.tool_call is None:

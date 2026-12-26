@@ -402,3 +402,11 @@ def test_wrong_brackets_around_rows(rows):
 def test_rows_that_do_not_come_out_even_are_not_rebuilt(rows):
     text = _reply(f'"rows":{rows}')
     assert excel_gen._rebuild_row_brackets(text) == text
+
+
+def test_a_sum_that_the_model_puts_under_names_is_left_out():
+    rows = [["INV-1", 5], ["F-98", 6], [5512, 7]]
+    table = {"headers": ["Invoice", "Total"], "rows": rows}
+    table["total_row"] = ["=SUM(A2:A4)", "=SUM(B2:B4)"]
+    excel_gen._post_process_spec({"sheets": [{"name": "S", "tables": [table]}]})
+    assert table["total_row"] == [None, "=SUM(B2:B4)"]

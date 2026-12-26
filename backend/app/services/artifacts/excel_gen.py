@@ -255,6 +255,7 @@ from app.services.artifacts.excel_formulas import (
 )
 from app.services.artifacts.excel_labels import KEYWORDS as TRANSLATED_KEYWORDS
 from app.services.artifacts.excel_labels import TRANSLATED_PATTERNS
+from app.services.artifacts.excel_dates import changed_dates
 from app.services.artifacts.excel_invented import drop_invented, lost_amounts
 from app.services.artifacts.excel_left_out import (
     add_unread,
@@ -2878,6 +2879,19 @@ def _summable_columns(headers: List[Any], rows: List[Any]) -> set:
     }
 
 
+def _name_columns(headers: List[Any], rows: List[Any]) -> set:
+    """Column indices (0-based) with more names than numbers, such as "INV-7"."""
+    # "GBP 258.60" is an amount here.
+    values, _total = _read_table_values(headers, rows, None, {})
+    result = set()
+    for index in range(len(headers)):
+        cells = [row[index] for row in values if index < len(row)]
+        names = sum(isinstance(cell, str) and cell[:1].isalpha() for cell in cells)
+        if names > sum(isinstance(cell, (int, float)) for cell in cells):
+            result.add(index)
+    return result
+
+
 def _start_column(table: dict) -> int:
     start = table.get("start_cell")
     return cell_to_indices(start)[1] if is_valid_cell(start) else 1
@@ -3014,10 +3028,14 @@ def _expand_total_row_shortcut(table: dict) -> None:
 
     if isinstance(tr, list):
         out = list(tr[:n]) + [None] * max(0, n - len(tr))
+        names = _name_columns(headers, [row for row in rows if isinstance(row, list)])
         for i in range(n):
+            own = rf"\s*=\s*SUM\(\s*\$?{get_column_letter(start_col + i)}\$?[\d{{]"
+            if i in names and re.match(own, str(out[i]), re.IGNORECASE):
+                out[i] = None  # adds up the few invoice numbers without letters
             v = out[i]
             empty = v is None or (isinstance(v, str) and not v.strip())
-            if empty and i in numeric:
+            if empty and i in numeric - names:
                 out[i] = _sum_placeholder(get_column_letter(start_col + i))
         table["total_row"] = out
 
@@ -3331,15 +3349,10 @@ def _formulas_on_text(spec: dict) -> List[str]:
         for ti, table in enumerate(sheet.get("tables") or []):
             rows = [row for row in table["rows"] if isinstance(row, list)]
             start = _start_column(table)
-            # "GBP 258.60" is an amount here, and "INV-7" stays text.
-            values, _total = _read_table_values(table["headers"], rows, None, {})
-            words = {}
-            for index, header in enumerate(table["headers"]):
-                cells = [row[index] for row in values if index < len(row)]
-                names = sum(isinstance(cell, str) and cell[:1].isalpha() for cell in cells)
-                numbers = sum(isinstance(cell, (int, float)) for cell in cells)
-                if names > numbers:
-                    words[get_column_letter(start + index)] = header
+            words = {
+                get_column_letter(start + index): table["headers"][index]
+                for index in _name_columns(table["headers"], rows)
+            }
             for ri, row in enumerate(rows):
                 for cell in row:
                     if not isinstance(cell, str) or not _PLAIN_MATH_RE.fullmatch(cell):
@@ -3798,6 +3811,18 @@ async def _generate_workbook_json(
                     errors = problems
                 else:
                     notes.append(f"Check the formulas: {problems[0].split(': ', 1)[1]}.")
+            if not errors and evidence:
+                sources = "\n".join(str(item.get("text", "")) for item in evidence)
+                wrong = changed_dates(parsed, f"{user_content}\n{sources}")
+                if wrong and attempt == 1:
+                    errors = [
+                        f"{header!r}: the sources do not state the date {day}. Copy each date "
+                        "exactly as it is written there"
+                        for header, day in wrong
+                    ]
+                elif wrong:
+                    listed = ", ".join(f"{day} ({header})" for header, day in wrong[:5])
+                    notes.append(f"Check these dates, the documents do not state them: {listed}.")
             if warnings:
                 _log("validation warnings: %s", "; ".join(warnings[:8]))
             if not errors:
