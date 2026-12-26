@@ -238,7 +238,10 @@ def _find_tables(plumber_page: Any) -> List[_Table]:
     edges = len(plumber_page.lines) + len(plumber_page.rects)
     # Drawings made of thousands of lines take minutes and hold no table. The
     # letters of a turned page are placed as if it was not turned.
-    if plumber_page.rotation or not 3 <= edges <= 3000:
+    if plumber_page.rotation or edges > 3000:
+        return []
+    # Some programs draw each cell as a shape, which is not counted as a rectangle.
+    if edges < 3 and not 3 <= edges + len(plumber_page.curves) <= 3000:
         return []
     left, top = plumber_page.bbox[:2]
 
