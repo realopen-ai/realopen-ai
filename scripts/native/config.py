@@ -186,6 +186,7 @@ class Config:
         self.env["PATH"] = os.pathsep.join(
             [
                 str(self.python.parent),
+                *(self._windows_folders() if os.name == "nt" else []),
                 str(self.runtime / "tools/node/bin"),
                 str(self.runtime / "tools/node"),
                 str(self.runtime / "tools/bun/node_modules/.bin"),
@@ -222,6 +223,10 @@ class Config:
         self.env["REALOPEN_HOME"] = str(self.home)
         # A changed file would break the app's signature. Compiled at build time.
         self.env["PYTHONDONTWRITEBYTECODE"] = "1"
+        # Windows otherwise reads and writes text in an old local alphabet.
+        self.env["PYTHONUTF8"] = "1"
+        if self.bundled:  # its own database has a password: no Kerberos
+            self.env["PGGSSENCMODE"] = "disable"
         # These programs otherwise look where they were built.
         fonts = prefix / ("Library/etc/fonts" if os.name == "nt" else "etc/fonts")
         if fonts.is_dir():
@@ -234,6 +239,15 @@ class Config:
         words = prefix / "share/tessdata"
         if words.is_dir():
             self.env["TESSDATA_PREFIX"] = str(words)
+
+    def _windows_folders(self):
+        programs = self.env.get("LOCALAPPDATA", str(Path.home() / "AppData/Local"))
+        return [
+            # The libraries of the included programs are next to these.
+            str(self.python.parent / "Library/bin"),
+            str(self.python.parent / "Scripts"),
+            str(Path(programs) / "Programs/Ollama"),
+        ]
 
     def tool(self, name):
         binary = shutil.which(name, path=self.env["PATH"])

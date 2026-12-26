@@ -148,3 +148,21 @@ def test_a_missing_or_foreign_build_is_replaced(frontend):
     assert frontend.built()
     page.unlink()
     assert frontend.built()
+
+
+def test_a_program_that_ignores_the_question_is_ended_in_time(tmp_path):
+    """Search services belong to the host runtime, which itself has 20 seconds."""
+    outer, inner = Processes(tmp_path), Processes(tmp_path, groups=False)
+    assert 2 * inner.patience < outer.patience
+    inner.patience = 0.5
+    ready = tmp_path / "ready"
+    stubborn = (
+        "import pathlib, signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        f"pathlib.Path({str(ready)!r}).touch(); time.sleep(60)"
+    )
+    process = inner.start("search", [sys.executable, "-c", stubborn], tmp_path, None)
+    deadline = time.monotonic() + 10
+    while not ready.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    inner.close()
+    assert process.poll() is not None

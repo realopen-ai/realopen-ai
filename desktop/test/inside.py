@@ -13,6 +13,7 @@ import subprocess
 import sys
 
 ROOT = Path(sys.argv[1]).resolve()
+WINDOWS = os.name == "nt"
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from native.config import Config, choose_ports  # noqa: E402
@@ -62,7 +63,9 @@ def check_programs(cfg):
         (["-c:v", "libvpx-vp9", "-c:a", "libopus"], clip.with_suffix(".webm")),
         (["-vn", "-c:a", "libmp3lame"], clip.with_suffix(".mp3")),
     ):
-        command = ["ffmpeg", "-v", "error", "-y", *source, *codecs, str(name)]
+        if WINDOWS and "libvpx-vp9" in codecs:
+            continue  # not in its FFmpeg; the converter then does not offer WebM
+        command = [shutil.which("ffmpeg", path=path), "-v", "error", "-y", *source, *codecs, str(name)]
         subprocess.run(command, env=cfg.env, check=True)
         assert name.stat().st_size > 1000
     print("Video and sound: fine")

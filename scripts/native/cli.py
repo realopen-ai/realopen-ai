@@ -7,6 +7,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import urllib.request
 import uuid
 from urllib.parse import urlsplit
@@ -20,6 +21,11 @@ from .services import Services
 
 
 def detect_hardware(cfg):
+    if os.name == "nt":
+        from .windows import detect_hardware as detect
+
+        detect(cfg)
+        return
     run(["bash", cfg.root / "scripts/detect-hardware.sh", cfg.data], cfg)
 
 
@@ -94,7 +100,19 @@ def launch(cfg, dev=False, install=True, migrate=False):
             stopping.append(hangup)
         for signum in stopping:
             signal.signal(signum, lambda *_: stop.set())
-        session = uuid.uuid4().hex
+        # The window's program names the run, so that it can end a start as well.
+        session = os.environ.get("REALOPEN_SESSION") or uuid.uuid4().hex
+        request = cfg.runtime / "stop.json"
+
+        def asked():
+            while not stop.wait(0.5):
+                try:
+                    if json.loads(request.read_text()).get("session") == session:
+                        stop.set()
+                except (OSError, ValueError, AttributeError):
+                    pass  # no request, or not written to the end yet
+
+        threading.Thread(target=asked, daemon=True).start()
         try:
             services = Services(cfg, processes)
             if migrate:
@@ -216,12 +234,6 @@ def launch(cfg, dev=False, install=True, migrate=False):
                 "ready",
             )
             while not stop.wait(0.5):
-                request = cfg.runtime / "stop.json"
-                if (
-                    request.exists()
-                    and json.loads(request.read_text()).get("session") == session
-                ):
-                    break
                 exited = [
                     name
                     for name, child in processes.owned.items()
