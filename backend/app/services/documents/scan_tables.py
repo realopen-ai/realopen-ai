@@ -140,26 +140,37 @@ def _number_column(cells: List[List[str]]) -> Optional[int]:
     return best and best[1]
 
 
-def _join_wrapped(rows: List[List[Line]], cells: List[List[str]], number: int) -> List[List[str]]:
+def _join_wrapped(
+    rows: List[List[Line]], cells: List[List[str]], number: int, middles: Dict[int, float]
+) -> List[List[str]]:
     """Put a cell written on several lines back together."""
 
     def space(index: int) -> int:
         above = max(line.bottom for line in rows[index - 1])
         return min(line.top for line in rows[index]) - above
 
-    between = [
-        space(index)
-        for index in range(1, len(rows))
-        if cells[index][number] and cells[index - 1][number]
+    def step(index: int) -> float:
+        above, below = (
+            median(middles[id(line)] for line in row) for row in rows[index - 1 : index + 1]
+        )
+        return below - above
+
+    full = [
+        index for index in range(1, len(rows)) if cells[index][number] and cells[index - 1][number]
     ]
+    between = [space(index) for index in full]
+    # Lines as far apart as two rows are two rows: the number of one was not read.
+    apart = 0.85 * min(map(step, full)) if full else float("inf")
     height = median(line.height for row in rows for line in row)
     close = 0.5 * median(between) if len(between) > 1 else 0.6 * height
     joined = [list(cells[0])]
     numbered = bool(cells[0][number])
     for index in range(1, len(cells)):
         row = cells[index]
-        if space(index) < close and not (
-            numbered and any(_NUMBER.match(cell) for cell in row if cell)
+        if (
+            space(index) < close
+            and step(index) < apart
+            and not (numbered and any(_NUMBER.match(cell) for cell in row if cell))
         ):
             joined[-1] = [" ".join(filter(None, pair)) for pair in zip(joined[-1], row)]
             numbered = numbered or bool(row[number])
@@ -182,7 +193,7 @@ def _is_contents(cells: List[List[str]]) -> bool:
     )
 
 
-def _table(rows: List[List[Line]]) -> Optional[str]:
+def _table(rows: List[List[Line]], middles: Dict[int, float]) -> Optional[str]:
     columns = _columns(rows)
     if len(columns) < 2:
         return None
@@ -194,7 +205,7 @@ def _table(rows: List[List[Line]]) -> Optional[str]:
         row[i] for row in cells for i in range(len(columns)) if i != number
     ):
         return None
-    cells = _join_wrapped(rows, cells, number)
+    cells = _join_wrapped(rows, cells, number, middles)
     if len(cells) < _FEWEST_ROWS:
         return None
     if _is_contents(cells):  # search knows these lines, and ranks them lower
@@ -360,7 +371,7 @@ def _tables(lines: List[Line]) -> List[_Table]:
     tables = []
     for found in _runs(_rows(lines, middles)):
         run = _without_edges(found)
-        if _clear(run, middles) and (written := _table(run)):
+        if _clear(run, middles) and (written := _table(run, middles)):
             cells = [line for row in run for line in row]
             tables.append(
                 _Table(
