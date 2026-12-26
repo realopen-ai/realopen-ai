@@ -45,7 +45,7 @@ class _Store:
 
 class _Session:
     def __init__(self, store):
-        self.store, self.new, self.values, self.cleared = store, [], None, False
+        self.store, self.new, self.values, self.cleared = store, [], None, None
 
     async def __aenter__(self):
         return self
@@ -66,17 +66,19 @@ class _Session:
         pass
 
     async def commit(self):
-        if self.cleared:
+        if self.cleared == "text":
+            self.store.rows = [row for row in self.store.rows if row.chunk_type != "text"]
+        elif self.cleared:
             self.store.rows = []
         self.store.rows = self.store.rows + self.new
-        self.new, self.cleared = [], False
+        self.new, self.cleared = [], None
         if self.values:
             self.store.error = self.values.get("digestion_error", self.store.error)
             self.store.status = self.values.get("digestion_status", self.store.status)
 
     async def execute(self, statement):
         if isinstance(statement, Delete):
-            self.cleared = True
+            self.cleared = "text" if "chunk_type" in str(statement) else "all"
         elif isinstance(statement, Update):
             conditions = statement.compile().params
             guarded = "digestion_error_1" in conditions
@@ -92,6 +94,7 @@ class _Session:
             one=lambda: (len(self.store.rows), 0),
             first=lambda: ("documents/x/a.pdf",),
             scalar_one_or_none=lambda: found,
+            all=lambda: [(row.image_path, row.text) for row in self.store.rows if row.image_path],
         )
 
 
@@ -301,3 +304,61 @@ async def test_the_better_text_does_not_wait_for_the_pictures(monkeypatch, libra
     await asyncio.gather(*rag._improving)
     assert len(saved) == 2 and saved[0] and saved[0] != first
     assert [row.chunk_index for row in library.rows] == list(range(len(library.rows)))
+
+
+def _with_pictures(shades):
+    with fitz.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((50, 50), "The rent is 950 euros. " * 3)
+        for number, shade in enumerate(shades):
+            image = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 80, 80))
+            image.clear_with(shade)
+            image.set_rect(fitz.IRect(20, 20, 60, 60), (250, 250, 250))
+            page.insert_image(fitz.Rect(50, 100, 130, 180) + (90 * number, 0) * 2, pixmap=image)
+        return pdf.tobytes()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model_runs", [True, False])
+async def test_old_picture_descriptions_stay_until_there_are_new_ones(
+    monkeypatch, library, tmp_path, model_runs
+):
+    async def describe(image):
+        seen.append([row.text for row in library.rows if row.image_path])
+        return f"Drawing, {word}" if word else ""
+
+    async def nothing(*args):
+        return ""
+
+    monkeypatch.setattr(rag, "PICTURES_AT_ONCE", 1)
+    monkeypatch.setattr(rag, "describe_image_with_vision", describe)
+    monkeypatch.setattr(rag, "text_in_picture", nothing)
+    monkeypatch.setattr(rag, "resolve_document_path", lambda path: tmp_path / path.split("/")[-1])
+    data, seen, word = _with_pictures([90, 160]), [], "first"
+    (tmp_path / "a.pdf").write_bytes(data)
+    await rag.digest_document(library.session(), file_bytes=data, filename="a.pdf", scope="public")
+    await asyncio.gather(*rag._improving)
+    files = sorted(path.name for path in tmp_path.glob("image_*"))
+    assert len(files) == 2
+
+    # One picture is another one now, as after a better reading of the page.
+    data, seen, word = _with_pictures([90, 200]), [], "second" if model_runs else ""
+    library.error = rag.IMPROVING
+    await rag.digest_document(
+        library.session(),
+        file_bytes=data,
+        filename="a.pdf",
+        scope="public",
+        reuse_doc_id=library.document.id,
+        improving=True,
+    )
+    assert all(sum("Drawing, first" in text for text in texts) == 2 for texts in seen)
+    texts = [row.text for row in library.rows if row.image_path]
+    if model_runs:
+        assert all("Drawing, second" in text for text in texts)
+    else:
+        assert ["Drawing, first" in text for text in texts] == [True, False]
+    # The picture that is gone from the document is gone from the disk.
+    assert len(list(tmp_path.glob("image_*"))) == 2
+    assert sorted(path.name for path in tmp_path.glob("image_*")) != files
+    assert (tmp_path / "a.pdf").exists()
