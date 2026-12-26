@@ -1,60 +1,100 @@
 "use strict";
-// Makes RealOpen-AI.app for this Mac. It uses the project folder it was built in.
+// npm run build        the window around this project folder, for this Mac
+// npm run installer    the app with everything inside, from desktop/bundle.py
 
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
-if (process.platform !== "darwin") {
-  console.error("The desktop window is only available for macOS so far.");
+const mac = process.platform === "darwin";
+const installer = process.argv.includes("--installer");
+const bundle = path.join(__dirname, "bundle");
+const dist = path.join(__dirname, "dist");
+
+if (!installer && !mac) {
+  console.error("The window around the project folder is only for macOS.");
+  process.exit(1);
+}
+if (installer && !fs.existsSync(path.join(bundle, "bundle.json"))) {
+  console.error("Run desktop/bundle.py first.");
   process.exit(1);
 }
 
-const FILES =
-  /^\/($|package\.json$|(main|preload|runtime|links|texts|start)\.js$|start\.(html|css)$|icon\.png$)/;
+/** Electron's own texts for what the app never asks for. */
+function cleanUp({ appOutDir, packager }) {
+  if (!mac) return;
+  const app = path.join(appOutDir, `${packager.appInfo.productFilename}.app`);
+  const info = path.join(app, "Contents/Info.plist");
+  for (const key of ["Camera", "BluetoothAlways", "BluetoothPeripheral"]) {
+    try {
+      execFileSync("plutil", ["-remove", `NS${key}UsageDescription`, info], {
+        stdio: "pipe",
+      });
+    } catch {
+      // This version of Electron does not have it.
+    }
+  }
+}
 
-async function build() {
-  const { packager } = await import("@electron/packager");
-  const work = path.join(__dirname, "dist/build");
-  const [folder] = await packager({
-    dir: __dirname,
-    out: work,
-    overwrite: true,
-    name: "RealOpen-AI",
-    appBundleId: "ai.realopen.desktop",
-    platform: "darwin",
-    arch: process.arch,
-    icon: path.join(__dirname, "icon.icns"),
-    ignore: (file) => file !== "" && !FILES.test(file),
-    prune: false,
-    quiet: true,
+const config = {
+  appId: "ai.realopen.desktop",
+  productName: "RealOpen-AI",
+  directories: { output: installer ? dist : path.join(dist, "build") },
+  files: [
+    "package.json",
+    "{main,preload,runtime,links,texts,start}.js",
+    "start.{html,css}",
+    "icon.png",
+    "project.json",
+  ],
+  npmRebuild: false,
+  afterPack: cleanUp,
+  mac: {
+    icon: "icon.icns",
+    category: "public.app-category.productivity",
+    // Signed for this computer only, until there is an Apple certificate.
+    identity: "-",
+    hardenedRuntime: false,
     extendInfo: {
       NSMicrophoneUsageDescription:
         "RealOpen-AI listens when you start a call or dictate a message.",
     },
-    afterCopy: [
-      async ({ buildPath }) => {
-        const root = path.dirname(__dirname);
-        fs.writeFileSync(
-          path.join(buildPath, "project.json"),
-          JSON.stringify({ root }),
-        );
-      },
-    ],
-  });
-  const target = path.join(__dirname, "dist/RealOpen-AI.app");
-  fs.rmSync(target, { recursive: true, force: true });
-  fs.renameSync(path.join(folder, "RealOpen-AI.app"), target);
-  fs.rmSync(work, { recursive: true, force: true });
-  // Electron's own texts for what the app never asks for.
-  const info = path.join(target, "Contents/Info.plist");
-  for (const key of ["Camera", "BluetoothAlways", "BluetoothPeripheral"]) {
-    execFileSync("plutil", ["-remove", `NS${key}UsageDescription`, info]);
+    target: installer ? "dmg" : "dir",
+  },
+  dmg: { artifactName: "RealOpen-AI-${version}-mac-${arch}.${ext}" },
+};
+if (installer) {
+  config.extraResources = [{ from: "bundle", to: "runtime" }];
+  config.extraMetadata = {
+    version: JSON.parse(fs.readFileSync(path.join(bundle, "bundle.json")))
+      .version,
+  };
+}
+
+async function build() {
+  const { build: make } = require("electron-builder");
+  const project = path.join(__dirname, "project.json");
+  if (installer) fs.rmSync(project, { force: true });
+  else
+    fs.writeFileSync(
+      project,
+      JSON.stringify({ root: path.dirname(__dirname) }),
+    );
+  try {
+    const made = await make({
+      projectDir: __dirname,
+      config,
+      publish: "never",
+    });
+    if (installer) return console.log(`\nReady:\n${made.join("\n")}`);
+  } finally {
+    fs.rmSync(project, { force: true });
   }
-  // Only for this Mac: without a signature, Apple Silicon does not run it.
-  execFileSync("codesign", ["--force", "--deep", "--sign", "-", target], {
-    stdio: "pipe",
-  });
+  const target = path.join(dist, "RealOpen-AI.app");
+  const folder = process.arch === "arm64" ? "mac-arm64" : "mac";
+  fs.rmSync(target, { recursive: true, force: true });
+  fs.renameSync(path.join(dist, "build", folder, "RealOpen-AI.app"), target);
+  fs.rmSync(path.join(dist, "build"), { recursive: true, force: true });
   console.log(
     `\nReady: ${target}\nMove it to Applications if you like, and open it.`,
   );

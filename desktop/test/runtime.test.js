@@ -7,7 +7,13 @@ const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
 
-const { Runtime, reasonOf, searchPath, stepOf } = require("../runtime.js");
+const {
+  Runtime,
+  installed,
+  reasonOf,
+  searchPath,
+  stepOf,
+} = require("../runtime.js");
 
 // Stands in for scripts/start-native.sh.
 const STARTER = `
@@ -189,4 +195,15 @@ test("reads the starter's output", () => {
   assert.equal(reasonOf([]), "");
   assert.equal(searchPath("/mine:/usr/bin").split(":")[0], "/mine");
   assert.ok(searchPath().includes("/opt/homebrew/bin"));
+});
+
+test("the installed app brings its programs and keeps its data elsewhere", () => {
+  const mac = installed("/App/runtime", "/Users/me/Data", false);
+  assert.equal(mac.root, "/Users/me/Data");
+  assert.deepEqual(mac.command, [
+    path.join("/App/runtime", "env/bin/python3"),
+    path.join("/App/runtime", "scripts/run-native.py"),
+  ]);
+  assert.equal(mac.env.REALOPEN_HOME, "/Users/me/Data");
+  assert.match(installed("/App", "/D", true).command[0], /env\/python\.exe$/);
 });
