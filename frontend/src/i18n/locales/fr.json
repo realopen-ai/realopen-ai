@@ -2443,6 +2443,7 @@
   "setup.checking": "Vérification de la configuration…",
   "setup.step": "Étape {current} sur {count}",
   "setup.error.search": "Impossible de charger les fournisseurs de recherche. Cliquez pour réessayer.",
+  "setup.error.complete": "La configuration n'a pas pu se terminer. Vérifiez que RealOpen-AI fonctionne toujours, puis réessayez.",
   "setup.error.apply": "Impossible d’appliquer la configuration. Veuillez réessayer.",
   "setup.prerequisites.ollamaServer": "Serveur Ollama",
   "setup.prerequisites.checkAgain": "Vérifier à nouveau",

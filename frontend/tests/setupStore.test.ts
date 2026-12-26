@@ -432,9 +432,11 @@ test("completeSetup() flips the wizard to done only on success", async () => {
     await useSetupStore.getState().completeSetup();
     assert.equal(useSetupStore.getState().setupComplete, false);
     assert.equal(useSetupStore.getState().step, "installing");
+    assert.equal(useSetupStore.getState().error, "setup.error.complete");
 
     ok = true;
     await useSetupStore.getState().completeSetup();
+    assert.equal(useSetupStore.getState().error, null);
     assert.equal(useSetupStore.getState().setupComplete, true);
     assert.equal(useSetupStore.getState().step, "done");
   } finally {

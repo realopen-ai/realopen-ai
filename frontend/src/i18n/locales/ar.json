@@ -2443,6 +2443,7 @@
   "setup.checking": "جارٍ التحقق من الإعداد…",
   "setup.step": "الخطوة {current} من {count}",
   "setup.error.search": "تعذر تحميل مزودي البحث. انقر لإعادة المحاولة.",
+  "setup.error.complete": "تعذر إنهاء الإعداد. تأكد من أن RealOpen-AI ما زال يعمل ثم حاول مجدداً.",
   "setup.error.apply": "تعذر تطبيق الإعداد. يُرجى المحاولة مجددًا.",
   "setup.prerequisites.ollamaServer": "خادم Ollama",
   "setup.prerequisites.checkAgain": "التحقق مرة أخرى",
