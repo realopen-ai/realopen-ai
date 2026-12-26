@@ -259,9 +259,11 @@ async function update({ home, settings }) {
 
 async function main() {
   unchanged();
-  run(python, ["-B", path.join(__dirname, "inside.py"), runtime], {
-    env: { ...process.env, REALOPEN_HOME: path.join(root, "inside") },
-  });
+  const scripts = ["inside.py", ...(process.env.SPEECH ? ["speech.py"] : [])];
+  for (const script of scripts)
+    run(python, ["-B", path.join(__dirname, script), runtime], {
+      env: { ...process.env, REALOPEN_HOME: path.join(root, "inside") },
+    });
   // With a space, like the real one on macOS.
   const home = path.join(root, "Application Support");
   const other = path.join(root, "Other Computer");
