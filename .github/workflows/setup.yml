@@ -34,6 +34,33 @@ jobs:
           docker run --rm --init -v "$PWD:/source:ro" "${{ matrix.image }}" \
             bash /source/scripts/test-clean-linux.sh
 
+  docker:
+    name: Docker on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Reach services of the computer from the app's containers only
+        run: |
+          mkdir web && echo hello > web/index.html
+          python3 -m http.server 11434 --bind 127.0.0.1 --directory web &
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory web &
+          python3 scripts/docker-host-relay.py &
+          cp .env.example .env
+          docker compose up -d redis
+          fetch() {
+            docker run --rm --network "$1" --add-host host.docker.internal:host-gateway \
+              busybox wget -qO- -T 10 "http://host.docker.internal:$2/"
+          }
+          network=$(docker network ls -q --filter label=com.docker.compose.network=realopen-net)
+          test "$(fetch "$network" 11434)" = hello
+          test "$(fetch "$network" 8766)" = hello
+          if fetch bridge 8766; then
+            echo "Another container got in" >&2
+            exit 1
+          fi
+
   windows:
     name: Windows script
     runs-on: windows-latest

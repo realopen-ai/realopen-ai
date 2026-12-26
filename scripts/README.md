@@ -39,6 +39,7 @@ Core setup installs Tesseract with English (on Linux and in Docker also French a
 | --- | --- |
 | `setup.sh` | First-time hardware detection, configuration, Ollama setup, and model downloads |
 | `detect-hardware.sh` | Write detected hardware information to `data/hardware.json` |
+| `docker-host-relay.py` | On Linux with Docker Engine, lead the app's containers (and no others) to Ollama and the host runtime |
 | `startup.sh` | Create missing configuration, start Ollama/host runtime, and ensure the sandbox image exists |
 | `profile-helper.py` | Query and validate the root model/module YAML files |
 | `install-voice-models.py` | Delegate speech dependency/model installation to the backend installer |
@@ -72,7 +73,7 @@ poetry install --no-root --with dev
 poetry run python ../scripts/host-runtime-server.py
 ```
 
-Startup normally manages this process. Stop any existing instance before starting another on the same port. The runtime binds to `127.0.0.1:8766`; the backend reaches it through the configured host gateway. Startup writes its log and PID under `data/host-runtime.log` and `data/host-runtime.pid`.
+Startup normally manages this process. Stop any existing instance before starting another on the same port. The runtime binds to `127.0.0.1:8766`; the backend reaches it through the configured host gateway. On Linux with Docker Engine, `docker-host-relay.py` leads there; a firewall such as UFW must allow the containers in: `sudo ufw allow from 172.16.0.0/12 to any port 11434,8766 proto tcp`. Startup writes its log and PID under `data/host-runtime.log` and `data/host-runtime.pid`.
 
 ## Configuration and safety
 
