@@ -36,16 +36,49 @@ MAX_SESSIONS = 32
 SESSION_IDLE_SECONDS = 12 * 60 * 60
 # The answer waits for the scanned pages of an attachment.
 OCR_SECONDS = 5 * 60
+PICTURE_SECONDS = 30
 
 
 async def _read_pages(data: bytes, filename: str, progress=None):
     try:
-        result, _ = await extract(data, filename, progress=progress, ocr_seconds=OCR_SECONDS)
+        result, snapshot = await extract(
+            data, filename, progress=progress, ocr_seconds=OCR_SECONDS
+        )
     except UnreadableFile:
         raise
     except ValueError:  # over the limits of scanned files: read the written text
         result = await rag.extract_content_async(data, filename)
+        return result.pages
+    scanned = {part.get("page") for part in snapshot["sections"] if part["method"] == "ocr"}
+    # The words of a scanned page were already read with the pictures on it.
+    await _add_picture_text(
+        result.pages, [image for image in result.images if image.page_number not in scanned]
+    )
     return result.pages
+
+
+async def _add_picture_text(pages, images) -> None:
+    """Add the words of diagrams and screenshots to their page, largest pictures first."""
+    by_number = {page.page_number: page for page in pages}
+    waiting = iter(sorted(images, key=lambda image: len(image.image_bytes), reverse=True))
+    found = []
+
+    async def read():
+        for image in waiting:
+            if image.page_number in by_number and (
+                written := await rag.text_in_picture(image.image_bytes)
+            ):
+                found.append((image, written))
+
+    try:
+        async with asyncio.timeout(PICTURE_SECONDS):
+            await asyncio.gather(read(), read())
+    except TimeoutError:
+        pass  # the pictures read so far are used
+    order = {id(image): place for place, image in enumerate(images)}
+    for image, written in sorted(found, key=lambda pair: order[id(pair[0])]):
+        page = by_number[image.page_number]
+        page.text = f"{page.text}\n\nText in an image:\n{written}".strip()
 
 
 def attachment_filename(filename: str | None) -> str:
