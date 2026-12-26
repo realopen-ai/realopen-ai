@@ -88,6 +88,8 @@ jobs:
           curl -fsS http://localhost/ | grep -q '<div id="root"'
           docker exec realopen-backend curl -fsS http://host.docker.internal:8766/health
           test -w data/sandboxes
+      - name: Create, use and delete a coding sandbox
+        run: python3 scripts/test-linux-sandbox.py
       - name: Show logs
         if: failure()
         run: |
