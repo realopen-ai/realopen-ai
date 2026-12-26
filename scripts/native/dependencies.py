@@ -110,6 +110,8 @@ class Installer:
                     "ffmpeg",
                     "tesseract-ocr",
                     "tesseract-ocr-eng",
+                    "tesseract-ocr-fra",
+                    "tesseract-ocr-ara",
                     "libpango-1.0-0",
                     "libpangoft2-1.0-0",
                     "libharfbuzz-subset0",
