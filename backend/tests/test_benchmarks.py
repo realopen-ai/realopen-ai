@@ -457,6 +457,14 @@ async def test_runner_continues_after_errors_and_timeouts(monkeypatch, tmp_path)
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("bundled", load_cases(), ids=lambda bundled: bundled.id)
+async def test_bundled_cases_need_no_database(monkeypatch, tmp_path, bundled):
+    script(monkeypatch, *["Here is my answer."] * 20)
+    run = await run_case(bundled, "qwen3:4b", tmp_path)
+    assert run["status"] != "error", run["error"]
+
+
+@pytest.mark.asyncio
 async def test_running_out_of_context_is_a_scored_failure(monkeypatch, tmp_path):
     script(monkeypatch, "unused")
     run = await run_case(case(message="word " * 40000), "qwen3:4b", tmp_path)
