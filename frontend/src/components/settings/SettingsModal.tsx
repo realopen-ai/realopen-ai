@@ -1,3 +1,4 @@
+import { AppMark } from "@/components/ui/AppMark";
 import { Modal } from "@/components/ui/dialog";
 import { useState, useCallback, useEffect } from "react";
 import {
@@ -567,7 +568,8 @@ export function SettingsModal({
             </button>
           ))}
           <div className="mt-auto px-2.5 pt-3">
-            <p className="text-[11px] leading-relaxed text-muted-foreground">
+            <p className="flex items-center gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
+              <AppMark className="size-3.5 shrink-0" />
               RealOpen-AI
             </p>
           </div>

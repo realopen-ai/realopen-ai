@@ -1,3 +1,4 @@
+import { AppMark } from "@/components/ui/AppMark";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -433,7 +434,8 @@ export function Sidebar() {
             the search icon clear of the Sheet's built-in close (X) button */}
         <div className="shrink-0 px-2 pb-1 pt-3">
           <div className="sidebar-chats-row flex h-10 items-center justify-between ps-1.5 pe-1">
-            <span className="text-[15px] font-semibold tracking-[-0.01em] text-foreground">
+            <span className="flex items-center gap-2 text-[15px] font-semibold tracking-[-0.01em] text-foreground">
+              <AppMark className="size-[18px] shrink-0" />
               {t("welcome.title")}
             </span>
             <Button
