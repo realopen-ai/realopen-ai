@@ -191,23 +191,36 @@ def make_movable():
             path.symlink_to(os.path.relpath(ENV / target.relative_to(ENV), path.parent))
         if not path.exists():
             path.unlink()
-    if not WINDOWS:
-        use_system_time_zones()
 
 
-def use_system_time_zones():
-    """PostgreSQL has the full path of its time zones built in."""
-    own = str(ENV / "share/zoneinfo").encode() + b"\0"
-    system = b"/usr/share/zoneinfo\0"
-    for path in (ENV / "bin/postgres", ENV / "bin/initdb"):
-        content = path.read_bytes()
-        if own not in content:
+def keep_postgresql_movable():
+    """Take its programs as they were packed.
+
+    Installing writes the folder of this computer over a longer stand-in. The
+    compiler has built the old length into the programs, so they then no longer
+    notice that they were moved, and look for their files here.
+    """
+    for record in (ENV / "conda-meta").glob("*.json"):
+        package = json.loads(record.read_text(encoding="utf-8"))
+        if package["name"] not in ("postgresql", "libpq"):
             continue
-        path.write_bytes(content.replace(own, system.ljust(len(own), b"\0")))
-        if MAC:
-            run("codesign", "--force", "--sign", "-", path)
-    if own in (ENV / "bin/postgres").read_bytes():
-        raise SystemExit("PostgreSQL still looks for time zones in the build folder.")
+        packed = Path(package["extracted_package_dir"])
+        for entry in package["paths_data"]["paths"]:
+            stand_in = entry.get("prefix_placeholder")
+            if not stand_in or entry.get("file_mode") != "binary":
+                continue
+            target, source = ENV / entry["_path"], packed / entry["_path"]
+            if source.is_symlink():
+                continue
+            # The time zones are the exception: their path is never adapted.
+            own = f"{stand_in}/share/zoneinfo".encode() + b"\0"
+            content = source.read_bytes()
+            changed = content.replace(own, b"/usr/share/zoneinfo".ljust(len(own), b"\0"))
+            target.unlink()
+            target.write_bytes(changed)
+            shutil.copymode(source, target)
+            if MAC and changed != content:
+                run("codesign", "--force", "--sign", "-", target)
 
 
 def project():
@@ -249,6 +262,8 @@ def main():
         shutil.rmtree(BUNDLE)
     BUNDLE.mkdir()
     environment()
+    if not WINDOWS:
+        keep_postgresql_movable()
     trim()
     make_movable()
     project()

@@ -15,7 +15,9 @@ import sys
 ROOT = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from native.config import Config  # noqa: E402
+from native.config import Config, choose_ports  # noqa: E402
+from native.processes import Processes  # noqa: E402
+from native.services import Services  # noqa: E402
 
 
 def check_files(cfg):
@@ -25,6 +27,26 @@ def check_files(cfg):
     for folder in (ROOT / "backend/app", ROOT / "env"):
         assert next(folder.rglob("__pycache__/*.pyc"), None), f"Nothing is compiled in {folder}"
     print("Files: fine")
+
+
+def check_database(cfg):
+    processes = Processes(cfg.data)
+    services = Services(cfg, processes)
+    try:
+        services.database()
+        zone = services.psql(
+            "SELECT extract(hour FROM timestamptz '2026-07-01 12:00Z' AT TIME ZONE 'Asia/Tokyo')"
+        )
+        assert zone == "21", f"Time zones: {zone}"
+        near = services.psql("SELECT '[1,2]'::vector <-> '[1,4]'")
+        assert near == "2", f"Vectors: {near}"
+    except BaseException:
+        log = processes.logs / "postgres.log"
+        print(log.read_text(errors="replace") if log.exists() else "No log")
+        raise
+    finally:
+        processes.close()
+    print("Database: fine")
 
 
 def check_programs(cfg):
@@ -78,7 +100,10 @@ if __name__ == "__main__":
     if "INSIDE" not in os.environ:
         cfg = Config(ROOT)
         cfg.data.mkdir(parents=True, exist_ok=True)
+        choose_ports(cfg)
+        cfg = Config(ROOT)
         check_files(cfg)
+        check_database(cfg)
         check_programs(cfg)
         env = {**cfg.env, "INSIDE": "1", "PYTHONPATH": str(ROOT / "backend")}
         sys.exit(subprocess.run([sys.executable, *sys.argv], env=env).returncode)
