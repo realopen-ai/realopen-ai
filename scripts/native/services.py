@@ -13,6 +13,30 @@ from .config import Config
 from .processes import Processes, port_open, wait_http
 
 
+def server_runs(lock):
+    """Whether the server that wrote this lock file still runs.
+
+    The file stays behind when the computer or WSL is switched off. PostgreSQL
+    then replaces it by itself, unless another program got the same number.
+    """
+    if os.name == "nt":
+        return False  # PostgreSQL checks it
+    try:
+        pid = int(lock.read_text().split()[0])
+        os.kill(pid, 0)
+    except (ValueError, IndexError):
+        return False  # PostgreSQL explains what is wrong with the file
+    except (ProcessLookupError, PermissionError):
+        return False
+    name = subprocess.run(
+        ["ps", "-p", str(pid), "-o", "comm="], capture_output=True, text=True
+    ).stdout.strip()
+    if not name or "postgres" in name or "postmaster" in name:
+        return True
+    lock.unlink()
+    return False
+
+
 class Services:
     def __init__(self, cfg, processes):
         self.cfg, self.processes = cfg, processes
@@ -86,9 +110,11 @@ class Services:
             raise RuntimeError(
                 "Native PostgreSQL major version changed; use pg_dump/restore, never open an incompatible cluster"
             )
-        if (directory / "postmaster.pid").exists():
+        lock = directory / "postmaster.pid"
+        if lock.exists() and server_runs(lock):
             raise RuntimeError(
-                "Native database has a postmaster.pid. Check for an existing server before recovering a stale lock; it will not be deleted automatically."
+                "The native database is still running, probably from an earlier start. "
+                f"Stop it first: kill {lock.read_text().split()[0]}"
             )
         command = [
             cfg.postgres_bin("postgres"),

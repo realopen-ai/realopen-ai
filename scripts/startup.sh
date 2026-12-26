@@ -36,7 +36,17 @@ create_env_file() {
     fi
 
     cp "$PROJECT_ROOT/.env.example" "$env_file"
-    ok "Created .env from .env.example"
+    # The example names one profile; use the one of this computer.
+    local profile=""
+    if bash "$PROJECT_ROOT/scripts/detect-hardware.sh" > /dev/null; then
+        profile=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['recommended_profile'])" \
+            "$PROJECT_ROOT/data/hardware.json" 2>/dev/null || true)
+    fi
+    if [[ -n "$profile" ]]; then
+        sed -i.bak "s/^HARDWARE_PROFILE=.*/HARDWARE_PROFILE=${profile}/" "$env_file"
+        rm -f "$env_file.bak"
+    fi
+    ok "Created .env from .env.example${profile:+ (profile: $profile)}"
 }
 
 # Start Ollama Service
@@ -143,6 +153,8 @@ prepare_search_images() {
 
 main() {
     python3 "${PROJECT_ROOT}/scripts/migrate-storage.py" --check
+    # Docker on Linux creates missing folders as root, and the host runtime cannot write there.
+    mkdir -p "${PROJECT_ROOT}"/data/{huggingface,models,sandboxes,uploads,state,cache}
     mkdir -p "${PROJECT_ROOT}/data/monitoring/grafana" "${PROJECT_ROOT}/data/monitoring/victoria-metrics"
     create_env_file
     start_ollama

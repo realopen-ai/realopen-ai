@@ -1,6 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if grep -qi microsoft /proc/version 2>/dev/null && [[ "$ROOT" == /mnt/* ]]; then
+    # PostgreSQL refuses a data folder whose permissions it cannot set.
+    cat >&2 <<EOF
+RealOpen-AI is in a Windows folder ($ROOT), where its database cannot run.
+Put it in the Linux home folder instead. In the Ubuntu terminal:
+
+    cd ~ && git clone https://github.com/realopen-ai/realopen-ai.git
+    cd realopen-ai && bash scripts/start-native.sh
+EOF
+    exit 1
+fi
+if command -v apt-get >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 &&
+    ! python3 -c 'import ensurepip' >/dev/null 2>&1; then
+    # Ubuntu and Debian ship Python without the part that creates environments.
+    sudo apt-get update
+    sudo apt-get install -y python3-venv
+fi
 if command -v python3.12 >/dev/null 2>&1; then
     exec python3.12 "$ROOT/scripts/run-native.py" "$@"
 fi

@@ -567,3 +567,50 @@ def test_macos_ffmpeg_setup_preserves_existing_installation(tmp_path, monkeypatc
     monkeypatch.setattr(installer, "node", lambda: None)
     installer.system()
     assert any("ffmpeg" in command for command in calls) is not installed
+
+
+@pytest.mark.skipif(os.name == "nt", reason="PostgreSQL checks the file there")
+def test_a_lock_left_by_a_switched_off_computer_does_not_block_the_database(tmp_path):
+    from native.services import server_runs
+
+    lock = tmp_path / "postmaster.pid"
+    ended = subprocess.Popen([sys.executable, "-c", ""])
+    ended.wait()
+    lock.write_text(f"{ended.pid}\n/data\n")
+    assert not server_runs(lock)
+    assert lock.exists()  # PostgreSQL replaces it itself
+
+    # Another program has the number now: PostgreSQL would refuse to start.
+    lock.write_text(f"{os.getpid()}\n/data\n")
+    assert not server_runs(lock)
+    assert not lock.exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="PostgreSQL checks the file there")
+def test_a_running_database_keeps_its_lock(tmp_path, monkeypatch):
+    from native import services
+
+    lock = tmp_path / "postmaster.pid"
+    lock.write_text(f"{os.getpid()}\n/data\n")
+    monkeypatch.setattr(
+        services.subprocess, "run", lambda *_, **__: SimpleNamespace(stdout="postgres\n")
+    )
+    assert services.server_runs(lock)
+    assert lock.exists()
+
+
+def test_other_distributions_are_told_everything_that_is_missing(tmp_path, monkeypatch):
+    cfg = Config(tmp_path, {"PATH": ""})
+    monkeypatch.setattr(dependencies.shutil, "which", lambda name, path=None: None)
+    monkeypatch.setattr(
+        Config, "postgres_bin", lambda *_: (_ for _ in ()).throw(RuntimeError("missing"))
+    )
+    with pytest.raises(RuntimeError) as error:
+        dependencies.Installer(cfg).require_installed()
+    for name in ("git", "gcc", "PostgreSQL", "Valkey", "Ollama"):
+        assert name in str(error.value)
+
+
+def test_scripts_keep_unix_line_endings_on_windows():
+    root = Path(__file__).resolve().parents[2]
+    assert "* text=auto eol=lf" in (root / ".gitattributes").read_text()

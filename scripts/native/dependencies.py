@@ -184,7 +184,32 @@ class Installer:
                 "No automatic system installer for this distribution. Using dependencies already on PATH.",
                 "warning",
             )
+            self.require_installed()
         self.node()
+
+    def require_installed(self):
+        """Name everything that is missing at once, before the long downloads."""
+        cfg = self.cfg
+
+        def found(*names):
+            return any(shutil.which(name, path=cfg.env["PATH"]) for name in names)
+
+        missing = [name for name in ("git", "make", "gcc", "ffmpeg", "tesseract") if not found(name)]
+        if cfg.managed["DATABASE_URL"]:
+            try:
+                cfg.postgres_bin("initdb")
+                cfg.postgres_bin("pg_config")
+            except RuntimeError:
+                missing.append("PostgreSQL 17 (server and development files)")
+        if cfg.managed["REDIS_URL"] and not found("valkey-server", "redis-server"):
+            missing.append("Valkey or Redis")
+        if cfg.managed["OLLAMA_BASE_URL"] and not found("ollama"):
+            missing.append("Ollama (https://ollama.com/download)")
+        if missing:
+            raise RuntimeError(
+                "Install these with your package manager, then start again: "
+                + ", ".join(missing)
+            )
 
     def node(self):
         cfg = self.cfg
