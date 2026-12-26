@@ -1,5 +1,7 @@
 """Text values, totals, charts and titles of generated workbooks."""
 
+import json
+
 import pytest
 from openpyxl import load_workbook
 
@@ -179,3 +181,48 @@ def test_empty_extra_table_is_ignored(tmp_path):
     first = sheet()
     first["tables"].append({"start_cell": "A9", "headers": [], "rows": []})
     assert build(tmp_path, first)["S"].max_row == 4
+
+
+def _workbook_with(headers, rows, total, tmp_path):
+    table = {"start_cell": "A1", "headers": headers, "rows": rows, "total_row": total}
+    spec = excel_gen._post_process_spec({"sheets": [{"name": "S", "tables": [table]}]})
+    # Stored as JSON and read again when the user edits it.
+    stored = json.loads(json.dumps(excel_gen._normalize_spec(spec)))
+    excel_gen._build_xlsx(excel_gen._normalize_spec(stored), tmp_path / "a.xlsx")
+    return load_workbook(tmp_path / "a.xlsx").worksheets[0]
+
+
+@pytest.mark.parametrize("total", [True, ["Total", "=SUM(B2:B5)"], {"sum_columns": ["B"]}])
+def test_amounts_in_several_currencies_are_numbers_without_a_sum(tmp_path, total):
+    rows = [["A-1", "GBP 258.60"], ["F-2", "5 220,00 DH"], ["C-3", "1440"], ["D-4", "$1,234.50"]]
+    sheet = _workbook_with(["Invoice", "Total"], rows, total, tmp_path)
+    cells = [sheet.cell(row, 2) for row in range(2, 6)]
+    assert [c.value for c in cells] == [258.6, 5220, 1440, 1234.5]
+    assert [c.number_format for c in cells] == [
+        '#,##0.00 "GBP"',
+        '#,##0.00 "DH"',
+        "#,##0.00",
+        '"$"#,##0.00',
+    ]
+    assert sheet["B6"].value is None
+
+
+def test_an_unclear_amount_keeps_a_mixed_column_as_text(tmp_path):
+    sheet = _workbook_with(["Invoice", "Total"], [["A", "1,234 €"], ["B", "$5"]], None, tmp_path)
+    assert [sheet["B2"].value, sheet["B3"].value] == ["1,234 €", "$5"]
+
+
+def test_two_names_of_one_currency_are_added_up(tmp_path):
+    rows = [["A", "5 220,00 DH"], ["B", "1440 درهم"]]
+    sheet = _workbook_with(["Invoice", "Total"], rows, True, tmp_path)
+    assert sheet["B3"].value == 1440 and sheet["B4"].value == "=SUM(B2:B3)"
+
+
+@pytest.mark.parametrize(
+    "currencies, money", [(("GBP", "DH"), None), (("DH", "DH"), "=SUM(B2:B3)")]
+)
+def test_a_currency_column_decides_whether_amounts_add_up(tmp_path, currencies, money):
+    rows = [["A", 258.6, currencies[0], 2], ["B", 5220, currencies[1], 3]]
+    headers = ["Invoice", "Total", "Currency", "Lamps"]
+    sheet = _workbook_with(headers, rows, True, tmp_path)
+    assert sheet["B4"].value == money and sheet["D4"].value == "=SUM(D2:D3)"

@@ -246,7 +246,12 @@ from app.services.chat.temporary import report_output_directory
 from app.services.inference import model_prefs
 from app.services.inference import providers
 from app.services.agent_runtime.context_compactor import context_budget
-from app.services.artifacts.excel_columns import can_be_summed, read_column
+from app.services.artifacts.excel_columns import (
+    Amount,
+    can_be_summed,
+    mixed_currencies,
+    read_column,
+)
 from app.services.artifacts.excel_series import can_continue, next_label
 from app.services.artifacts.excel_formulas import (
     correct_formula,
@@ -2259,8 +2264,17 @@ def _normalize_spec(spec: dict) -> dict:
             )
             for position, fmt in formats.items():
                 numfmts[get_column_letter(start_col + position)] = fmt
+            cell_formats = {
+                str(place): fmt
+                for place, fmt in (table.get("cell_number_formats") or {}).items()
+                if valid_number_format(fmt)
+            }
             for row in rows_raw:
                 row = row[:nrows] + [None] * (nrows - len(row[:nrows]))  # pad/truncate
+                for i, value in enumerate(row):
+                    if isinstance(value, Amount):
+                        cell_formats[f"{len(rows)}:{i}"] = value.number_format
+                        row[i] = float(value)
                 rows.append([_coerce_cell_value(v) for v in row])
 
             # fill_down
@@ -2313,6 +2327,8 @@ def _normalize_spec(spec: dict) -> dict:
                 }
                 if isinstance(table.get("row_number_formats"), dict)
                 else {},
+                # "row:column", both from 0: amounts of a column in several currencies.
+                "cell_number_formats": cell_formats,
                 "alignments": aligns,
                 "fill_down": (
                     {"rows": fill_down_rows, "exclude_columns": exclude_cols}
@@ -3003,6 +3019,9 @@ def _expand_total_row_shortcut(table: dict) -> None:
     )
     numeric = _summable_columns(headers, values)
     numeric -= {i for i, fmt in formats.items() if "%" in fmt}
+    # Pounds and dirhams do not add up.
+    mixed = mixed_currencies(headers, values)
+    numeric -= mixed
 
     if tr is True:
         total: List[Any] = []
@@ -3022,7 +3041,7 @@ def _expand_total_row_shortcut(table: dict) -> None:
         if isinstance(cols, list):
             for c in cols:
                 position = _column_position(c, headers, start_col)
-                if position is not None:
+                if position is not None and position not in mixed:
                     sum_idx.add(position)
         total = []
         for i in range(n):
@@ -3040,7 +3059,7 @@ def _expand_total_row_shortcut(table: dict) -> None:
         names = _name_columns(headers, [row for row in rows if isinstance(row, list)])
         for i in range(n):
             own = rf"\s*=\s*SUM\(\s*\$?{get_column_letter(start_col + i)}\$?[\d{{]"
-            if i in names and re.match(own, str(out[i]), re.IGNORECASE):
+            if i in names | mixed and re.match(own, str(out[i]), re.IGNORECASE):
                 out[i] = None  # adds up the few invoice numbers without letters
             if isinstance(out[i], str) and out[i].strip().lower() in ("null", "none"):
                 out[i] = None
@@ -4541,6 +4560,7 @@ class _SheetWriter:
                 nf = numfmts.get(col_letter)
                 if nf:
                     nf = table.get("row_number_formats", {}).get(ri, nf)
+                nf = table.get("cell_number_formats", {}).get(f"{ri}:{ci}", nf)
                 nf = nf or _default_date_format(value)
                 self._put_styled(
                     r,
