@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
 import { documentThumbnailUrl } from "@/api/documentsClient";
 import { MarkdownImage } from "@/components/chat/MarkdownImage";
+import { MarkdownLink } from "@/components/chat/MarkdownLink";
 import { SourceAction } from "@/components/learn/SourceAction";
 import { cn } from "@/lib/utils";
 import { useChatStore } from "@/store/chatStore";
@@ -94,7 +95,7 @@ export function SearchSourceCards({
   const { sources, hasMore } = parseSources(output);
   if (!sources.length)
     return (
-      <ReactMarkdown components={{ img: MarkdownImage }}>
+      <ReactMarkdown components={{ img: MarkdownImage, a: MarkdownLink }}>
         {fallback}
       </ReactMarkdown>
     );

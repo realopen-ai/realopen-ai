@@ -2,6 +2,7 @@ import { copyText } from "@/lib/insecurePage";
 import { isValidElement, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import { MarkdownImage } from "@/components/chat/MarkdownImage";
+import { MarkdownLink } from "@/components/chat/MarkdownLink";
 import { HighlightedCode } from "@/components/ui/HighlightedCode";
 import { useT } from "@/store/settingsStore";
 
@@ -74,4 +75,5 @@ export const markdownCodeComponents = {
   pre: MarkdownPre,
   table: MarkdownTable,
   img: MarkdownImage,
+  a: MarkdownLink,
 };
