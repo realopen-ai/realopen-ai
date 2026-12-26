@@ -236,6 +236,13 @@ def test_limits_are_the_same_in_docker_and_in_messages():
     size = extraction.MAX_BYTES // 1024**2
     config = (root / "nginx/nginx.conf").read_text()
     assert re.search(rf"\^/api/documents/upload.*{{\s*client_max_body_size {size + 1}M;", config)
+    assert re.search(
+        rf"location /api/chat/stream {{[^}}]*client_max_body_size {size + 1}M;", config
+    )
+    kept = temporary.MAX_ATTACHMENTS_BYTES // 1024**2
+    assert re.search(
+        rf"= /api/chat/temporary/stream/multipart {{\s*client_max_body_size {kept + 1}M;", config
+    )
     assert extraction.TOO_LARGE == f"Documents can be up to {size} MB"
     assert extraction.TOO_LONG == f"PDFs can have up to {extraction.MAX_PDF_PAGES} pages"
 
