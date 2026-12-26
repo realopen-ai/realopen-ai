@@ -7,6 +7,12 @@ on:
       - ".gitattributes"
       - ".github/workflows/setup.yml"
       - "scripts/**"
+      - "backend/poetry.lock"
+      - "backend/Dockerfile"
+      - "backend/app/services/voice/model_installer.py"
+      - "backend/app/services/dependencies/**"
+      - "frontend/package-lock.json"
+      - "docker-compose.yml"
       - "!scripts/**/*.md"
   workflow_dispatch:
 
@@ -98,8 +104,9 @@ jobs:
           tail -n 60 data/host-runtime.log data/docker-relay.log
 
   speech:
-    # Downloads several gigabytes: only when started by hand.
-    if: github.event_name == 'workflow_dispatch'
+    # Downloads several gigabytes: only when started by hand, and for updates of
+    # Python libraries, which once broke speech on Linux unnoticed.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'dependabot/pip/')
     name: Speech on Linux
     runs-on: ubuntu-latest
     timeout-minutes: 40
