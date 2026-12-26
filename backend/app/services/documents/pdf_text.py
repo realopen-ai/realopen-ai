@@ -23,6 +23,8 @@ _PDFIUM_LOCK = threading.Lock()
 
 _ARABIC_RE = re.compile(r"[\u0620-\u064a\u0671-\u06d3]")
 _ALEFS = "اأإآٱ"
+# "2025" and "Q1" can name a column, "13.066" and "40 EUR" cannot.
+_NAME_WITH_NUMBER = re.compile(r"[^\W\d_]|(?:19|20)\d\d\b")
 # A longer cell is a page laid out with boxes, not a table.
 _MAX_CELL = 600
 # How many letters of a page are looked at to know which way its text runs.
@@ -41,6 +43,17 @@ class _Char:
 class _Table:
     box: Box
     rows: List[List[Optional[Box]]]
+    header: Optional[List[str]] = None  # the column names, when it began on an earlier page
+
+
+@dataclass
+class _Unfinished:
+    """The last table of a page, which can go on at the top of the next one."""
+
+    columns: List[float]
+    header: List[str]
+    below: set  # the lines under it
+    lines: set  # all lines of its page
 
 
 def _chars(page: Any, text_page: Any) -> List[_Char]:
@@ -151,8 +164,8 @@ def _holds(box: Box, char: _Char) -> bool:
     return box[0] <= x <= box[2] and box[1] <= y <= box[3]
 
 
-def _table_lines(table: _Table, chars: List[_Char]) -> Optional[List[str]]:
-    """The table as Markdown rows, or None when it does not hold all of its text."""
+def _cell_texts(table: _Table, chars: List[_Char]) -> Optional[List[List[str]]]:
+    """The text of each cell, or None when the cells do not hold all of the table's text."""
     cells: dict = {}
     current = None
     for char in chars:
@@ -181,7 +194,16 @@ def _table_lines(table: _Table, chars: List[_Char]) -> Optional[List[str]]:
         [" ".join(cells.get((row, column), "").split()) for column in range(len(boxes))]
         for row, boxes in enumerate(table.rows)
     ]
-    texts = [row for row in texts if any(row)]
+    return [row for row in texts if any(row)]
+
+
+def _table_lines(table: _Table, chars: List[_Char]) -> Optional[List[str]]:
+    """The table as Markdown rows, or None when it is not one."""
+    texts = _cell_texts(table, chars)
+    if texts is None:
+        return None
+    if table.header:
+        texts.insert(0, table.header)
     columns = [
         index
         for index in range(max(map(len, texts), default=0))
@@ -205,6 +227,84 @@ def _table_lines(table: _Table, chars: List[_Char]) -> Optional[List[str]]:
     ]
     lines.insert(1, "| " + " | ".join("---" for _ in columns) + " |")
     return lines
+
+
+def _columns(table: _Table) -> List[float]:
+    """Where the columns begin, and where the last one ends."""
+    widest = max(table.rows, key=lambda row: sum(box is not None for box in row))
+    return [box[0] for box in widest if box] + [table.box[2]]
+
+
+def _has_header(rows: List[List[str]]) -> bool:
+    """True when the first row names the columns that hold numbers below."""
+    named = False
+    for index, name in enumerate(rows[0]):
+        below = [row[index] for row in rows[1:] if index < len(row) and row[index]]
+        numbers = sum(any(char.isdigit() for char in cell) for cell in below)
+        if not name or numbers * 2 <= len(below):
+            continue
+        if any(char.isdigit() for char in name) and not _NAME_WITH_NUMBER.match(name):
+            return False  # a value, so this row is one of the others
+        named = named or not name[0].isdigit()
+    return named
+
+
+def _line_keys(chars: List[_Char]) -> set:
+    """The lines without their numbers: "Page 2 of 9" is the same line on every page."""
+    lines = "".join(char.text for char in chars).splitlines()
+    return {key for line in lines if (key := re.sub(r"[\W\d_]+", "", line).lower())}
+
+
+def _middle(char: _Char) -> float:
+    return (char.box[1] + char.box[3]) / 2
+
+
+def _follow_tables(
+    chars: List[_Char], tables: List[_Table], before: Optional[_Unfinished]
+) -> Optional[_Unfinished]:
+    """Give a table that began on the page before its column names.
+
+    Returns the table of this page that can go on in its turn.
+    """
+    if not tables:
+        return None
+    lines = _line_keys(chars)
+
+    def beside(below: bool, edge: float) -> set:
+        """The lines above or below the edge of a table."""
+        kept, inside = [], False
+        for char in chars:
+            if char.box is not None:
+                inside = (_middle(char) > edge) if below else (_middle(char) < edge)
+            if inside:
+                kept.append(char)
+            elif kept and kept[-1].text != "\n":
+                kept.append(_Char("\n"))
+        return _line_keys(kept)
+
+    first = min(tables, key=lambda table: table.box[1])
+    if before is not None:
+        columns = _columns(first)
+        if (
+            len(columns) == len(before.columns)
+            and all(abs(one - other) < 3 for one, other in zip(columns, before.columns))
+            # Only what is repeated on each page stands between the two parts.
+            and beside(False, first.box[1]) <= before.lines
+            and before.below <= lines
+            and (texts := _cell_texts(first, chars))
+            and texts[0] != before.header
+            and len(texts[0]) == len(before.header)
+            and not (len(texts) > 1 and _has_header(texts))
+        ):
+            first.header = before.header
+    last = max(tables, key=lambda table: table.box[3])
+    header = last.header
+    if header is None:
+        texts = _cell_texts(last, chars)
+        if not texts or len(texts) < 2 or not _has_header(texts):
+            return None
+        header = texts[0]
+    return _Unfinished(_columns(last), header, beside(True, last.box[3]), lines)
 
 
 def _page_text(chars: List[_Char], tables: List[_Table]) -> str:
@@ -253,7 +353,6 @@ def _find_tables(plumber_page: Any) -> List[_Table]:
             moved(table.bbox), [[cell and moved(cell) for cell in row.cells] for row in table.rows]
         )
         for table in plumber_page.find_tables()
-        if len(table.rows) > 1
     ]
 
 
@@ -288,6 +387,7 @@ def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
     searched = 0  # pages searched for tables since the file was opened
     document = None
     pages: List[str] = []
+    unfinished: Optional[_Unfinished] = None
     on_pages = _on_pages.get()
     try:
         with _PDFIUM_LOCK:
@@ -326,6 +426,8 @@ def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
                     plumber_page.close()
                 except Exception as error:
                     logger.warning("tables of PDF page %d skipped: %s", number + 1, error)
+            unfinished = _follow_tables(chars, tables, unfinished)
+            tables = [table for table in tables if len(table.rows) > 1 or table.header]
             pages.append(_page_text(chars, tables))
             if on_pages is not None and len(pages) % 10 == 0:
                 on_pages(len(pages), count)
