@@ -19,6 +19,7 @@ import {
   ChevronDown,
   Loader2,
   AlertTriangle,
+  Info,
   Download,
   Bot,
   Image,
@@ -234,6 +235,7 @@ function PrerequisitesStep() {
   const checks = [
     {
       label: "Docker",
+      optional: true,
       ok: hardwareInfo?.docker_available ?? false,
       detail: hardwareInfo?.docker_available
         ? t("setup.prerequisites.dockerOk")
@@ -245,6 +247,9 @@ function PrerequisitesStep() {
       detail: hardwareInfo?.ollama_installed
         ? t("setup.prerequisites.ollamaOk")
         : t("setup.prerequisites.ollamaMissing"),
+      link: hardwareInfo?.ollama_installed
+        ? undefined
+        : "https://ollama.com/download",
     },
     {
       label: t("setup.prerequisites.ollamaServer"),
@@ -267,22 +272,28 @@ function PrerequisitesStep() {
             key={check.label}
             className={cn(
               "flex items-start gap-3 rounded-xl border border-border/70 p-3",
-              !check.ok && "border-warning/40",
+              !check.ok && !check.optional && "border-warning/40",
             )}
           >
             <div
               className={cn(
                 "mt-0.5 shrink-0",
-                check.ok ? "text-success" : "text-warning",
+                check.ok
+                  ? "text-success"
+                  : check.optional
+                    ? "text-muted-foreground"
+                    : "text-warning",
               )}
             >
               {check.ok ? (
                 <Check className="size-4" />
+              ) : check.optional ? (
+                <Info className="size-4" />
               ) : (
                 <AlertTriangle className="size-4" />
               )}
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-[13px] font-medium text-foreground">
                 {check.label}
               </p>
@@ -290,6 +301,13 @@ function PrerequisitesStep() {
                 {check.detail}
               </p>
             </div>
+            {check.link && (
+              <Button asChild variant="outline" size="sm" className="shrink-0">
+                <a href={check.link} target="_blank" rel="noreferrer">
+                  {t("setup.prerequisites.getOllama")}
+                </a>
+              </Button>
+            )}
           </div>
         ))}
       </div>
