@@ -81,6 +81,19 @@ def test_what_the_model_works_out_or_corrects_stays():
     assert keep_extracted(_spec(*rows), "no extraction") == []
 
 
+def test_columns_in_another_language_and_missing_totals():
+    headers = ("Fichier", "Numéro", "Échéance", "Total TTC")
+    rows = [["one.txt", "A-10", "3 April 2025", None], ["two.txt", "B-20", "12/02/2025", None]]
+    spec = _spec(*rows, headers=headers)
+    spec["sheets"][0]["notes"] = "Converted at 1 GBP = 432 DH."
+    assert keep_extracted(spec, SOURCES) == ["Échéance of two.txt"]
+    assert _rows(spec) == [
+        ["one.txt", "A-10", "3 April 2025", "258.60 GBP"],
+        ["two.txt", "B-20", None, "5 220,00 DH"],
+    ]
+    assert "notes" not in spec["sheets"][0]
+
+
 @pytest.mark.asyncio
 async def test_the_workbook_leaves_it_empty_and_does_not_add_up_two_currencies(monkeypatch):
     async def reply(messages, **_):

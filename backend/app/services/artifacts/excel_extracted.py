@@ -53,44 +53,91 @@ def _same_row(row: List[Any], table: _Table) -> Optional[List[str]]:
     return found[0] if len(found) == 1 else None
 
 
-def _amount(text: str) -> Optional[tuple]:
-    """(number, the text with its currency) of an extracted amount."""
-    return (amount_value(text), text) if CURRENCY_RE.search(text) else None
+def _words(name: Any) -> set:
+    return set(re.findall(r"\w+", fold(str(name))))
+
+
+def _columns(headers: List[Any], pairs: List[tuple], names: List[str]) -> dict:
+    """Which column of the workbook holds which extracted field → {field: column}."""
+    columns: dict = {}
+    keys = [_key(header) for header in headers]
+    for field, name in enumerate(names):
+        if keys.count(_key(name)) == 1:
+            columns[field] = keys.index(_key(name))
+    for field, name in enumerate(names):
+        free = [at for at in range(len(headers)) if at not in columns.values()]
+        if field in columns or not free:
+            continue
+        # In another language or in other words: the column with the same values.
+        same = {
+            at: sum(_same(row[at], source[field]) for row, source in pairs if at < len(row))
+            for at in free
+        }
+        best = max(same, key=same.get)
+        if same[best] and list(same.values()).count(same[best]) == 1:
+            columns[field] = best
+            continue
+        words = _words(name)
+        close = [
+            at for at in free if (own := _words(headers[at])) and (own <= words or words <= own)
+        ]
+        if len(close) == 1:
+            columns[field] = close[0]
+    return columns
+
+
+def _number(cell: Any) -> Optional[float]:
+    if isinstance(cell, bool) or not isinstance(cell, (int, float, str)):
+        return None
+    if isinstance(cell, (int, float)):
+        return float(cell)
+    # "GBP 258.60" and "258.60 GBP"
+    bare = re.sub(
+        rf"^{CURRENCY_RE.pattern}\s*|\s*{CURRENCY_RE.pattern}$", "", cell.strip(), flags=re.I
+    )
+    return amount_value(bare)
+
+
+def _same(cell: Any, value: str) -> bool:
+    if cell in (None, "") or not value:
+        return False
+    number = _number(value)
+    return _key(cell) == _key(value) or (number is not None and _number(cell) == number)
 
 
 def keep_extracted(spec: dict, sources: str) -> List[str]:
     """Correct the rows of a workbook in place → the values that were taken out."""
     tables = _tables(sources)
-    if not tables:
-        return []
-    stated = _key(sources)
-    removed = []
-    for sheet in spec.get("sheets") or []:
+    stated = _key(sources) if tables else ""
+    removed: List[str] = []
+    for sheet in (spec.get("sheets") or []) if tables else []:
         for made in sheet.get("tables") or []:
-            headers = [_key(header) for header in made.get("headers") or []]
-            for row in made.get("rows") or []:
-                if not isinstance(row, list):
+            headers = made.get("headers") or []
+            rows = [row for row in made.get("rows") or [] if isinstance(row, list)]
+            # The last extraction counts: the model may have asked again.
+            for table in reversed(tables):
+                pairs = [(row, found) for row in rows if (found := _same_row(row, table))]
+                if not pairs:
                     continue
-                # The last extraction counts: the model may have asked again.
-                for table in reversed(tables):
-                    source = _same_row(row, table)
-                    if source is None:
+                filled = False
+                for field, at in _columns(headers, pairs, table.names).items():
+                    if field == 0:
                         continue
-                    for name, value in list(zip(table.names, source))[1:]:
-                        at = headers.index(_key(name)) if _key(name) in headers else -1
-                        if not 0 <= at < len(row) or row[at] in (None, ""):
-                            continue
-                        cell = row[at]
+                    for row, source in pairs:
+                        value, cell = source[field], row[at] if at < len(row) else None
                         if not value:
                             # A date that the model works out itself stands nowhere.
-                            if re.search(r"\d", str(cell)) and _key(cell) in stated:
-                                removed.append(f"{made['headers'][at]} of {source[0]}")
+                            if re.search(r"\d", str(cell or "")) and _key(cell) in stated:
+                                removed.append(f"{headers[at]} of {source[0]}")
                                 row[at] = None
-                        elif (amount := _amount(value)) and amount[0] is not None:
-                            if isinstance(cell, bool) or not isinstance(cell, (int, float, str)):
-                                continue
-                            number = amount_value(cell) if isinstance(cell, str) else float(cell)
-                            if number == amount[0]:
-                                row[at] = amount[1]
-                    break
+                        elif cell in (None, ""):
+                            row.extend([None] * (at + 1 - len(row)))
+                            row[at] = value
+                            filled = True
+                        elif CURRENCY_RE.search(value) and _same(cell, value):
+                            row[at] = value
+                if filled:
+                    # Written about the values that were missing.
+                    sheet.pop("notes", None)
+                break
     return removed
