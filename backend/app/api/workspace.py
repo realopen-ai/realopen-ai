@@ -481,9 +481,10 @@ async def list_generated_files(
         # Try to get file size
         file_size = None
         if report_id:
-            for ext in ("pdf", "docx", "pptx", "xlsx"):
+            # A preview leaves a PDF copy next to the file, so its own format first.
+            for ext in (ftype, "docx", "pptx", "xlsx", "pdf"):
                 p = reports_dir / f"{report_id}.{ext}"
-                if p.exists():
+                if p.is_file():
                     file_size = p.stat().st_size
                     break
 

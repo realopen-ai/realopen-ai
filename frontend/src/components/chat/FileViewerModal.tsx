@@ -451,33 +451,38 @@ export function FileViewerModal({
         {/* Slide image + controls */}
         {!error && currentSlide && (
           <>
-            {/* Previous button */}
-            <button
-              onClick={prev}
-              disabled={atFirst}
-              aria-label={t("viewer.previous")}
-              className={`absolute start-2 sm:start-3 z-20 w-10 h-10 rounded-full flex items-center justify-center bg-card border border-border/60 text-muted-foreground shadow-lg outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 ${
-                atFirst
-                  ? "opacity-30 cursor-not-allowed"
-                  : "hover:bg-surface-hover hover:text-foreground"
-              }`}
-            >
-              <ChevronLeft className="w-5 h-5 rtl:rotate-180" />
-            </button>
+            {/* A file of one page has nothing to turn to. */}
+            {count > 1 && (
+              <>
+                {/* Previous button */}
+                <button
+                  onClick={prev}
+                  disabled={atFirst}
+                  aria-label={t("viewer.previous")}
+                  className={`absolute start-2 sm:start-3 z-20 w-10 h-10 rounded-full flex items-center justify-center bg-card border border-border/60 text-muted-foreground shadow-lg outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 ${
+                    atFirst
+                      ? "opacity-30 cursor-not-allowed"
+                      : "hover:bg-surface-hover hover:text-foreground"
+                  }`}
+                >
+                  <ChevronLeft className="w-5 h-5 rtl:rotate-180" />
+                </button>
 
-            {/* Next button */}
-            <button
-              onClick={next}
-              disabled={atLast}
-              aria-label={t("viewer.next")}
-              className={`absolute end-2 sm:end-3 z-20 w-10 h-10 rounded-full flex items-center justify-center bg-card border border-border/60 text-muted-foreground shadow-lg outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 ${
-                atLast
-                  ? "opacity-30 cursor-not-allowed"
-                  : "hover:bg-surface-hover hover:text-foreground"
-              }`}
-            >
-              <ChevronRight className="w-5 h-5 rtl:rotate-180" />
-            </button>
+                {/* Next button */}
+                <button
+                  onClick={next}
+                  disabled={atLast}
+                  aria-label={t("viewer.next")}
+                  className={`absolute end-2 sm:end-3 z-20 w-10 h-10 rounded-full flex items-center justify-center bg-card border border-border/60 text-muted-foreground shadow-lg outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 ${
+                    atLast
+                      ? "opacity-30 cursor-not-allowed"
+                      : "hover:bg-surface-hover hover:text-foreground"
+                  }`}
+                >
+                  <ChevronRight className="w-5 h-5 rtl:rotate-180" />
+                </button>
+              </>
+            )}
 
             {/* Per-slide loading spinner (while image decodes) */}
             {!slideLoaded && (
@@ -497,7 +502,7 @@ export function FileViewerModal({
                 // Image missing — offer a retry (re-fetches the manifest).
                 setError(t("viewer.incomplete", { page: pageLabel(current) }));
               }}
-              className={`max-w-full max-h-full object-contain select-none transition-opacity duration-150 px-12 sm:px-14 ${
+              className={`max-w-full max-h-full object-contain select-none transition-opacity duration-150 ${count > 1 ? "px-12 sm:px-14" : ""} ${
                 slideLoaded ? "opacity-100" : "opacity-0"
               }`}
             />
@@ -523,7 +528,13 @@ export function FileViewerModal({
             style={{ scrollbarWidth: "thin" }}
           >
             {currentNotes ? (
-              currentNotes
+              // Each line reads in its own direction, like its language.
+              <div
+                dir="auto"
+                className="align-interface [unicode-bidi:plaintext]"
+              >
+                {currentNotes}
+              </div>
             ) : (
               <span className="italic text-muted-foreground">
                 {t("viewer.noNotes")}
@@ -563,7 +574,7 @@ export function FileViewerModal({
                   alt=""
                   loading="lazy"
                   draggable={false}
-                  className="w-full h-full object-cover"
+                  className="h-full w-full object-cover object-top"
                 />
                 {(s.notes ?? "").trim().length > 0 && (
                   <span
