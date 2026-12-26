@@ -330,7 +330,9 @@ export function StudySession({
           {!revealed ? (
             <Button className="w-full" onClick={() => setRevealed(true)}>
               {t("learn.reveal")}{" "}
-              <span className="text-xs opacity-60">{t("learn.space")}</span>
+              <span className="text-xs opacity-60 pointer-coarse:hidden">
+                {t("learn.space")}
+              </span>
             </Button>
           ) : (
             <div className="grid grid-cols-4 gap-2">

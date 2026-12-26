@@ -558,6 +558,10 @@ body,
 .prose {
   color: var(--color-foreground);
 }
+/* Each paragraph follows its own language: Arabic below English starts on the right. */
+.prose :where(p, h1, h2, h3, h4, td, th) {
+  unicode-bidi: plaintext;
+}
 .prose p {
   margin: 0.6em 0;
   line-height: 1.75;

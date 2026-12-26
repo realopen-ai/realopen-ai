@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -123,8 +123,22 @@ export function PageTabs<T extends string>({
   label: string;
   className?: string;
 }) {
+  const bar = useRef<HTMLElement>(null);
+  // On phones the chosen tab can lie outside of the bar. scrollIntoView would
+  // move the page as well.
+  useEffect(() => {
+    const nav = bar.current;
+    const current = nav?.querySelector("[aria-current]");
+    if (!nav || !current) return;
+    const outer = nav.getBoundingClientRect();
+    const inner = current.getBoundingClientRect();
+    if (inner.left < outer.left || inner.right > outer.right)
+      nav.scrollLeft +=
+        inner.left - outer.left - (outer.width - inner.width) / 2;
+  }, [active]);
   return (
     <nav
+      ref={bar}
       aria-label={label}
       className={cn(
         "scrollbar-none flex items-center gap-1 overflow-x-auto border-b border-border",
