@@ -58,4 +58,4 @@ EXPOSE 8000
 #
 # --timeout-graceful-shutdown 3: Docker kills the app after 10 s. An open tab
 # must not use them up, or the answers being written would not be saved.
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1 --loop uvloop --http httptools --ws-ping-interval 3600 --ws-ping-timeout 3600 --timeout-graceful-shutdown 3"]
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1 --loop uvloop --http httptools --ws-ping-interval 3600 --ws-ping-timeout 3600 --timeout-graceful-shutdown 3"]
