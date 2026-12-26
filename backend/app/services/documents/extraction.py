@@ -16,7 +16,6 @@ from app.services.documents.page_pictures import cut_pictures
 from app.services.retrieval.rag import ExtractedImage, extract_content_async
 from app.services.artifacts.excel_recalc import with_results
 from app.services.artifacts.sources import sections_for
-import fitz
 from PIL import Image
 
 logger = logging.getLogger(__name__)
@@ -41,6 +40,8 @@ def _letters(text: str) -> str:
 
 def _is_picture(page) -> bool:
     """True when images cover most of the page, as in a scan."""
+    import fitz
+
     covered = sum(abs(fitz.Rect(image["bbox"]) & page.rect) for image in page.get_image_info())
     return covered >= abs(page.rect) / 2
 
@@ -69,6 +70,8 @@ def _pixels(data: bytes) -> int:
 
 def _scanned_picture(pdf, page) -> bytes | None:
     """The scan as it is stored, when it shows the whole page and is upright."""
+    import fitz
+
     shown = [
         image
         for image in shown_pictures(page, page.get_images(full=True))
@@ -146,6 +149,7 @@ async def extract(
     pictures: set[int] = set()
     scans: set[int] = set()
     if filename.lower().endswith(".pdf"):
+        import fitz  # with the first PDF, to start with less memory
 
         def check_pages():
             with fitz.open(stream=buf, filetype="pdf") as pdf:

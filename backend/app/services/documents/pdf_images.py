@@ -1,12 +1,16 @@
 """Pictures of a PDF that are worth describing, whatever their color format."""
 
+from __future__ import annotations
+
 import hashlib
 import io
 import logging
-from typing import Iterator, NamedTuple
+from typing import TYPE_CHECKING, Iterator, NamedTuple
 
-import fitz
 from PIL import Image
+
+if TYPE_CHECKING:
+    import fitz  # with the first PDF, to start with less memory
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +28,8 @@ _PAGES_AT_ONCE = 25
 
 def each_page(buf: bytes) -> Iterator[fitz.Page]:
     """The pages of a PDF, without holding a whole scanned book in memory."""
+    import fitz
+
     start, count = 0, 1
     while start < count:
         with fitz.open(stream=buf, filetype="pdf") as document:
@@ -69,6 +75,8 @@ class Picture(NamedTuple):
 
 def _read(document: fitz.Document, xref: int, mask: int) -> tuple[bytes, str]:
     """The picture as JPEG or PNG, with see-through parts on white."""
+    import fitz
+
     if not mask:
         stored = document.extract_image(xref)
         if stored.get("ext") == "jpeg" and stored.get("colorspace") in (1, 3):
@@ -92,6 +100,8 @@ def _read(document: fitz.Document, xref: int, mask: int) -> tuple[bytes, str]:
 
 def pdf_pictures(buf: bytes) -> Iterator[Picture]:
     """Each picture once, on the first page that shows it."""
+    import fitz
+
     seen_xrefs: set[int] = set()
     seen: set[str] = set()
     pictures = full_pages = 0

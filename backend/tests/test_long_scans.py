@@ -362,3 +362,11 @@ async def test_old_picture_descriptions_stay_until_there_are_new_ones(
     assert len(list(tmp_path.glob("image_*"))) == 2
     assert sorted(path.name for path in tmp_path.glob("image_*")) != files
     assert (tmp_path / "a.pdf").exists()
+
+
+@pytest.mark.asyncio
+async def test_a_damaged_pdf_is_called_damaged():
+    from app.services.documents.file_check import DAMAGED, UnreadableFile
+
+    with pytest.raises(UnreadableFile, match=DAMAGED):
+        await extraction.extract(b"not a pdf at all", "book.pdf")
