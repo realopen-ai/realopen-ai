@@ -34,6 +34,7 @@ def discovery(tmp_path, monkeypatch):
         lambda path: original(path) if path.is_relative_to(tmp_path) else False,
     )
     lo._probe_soffice_version.cache_clear()
+    monkeypatch.setattr(lo, "_answered", set())
     yield tmp_path
     lo._probe_soffice_version.cache_clear()
 
@@ -134,3 +135,20 @@ def test_linux_uses_system_wrapper_without_adopting_macos_bundle(discovery, monk
     assert lo._find_soffice() == str(linux)
     linux.unlink()
     assert lo._find_soffice() is None
+
+
+def test_a_busy_computer_does_not_make_it_seem_missing(discovery, monkeypatch):
+    path = launcher(managed(discovery))
+    now = [1]
+    monkeypatch.setattr(lo.time, "monotonic", lambda: now[0])
+    assert lo._usable_soffice(path)
+
+    def slow(*args, **kwargs):
+        raise subprocess.TimeoutExpired("soffice", 5)
+
+    monkeypatch.setattr(lo.subprocess, "run", slow)
+    now[0] = 100
+    assert lo._usable_soffice(path)
+    # A changed file is checked again.
+    os.replace(launcher(path.with_name("other")), path)
+    assert not lo._usable_soffice(path)
