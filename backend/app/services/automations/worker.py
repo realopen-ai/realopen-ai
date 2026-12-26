@@ -24,6 +24,7 @@ from app.services.chat.conversations import add_message, create_conversation
 from app.services.chat.blocks import BlockBuilder
 from app.services.chat.streams import get_stream, start_stream
 from app.services.inference import model_prefs
+from app.services.interface_settings import interface_language
 
 logger = logging.getLogger(__name__)
 EXECUTION_LOCK = text("SELECT pg_try_advisory_xact_lock(hashtext('realopen:automation-worker'))")
@@ -97,7 +98,7 @@ async def generate(run, model, conversation_id, builder):
         raise RuntimeError("The automation agent returned an empty response.")
 
 
-async def finish(run_id, builder, error, *, findings=None):
+async def finish(run_id, builder, error, *, findings=None, left_out=()):
     builder.finish_open_thinking()
     rendered = None
     has_new_findings = False
@@ -113,7 +114,7 @@ async def finish(run_id, builder, error, *, findings=None):
                         new = await remember_findings(db, stored.automation_id, findings, utc_now())
                         stored.new_findings_count = len(new)
                         has_new_findings = bool(new)
-                        rendered = render_new_findings(new)
+                        rendered = render_new_findings(new, left_out, await interface_language(db))
                     builder.replace_text(rendered or "")
                 assistant.content = builder.get_text_content()
                 assistant.blocks = builder.to_db_blocks()
@@ -142,7 +143,7 @@ def stream_event(event, **payload):
 async def result_events(run, model, conversation_id, builder):
     started = time.monotonic()
     error = None
-    findings = None
+    findings, left_out = None, []
     if run.notify_new_findings:
         yield stream_event("automation_monitoring")
     try:
@@ -155,7 +156,7 @@ async def result_events(run, model, conversation_id, builder):
                     break
                 yield chunk
         if run.notify_new_findings:
-            findings = verify_findings(builder)
+            findings, left_out = verify_findings(builder)
     except asyncio.CancelledError:
         stream = get_stream(str(conversation_id))
         if not stream or not stream.cancel_requested:
@@ -181,7 +182,7 @@ async def result_events(run, model, conversation_id, builder):
     if error_text:
         builder.on_error(error_text)
     builder.generation_duration = round(time.monotonic() - started, 3)
-    rendered = await finish(run.id, builder, error, findings=findings)
+    rendered = await finish(run.id, builder, error, findings=findings, left_out=left_out)
     if rendered:
         yield stream_event("message", message={"role": "assistant", "content": rendered})
     if error == "stopped":
