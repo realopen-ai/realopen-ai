@@ -96,6 +96,10 @@ jobs:
           test -w data/sandboxes
       - name: Create, use and delete a coding sandbox
         run: python3 scripts/test-linux-sandbox.py
+      - name: Open to the network and close again
+        run: bash scripts/test-linux-network.sh
+      - name: Back up and restore
+        run: bash scripts/test-linux-backup.sh
       - name: Show logs
         if: failure()
         run: |
