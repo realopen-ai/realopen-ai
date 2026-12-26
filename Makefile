@@ -82,6 +82,7 @@ network-off:
 # ── Stop all services ──
 .PHONY: down
 down:
+	@bash scripts/startup.sh stop
 	@$(COMPOSE_DEV) --profile search down 2>/dev/null || $(COMPOSE) --profile search down
 
 # ── Stop monitoring stack only ──
