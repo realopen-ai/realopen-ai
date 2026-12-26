@@ -318,8 +318,11 @@ export function NotebookWorkspace({ id }: { id: string }) {
           </Link>
         </Button>
         <BookOpen className="size-4 shrink-0 text-muted-foreground" />
-        <h1 className="min-w-0 flex-1 truncate text-start text-[15px] font-medium">
-          <bdi>{notebook.title}</bdi>
+        <h1
+          dir="auto"
+          className="align-interface min-w-0 flex-1 truncate text-[15px] font-medium"
+        >
+          {notebook.title}
         </h1>
         <Button
           variant="ghost"
@@ -440,9 +443,10 @@ export function NotebookWorkspace({ id }: { id: string }) {
                 <button
                   onClick={() => setSourcePreview(source)}
                   title={source.title}
-                  className="block w-full truncate rounded text-start text-[13px] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                  dir="auto"
+                  className="align-interface block w-full truncate rounded text-[13px] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                 >
-                  <bdi>{source.title}</bdi>
+                  {source.title}
                 </button>
                 {source.status && source.status !== "ready" && (
                   <p className="text-xs text-muted-foreground mt-1">
@@ -535,7 +539,8 @@ export function NotebookWorkspace({ id }: { id: string }) {
                   <Layers className="size-4 shrink-0 text-muted-foreground" />
                 )}
                 <button
-                  className="min-w-0 flex-1 truncate rounded text-start text-[13px] font-medium hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                  dir="auto"
+                  className="align-interface min-w-0 flex-1 truncate rounded text-[13px] font-medium hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                   onClick={async () => {
                     if (material.kind === "quiz") {
                       setQuiz(material.target_id);
@@ -562,7 +567,7 @@ export function NotebookWorkspace({ id }: { id: string }) {
                     }
                   }}
                 >
-                  <bdi>{material.title}</bdi>
+                  {material.title}
                 </button>
                 <Button
                   variant="ghost"

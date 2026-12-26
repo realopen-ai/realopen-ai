@@ -245,7 +245,10 @@ export function StudySession({
         </header>
         <div className="flex items-center justify-between mb-4 gap-2">
           <div className="min-w-0">
-            <h2 dir="auto" className="truncate text-lg font-semibold">
+            <h2
+              dir="auto"
+              className="align-interface truncate text-lg font-semibold"
+            >
               {daily ? card.deck_title : deck.title}
             </h2>
             <p className="text-xs text-muted-foreground">

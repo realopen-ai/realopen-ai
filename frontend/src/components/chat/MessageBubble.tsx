@@ -1597,7 +1597,10 @@ function CoderToolResultDetail({
                   ? translate(FACT_TEXTS[fact.label])
                   : fact.label}
               </dt>
-              <dd className="truncate text-[11.5px] text-foreground/85">
+              <dd
+                dir="auto"
+                className="align-interface truncate text-[11.5px] text-foreground/85"
+              >
                 {VALUE_TEXTS[`${fact.label} ${fact.value}`]
                   ? translate(VALUE_TEXTS[`${fact.label} ${fact.value}`])
                   : fact.value}

@@ -93,7 +93,10 @@ function ResultRow({
           </p>
         </div>
         {/* Clamped excerpt */}
-        <p className="mt-1.5 line-clamp-3 wrap-break-word text-[13px] leading-relaxed text-muted-foreground">
+        <p
+          dir="auto"
+          className="align-interface mt-1.5 line-clamp-3 wrap-break-word text-[13px] leading-relaxed text-muted-foreground"
+        >
           <HighlightedExcerpt text={result.content_snippet} query={query} />
         </p>
         {/* Open conversation */}

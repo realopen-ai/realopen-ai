@@ -60,7 +60,7 @@ export function LensSearchDetail({ call }: { call: ToolCallResult }) {
               {image.excerpt && (
                 <span
                   dir="auto"
-                  className="mt-1 line-clamp-2 break-words text-xs text-muted-foreground"
+                  className="align-interface mt-1 line-clamp-2 break-words text-xs text-muted-foreground"
                 >
                   {image.excerpt}
                 </span>

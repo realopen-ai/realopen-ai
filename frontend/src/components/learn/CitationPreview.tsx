@@ -118,7 +118,10 @@ export function CitationPreview({
       ) : (
         <>
           <header className="flex gap-3 items-center p-4 border-b border-border">
-            <h2 dir="auto" className="min-w-0 flex-1 truncate font-medium">
+            <h2
+              dir="auto"
+              className="align-interface min-w-0 flex-1 truncate font-medium"
+            >
               {title || t("learn.viewSource")}
             </h2>
             <Button

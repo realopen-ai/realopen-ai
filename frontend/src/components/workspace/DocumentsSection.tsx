@@ -471,8 +471,12 @@ function UploadDialog({
             {files.length > 0 && (
               <ul className="max-h-24 min-w-0 flex-1 overflow-y-auto text-xs text-muted-foreground">
                 {files.map((file, i) => (
-                  <li key={`${file.name}-${i}`} className="truncate">
-                    <bdi>{file.name}</bdi>
+                  <li
+                    key={`${file.name}-${i}`}
+                    dir="auto"
+                    className="align-interface truncate"
+                  >
+                    {file.name}
                   </li>
                 ))}
               </ul>
@@ -549,7 +553,7 @@ function UploadDialog({
         {/* Progress bar */}
         {progress && isUploading && (
           <div className="rounded-lg bg-secondary px-3.5 py-3">
-            <bdi className="mb-1 block truncate text-xs text-muted-foreground">
+            <bdi className="align-interface mb-1 block truncate text-xs text-muted-foreground">
               {current}
             </bdi>
             <div className="mb-1.5 flex items-center justify-between">

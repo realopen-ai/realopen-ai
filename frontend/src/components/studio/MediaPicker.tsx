@@ -361,7 +361,10 @@ export function RecentPrompts({
                 src={item.thumbnail}
                 className="size-10 shrink-0 rounded-md"
               />
-              <span dir={textDirection(item.label)} className="line-clamp-2">
+              <span
+                dir={textDirection(item.label)}
+                className="align-interface line-clamp-2"
+              >
                 {item.label}
               </span>
             </button>

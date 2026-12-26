@@ -1114,8 +1114,13 @@ export function InputArea({
                                 {name}
                               </span>
                             </div>
-                            <div className="text-[11px] text-muted-foreground truncate ps-4.5">
-                              {m.id} · {m.size}
+                            <div className="text-[11px] text-muted-foreground ps-4.5">
+                              <span
+                                dir="auto"
+                                className="align-interface block truncate"
+                              >
+                                {m.id} · {m.size}
+                              </span>
                             </div>
                           </button>
                         );

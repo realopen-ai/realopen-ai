@@ -159,10 +159,12 @@ export function LearnCard({
     >
       <div className="flex items-center gap-2.5">
         <Icon className="size-4 shrink-0 text-muted-foreground" />
-        <h3 className="min-w-0 flex-1 truncate text-[13.5px] font-medium">
+        <h3
+          dir="auto"
+          className="align-interface min-w-0 flex-1 truncate text-[13.5px] font-medium"
+        >
           <Link
             to={to}
-            dir="auto"
             className="outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-ring/60"
           >
             {title}
@@ -173,7 +175,7 @@ export function LearnCard({
       {description && (
         <p
           dir="auto"
-          className="mt-2 line-clamp-2 text-[13px] leading-relaxed text-muted-foreground"
+          className="align-interface mt-2 line-clamp-2 text-[13px] leading-relaxed text-muted-foreground"
         >
           {description}
         </p>
