@@ -157,3 +157,37 @@ def test_only_the_program_is_taken_from_the_download(tmp_path):
     searxng.extract(archive, tmp_path / "out")
     found = {p.relative_to(tmp_path / "out").as_posix() for p in (tmp_path / "out").rglob("*.*")}
     assert found == {"requirements.txt", "searx/webapp.py"}
+
+
+def test_a_backup_is_saved_once_before_an_update(bundle, tmp_path, monkeypatch):
+    import backup
+
+    saved = []
+
+    def save(app, folder, name):
+        saved.append(name)
+        (folder / f"{name}.tar.gz").touch()
+
+    monkeypatch.setattr(backup, "_save", save)
+    monkeypatch.setattr(backup, "NativeApp", lambda root: None)
+    cfg = make(bundle, tmp_path)
+    backups = tmp_path / "home/backups"
+
+    def start(version):
+        monkeypatch.setattr(cli, "app_version", lambda cfg: version)
+        cli.save_before_update(cfg)
+
+    start("1.0.0")  # the first start ever
+    config.atomic_json(cfg.runtime / "version.json", {"version": "1.0.0"})
+    start("1.0.0")
+    assert saved == []
+    start("1.1.0")
+    start("1.1.0")  # the first try did not reach the end
+    assert saved == ["before-update-1.0.0"]
+    (backups / "realopen-2026.tar.gz").touch()  # the person's own
+    config.atomic_json(cfg.runtime / "version.json", {"version": "1.1.0"})
+    start("1.2.0")
+    assert {path.name for path in backups.iterdir()} == {
+        "before-update-1.1.0.tar.gz",
+        "realopen-2026.tar.gz",
+    }

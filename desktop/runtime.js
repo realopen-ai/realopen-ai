@@ -15,6 +15,7 @@ const WINDOWS = process.platform === "win32";
 
 // What the starter prints, and the step that begins with it.
 const STEPS = [
+  [/^\[run\] Saving a backup before the update/, "saving"],
   [/^\[start\] postgres\b/, "database"],
   [/^\[start\] (ollama|host-runtime)\b/, "models"],
   [/^\[start\] backend\b/, "app"],

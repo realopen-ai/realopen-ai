@@ -45,9 +45,15 @@ function build() {
     filter: (file) =>
       !["node_modules", "dist"].includes(path.relative(SOURCE, file)),
   });
-  fs.symlinkSync(
+  // Not a link: only files of the package itself get into the app.
+  fs.cpSync(
     path.join(SOURCE, "node_modules"),
     path.join(desktop, "node_modules"),
+    {
+      recursive: true,
+      verbatimSymlinks: true,
+      mode: fs.constants.COPYFILE_FICLONE,
+    },
   );
   fs.writeFileSync(at("starter.js"), STARTER);
   fs.mkdirSync(at("scripts"));
