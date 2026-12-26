@@ -222,6 +222,7 @@ Model roles include `default` (general chat), `default_coder`, `default_utility`
 | `make pull-models` / `make pull-module-models` | Download profile / optional module models |
 | `make voice-install` / `make sandbox-build` | Install speech runtime/models / build sandbox image |
 | `make shell-backend` / `make shell-db` | Open backend / database shells |
+| `make backup` / `make restore FILE=…` | Save or bring back chats, documents and settings |
 | `make migrate` / `make migration` | Apply / create Alembic migrations |
 | `make monitor` / `make monitor-down` | Start / stop optional monitoring |
 | `make validate-profiles` / `make validate-modules` | Validate model configuration |
@@ -230,7 +231,7 @@ Model roles include `default` (general chat), `default_coder`, `default_utility`
 | `make benchmark` | Benchmark the agent against a local model |
 | `make coverage` | Backend coverage report with an 80% minimum |
 
-**Destructive:** `make clean` removes Compose containers, Compose-managed volumes, and locally built images. Files under `data/` are kept, but back up important data first. `make tunnel` enables optional Ngrok access and requires separate configuration; do not expose the app casually.
+**Destructive:** `make clean` removes Compose containers, Compose-managed volumes, and locally built images. Files under `data/` are kept, but run `make backup` first. `make tunnel` enables optional Ngrok access and requires separate configuration; do not expose the app casually.
 
 ## Development and tests
 
@@ -305,6 +306,20 @@ realopen-ai/
 ## Persistence and safety
 
 The host `data/` directory holds PostgreSQL data, uploads, module state, caches, and shared runtime resources such as Hugging Face downloads, custom voices, and skills. Coding workspaces live under `data/sandboxes/`; workspaces that have not been migrated remain in their Docker volumes.
+
+### Backups
+
+```sh
+make backup                                       # writes backups/realopen-<date>.tar.gz
+make restore FILE=backups/realopen-<date>.tar.gz  # replaces what is there now
+```
+
+One file holds your chats, projects, memories, study material, settings, documents, created files, custom voices, skills and coding projects. A backup can be made while the app runs, and can be restored on another computer or in the other version (Docker or native). Copy it to another disk.
+
+- **Left out:** API keys saved in the app, `.env`, downloaded models, caches, logs, and what the browser remembers, such as theme and language. Files in coding projects are saved as they are, including any keys written in them.
+- **Private:** the file is not encrypted.
+- **Restoring** first saves what is there now as `backups/before-restore-<date>.tar.gz`. If anything fails, your current data stays. On a new computer, start the app once before restoring; add your API keys and download models again afterwards.
+- With both versions on one computer, start the one you mean, or run `python3 scripts/backup.py create --native` (or `--docker`).
 
 The host runtime binds to loopback and has Docker-management capabilities. Keep it private. Sandbox containers are a separation boundary, not a guarantee that arbitrary code is safe. Review imported skills/scripts and generated code before running them.
 

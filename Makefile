@@ -132,6 +132,15 @@ shell-backend:
 shell-db:
 	@docker exec -it realopen-postgres psql -U realopen -d realopen
 
+# ── Save chats, documents and settings in backups/, or bring them back ──
+.PHONY: backup restore
+backup:
+	@python3 scripts/backup.py create
+
+restore:
+	@test -n "$(FILE)" || { echo "Usage: make restore FILE=backups/realopen-….tar.gz"; exit 1; }
+	@python3 scripts/backup.py restore "$(FILE)"
+
 # ── Run Alembic migration ──
 .PHONY: migrate
 migrate:
