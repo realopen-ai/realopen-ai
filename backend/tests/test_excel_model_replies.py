@@ -60,8 +60,8 @@ def test_sheet_written_inside_another_sheet():
         (["Total", "=SUM(C2:C6)", "=SUM(D2:D6)"], ["Total", None, "=SUM(C2:C5)", "=SUM(D2:D5)"]),
         # Two totals of one column: the first is kept.
         (["Total", "=SUM(D2:D5)", "=AVERAGE(D2:D5)", None], ["Total", None, None, "=SUM(D2:D5)"]),
-        # A sum of text shows 0; a count is fine.
-        (["Total", "=SUM(B2:B5)", None, None], ["Total", None, None, None]),
+        # A sum of text shows 0, and the row is empty without it; a count is fine.
+        (["Total", "=SUM(B2:B5)", None, None], None),
         (["Total", "=COUNTA(B2:B5)", None, None], ["Total", "=COUNTA(B2:B5)", None, None]),
         # Correct totals and other formulas stay where they are.
         (["Total", None, "=SUM(C2:C5)", "=C6*2"], ["Total", None, "=SUM(C2:C5)", "=C6*2"]),
@@ -72,7 +72,7 @@ def test_totals_stand_under_their_column(total, expected):
     table = {"headers": ["Item", "Type", "Q1", "Q2"], "rows": rows, "total_row": total}
     # The shortcut for empty cells is not under test here.
     spec = {"sheets": [{"name": "S", "tables": [table]}]}
-    assert excel_gen._normalize_spec(spec)["sheets"][0]["tables"][0]["total_row"] == expected
+    assert excel_gen._normalize_spec(spec)["sheets"][0]["tables"][0].get("total_row") == expected
 
 
 def test_a_list_of_items_is_never_copied_down():
