@@ -770,3 +770,30 @@ async def test_real_app_cors_headers_on_simple_request(main):
         resp = await client.get("/api/health", headers={"Origin": origin})
     assert resp.status_code == 200
     assert resp.headers.get("access-control-allow-origin") == origin
+
+
+@pytest.mark.asyncio
+async def test_migrations_run_to_the_end_before_the_tables_are_used(
+    main, monkeypatch, mocked_lifespan_deps
+):
+    """Alembic starts its own event loop, which fails inside the one of the app."""
+    monkeypatch.setattr(main, "_detect_setup_mode", lambda: False)
+    order = []
+
+    async def migrate():
+        await asyncio.sleep(0.01)
+        order.append("migrated")
+
+    mocked_lifespan_deps.upgrade.side_effect = lambda *_: asyncio.run(migrate())
+
+    async def recover():
+        order.append("tasks recovered")
+
+    monkeypatch.setattr(main, "recover_interrupted_tasks", recover)
+
+    async with main.lifespan(main.app):
+        pass
+
+    assert order == ["migrated", "tasks recovered"]
+    cfg = mocked_lifespan_deps.upgrade.call_args.args[0]
+    assert cfg.attributes["keep_logging"] is True
