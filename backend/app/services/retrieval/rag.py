@@ -1045,10 +1045,14 @@ CONTENTS_WEIGHT = 0.5
 # Searchable, while the pages of a scan are read again or its pictures described.
 IMPROVING = "improving_text"
 # Raise it when documents are read so much better that it is worth indexing the
-# older ones again. 2: pictures, headings, and the tables of scans.
-READING_VERSION = 2
-# Other files (plain text, sheets) are read as before.
-_READ_BETTER = {"pdf", "md", "markdown", *READ_AS, "docx", "pptx"} - {"xls", "xlsm", "ods"}
+# older ones again. 2: pictures, headings, and the tables of scans. 3: results of
+# formulas that a workbook was saved without.
+READING_VERSION = 3
+# The version that last read a kind of file better; plain text is read as before.
+_READ_BETTER = {
+    **dict.fromkeys({"pdf", "md", "markdown", *READ_AS, "docx", "pptx"} - {"xls", "ods"}, 2),
+    **dict.fromkeys(("xlsx", "xlsm"), 3),
+}
 
 
 INTERRUPTED = "Processing was interrupted. Re-index this document to finish."
@@ -1114,8 +1118,7 @@ def is_outdated(doc: Document) -> bool:
     return (
         doc.digestion_status == "ready"
         and not doc.digestion_error
-        and (doc.reading_version or 1) < READING_VERSION
-        and get_file_extension(doc.filename) in _READ_BETTER
+        and (doc.reading_version or 1) < _READ_BETTER.get(get_file_extension(doc.filename), 0)
     )
 
 
