@@ -7,6 +7,8 @@ without calling the tool that writes it.
 import re
 from typing import Collection, Optional
 
+from app.services.artifacts.excel_translate import request_language
+
 _KINDS = {
     "use_excel_gen": r"excel|xlsx|spreadsheet|workbook|classeur|tableur|[إا]كسل",
     "use_pptx_gen": r"pptx|power ?point|بوربوينت",
@@ -53,3 +55,11 @@ def claimed_file_tool(
             ):
                 return tool
     return None
+
+
+def not_made_notice(request: str) -> str:
+    """What the user reads when the model claims the file a second time."""
+    return {
+        "fr": "**Aucun fichier n'a été créé.** Redemandez-le pour réessayer.",
+        "ar": "**لم يتم إنشاء أي ملف.** اطلبه مرة أخرى لإعادة المحاولة.",
+    }.get(request_language(request), "**No file was made.** Ask for it again to retry.")

@@ -63,6 +63,8 @@ async def test_the_model_is_told_once_to_make_the_file(agent, monkeypatch, made)
     )
     events = await run([{"role": "user", "content": ASKED}])
     assert "does not exist" in str(captured[1]["messages"])
+    assert CLAIM not in str(captured[1]["messages"])
     assert len(captured) == (3 if made else 2)
+    assert ("No file was made" in str(events)) is not made
     assert [item["input"] for item in agent.executed] == (["totals"] if made else [])
     assert events[-1]["event"] == "done"
