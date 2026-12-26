@@ -786,7 +786,7 @@ export function DocumentDetailModal({
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
                 )}
               </div>
-              <div className="mt-2 flex gap-1.5">
+              <div className="mt-2 flex items-center gap-1.5">
                 <input
                   value={newCollection}
                   onChange={(e) => setNewCollection(e.target.value)}
