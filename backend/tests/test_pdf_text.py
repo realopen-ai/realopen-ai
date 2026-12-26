@@ -10,6 +10,7 @@ from app.services.documents import pdf_text
 from app.services.documents.pdf_text import (
     _Char,
     _order_arabic,
+    _order_cell_line,
     pdf_pages,
 )
 from app.services.retrieval.rag import extract_content
@@ -237,14 +238,16 @@ def test_a_long_file_is_opened_again_without_losing_a_page(monkeypatch):
     """Both readers keep all they have read, gigabytes for a scanned book."""
     import pdfplumber
 
-
     with pymupdf.open() as pdf:
         for number in range(7):
             page = pdf.new_page()
             for row in range(3):
                 for column in range(2):
                     cell = pymupdf.Rect(0, 0, 100, 30) + (
-                        50 + 100 * column, 50 + 30 * row, 50 + 100 * column, 50 + 30 * row
+                        50 + 100 * column,
+                        50 + 30 * row,
+                        50 + 100 * column,
+                        50 + 30 * row,
                     )
                     page.draw_rect(cell)
                     page.insert_text(cell.tl + (5, 20), f"p{number}r{row}c{column}")
@@ -258,3 +261,52 @@ def test_a_long_file_is_opened_again_without_losing_a_page(monkeypatch):
     monkeypatch.setattr(pdf_text, "_PAGES_AT_ONCE", 3)
     assert pdf_text.pdf_pages(data) == whole
     assert len(opened) == 3
+
+
+def _placed(shown: str, order: list[int]) -> list[_Char]:
+    """Letters as they stand from left to right, given in the order PDFium found them."""
+    chars = [_Char(text, (10.0 * at, 0, 10.0 * at + 9, 10)) for at, text in enumerate(shown)]
+    return [chars[index] for index in order]
+
+
+def _read(chars: list[_Char]) -> str:
+    return "".join(char.text for char in _order_cell_line(chars)).strip()
+
+
+def test_cells_of_a_line_read_in_the_wrong_direction():
+    # French, found from right to left word by word.
+    shown = "Facture n°:"
+    assert _read(_placed(shown, [10, 9, 8, 7, 0, 1, 2, 3, 4, 5, 6])) == "Facture n°:"
+    assert _read(_placed("Nom/Ville:", [9, 4, 5, 6, 7, 8, 3, 0, 1, 2])) == "Nom/Ville:"
+    # Arabic, found from left to right word by word. It stands reversed on the page.
+    word = "رقم الفاتورة:"
+    shown = word[::-1]
+    letters = list(range(len(shown)))
+    found = [0, *letters[8:0:-1], 9, *letters[:9:-1]]
+    assert _read(_placed(shown, found)) == word
+
+
+def test_a_cell_in_the_right_order_stays_as_it_is():
+    for word in ("رقم الفاتورة:", "بتاريخ 12/03/2025 صباحا", "مُحَمَّد"):
+        # Numbers run to the right inside Arabic.
+        shown = word[::-1].replace("5202/30/21", "12/03/2025")
+        order = sorted(range(len(shown)), reverse=True)
+        if "12/03/2025" in shown:
+            start = shown.index("12/03/2025")
+            order[order.index(start + 9) : order.index(start) + 1] = range(start, start + 10)
+        assert _read(_placed(shown, order)) == word
+    for text in ("Total: 1 250,00 EUR", "1 250", "Rabat"):
+        assert _read(_placed(text, list(range(len(text))))) == text
+    both = _placed("ABمرحبا", [0, 1, 6, 5, 4, 3, 2])
+    assert _order_cell_line(both) == both  # the direction of the line counts
+
+
+def test_a_table_with_french_and_arabic_sides():
+    def cell(text, side):
+        return f'<td dir="{side}">{text}</td>'
+
+    rows = [("Numéro de facture:", "1250", "رقم بيت"), ("Nom/Ville:", "77", "اسم بيت")]
+    html = "".join(f"<tr>{cell(a, 'ltr')}{cell(n, 'ltr')}{cell(b, 'rtl')}</tr>" for a, n, b in rows)
+    text = pdf_pages(_pdf(None, f"<table>{html}</table>"))[0]
+    for french, number, arabic in rows:
+        assert f"| {french} | {number} | {arabic} |" in text
