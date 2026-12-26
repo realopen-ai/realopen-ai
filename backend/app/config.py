@@ -723,11 +723,12 @@ class Settings(BaseSettings):
     # before retrieval (cheap, no LLM call). Improves recall for short
     # queries on small models that can't reformulate themselves.
     RAG_QUERY_EXPANSION: bool = True
-    # When true, rag_search runs a lightweight LLM reranker over the top-K
-    # retrieved chunks before returning them to the agent. Costs one extra
-    # small-LLM call per rag_search invocation but meaningfully reorders
-    # results. Uses the default_utility model (falls back to chat model).
-    RAG_LLM_RERANK: bool = True
+    # When true, rag_search asks a model to reorder the top-K retrieved chunks
+    # before returning them to the agent. Off: with qwen3.5:4b it took 3 s per
+    # search and put the right page of a 1,004-page book first for 20 of 30
+    # questions, as without it (3 pages moved up, 5 down). A larger model may do
+    # better; its choice then shows in Settings as "Document reasoning".
+    RAG_LLM_RERANK: bool = False
     # How many chunks to send to the reranker (top-N after hybrid retrieval).
     RAG_RERANK_TOP_N: int = 8
     # How many chunks to return to the agent after reranking.

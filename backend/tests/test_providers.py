@@ -297,7 +297,13 @@ async def test_resolve_chat_request_model(ollama_up, tmp_state):
 
 
 @pytest.mark.asyncio
-async def test_task_overview(ollama_up, tmp_state):
+async def test_task_overview(ollama_up, tmp_state, monkeypatch):
+    # The model that reorders passages is a choice only where one does.
+    shown = {row["task"] for row in await model_prefs.task_overview()}
+    monkeypatch.setattr(model_prefs.settings, "RAG_LLM_RERANK", True)
+    assert {row["task"] for row in await model_prefs.task_overview()} - shown == {
+        "document_reasoning"
+    }
     overview = await model_prefs.task_overview()
     tasks = {row["task"]: row for row in overview}
     assert set(tasks) == {
