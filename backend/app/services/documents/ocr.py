@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Protocol
 from PIL import Image
 
+from app.services.documents.scan_tables import Line, arrange
+
 
 @dataclass
 class OCRResult:
@@ -174,13 +176,16 @@ class MacEngine:
                     round(area.size.width * width),
                     round(area.size.height * height),
                 ]
-                lines.append(text)
+                left, right = found.topLeft(), found.topRight()
+                across = (right.x - left.x) * width
+                slope = (left.y - right.y) * height / across if across > 0 else 0.0
+                lines.append(Line(text, *box, slope))
                 # The box of its line is close enough for each word.
                 words += [
                     {"text": word, "confidence": best.confidence() * 100, "box": box}
                     for word in text.split()
                 ]
-        return OCRResult("\n".join(lines), "macos", language, words)
+        return OCRResult(arrange(lines), "macos", language, words)
 
 
 def _best_engine() -> OCREngine:
