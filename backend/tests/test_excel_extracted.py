@@ -166,3 +166,9 @@ def test_a_due_date_copied_into_every_row_is_taken_out(names):
     assert missing_documents(spec, SOURCES) == []
     assert keep_extracted(spec, SOURCES) == ["Due Date of two.txt"]
     assert [row[-2] for row in _rows(spec)] == ["3 April 2025", None]
+
+
+def test_brackets_around_a_value_are_removed():
+    spec = _spec(["A-10", "3 April 2025", 258.6], ["[B-20]", "", 5220])
+    keep_extracted(spec, SOURCES)
+    assert [row[0] for row in _rows(spec)] == ["A-10", "B-20"]

@@ -144,7 +144,11 @@ def keep_extracted(spec: dict, sources: str) -> List[str]:
                             row.extend([None] * (at + 1 - len(row)))
                             row[at] = value
                             filled = True
-                        elif CURRENCY_RE.search(value) and _same(cell, value):
+                        elif _same(cell, value) and (
+                            CURRENCY_RE.search(value)
+                            # "[F-0098]" for F-0098
+                            or (str(cell).startswith("[") and not value.startswith("["))
+                        ):
                             row[at] = value
                 if filled:
                     # Written about the values that were missing.
