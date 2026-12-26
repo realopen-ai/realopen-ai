@@ -27,6 +27,10 @@ _ALEFS = "اأإآٱ"
 _NAME_WITH_NUMBER = re.compile(r"[^\W\d_]|(?:19|20)\d\d\b")
 # A longer cell is a page laid out with boxes, not a table.
 _MAX_CELL = 600
+# Stands for a hyphen at the end of a line until the whole document is read.
+_LINE_HYPHEN = "\x02"
+_WORD = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")
+_SPLIT_WORD = re.compile(rf"([^\W\d_]+){_LINE_HYPHEN}(\s*)([^\W\d_]+)")
 # How many letters of a page are looked at to know which way its text runs.
 _ANGLE_SAMPLES = 400
 # How many pages are read before the file is opened again, to free memory.
@@ -67,7 +71,7 @@ def _chars(page: Any, text_page: Any) -> List[_Char]:
         if code in (0, 0xFFFF) or 0xD800 <= code <= 0xDFFF:
             continue
         # PDFium's marks for a hyphen at the end of a line.
-        text = "-" if code in (0x02, 0xFFFE) else chr(code)
+        text = _LINE_HYPHEN if code in (0x02, 0xFFFE) else chr(code)
         box = None
         if raw.FPDFText_IsGenerated(text_page, index) != 1 and raw.FPDFText_GetCharBox(
             text_page, index, *sides
@@ -379,6 +383,25 @@ def watch_pages(callback: Callable[[int, int], None]):
         _on_pages.reset(token)
 
 
+def _join_split_words(pages: List[str]) -> List[str]:
+    """Write "compu-tational" as one word when the document has it whole elsewhere.
+
+    Other hyphens stay: "long-term" can stand at the end of a line as well.
+    """
+    if not any(_LINE_HYPHEN in page for page in pages):
+        return pages
+    words = Counter(word.lower() for page in pages for word in _WORD.findall(page))
+
+    def written(match: re.Match) -> str:
+        first, space, second = match.groups()
+        whole, parted = (first + second).lower(), f"{first}-{second}".lower()
+        if words[whole] > words[parted]:
+            return first + second
+        return f"{first}-{space}{second}"
+
+    return [_SPLIT_WORD.sub(written, page).replace(_LINE_HYPHEN, "-") for page in pages]
+
+
 def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
     """The text of each page, or of the first *limit*. A page that cannot be read is empty."""
     import pypdfium2
@@ -437,4 +460,4 @@ def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
                 document.close()
         if plumber is not None:
             plumber.close()
-    return pages
+    return _join_split_words(pages)
