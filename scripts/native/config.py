@@ -226,6 +226,7 @@ class Config:
         fonts = prefix / ("Library/etc/fonts" if os.name == "nt" else "etc/fonts")
         if fonts.is_dir():
             self.env["FONTCONFIG_PATH"] = str(fonts)
+            self.env["FONTCONFIG_FILE"] = str(fonts / "fonts.conf")
             self.env.setdefault("XDG_CACHE_HOME", str(self.data / "cache"))
         certificates = prefix / ("Library/ssl/cacert.pem" if os.name == "nt" else "ssl/cacert.pem")
         if certificates.is_file():

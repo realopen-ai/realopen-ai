@@ -18,6 +18,15 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from native.config import Config  # noqa: E402
 
 
+def check_files(cfg):
+    fonts = cfg.env.get("FONTCONFIG_FILE")
+    assert fonts and Path(fonts).is_file(), f"No font settings: {fonts}"
+    # Compiled at build time: the installed app cannot do it later.
+    for folder in (ROOT / "backend/app", ROOT / "env"):
+        assert next(folder.rglob("__pycache__/*.pyc"), None), f"Nothing is compiled in {folder}"
+    print("Files: fine")
+
+
 def check_programs(cfg):
     path = cfg.env["PATH"]
     for name in ("ffmpeg", "ffprobe"):
@@ -69,6 +78,7 @@ if __name__ == "__main__":
     if "INSIDE" not in os.environ:
         cfg = Config(ROOT)
         cfg.data.mkdir(parents=True, exist_ok=True)
+        check_files(cfg)
         check_programs(cfg)
         env = {**cfg.env, "INSIDE": "1", "PYTHONPATH": str(ROOT / "backend")}
         sys.exit(subprocess.run([sys.executable, *sys.argv], env=env).returncode)

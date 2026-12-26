@@ -25,9 +25,7 @@ WINDOWS = os.name == "nt"
 MAC = sys.platform == "darwin"
 # The part of the environment that holds programs and their data.
 LIBRARY = ENV / "Library" if WINDOWS else ENV
-PACKAGES_FOLDER = ENV / (
-    "Lib/site-packages" if WINDOWS else "lib/python3.12/site-packages"
-)
+PACKAGES_FOLDER = ENV / ("Lib/site-packages" if WINDOWS else "lib/python3.12/site-packages")
 PYTHON = ENV / ("python.exe" if WINDOWS else "bin/python3")
 
 PACKAGES = [
@@ -100,8 +98,7 @@ FONTS = """<?xml version="1.0"?>
   <dir>/Library/Fonts</dir>
   <dir>/usr/share/fonts</dir>
   <dir>/usr/local/share/fonts</dir>
-  <dir>WINDOWSFONTDIR</dir>
-  <dir prefix="xdg">fonts</dir>
+WINDOWS_FOLDER  <dir prefix="xdg">fonts</dir>
   <dir>~/Library/Fonts</dir>
   <dir>~/.fonts</dir>
   <include ignore_missing="yes">conf.d</include>
@@ -151,9 +148,7 @@ def collect_licences():
         folder = target / f"{package['name']}-{package['version']}"
         folder.mkdir(parents=True, exist_ok=True)
         about = {key: package.get(key) for key in ("name", "version", "license", "url")}
-        (folder / "package.json").write_text(
-            json.dumps(about, indent=2), encoding="utf-8"
-        )
+        (folder / "package.json").write_text(json.dumps(about, indent=2), encoding="utf-8")
         texts = Path(package.get("extracted_package_dir") or "-") / "info/licenses"
         if texts.is_dir():
             shutil.copytree(texts, folder, dirs_exist_ok=True)
@@ -183,7 +178,10 @@ def trim():
 def make_movable():
     """Programs find their files next to them, wherever the app is installed."""
     if (LIBRARY / "etc/fonts").is_dir():
-        (LIBRARY / "etc/fonts/fonts.conf").write_text(FONTS, encoding="utf-8")
+        (LIBRARY / "etc/fonts/fonts.conf").write_text(
+            FONTS.replace("WINDOWS_FOLDER", "  <dir>WINDOWSFONTDIR</dir>\n" if WINDOWS else ""),
+            encoding="utf-8",
+        )
     for path in list(ENV.rglob("*")):
         if not path.is_symlink():
             continue
@@ -241,11 +239,7 @@ def compile_all():
 
 
 def size(folder):
-    return sum(
-        p.stat().st_size
-        for p in folder.rglob("*")
-        if p.is_file() and not p.is_symlink()
-    )
+    return sum(p.stat().st_size for p in folder.rglob("*") if p.is_file() and not p.is_symlink())
 
 
 def main():
@@ -265,9 +259,7 @@ def main():
         "machine": platform.machine(),
     }
     (BUNDLE / "bundle.json").write_text(json.dumps(about, indent=2), encoding="utf-8")
-    for path in sorted(
-        ENV.glob("lib/python3.12/site-packages/*"), key=lambda p: -size(p)
-    )[:12]:
+    for path in sorted(ENV.glob("lib/python3.12/site-packages/*"), key=lambda p: -size(p))[:12]:
         print(f"{size(path) / 1e6:7.1f} MB  {path.name}")
     print(f"{size(BUNDLE) / 1e6:.0f} MB in {BUNDLE}")
 
