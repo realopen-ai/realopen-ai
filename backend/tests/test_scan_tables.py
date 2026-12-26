@@ -173,3 +173,17 @@ def test_a_word_like_a_stroke_is_kept_outside_the_table():
         for index, row in enumerate(zip(NAMES, PRICES, SHOPS))
     ]
     assert arrange_words([*rows, marker, alone]) == f"{TABLE}\nCA 125\nCs"
+
+
+def test_rows_whose_number_was_not_read_are_not_merged():
+    prices = ["Price", "", "", "210 EUR", "15 EUR"]
+    # Little space between the rows, as with tall letters.
+    text = arrange(
+        [
+            *_column(NAMES, 0, pitch=30),
+            *_column(prices, 200, pitch=30),
+            *_column(SHOPS, 400, pitch=30),
+        ]
+    )
+    assert "| Lamp |  | Atlas |" in text
+    assert "| Low table | 210 EUR | Atlas |" in text
