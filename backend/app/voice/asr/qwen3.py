@@ -354,7 +354,9 @@ class Qwen3AsrEngine(AsrProvider):
         # Primary: the official qwen-asr runtime.
         try:
             from qwen_asr import Qwen3ASRModel  # noqa: PLC0415
-        except ImportError:
+        except ImportError as e:
+            if getattr(e, "name", None) != "qwen_asr":
+                logger.warning("qwen_asr is installed but cannot be loaded: %s", e)
             Qwen3ASRModel = None  # type: ignore[assignment]
         if Qwen3ASRModel is not None:
             try:
@@ -386,6 +388,16 @@ class Qwen3AsrEngine(AsrProvider):
             import torch
             from transformers import AutoProcessor
         except ImportError as e:
+            # Installed, but not working together with another package: saying
+            # that it is missing would hide the reason.
+            if not isinstance(e, ModuleNotFoundError):
+                logger.exception("The speech recognition packages cannot be loaded")
+                raise AsrError(
+                    f"The speech recognition packages do not work together: {e}. "
+                    "Install them again in the setup wizard → voice dependencies.",
+                    code="asr_runtime_missing",
+                    fatal=False,
+                ) from e
             missing = getattr(e, "name", None) or "torch/transformers"
             raise AsrError(
                 f"ASR runtime missing: module {missing!r} is not installed "

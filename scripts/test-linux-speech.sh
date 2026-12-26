@@ -10,6 +10,13 @@ python=$(ls "$PWD"/data/native/envs/*/backend/bin/python)
     cd backend
     REALOPEN_RUNTIME=native REALOPEN_DATA_DIR="$PWD/../data" REALOPEN_STATE_DIR="$PWD/../data/state" \
         HF_HOME="$PWD/../data/huggingface" "$python" -m app.services.voice.model_installer --profile cpu_medium
+    REALOPEN_DATA_DIR="$PWD/../data" "$python" - <<'PY'
+from app.services.dependencies.pip_persistence import activate_persistent_site_packages
+
+activate_persistent_site_packages()
+from transformers import AutoProcessor  # noqa: E402,F401
+from qwen_asr import Qwen3ASRModel  # noqa: E402,F401
+PY
 )
 
 bash scripts/start-native.sh --no-install &
