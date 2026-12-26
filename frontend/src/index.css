@@ -368,6 +368,14 @@ body,
   --ui-exit-x: 100%;
 }
 
+/* For names with dir="auto": a long one is cut at its own end, but all of them
+   start on the side of the interface. */
+@utility align-interface {
+  text-align: left;
+  [dir="rtl"] & {
+    text-align: right;
+  }
+}
 @utility scrollbar-none {
   scrollbar-width: none;
   -ms-overflow-style: none;

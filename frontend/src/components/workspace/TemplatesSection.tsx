@@ -187,10 +187,16 @@ export function TemplatesSection() {
                         )}
                       </div>
                       <div className="p-3.5">
-                        <p className="truncate text-[13.5px] font-medium text-foreground">
+                        <p
+                          dir="auto"
+                          className="align-interface truncate text-[13.5px] font-medium text-foreground"
+                        >
                           {tpl.display_name}
                         </p>
-                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                        <p
+                          dir="auto"
+                          className="align-interface mt-0.5 truncate text-xs text-muted-foreground"
+                        >
                           {tpl.description ||
                             t("workspace.templates.noDescription")}
                         </p>
@@ -382,7 +388,10 @@ function TemplateDetail({
               <label className="text-xs font-medium text-muted-foreground">
                 {t("workspace.templates.descriptionLabel")}
               </label>
-              <p className="mt-0.5 text-[13px] text-foreground/80">
+              <p
+                dir="auto"
+                className="align-interface mt-0.5 text-[13px] text-foreground/80"
+              >
                 {template.description}
               </p>
             </div>

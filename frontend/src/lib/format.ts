@@ -100,7 +100,7 @@ export function formatBytes(
   })
     .format(size)
     .replace("kB", "KB")
-    .replace(/(\d)B$/, "$1 B");
+    .replace(/(\d)([Bo])$/, "$1 $2");
 }
 
 /** A model size, counted in thousands as on Ollama and Hugging Face. */

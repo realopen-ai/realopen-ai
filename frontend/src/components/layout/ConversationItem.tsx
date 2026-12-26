@@ -191,7 +191,8 @@ export function ConversationItem({
       ) : (
         <>
           <span
-            className="min-w-0 flex-1 truncate text-[13.5px]"
+            dir="auto"
+            className="align-interface min-w-0 flex-1 truncate text-[13.5px]"
             title={conv.title}
           >
             {conv.title}

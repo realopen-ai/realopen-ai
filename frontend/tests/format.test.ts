@@ -83,6 +83,7 @@ test("sizes and numbers follow the app language", () => {
   assert.equal(modelBytes(null), "—");
   speak("fr");
   assert.equal(plain(formatBytes(1258291)), "1,2 Mo");
+  assert.equal(plain(formatBytes(129)), "129 o");
   assert.equal(plain(modelBytes(5_200_000_000)), "5,2 Go");
   assert.equal(plain(formatNumber(4000)), "4 000");
   speak("ar");
