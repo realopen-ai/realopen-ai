@@ -220,3 +220,16 @@ def test_a_title_that_two_tables_share_stands_for_none():
     if tables[0].title == tables[1].title:
         with pytest.raises(ValueError, match="no such table"):
             query(tables, "select * from budget")
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "select sum(المبلغ) from t1 where النوع = 'نقل'",
+        "select sum(مبلغ) from t1 where نوع = 'نقل'",
+        "select sum(`مبلغ`) as مجموع from t1 where \"النوع\" = 'نقل'",
+    ],
+)
+def test_arabic_names_work_with_and_without_their_article(sql):
+    text = "النوع,المبلغ\nنقل,10\nإيجار,500\nنقل,30"
+    assert _ask(text, sql, "a.csv") == [(40,)]
