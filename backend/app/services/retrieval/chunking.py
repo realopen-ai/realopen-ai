@@ -2,7 +2,8 @@
 
 Passages are slices of the page, so their line numbers are the real ones. They
 end between sentences or table rows, and a passage that starts inside a table
-begins with its column names: a row of values alone says nothing.
+begins with its column names: a row of values alone says nothing. A passage from
+the middle of a section begins with the headings above it, for the same reason.
 """
 
 from bisect import bisect_left, bisect_right
@@ -15,6 +16,9 @@ _LINE = re.compile(r"[^\n]+")
 _RULE = re.compile(r"\s*\|?[\s:|-]*-[\s:|-]*$")
 _DELIMITERS = ",;\t"
 MAX_HEADER = 1000
+_HEADING = re.compile(r"(#{1,6})[ \t]+(\S.*)")
+_FENCE = re.compile(r"\s*(?:```|~~~)")
+MAX_HEADINGS = 200
 
 
 class Table(NamedTuple):
@@ -79,6 +83,22 @@ def _tables(text: str) -> List[Table]:
     return tables
 
 
+def _headings(text: str) -> List[Tuple[int, List[str]]]:
+    """Where each section starts, and its headings from the outermost to its own."""
+    found, path, code = [], [], False
+    for line in _LINE.finditer(text):
+        if _FENCE.match(line[0]):
+            code = not code
+        heading = None if code else _HEADING.match(line[0])
+        if heading is None or line[0].startswith("# Sheet: "):
+            continue
+        level = len(heading[1])
+        path = [part for part in path if part[0] < level]
+        path.append((level, heading[2].rstrip("# \t")))
+        found.append((line.start(), [title for _, title in path]))
+    return found
+
+
 def _pieces(text: str, start: int, end: int, limit: int) -> Iterator[Tuple[int, int]]:
     """Cut a long stretch between lines, else between words."""
     while end - start > limit:
@@ -137,6 +157,8 @@ def split_page(text: str, size: int, overlap: int) -> List[Passage]:
 
     breaks = [match.start() for match in re.finditer("\n", text)]
     starts = [table.body for table in tables]
+    headings = _headings(text)
+    sections = [position for position, _ in headings]
     passages = []
     for group in groups:
         start, end = group[0][0], group[-1][1]
@@ -146,6 +168,13 @@ def split_page(text: str, size: int, overlap: int) -> List[Passage]:
         index = bisect_right(starts, start) - 1
         if index >= 0 and start < tables[index].end and len(tables[index].header) <= MAX_HEADER:
             body = f"{tables[index].header}\n{body}"
+        index = bisect_right(sections, start) - 1
+        if index >= 0:
+            position, titles = headings[index]
+            # A passage that starts with its own heading only lacks those above it.
+            path = " > ".join(titles[:-1] if position == start else titles)
+            if path and len(path) <= MAX_HEADINGS:
+                body = f"[{path}]\n{body}"
         first = bisect_left(breaks, start) + 1
         passages.append(Passage(body, first, first + text.count("\n", start, end)))
     return passages
