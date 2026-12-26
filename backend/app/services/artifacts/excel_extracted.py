@@ -141,3 +141,25 @@ def keep_extracted(spec: dict, sources: str) -> List[str]:
                     sheet.pop("notes", None)
                 break
     return removed
+
+
+def read_together(evidence: Any) -> bool:
+    """Whether values of several documents were read, which one invoice cannot show."""
+    texts = (str(item.get("text", "")) for item in evidence or [])
+    return any(len(table.rows) > 1 for text in texts for table in _tables(text))
+
+
+def missing_documents(spec: dict, sources: str) -> List[str]:
+    """The documents of the last extraction that no row of the workbook is about."""
+    tables = _tables(sources)
+    if not tables:
+        return []
+    found = [
+        _same_row(row, tables[-1])
+        for sheet in spec.get("sheets") or []
+        for made in sheet.get("tables") or []
+        for row in made.get("rows") or []
+        if isinstance(row, list)
+    ]
+    # A document without any value has nothing to show.
+    return [row[0] for row in tables[-1].rows if row not in found and any(row[1:])]

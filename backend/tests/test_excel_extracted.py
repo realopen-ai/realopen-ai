@@ -6,7 +6,11 @@ import pytest
 
 from app.agent.tools.extract_fields import _report
 from app.services.artifacts import excel_gen
-from app.services.artifacts.excel_extracted import keep_extracted
+from app.services.artifacts.excel_extracted import (
+    keep_extracted,
+    missing_documents,
+    read_together,
+)
 from app.services.documents.fields import Found, Value, with_currency
 
 
@@ -108,3 +112,46 @@ async def test_the_workbook_leaves_it_empty_and_does_not_add_up_two_currencies(m
     assert [row[1] for row in table["rows"]] == ["3 April 2025", None]
     assert table["total_row"][2] is None
     assert notes == ["Left empty, the documents do not state it: Due Date of two.txt."]
+
+
+def test_documents_without_a_row_are_named():
+    one = _spec(["A-10", "3 April 2025", 258.6])
+    assert missing_documents(one, SOURCES) == ["two.txt"]
+    assert missing_documents(_spec(["A-10", "", 1], ["B-20", "", 2]), SOURCES) == []
+    assert missing_documents(one, "no extraction") == []
+
+
+@pytest.mark.asyncio
+async def test_several_invoices_do_not_become_one_invoice(monkeypatch):
+    evidence = [{"text": SOURCES}]
+    assert (
+        read_together(evidence) and not read_together([{"text": "x"}]) and not read_together(None)
+    )
+
+    async def reply(*_, **__):
+        raise AssertionError("the invoice layout was offered")
+
+    monkeypatch.setattr(excel_gen, "_call_llm", reply)
+    monkeypatch.setattr(excel_gen, "_shortlist_patterns", lambda _: ["invoice"])
+    assert await excel_gen._try_pattern_spec("4 invoices", None, None, evidence=evidence) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("corrected", [True, False])
+async def test_the_model_is_asked_once_for_a_missing_document(monkeypatch, corrected):
+    first = ["A-10", "3 April 2025", 258.6]
+    replies = [_spec(first), _spec(first, ["B-20", "", 5220]) if corrected else _spec(first)]
+    asked = []
+
+    async def reply(messages, **_):
+        asked.append(messages[-1]["content"])
+        return json.dumps(replies[len(asked) - 1])
+
+    monkeypatch.setattr(excel_gen, "_call_llm", reply)
+    notes = []
+    spec = await excel_gen._generate_workbook_json(
+        "invoices", None, evidence=[{"text": SOURCES}], notes=notes
+    )
+    assert len(asked) == 2 and "two.txt is missing" in asked[1]
+    assert len(_rows(spec)) == (2 if corrected else 1)
+    assert notes == ([] if corrected else ["Not in the workbook: two.txt."])

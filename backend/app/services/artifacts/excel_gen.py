@@ -261,7 +261,11 @@ from app.services.artifacts.excel_formulas import (
 from app.services.artifacts.excel_labels import KEYWORDS as TRANSLATED_KEYWORDS
 from app.services.artifacts.excel_labels import TRANSLATED_PATTERNS
 from app.services.artifacts.excel_dates import changed_dates
-from app.services.artifacts.excel_extracted import keep_extracted
+from app.services.artifacts.excel_extracted import (
+    keep_extracted,
+    missing_documents,
+    read_together,
+)
 from app.services.artifacts.excel_invented import drop_invented, lost_amounts
 from app.services.artifacts.excel_left_out import (
     add_unread,
@@ -3758,6 +3762,15 @@ async def _generate_workbook_json(
                 elif wrong:
                     listed = ", ".join(f"{day} ({header})" for header, day in wrong[:5])
                     notes.append(f"Check these dates, the documents do not state them: {listed}.")
+                if not errors and (missing := missing_documents(parsed, sources)):
+                    if attempt == 1:
+                        errors = [
+                            f"{name} is missing: give every document its own row, unless the "
+                            "user asked for only some of them"
+                            for name in missing
+                        ]
+                    else:
+                        notes.append(f"Not in the workbook: {', '.join(missing[:10])}.")
             if warnings:
                 _log("validation warnings: %s", "; ".join(warnings[:8]))
             if not errors:
@@ -4147,6 +4160,8 @@ async def _try_pattern_spec(
         return None
 
     shortlist = _shortlist_patterns(brief)
+    if read_together(evidence):
+        shortlist = [name for name in shortlist if name != "invoice"]
     if not shortlist:
         # Passed the gate only via a bare digit and no pattern's
         # routing vocabulary is present — not a templated document.
