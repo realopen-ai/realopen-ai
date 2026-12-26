@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Protocol
 from PIL import Image
 
-from app.services.documents.scan_tables import Line, arrange
+from app.services.documents.scan_tables import Line, arrange, arrange_words
 
 
 @dataclass
@@ -109,9 +109,11 @@ class TesseractEngine:
             }
             words.append(word)
             key = tuple(row[k] for k in ("page_num", "block_num", "par_num", "line_num"))
-            lines.setdefault(key, []).append(row["text"])
+            lines.setdefault(key, []).append(
+                Line(row["text"], *word["box"], confidence=word["confidence"])
+            )
         return OCRResult(
-            "\n".join(" ".join(line) for line in lines.values()),
+            arrange_words(list(lines.values())),
             "tesseract",
             language,
             words,
