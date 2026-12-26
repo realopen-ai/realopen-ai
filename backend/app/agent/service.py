@@ -21,6 +21,7 @@ import httpx
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.agent.claimed_files import claimed_file_tool
 from app.agent.base import ToolCall, ToolType, get_tool_registry
 from app.agent.protocol import (
     assistant_call_message,
@@ -1626,6 +1627,7 @@ async def run_agent_stream(
     # A tool that was called, but only had its schema loaded so far.
     pending_tool = None
     pending_tool_retried = False
+    file_claim_checked = False
     execution_state = ExecutionState()
     repair_plans = {}
     count_checked = set()
@@ -2284,6 +2286,29 @@ async def run_agent_stream(
                 },
             )
             return
+
+        if not tool_calls and not file_claim_checked:
+            attempted = {item["tool"] for item in execution_state.successes}
+            unmade = claimed_file_tool(
+                original_user_message,
+                full_response,
+                available_tools,
+                attempted | set(execution_state.failures),
+            )
+            if unmade:
+                file_claim_checked = True
+                if unmade not in selected_tools:
+                    await load_tools([unmade])
+                messages.append({"role": "assistant", "content": full_response})
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": format_prompt("agent_file_not_made", tool_name=unmade),
+                        "metadata": {"agent_context": True, "trusted": True},
+                    }
+                )
+                yield _sse_event("message", {"message": {"role": "assistant", "content": "\n\n"}})
+                continue
 
         if not tool_calls:
             observe("finish", "completed", "model returned no executable tool calls")
