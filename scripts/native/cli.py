@@ -5,7 +5,6 @@ import json
 import os
 import signal
 import sys
-import threading
 import urllib.request
 import uuid
 from urllib.parse import urlsplit
@@ -13,7 +12,7 @@ from urllib.parse import urlsplit
 from .config import Config, atomic_json
 from .dependencies import Installer, run
 from .migration import check_legacy, restore_native
-from .processes import Processes, RuntimeLock, wait_http
+from .processes import Processes, RuntimeLock, Stopped, wait_http
 from .output import log
 from .services import Services
 
@@ -54,14 +53,22 @@ def launch(cfg, dev=False, install=True, migrate=False):
                 "Run make native-setup to create a local Python environment."
             )
         processes = Processes(cfg.data)
-        stop = threading.Event()
+        stop = processes.stopping
+        ready = False
+
+        def request_stop(*_):
+            if ready:
+                stop.set()
+            else:
+                processes.request_stop()
+
         stopping = [signal.SIGINT, signal.SIGTERM]
         # Closing the terminal window; nohup asks to ignore it.
         hangup = getattr(signal, "SIGHUP", None)
         if hangup and signal.getsignal(hangup) != signal.SIG_IGN:
             stopping.append(hangup)
         for signum in stopping:
-            signal.signal(signum, lambda *_: stop.set())
+            signal.signal(signum, request_stop)
         session = uuid.uuid4().hex
         try:
             services = Services(cfg, processes)
@@ -181,6 +188,7 @@ def launch(cfg, dev=False, install=True, migrate=False):
                     "mode": "dev" if dev else "normal",
                 },
             )
+            ready = True
             log(
                 f"RealOpen-AI ready: {address}\nPress Ctrl+C to stop. Logs: {processes.logs}",
                 "ready",
@@ -199,7 +207,10 @@ def launch(cfg, dev=False, install=True, migrate=False):
                 ]
                 if exited:
                     raise RuntimeError("Managed process exited: " + ", ".join(exited))
+        except Stopped:
+            log("Stopped before the start was complete")
         finally:
+            ready = True  # a second Ctrl+C must not interrupt the closing
             processes.close()
             (cfg.runtime / "run.json").unlink(missing_ok=True)
             (cfg.runtime / "stop.json").unlink(missing_ok=True)

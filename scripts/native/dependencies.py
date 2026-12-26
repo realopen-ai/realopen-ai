@@ -413,8 +413,22 @@ class Installer:
             )
             run([cfg.tool("npm"), "ci"], cfg, cfg.root / "frontend")
             atomic_json(stamp, {"dependencies": digest})
-        if not dev:
+        if not dev and self.frontend_changed():
             run([cfg.tool("npm"), "run", "build"], cfg, cfg.root / "frontend")
+
+    def frontend_changed(self):
+        """Whether anything the built interface is made of is newer than it."""
+        folder = self.cfg.root / "frontend"
+        built = folder / "dist/index.html"
+        if not built.exists():
+            return True
+        # Folders as well: their time changes when a file is removed.
+        parts = [path for path in folder.iterdir() if path.is_file()]
+        parts += [folder / "node_modules/.package-lock.json", self.cfg.root / ".env"]
+        for name in ("src", "public"):
+            parts += [folder / name, *(folder / name).rglob("*")]
+        made = built.stat().st_mtime
+        return any(path.exists() and path.stat().st_mtime > made for path in parts)
 
     def clone(self, name, url):
         directory = self.cfg.runtime / "sources" / name

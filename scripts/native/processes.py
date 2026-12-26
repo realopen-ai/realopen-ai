@@ -5,6 +5,7 @@ from pathlib import Path
 import signal
 import socket
 import subprocess
+import threading
 import time
 import urllib.request
 
@@ -38,14 +39,36 @@ def wait_http(url, process=None, timeout=90):
     )
 
 
+class Stopped(Exception):
+    """Asked to stop before the start was complete."""
+
+
 class Processes:
     def __init__(self, data, groups=True):
         self.logs = Path(data) / "logs/native"
         self.logs.mkdir(parents=True, exist_ok=True)
         self.owned = {}
         self.groups = groups
+        self.stopping = threading.Event()
+        self.starting = False
 
-    def start(self, name, command, cwd, env, port=None):
+    def request_stop(self):
+        """Stop at once, but not between starting a process and owning it."""
+        self.stopping.set()
+        if not self.starting:
+            raise Stopped
+
+    def start(self, *args, **kwargs):
+        self.starting = True
+        try:
+            process = self._start(*args, **kwargs)
+        finally:
+            self.starting = False
+        if self.stopping.is_set():
+            raise Stopped
+        return process
+
+    def _start(self, name, command, cwd, env, port=None):
         current = self.owned.get(name)
         if current and current.poll() is None:
             return current

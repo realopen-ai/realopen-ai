@@ -49,6 +49,8 @@ AMD and Intel graphics cards are treated as CPU-only when choosing models.
 
 Run `bash scripts/start-native.sh` on macOS/Linux; on Windows, run it inside WSL. Add `--dev` for hot reload. The launcher prepares dependencies, runs a private PostgreSQL/pgvector and Valkey instance, and serves the app without Docker. Coder sandboxes still use Docker.
 
+On a Mac, `make desktop` puts the same version in a window of its own: open `desktop/dist/RealOpen-AI.app`, or move it to Applications first. Closing the window frees its memory and the app goes on; quitting stops everything. See [desktop/README.md](desktop/README.md).
+
 Custom service URLs and explicit managed/external modes go in `.env.native`; see [.env.native.example](.env.native.example). All application storage stays under root `data/`. Existing Docker users must migrate named volumes before starting the new bind-mount setup. See [native startup and storage migration](scripts/README.md#native-application-startup) for commands, platform support and migration safeguards.
 
 ## Architecture
