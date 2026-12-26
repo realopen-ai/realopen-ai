@@ -255,6 +255,7 @@ from app.services.artifacts.excel_formulas import (
 )
 from app.services.artifacts.excel_labels import KEYWORDS as TRANSLATED_KEYWORDS
 from app.services.artifacts.excel_labels import TRANSLATED_PATTERNS
+from app.services.artifacts.excel_dates import changed_dates
 from app.services.artifacts.excel_invented import drop_invented, lost_amounts
 from app.services.artifacts.excel_left_out import (
     add_unread,
@@ -2662,6 +2663,60 @@ def _fix_one_slip(text: str, decoder: json.JSONDecoder) -> Any:
     return next(iter(found.values()), None)
 
 
+# "number_formats": {"B": "0"},{"C": "0.00"} is one object in two parts.
+_SPLIT_SETTING_RE = re.compile(
+    r'("(?:number_formats|alignments|column_widths)"\s*:\s*\{[^{}]*?),?\s*\}\s*,\s*\{(?=[^{}]*\})'
+)
+_HEADERS_RE = re.compile(r'"headers"\s*:\s*(\[[^\[\]{}]*\])')
+_ROWS_RE = re.compile(r'"rows"\s*:\s*')
+_JSON_TOKEN_RE = re.compile(
+    r'\s+|(?P<key>"(?:[^"\\]|\\.)*"\s*:)|(?P<cell>"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?'
+    r"|true\b|false\b|null\b)|(?P<edge>[\[\]])|(?P<end>})|,"
+)
+
+
+_TABLE_KEYS = frozenset(
+    "start_cell title headers rows total_row zebra auto_filter borders number_formats alignments "
+    "fill_down header_style column_widths data_validation conditional_formats formulas charts "
+    "text_blocks merged_cells freeze_panes freeze_header tab_color notes sheets tables".split()
+)
+
+
+def _rebuild_row_brackets(text: str) -> str:
+    """Put the brackets of table rows right, going by the number of headers.
+
+    Small models write ``[["A",1],[["B",2],"C",3]``. The cells are all there, so every
+    so many of them make a row. A bracket in the middle of such a row means that a cell
+    is missing or too many: then the table stays as it is.
+    """
+    headers = []
+    for match in _HEADERS_RE.finditer(text):
+        try:
+            headers.append((match.end(), len(json.loads(match[1]))))
+        except json.JSONDecodeError:
+            continue
+    for start in reversed(list(_ROWS_RE.finditer(text))):
+        width = next((n for end, n in reversed(headers) if end <= start.start()), 0)
+        cells: List[str] = []
+        at = start.end()
+        while width:
+            token = _JSON_TOKEN_RE.match(text, at)
+            if token is None or (token["edge"] and len(cells) % width):
+                break
+            if token["key"] or token["end"]:
+                if cells and len(cells) % width == 0:
+                    rows = [cells[n : n + width] for n in range(0, len(cells), width)]
+                    fixed = "[" + ",".join(f"[{','.join(row)}]" for row in rows) + "]"
+                    text = text[: start.end()] + fixed + ("," if token["key"] else "") + text[at:]
+                break
+            if token["cell"]:
+                if token["cell"].strip('"') in _TABLE_KEYS:
+                    break  # a setting without its colon, not a cell
+                cells.append(token["cell"])
+            at = token.end()
+    return text
+
+
 def _keep_every_row(pairs: List[Tuple[str, Any]]) -> dict:
     """A JSON object in which "rows" may stand once for each row.
 
@@ -2691,11 +2746,12 @@ def _extract_json_object(content: str) -> Any:
       1. strict parse from the first ``{``;
       2. trailing-comma cleanup;
       3. closing brackets that are missing at the very end;
-      4. structural repair walker (missing ``]``/``}`` closers,
+      4. brackets of table rows, by the number of headers;
+      5. structural repair walker (missing ``]``/``}`` closers,
          missing commas, truncated strings, extra data after the
          root object);
-      5. one missing or extra character, if only one correction is possible;
-      6. strict parse from every subsequent ``{`` — the first brace
+      6. one missing or extra character, if only one correction is possible;
+      7. strict parse from every subsequent ``{`` — the first brace
          may live in prose (``blah {oops} {"sheets": ...}``).
 
     Raises ValueError when no object can be extracted at all.
@@ -2744,7 +2800,24 @@ def _extract_json_object(content: str) -> Any:
         except json.JSONDecodeError:
             pass
 
-    # 4. structural repair walker
+    # 4. brackets of table rows; what else is wrong is repaired below
+    rebuilt = body
+    if obj is None:
+        rebuilt = _rebuild_row_brackets(body)
+        while (joined := _SPLIT_SETTING_RE.sub(r"\1,", rebuilt)) != rebuilt:
+            rebuilt = joined
+    if obj is None and rebuilt != body:
+        for candidate in (rebuilt, rebuilt.rstrip() + _missing_closers(rebuilt)):
+            try:
+                obj, _ = decoder.raw_decode(candidate)
+                _log("rebuilt the brackets of table rows")
+                break
+            except json.JSONDecodeError:
+                continue
+        else:
+            body = rebuilt
+
+    # 5. structural repair walker
     if obj is None:
         repaired = _repair_json_text(body)
         if repaired is not None and repaired != body:
@@ -2755,13 +2828,13 @@ def _extract_json_object(content: str) -> Any:
             else:
                 _log("JSON repair walker recovered a broken spec")
 
-    # 5. one character is missing or too many
+    # 6. one character is missing or too many
     if obj is None:
         obj = _fix_one_slip(body, decoder)
         if obj is not None:
             _log("repaired one character of a broken spec")
 
-    # 6. the first '{' may live in prose — try every other one. A part of a broken
+    # 7. the first '{' may live in prose — try every other one. A part of a broken
     # workbook is not the workbook.
     if obj is None:
         wanted = [key for key in ("sheets", "pattern", "params") if f'{key}"' in body]
@@ -2813,6 +2886,19 @@ def _summable_columns(headers: List[Any], rows: List[Any]) -> set:
         for i, header in enumerate(headers)
         if can_be_summed(header, [row[i] for row in rows if i < len(row)], i == 0)
     }
+
+
+def _name_columns(headers: List[Any], rows: List[Any]) -> set:
+    """Column indices (0-based) with more names than numbers, such as "INV-7"."""
+    # "GBP 258.60" is an amount here.
+    values, _total = _read_table_values(headers, rows, None, {})
+    result = set()
+    for index in range(len(headers)):
+        cells = [row[index] for row in values if index < len(row)]
+        names = sum(isinstance(cell, str) and cell[:1].isalpha() for cell in cells)
+        if names > sum(isinstance(cell, (int, float)) for cell in cells):
+            result.add(index)
+    return result
 
 
 def _start_column(table: dict) -> int:
@@ -2951,10 +3037,16 @@ def _expand_total_row_shortcut(table: dict) -> None:
 
     if isinstance(tr, list):
         out = list(tr[:n]) + [None] * max(0, n - len(tr))
+        names = _name_columns(headers, [row for row in rows if isinstance(row, list)])
         for i in range(n):
+            own = rf"\s*=\s*SUM\(\s*\$?{get_column_letter(start_col + i)}\$?[\d{{]"
+            if i in names and re.match(own, str(out[i]), re.IGNORECASE):
+                out[i] = None  # adds up the few invoice numbers without letters
+            if isinstance(out[i], str) and out[i].strip().lower() in ("null", "none"):
+                out[i] = None
             v = out[i]
             empty = v is None or (isinstance(v, str) and not v.strip())
-            if empty and i in numeric:
+            if empty and i in numeric - names:
                 out[i] = _sum_placeholder(get_column_letter(start_col + i))
         table["total_row"] = out
 
@@ -3268,15 +3360,10 @@ def _formulas_on_text(spec: dict) -> List[str]:
         for ti, table in enumerate(sheet.get("tables") or []):
             rows = [row for row in table["rows"] if isinstance(row, list)]
             start = _start_column(table)
-            # "GBP 258.60" is an amount here, and "INV-7" stays text.
-            values, _total = _read_table_values(table["headers"], rows, None, {})
-            words = {}
-            for index, header in enumerate(table["headers"]):
-                cells = [row[index] for row in values if index < len(row)]
-                names = sum(isinstance(cell, str) and cell[:1].isalpha() for cell in cells)
-                numbers = sum(isinstance(cell, (int, float)) for cell in cells)
-                if names > numbers:
-                    words[get_column_letter(start + index)] = header
+            words = {
+                get_column_letter(start + index): table["headers"][index]
+                for index in _name_columns(table["headers"], rows)
+            }
             for ri, row in enumerate(rows):
                 for cell in row:
                     if not isinstance(cell, str) or not _PLAIN_MATH_RE.fullmatch(cell):
@@ -3735,6 +3822,18 @@ async def _generate_workbook_json(
                     errors = problems
                 else:
                     notes.append(f"Check the formulas: {problems[0].split(': ', 1)[1]}.")
+            if not errors and evidence:
+                sources = "\n".join(str(item.get("text", "")) for item in evidence)
+                wrong = changed_dates(parsed, f"{user_content}\n{sources}")
+                if wrong and attempt == 1:
+                    errors = [
+                        f"{header!r}: the sources do not state the date {day}. Copy each date "
+                        "exactly as it is written there"
+                        for header, day in wrong
+                    ]
+                elif wrong:
+                    listed = ", ".join(f"{day} ({header})" for header, day in wrong[:5])
+                    notes.append(f"Check these dates, the documents do not state them: {listed}.")
             if warnings:
                 _log("validation warnings: %s", "; ".join(warnings[:8]))
             if not errors:

@@ -673,6 +673,13 @@ async def _find_attachment_text(
     yield _sse_event("done", {})
 
 
+# With passages alone, small models forget documents and fill gaps with other dates.
+_EXTRACT_HINT = (
+    "\n\nA search shows passages, not every document. For the same values out of several "
+    "documents, call extract_fields now: it reads each one and leaves empty what is not there."
+)
+
+
 async def _document_tables(conversation_id, document_ids, temporary_chat) -> tuple[bool, str]:
     """Whether a document of this chat has a table, and the names a query can use."""
     try:
@@ -3206,13 +3213,19 @@ async def run_agent_stream(
                 ]
                 selected_tools.difference_update({"delegate_to_coder", "use_code_exec"})
                 _refresh_protocol()
-            messages.append(
-                tool_result_message(
-                    call,
-                    feedback,
-                    skill_guidance=result.success and tool.tool_type == ToolType.SKILL,
-                )
+            message = tool_result_message(
+                call,
+                feedback,
+                skill_guidance=result.success and tool.tool_type == ToolType.SKILL,
             )
+            if (
+                tool_name == "rag_search"
+                and result.success
+                and {"extract_fields", "use_excel_gen"} <= selected_tools
+            ):
+                # Outside the block of untrusted text, which the model must not follow.
+                message["content"] += _EXTRACT_HINT
+            messages.append(message)
 
         format_failures = (
             format_failures + 1

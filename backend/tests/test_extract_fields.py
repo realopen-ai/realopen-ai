@@ -131,7 +131,7 @@ async def test_one_row_for_each_document(tool):
         fields=["Total"], _chat_model="chat-model", _event_queue=queue
     )
     assert result.success
-    assert "| a.txt | 40 EUR (p. 1) |" in result.output
+    assert "| a.txt | 40 EUR |" in result.output
     assert "| b.txt |  |" in result.output
     assert "b.txt: 1 value(s) of the model were left out" in result.output
     assert queue.get_nowait()["title"] == "Reading a.txt (1/2)"
@@ -142,7 +142,7 @@ async def test_documents_are_chosen_by_name(tool):
     sources = [_source("a.txt", "Total: 40"), _source("b.txt", "Total: 50")]
     extract = tool(sources, {"40": {"Total": ["40"]}, "50": {"Total": ["50"]}})
     result = await extract.execute(fields="Total", documents=["b.txt"], _chat_model="chat-model")
-    assert "| b.txt | 50 (p. 1) |" in result.output and "| a.txt" not in result.output
+    assert "| b.txt | 50 |" in result.output and "| a.txt" not in result.output
     assert "Not read, because documents did not name them: a.txt." in result.output
     both = [f"{sources[0].id}:a.txt", str(sources[1].id)]
     result = await extract.execute(fields="Total", documents=both, _chat_model="chat-model")
@@ -187,3 +187,25 @@ async def test_ids_are_shown_for_files_with_the_same_name(tool):
     sources = [_source("a.txt", "Total: 40"), _source("a.txt", "Total: 50")]
     result = await tool(sources, {}).execute(fields="Total", documents=["a"])
     assert not result.success and str(sources[1].id) in result.output
+
+
+@pytest.mark.parametrize(
+    "names, added",
+    [
+        (["Due date", "Total"], True),
+        (["Échéance"], True),
+        (["Date de livraison"], True),
+        (["تاريخ الاستحقاق"], True),
+        (["Due date", "Invoice date"], False),
+        (["Échéance", "Date de la facture"], False),
+        (["Date", "Due date"], False),
+        (["Date"], False),
+        (["Invoice date"], False),
+        (["Total"], False),
+    ],
+)
+def test_the_date_of_the_document_is_kept_apart_from_others(names, added):
+    answer = {"Date of the document": ["3 March 2025"], names[0]: []}
+    found, questions = _read(INVOICE, names, answer)
+    assert ("Date of the document" in questions[0]) is added
+    assert list(found.values) == names and found.notes == []
