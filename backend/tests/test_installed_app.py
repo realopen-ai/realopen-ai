@@ -104,3 +104,56 @@ def test_ports_are_plain_json(bundle, tmp_path):
     cfg = make(bundle, tmp_path)
     choose_ports(cfg)
     assert set(json.loads((cfg.runtime / "ports.json").read_text())) == set(config.PORTS)
+
+
+def test_web_search_is_downloaded_after_the_setup(bundle, tmp_path, monkeypatch):
+    from native import searxng
+    from native.services import NativeSearchRuntime
+
+    monkeypatch.setenv("REALOPEN_HOME", str(tmp_path / "home"))
+    runtime = NativeSearchRuntime(bundle)
+    wanted = {"searxng": True, "degoog": True}
+    states = runtime.reconcile(wanted)
+    assert states["searxng"] == {"status": "pending"}
+    assert states["degoog"]["error"] == "Degoog is not part of the installed app yet."
+
+    def broken(cfg):
+        raise OSError("no internet")
+
+    monkeypatch.setattr(searxng, "install", broken)
+    (runtime.cfg.data / ".setup-complete").touch()
+    assert runtime.reconcile(wanted)["searxng"] == {"status": "installing"}
+    runtime.download.thread.join()
+    assert runtime.reconcile(wanted)["searxng"]["status"] == "failed"  # not again at once
+
+    monkeypatch.setattr(searxng, "install", lambda cfg: searxng.folder(cfg).mkdir(parents=True))
+    runtime.download.retry = 0
+    assert runtime.reconcile(wanted)["searxng"] == {"status": "installing"}
+    runtime.download.thread.join()
+    started = []
+    monkeypatch.setattr(runtime.processes, "start", lambda *args: started.append(args))
+    monkeypatch.setattr("native.services.wait_http", lambda *args, **kwargs: None)
+    monkeypatch.setattr(runtime.cfg, "root", ROOT)
+    assert runtime.reconcile(wanted)["searxng"] == {"status": "ready"}
+    name, command, source, env, _ = started[0]
+    assert command[0] == runtime.cfg.python and source.parent == searxng.folder(runtime.cfg)
+    assert env["PYTHONPATH"].split(os.pathsep)[0].endswith("libraries")
+    settings = (runtime.cfg.data / "searxng/settings.yml").read_text()
+    assert "url: false" in settings and "127.0.0.1" in settings
+
+
+def test_only_the_program_is_taken_from_the_download(tmp_path):
+    import io
+    import tarfile
+
+    from native import searxng
+
+    archive = tmp_path / "source.tar.gz"
+    with tarfile.open(archive, "w:gz") as output:
+        for name in ("s-1/requirements.txt", "s-1/searx/webapp.py", "s-1/docs/index.rst"):
+            member = tarfile.TarInfo(name)
+            member.size = 1
+            output.addfile(member, io.BytesIO(b"x"))
+    searxng.extract(archive, tmp_path / "out")
+    found = {p.relative_to(tmp_path / "out").as_posix() for p in (tmp_path / "out").rglob("*.*")}
+    assert found == {"requirements.txt", "searx/webapp.py"}

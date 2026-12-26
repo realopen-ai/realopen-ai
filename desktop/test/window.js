@@ -46,8 +46,9 @@ async function inPage(port, expression) {
   }
 }
 
-/** Running programs from this folder, or with it in their command. */
-function leftovers(folder) {
+/** Running programs with one of these folders in their command. */
+function leftovers(...folders) {
+  const ours = (line) => folders.some((folder) => line.includes(folder));
   if (process.platform === "win32") {
     const list = execFileSync(
       "powershell",
@@ -60,20 +61,18 @@ function leftovers(folder) {
     );
     return list
       .split(/\r?\n/)
-      .filter(
-        (line) => line.includes(folder) && !line.includes("Get-CimInstance"),
-      );
+      .filter((line) => ours(line) && !line.includes("Get-CimInstance"));
   }
   return execFileSync("ps", ["-axww", "-o", "pid=,command="], {
     encoding: "utf8",
   })
     .split("\n")
-    .filter((line) => line.includes(folder));
+    .filter(ours);
 }
 
 /** Only programs from the test's own folders. */
-function endLeftovers(folder) {
-  for (const line of leftovers(folder)) {
+function endLeftovers(...folders) {
+  for (const line of leftovers(...folders)) {
     try {
       process.kill(parseInt(line, 10), "SIGKILL");
     } catch {
@@ -87,7 +86,7 @@ function endLeftovers(folder) {
  * that nothing of it still runs. `seen(what, expression, ms)` waits until the
  * expression is true in the window.
  */
-async function openAndQuit({ program, args = [], env, folder }, look) {
+async function openAndQuit({ program, args = [], env, folders }, look) {
   env = { ...process.env, ...env };
   delete env.NODE_OPTIONS;
   const app = spawn(program, ["--remote-debugging-port=0", ...args], {
@@ -118,10 +117,14 @@ async function openAndQuit({ program, args = [], env, folder }, look) {
     app.kill("SIGTERM");
     await until("the end of the app", () => ended, 60_000);
     assert.deepEqual(ended, { code: 0, signal: null });
-    await until("no leftover program", () => !leftovers(folder).length, 10_000);
+    await until(
+      "no leftover program",
+      () => !leftovers(...folders).length,
+      10_000,
+    );
     console.log("It quit and left nothing running");
   } catch (error) {
-    console.error(output, "\nStill running:", leftovers(folder));
+    console.error(output, "\nStill running:", leftovers(...folders));
     throw error;
   } finally {
     if (!ended) app.kill("SIGKILL");
