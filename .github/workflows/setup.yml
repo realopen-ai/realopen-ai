@@ -76,7 +76,12 @@ jobs:
       - name: Install what the guide asks for
         run: |
           pipx install poetry==2.1.4
-          curl -fsSL https://ollama.com/install.sh | sh
+          for wait in 10 30 60 0; do
+            curl -fsSL https://ollama.com/install.sh | sh || true
+            command -v ollama && break
+            sleep $wait
+          done
+          ollama --version
           cd backend && poetry install --no-root --with dev
       - name: Start
         run: make up
