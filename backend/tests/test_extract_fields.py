@@ -6,6 +6,8 @@ import uuid
 
 import pytest
 
+from app.agent.base import ToolRegistry
+from app.agent.routing import select_tools
 from app.agent.tools import extract_fields
 from app.agent.tools.extract_fields import ExtractFieldsTool
 from app.services.documents.document_tables import Source
@@ -140,7 +142,12 @@ async def test_documents_are_chosen_by_name(tool):
     sources = [_source("a.txt", "Total: 40"), _source("b.txt", "Total: 50")]
     extract = tool(sources, {"40": {"Total": ["40"]}, "50": {"Total": ["50"]}})
     result = await extract.execute(fields="Total", documents=["b.txt"], _chat_model="chat-model")
-    assert "50" in result.output and "a.txt" not in result.output
+    assert "| b.txt | 50 (p. 1) |" in result.output and "| a.txt" not in result.output
+    assert "Not read, because documents did not name them: a.txt." in result.output
+    both = [f"{sources[0].id}:a.txt", str(sources[1].id)]
+    result = await extract.execute(fields="Total", documents=both, _chat_model="chat-model")
+    assert "| a.txt | 40" in result.output and "| b.txt | 50" in result.output
+    assert "Not read" not in result.output
     unknown = await extract.execute(fields=["Total"], documents=["c"], _chat_model="chat-model")
     assert not unknown.success and "- a.txt" in unknown.output
     many = await tool([_source(f"{n}.txt", "x") for n in range(11)], {}).execute(fields=["Total"])
@@ -151,3 +158,18 @@ async def test_documents_are_chosen_by_name(tool):
 async def test_without_fields_or_documents(tool):
     assert not (await tool([], {}).execute(fields=[])).success
     assert "no documents" in (await tool([], {}).execute(fields=["Total"])).output
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Put the number and total of every invoice in an Excel file.",
+        "Mets le numéro et le total de chaque facture dans un fichier Excel.",
+        "ضع رقم ومجموع كل فاتورة في ملف إكسل",
+    ],
+)
+def test_the_tool_is_offered_for_one_kind_of_document(question):
+    registry = ToolRegistry()
+    registry.register(ExtractFieldsTool())
+    assert "extract_fields" in select_tools(question, registry, {})
+    assert "extract_fields" not in select_tools("Tell me a joke.", registry, {})
