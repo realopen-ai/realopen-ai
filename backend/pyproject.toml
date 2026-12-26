@@ -18,7 +18,7 @@ alembic = "^1.14.0"
 pydantic = "^2.10.0"
 pydantic-settings = "^2.7.0"
 redis = ">=5.2,<9.0"
-python-multipart = ">=0.0.18,<0.0.35"
+python-multipart = ">=0.0.18,<0.0.38"
 prometheus-fastapi-instrumentator = ">=7,<9"
 pgvector = ">=0.3,<0.6"
 pyyaml = "^6.0.0"
@@ -51,7 +51,7 @@ pyobjc-framework-vision = { version = ">=11,<14", markers = "sys_platform == 'da
 pytest = ">=8.3,<10.0"
 pytest-asyncio = ">=0.24,<1.6"
 pytest-cov = ">=6.1,<8.0"
-ruff = "0.17.7"
+ruff = "0.17.8"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
