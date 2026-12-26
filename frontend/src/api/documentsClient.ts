@@ -170,26 +170,19 @@ export async function listDocumentsForConversation(
 
 // ─── Download ────────────────────────────────────────────────────────
 
+/** Fails when the file cannot be read, so the page can say so. */
 export async function downloadDocument(doc: DocumentDTO): Promise<void> {
   log(`➡️  downloadDocument  id=${doc.id}  filename=${doc.filename}`);
-  try {
-    const res = await fetch(`/api/documents/${doc.id}/download`);
-    if (!res.ok) {
-      dbgError(`   ❌ downloadDocument status=${res.status}`);
-      return;
-    }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = doc.filename || "download";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-  } catch (err) {
-    dbgError(`   ❌ downloadDocument error: ${err}`);
-  }
+  const res = await fetch(`/api/documents/${doc.id}/download`);
+  if (!res.ok) throw await failure(res);
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = doc.filename || "download";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 // ─── Update (rename / toggle scope / collections) ──────────────────

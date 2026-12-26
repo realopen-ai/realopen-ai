@@ -1,3 +1,4 @@
+import { PageError } from "@/components/ui/PageError";
 import { Select } from "@/components/ui/select";
 import { cardClass, EmptyState } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
@@ -67,6 +68,7 @@ function ArtifactList() {
   return (
     <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
       <div className="mx-auto w-full max-w-300 px-6 pb-16 pt-5 lg:px-10">
+        {error && <PageError>{error}</PageError>}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {items.map((file) => (
             <Link
@@ -95,11 +97,6 @@ function ArtifactList() {
         </div>
         {!busy && !items.length && (
           <EmptyState icon={<FileText />} title={t("artifacts.empty")} />
-        )}
-        {error && (
-          <p role="alert" className="text-danger">
-            {error}
-          </p>
         )}
         {busy && <Loader2 className="m-4 animate-spin" />}
         {next !== null && !busy && (
@@ -239,6 +236,7 @@ function ArtifactEditor({ id }: { id: string }) {
   return (
     <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
       <div className="mx-auto w-full max-w-300 space-y-5 px-6 pb-16 pt-5 lg:px-10">
+        {error && <PageError>{error}</PageError>}
         <div className="flex flex-wrap items-center gap-3">
           <Button
             variant="ghost"
@@ -414,11 +412,6 @@ function ArtifactEditor({ id }: { id: string }) {
             {w}
           </p>
         ))}
-        {error && (
-          <p role="alert" className="text-danger">
-            {error}
-          </p>
-        )}
         {edit ? (
           <textarea
             dir="ltr"

@@ -1,3 +1,4 @@
+import { PageError } from "@/components/ui/PageError";
 import { SearchField } from "@/components/ui/Toolbar";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
@@ -201,11 +202,7 @@ export function ImagesSection() {
             {errorText(state.indexing_error)}
           </p>
         )}
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        )}
+        {error && <PageError>{error}</PageError>}
         {busy && !result && (
           <Loader2
             aria-label={t("lens.loading")}

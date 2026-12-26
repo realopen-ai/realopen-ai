@@ -14,13 +14,17 @@ export function chatModelGroups<T extends { id: string; type?: string }>(
     vision: [],
     other: [],
   };
+  // A profile names the same model again for work in the background.
+  const listed = new Set<string>();
   for (const model of models) {
     if (
+      listed.has(model.id) ||
       model.id.startsWith("diffusers:") ||
       model.type === "image" ||
       isEmbeddingModel(model)
     )
       continue;
+    listed.add(model.id);
     // Models found in Ollama carry the name of their family instead.
     const group =
       model.type === "chat" || model.type === "vision" ? model.type : "other";

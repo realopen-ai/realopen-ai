@@ -673,6 +673,20 @@ export function InputArea({
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
+  useEffect(() => {
+    if (!showModelMenu) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // Only the menu closes, nothing behind it.
+      e.preventDefault();
+      e.stopPropagation();
+      setShowModelMenu(false);
+      menuRef.current?.querySelector("button")?.focus();
+    };
+    document.addEventListener("keydown", handler, true);
+    return () => document.removeEventListener("keydown", handler, true);
+  }, [showModelMenu]);
+
   const handleSlashSelect = (cmd: SlashCommand) => {
     const trimmed = input.trimStart();
     const parts = trimmed.split(/\s+/);
@@ -853,6 +867,7 @@ export function InputArea({
   };
 
   const modelGroups = chatModelGroups(models);
+  const selectedId = models.find((m) => (m.role || m.id) === selectedModel)?.id;
 
   const hasImages = canAttach && attachments.some((a) => a.type === "image");
 
@@ -1072,7 +1087,7 @@ export function InputArea({
                         {t(`input.models.${group}`)}
                       </div>
                       {groupModels.map((m) => {
-                        const isSelected = selectedModel === (m.role || m.id);
+                        const isSelected = m.id === selectedId;
                         // Concise name (text before the "—" descriptor) as the
                         // primary line — full descriptor would truncate anyway.
                         const name = (m.description ?? m.id)

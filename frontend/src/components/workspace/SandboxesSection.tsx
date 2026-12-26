@@ -1,3 +1,4 @@
+import { PageError } from "@/components/ui/PageError";
 import { Toolbar } from "@/components/ui/Toolbar";
 import { useEffect, useState } from "react";
 import {
@@ -84,11 +85,7 @@ export function SandboxesSection() {
           }
         />
 
-        {error && (
-          <p className="mb-4 rounded-lg bg-danger/10 px-3.5 py-2.5 text-[13px] text-danger">
-            {error}
-          </p>
-        )}
+        {error && <PageError>{error}</PageError>}
 
         {loading ? (
           <div className="flex items-center justify-center py-16 text-muted-foreground">
