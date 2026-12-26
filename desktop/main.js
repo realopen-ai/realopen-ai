@@ -17,6 +17,7 @@ const path = require("node:path");
 const { destination, permitted } = require("./links.js");
 const { Runtime, backup, homeFolder, installed } = require("./runtime.js");
 const { TEXTS, language } = require("./texts.js");
+const { Updates } = require("./updates.js");
 
 const SLOW_MS = 15_000;
 const MAC = process.platform === "darwin";
@@ -34,6 +35,7 @@ let texts = TEXTS.en;
 let name = "en";
 let status = { step: "prepare", detail: "", reason: null, since: Date.now() };
 let stopped = false;
+let updates = null;
 let tool = null; // the backup tool, while it runs
 
 /** The programs inside the installed app; null for the one around a project. */
@@ -59,6 +61,13 @@ function projectRoot() {
 }
 
 const appOrigin = () => (runtime?.url ? new URL(runtime.url).origin : null);
+const origin = (address) => {
+  try {
+    return new URL(address).origin;
+  } catch {
+    return null;
+  }
+};
 const boundsFile = () => path.join(app.getPath("userData"), "window.json");
 
 function savedBounds() {
@@ -237,6 +246,82 @@ function start() {
   });
 }
 
+const PAGE = "https://github.com/realopen-ai/realopen-ai/releases/latest";
+
+/** Only for the installed app: the one around a project follows `git pull`. */
+function prepareUpdates() {
+  if (!bundled() || !app.isPackaged) return;
+  const test = process.env.REALOPEN_TEST_UPDATES; // where a test keeps a version
+  updates = new Updates({
+    file: path.join(app.getPath("userData"), "updates.json"),
+    current: app.getVersion(),
+    ask: async (version) => {
+      if (test) return true;
+      const { response } = await dialog.showMessageBox({
+        type: "info",
+        message: texts.updateFound.replace("{version}", version),
+        detail: MAC ? texts.updateByHand : texts.updateDetail,
+        buttons: [MAC ? texts.download : texts.update, texts.later],
+        defaultId: 0,
+        cancelId: 1,
+      });
+      return response === 0;
+    },
+    // Without an Apple certificate, macOS does not let an app replace itself.
+    install: () => (MAC ? shell.openExternal(PAGE) : installUpdate(test)),
+    ...(test && {
+      fetch: async () => Response.json({ tag_name: "v999.0.0" }),
+    }),
+  });
+  const look = () => updates.check().catch(() => {}); // not worth a message
+  setTimeout(look, test ? 0 : 60_000).unref();
+  setInterval(look, 6 * 60 * 60 * 1000).unref();
+}
+
+async function installUpdate(test) {
+  const { autoUpdater } = require("electron-updater");
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.logger = null;
+  if (test) autoUpdater.setFeedURL({ provider: "generic", url: test });
+  autoUpdater.on("error", () => {}); // also thrown below
+  autoUpdater.on("download-progress", ({ percent }) =>
+    window?.setProgressBar(percent / 100),
+  );
+  try {
+    await autoUpdater.checkForUpdates();
+    await autoUpdater.downloadUpdate();
+  } finally {
+    window?.setProgressBar(-1);
+  }
+  if (stopped || tool) return;
+  // Everything has ended before the files are replaced.
+  const before = runtime;
+  runtime = null;
+  load();
+  tool = { finished: before?.stop() ?? Promise.resolve(), stop() {} };
+  await tool.finished;
+  tool = null;
+  stopped = true;
+  // Windows needs a few minutes: its installer shows that something happens.
+  const silent = process.platform !== "win32";
+  autoUpdater.quitAndInstall(silent, true);
+}
+
+/** Asked for in the menu, so it always answers. */
+async function lookForUpdates() {
+  let message = texts.upToDate;
+  let detail = "";
+  try {
+    const result = await updates.check({ asked: true });
+    if (result !== "none") return;
+  } catch (error) {
+    message = texts.updateFailed;
+    detail = error.message;
+  }
+  dialog.showMessageBox({ type: "info", message, detail, buttons: [texts.ok] });
+}
+
 /** Whether the installed app has nothing yet, so that there is a choice. */
 function isNew() {
   return (
@@ -334,8 +419,16 @@ function menu() {
         submenu: [
           item("about", texts.about),
           line,
-          ...(bundled()
+          ...(updates
             ? [
+                { label: texts.lookForUpdates, click: lookForUpdates },
+                {
+                  label: texts.automaticUpdates,
+                  type: "checkbox",
+                  checked: updates.automatic,
+                  click: ({ checked }) => (updates.automatic = checked),
+                },
+                line,
                 { label: texts.saveBackup, click: saveBackup },
                 { label: texts.bring, click: bringData },
                 line,
@@ -402,13 +495,6 @@ function showLog() {
 }
 
 function permissions() {
-  const origin = (address) => {
-    try {
-      return new URL(address).origin;
-    } catch {
-      return null;
-    }
-  };
   session.defaultSession.setPermissionCheckHandler(
     (_contents, permission, from, details) =>
       permitted(permission, origin(from), appOrigin(), [details.mediaType]),
@@ -462,9 +548,21 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
+  ipcMain.handle("updates", (event, automatic) => {
+    const { senderFrame: frame, sender } = event;
+    if (!updates || !frame || frame !== sender.mainFrame) return null;
+    if (!appOrigin() || origin(frame.url) !== appOrigin()) return null;
+    if (typeof automatic === "boolean") {
+      updates.automatic = automatic;
+      menu(); // shows the same choice
+    }
+    return { automatic: updates.automatic };
+  });
+
   app.whenReady().then(() => {
     name = language(app.getPreferredSystemLanguages());
     texts = TEXTS[name];
+    prepareUpdates();
     menu();
     permissions();
     openWindow();

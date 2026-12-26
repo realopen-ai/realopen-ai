@@ -42,7 +42,7 @@ const config = {
   directories: { output: installer ? dist : path.join(dist, "build") },
   files: [
     "package.json",
-    "{main,preload,runtime,links,texts,start}.js",
+    "{main,preload,runtime,links,texts,start,updates}.js",
     "start.{html,css}",
     "icon.png",
     "project.json",
@@ -93,6 +93,8 @@ const config = {
     artifactName: "RealOpen-AI-${version}-mac-${arch}.${ext}",
     writeUpdateInfo: false,
   },
+  // Where installed apps look for the next version. Building publishes nothing.
+  publish: { provider: "github", owner: "realopen-ai", repo: "realopen-ai" },
 };
 if (installer) {
   config.extraResources = [{ from: "bundle", to: "runtime" }];

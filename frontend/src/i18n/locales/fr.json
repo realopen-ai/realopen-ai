@@ -1521,6 +1521,8 @@
   "workspace.documents.noCollections": "Aucune collection.",
   "workspace.documents.removeCollection": "Retirer {name}",
   "settings.voice": "Voix",
+  "settings.updates": "Rechercher automatiquement les mises à jour",
+  "settings.updates.help": "Une fois par jour au plus, l'application demande à GitHub s'il existe une nouvelle version. Rien n'est installé sans votre accord.",
   "settings.network": "Ouvrir à mon réseau",
   "settings.network.isClosed": "Seul cet ordinateur peut ouvrir RealOpen-AI. Activez pour l'utiliser depuis votre téléphone ou un autre ordinateur.",
   "settings.network.isOpen": "Tous les appareils de votre réseau peuvent ouvrir RealOpen-AI, sans mot de passe.",

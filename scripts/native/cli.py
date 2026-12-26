@@ -47,6 +47,30 @@ def setup(cfg, dev):
         )
 
 
+def app_version(cfg):
+    return json.loads((cfg.root / "bundle.json").read_text(encoding="utf-8"))["version"]
+
+
+def save_before_update(cfg):
+    """A new version may change the database, so keep what the old one had."""
+    known = cfg.runtime / "version.json"
+    if not known.exists():
+        return
+    old = json.loads(known.read_text(encoding="utf-8"))["version"]
+    if old == app_version(cfg):
+        return
+    import backup  # needs this package itself
+
+    folder, name = cfg.home / "backups", f"before-update-{old}"
+    if not (folder / f"{name}.tar.gz").exists():  # else saved by an earlier try
+        log("Saving a backup before the update", "run")
+        folder.mkdir(parents=True, exist_ok=True)
+        backup._save(backup.NativeApp(cfg.root), folder, name)
+    for path in folder.glob("before-update-*.tar.gz"):
+        if path.name != f"{name}.tar.gz":
+            path.unlink()  # one is enough: they hold every document
+
+
 def start_ollama(cfg, processes):
     if cfg.bundled and not shutil.which("ollama", path=cfg.env["PATH"]):
         # The app opens without it and says what to install.
@@ -119,7 +143,9 @@ def launch(cfg, dev=False, install=True, migrate=False):
                 restore_native(cfg, services)
                 return
             services.database()
-            if not cfg.bundled:  # only the search engines use it
+            if cfg.bundled:
+                save_before_update(cfg)
+            else:  # only the search engines use it
                 services.valkey()
             if cfg.managed["OLLAMA_BASE_URL"]:
                 try:
@@ -229,6 +255,8 @@ def launch(cfg, dev=False, install=True, migrate=False):
                     "mode": "dev" if dev else "normal",
                 },
             )
+            if cfg.bundled:
+                atomic_json(cfg.runtime / "version.json", {"version": app_version(cfg)})
             log(
                 f"RealOpen-AI ready: {address}\nPress Ctrl+C to stop. Logs: {processes.logs}",
                 "ready",

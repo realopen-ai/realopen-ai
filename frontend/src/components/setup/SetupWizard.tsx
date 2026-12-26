@@ -43,6 +43,7 @@ import {
   useT,
   type Language,
 } from "@/store/settingsStore";
+import { AppUpdatesSetting } from "@/components/settings/AppUpdatesSetting";
 import { Button } from "@/components/ui/button";
 import { cardClass, Switch } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
@@ -214,6 +215,7 @@ function WelcomeStep() {
         {t("setup.language")}
       </h2>
       <LanguagePicker />
+      <AppUpdatesSetting className="mt-4 pb-0" />
       <StepActions>
         <Button onClick={() => setStep("prerequisites")}>
           {t("setup.welcome.getStarted")}

@@ -63,6 +63,19 @@ const TEXTS = {
     saveFailed: "The backup could not be saved",
     ok: "OK",
     show: "Show File",
+    saving: "Saving a backup before the update",
+    lookForUpdates: "Check for Updates…",
+    automaticUpdates: "Check for Updates Automatically",
+    updateFound: "Version {version} is available",
+    updateDetail:
+      "The app closes, updates and opens again. This can take a few minutes. It saves a backup of your data before it changes anything.",
+    updateByHand:
+      "Download it and replace RealOpen-AI in your Applications folder. It saves a backup of your data before it changes anything.",
+    update: "Update",
+    download: "Download",
+    later: "Later",
+    upToDate: "RealOpen-AI is up to date",
+    updateFailed: "The update did not work",
   },
   fr: {
     prepare: "Vérification de l’installation",
@@ -126,6 +139,19 @@ const TEXTS = {
     saveFailed: "La sauvegarde n’a pas pu être enregistrée",
     ok: "OK",
     show: "Afficher le fichier",
+    saving: "Sauvegarde avant la mise à jour",
+    lookForUpdates: "Rechercher les mises à jour…",
+    automaticUpdates: "Rechercher automatiquement les mises à jour",
+    updateFound: "La version {version} est disponible",
+    updateDetail:
+      "L’application se ferme, se met à jour et s’ouvre à nouveau. Cela peut prendre quelques minutes. Elle sauvegarde vos données avant toute modification.",
+    updateByHand:
+      "Téléchargez-la et remplacez RealOpen-AI dans votre dossier Applications. Elle sauvegarde vos données avant toute modification.",
+    update: "Mettre à jour",
+    download: "Télécharger",
+    later: "Plus tard",
+    upToDate: "RealOpen-AI est à jour",
+    updateFailed: "La mise à jour a échoué",
   },
   ar: {
     prepare: "التحقق من التثبيت",
@@ -189,6 +215,19 @@ const TEXTS = {
     saveFailed: "تعذّر حفظ النسخة الاحتياطية",
     ok: "حسنًا",
     show: "إظهار الملف",
+    saving: "حفظ نسخة احتياطية قبل التحديث",
+    lookForUpdates: "البحث عن تحديثات…",
+    automaticUpdates: "البحث عن التحديثات تلقائيًا",
+    updateFound: "الإصدار {version} متاح",
+    updateDetail:
+      "يُغلق التطبيق ويُحدَّث ثم يُفتح من جديد. قد يستغرق ذلك بضع دقائق. ويحفظ نسخة احتياطية من بياناتك قبل أي تغيير.",
+    updateByHand:
+      "نزّله واستبدل RealOpen-AI في مجلد التطبيقات. ويحفظ نسخة احتياطية من بياناتك قبل أي تغيير.",
+    update: "تحديث",
+    download: "تنزيل",
+    later: "لاحقًا",
+    upToDate: "أنت تستخدم أحدث إصدار من RealOpen-AI",
+    updateFailed: "تعذّر التحديث",
   },
 };
 
