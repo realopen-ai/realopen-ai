@@ -1,12 +1,15 @@
 """The chat tool that asks the tables of a document, and which documents it may read."""
 
+import io
 import uuid
 from types import SimpleNamespace
 
 import pytest
+from fastapi import UploadFile
 
 from app.agent.tools import query_tables
 from app.agent.tools.query_tables import QueryTablesTool
+from app.services.chat import temporary
 from app.services.documents import document_tables
 from app.services.documents.document_tables import Source
 
@@ -126,3 +129,20 @@ async def test_files_of_a_temporary_chat_stay_in_that_chat(monkeypatch):
     monkeypatch.setattr(document_tables, "pages_of", None)
     assert (await document_tables.tables_of(found[0]))[0] is read
     assert not document_tables._cache
+
+
+@pytest.mark.asyncio
+async def test_the_tables_of_a_scan_in_a_temporary_chat_can_be_asked(monkeypatch):
+    # The file itself has no text: only what was recognised when it was attached.
+    async def read_pages(*_):
+        table = "| Item | Price |\n| --- | --- |\n| Lamp | 40 |\n| Chair | 85 |"
+        return [SimpleNamespace(page_number=2, text=table)]
+
+    monkeypatch.setattr(temporary, "_read_pages", read_pages)
+    chat = temporary.TemporaryChat(uuid.uuid4())
+    scan = UploadFile(io.BytesIO(b"no text in here"), filename="scan.pdf")
+    await chat.attach([(scan, False)], 0)
+    (source,) = await document_tables.readable_sources(None, None, chat)
+    assert await document_tables.pages_of(source) == [(2, chat.attachments[0].page_texts[0][1])]
+    (table,) = await document_tables.tables_of(source)
+    assert (table.pages, table.rows) == ((2, 2), [["Lamp", 40.0], ["Chair", 85.0]])

@@ -114,6 +114,8 @@ async def readable_sources(
 
 async def pages_of(source: Source) -> List[tuple]:
     """The text of a document as (page number, text)."""
+    if (read := getattr(source.attachment, "page_texts", None)) is not None:
+        return read
     if source.data is not None:
         data = source.data
         if source.filename.lower().endswith((".xlsx", ".xlsm")):

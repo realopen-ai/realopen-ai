@@ -152,6 +152,8 @@ class Attachment:
         default_factory=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
     message_id: str | None = None
+    # (page number, text) as it was read, with the words of scans and pictures.
+    page_texts: list[tuple[int, str]] | None = None
 
     @cached_property
     def words(self) -> list[Counter[str]]:
@@ -271,6 +273,7 @@ class TemporaryChat:
                     [(uuid.uuid4(), c) for c in chunks],
                     len(pages),
                     message_id=message_id,
+                    page_texts=None if image else [(page.page_number, page.text) for page in pages],
                 )
             )
         for item in additions:
