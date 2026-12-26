@@ -327,6 +327,18 @@ _CF_OPERATORS = {
     "between": "between",
     "not_between": "notBetween",
 }
+# Other names that models use for them.
+_CF_OPERATOR_NAMES = {
+    "=": "equal",
+    "==": "equal",
+    "equals": "equal",
+    "!=": "not_equal",
+    "<>": "not_equal",
+    ">": "greater_than",
+    "<": "less_than",
+    ">=": "greater_than_or_equal",
+    "<=": "less_than_or_equal",
+}
 
 # Design tokens (same as report_gen.py)
 NAVY = "16304F"
@@ -2599,6 +2611,22 @@ def _repair_json_text(src: str) -> Optional[str]:
     return "".join(out)
 
 
+def _keep_every_row(pairs: List[Tuple[str, Any]]) -> dict:
+    """A JSON object in which "rows" may stand once for each row.
+
+    JSON keeps only the last of them, and the other rows would be lost unnoticed.
+    """
+    result = dict(pairs)
+    given = [value for key, value in pairs if key == "rows"]
+    if len(given) > 1 and all(isinstance(value, list) for value in given):
+        rows: List[Any] = []
+        for value in given:
+            nested = any(isinstance(item, (list, dict)) for item in value)
+            rows.extend(value if nested else [value] if value else [])
+        result["rows"] = rows
+    return result
+
+
 def _extract_json_object(content: str) -> Any:
     """Extract the first balanced JSON object from LLM output.
 
@@ -2633,7 +2661,7 @@ def _extract_json_object(content: str) -> Any:
     if start == -1:
         raise ValueError("no JSON object found in LLM output")
 
-    decoder = json.JSONDecoder()
+    decoder = json.JSONDecoder(object_pairs_hook=_keep_every_row)
     body = text[start:]
     obj: Any = None
     first_error: Optional[json.JSONDecodeError] = None
@@ -3151,6 +3179,34 @@ def _drop_wrong_typed_optional_arrays(sheet: dict) -> None:
             sheet.pop(field, None)
 
 
+def _name_operators(sheet: dict) -> None:
+    """Conditional formats with "equal_to", "greaterThan" or ">=" as operator."""
+    for entry in sheet.get("conditional_formats") or []:
+        rules = entry.get("rules") if isinstance(entry, dict) else None
+        for rule in rules if isinstance(rules, list) else []:
+            operator = rule.get("operator") if isinstance(rule, dict) else None
+            if not isinstance(operator, str) or operator in _CF_OPERATORS:
+                continue
+            name = re.sub(r"(?<=[a-z])(?=[A-Z])", "_", operator.strip())
+            name = re.sub(r"[\s_-]+", "_", name).lower().removesuffix("_to")
+            name = _CF_OPERATOR_NAMES.get(name, name)
+            if name in _CF_OPERATORS:
+                rule["operator"] = name
+
+
+def _drop_bad_conditional_formats(spec: dict) -> bool:
+    """Leave out the conditional formats that cannot be used; True when there were any."""
+    dropped = False
+    for sheet in spec["sheets"]:
+        entries = sheet.get("conditional_formats")
+        if not isinstance(entries, list):
+            continue
+        kept = [e for e in entries if not _validate_conditional_format("", e, sheet["name"])]
+        dropped = dropped or len(kept) < len(entries)
+        sheet["conditional_formats"] = kept
+    return dropped
+
+
 def _expand_freeze_header(sheet: dict) -> None:
     """Expand `freeze_header: true` → freeze_panes (in place).
 
@@ -3256,6 +3312,7 @@ def _post_process_spec(spec: Any) -> Any:
         _expand_freeze_header(sheet)
         _coerce_data_validation_shape(sheet)
         _drop_wrong_typed_optional_arrays(sheet)
+        _name_operators(sheet)
         tables = sheet.get("tables")
         if not isinstance(tables, list):
             continue
@@ -3502,6 +3559,7 @@ async def _generate_workbook_json(
     last_raw = ""
     partial: Optional[dict] = None
     for attempt in (1, 2, 3):
+        lost_formats = False
         _log("LLM call %d: brief=%r", attempt, brief[:60])
         cut = False
         try:
@@ -3529,6 +3587,11 @@ async def _generate_workbook_json(
             # errors even though the model's intent is perfectly clear.
             parsed = _post_process_spec(parsed)
             errors, warnings = validate_workbook_spec(parsed)
+            # Asked again once; after that, colours do not cost the user the workbook.
+            if attempt > 1 and errors and all(".conditional_formats[" in e for e in errors):
+                if _drop_bad_conditional_formats(parsed):
+                    errors, warnings = validate_workbook_spec(parsed)
+                    lost_formats = True
             if warnings:
                 _log("validation warnings: %s", "; ".join(warnings[:8]))
             if not errors:
@@ -3548,6 +3611,8 @@ async def _generate_workbook_json(
                 if partial is not None and _row_count(normalized) < _row_count(partial):
                     break  # made shorter by leaving rows out
                 notes.extend(dropped)
+                if lost_formats:
+                    notes.append("Some conditional formatting could not be applied.")
                 _log(
                     "spec OK: %d sheets, %d cells",
                     len(normalized["sheets"]),
