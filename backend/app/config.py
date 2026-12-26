@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import threading
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Literal
@@ -1067,11 +1068,16 @@ class Settings(BaseSettings):
         Creates the .env file if it doesn't exist.
         Handles both Docker and dev environments.
         """
-        # Try multiple candidate paths for .env
-        candidates = [
-            Path("/app/.env"),  # Inside Docker container
-            Path(__file__).parent.parent.parent / ".env",  # Dev: backend/../.env
-        ]
+        # The installed app is read-only and keeps its settings with the data.
+        home = os.environ.get("REALOPEN_HOME")
+        candidates = (
+            [Path(home) / ".env"]
+            if home
+            else [
+                Path("/app/.env"),  # Inside Docker container
+                Path(__file__).parent.parent.parent / ".env",  # Dev: backend/../.env
+            ]
+        )
 
         env_path = None
         for p in candidates:
@@ -1094,7 +1100,7 @@ class Settings(BaseSettings):
                         pass
 
         if env_path is None:
-            dev_env = Path(__file__).parent.parent.parent / ".env"
+            dev_env = candidates[-1]
             try:
                 dev_env.touch()
                 env_path = dev_env
