@@ -914,7 +914,8 @@ def save_image_file(
     doc_dir = get_document_dir(doc_id)
     doc_dir.mkdir(parents=True, exist_ok=True)
     ext = "png" if format_hint.upper() in ("PNG",) else format_hint.lower()
-    safe_name = f"image_{image_index:03d}.{ext}"
+    # A document that is indexed again keeps its old pictures until it is done.
+    safe_name = f"image_{image_index:03d}_{_sha256(image_bytes)[:8]}.{ext}"
     out_path = doc_dir / safe_name
     out_path.write_bytes(image_bytes)
     return f"{settings.RAG_DOCUMENTS_DIR}/{doc_id}/{safe_name}"
@@ -928,6 +929,45 @@ async def save_image_file_async(
 ) -> str:
     """Async wrapper around save_image_file — runs in thread pool."""
     return await asyncio.to_thread(save_image_file, image_bytes, doc_id, image_index, format_hint)
+
+
+_PICTURE_FILE = re.compile(r"image_\d{3,}(?:_[0-9a-f]{8})?\.(?:png|jpe?g|gif|bmp|tiff?|webp|jpx|jp2)")
+
+
+def _remove_old_pictures(doc_id: uuid.UUID, chunks: List[Chunk]) -> None:
+    """Delete the pictures of a document that none of its *chunks* shows."""
+    shown = {os.path.basename(chunk.image_path) for chunk in chunks if chunk.image_path}
+    for file in get_document_dir(doc_id).glob("image_*"):
+        if file.name not in shown and _PICTURE_FILE.fullmatch(file.name):
+            try:
+                file.unlink()
+            except OSError as error:
+                logger.warning("The old picture %s could not be deleted: %s", file.name, error)
+
+
+async def _old_descriptions(doc_id: uuid.UUID) -> dict[str, str]:
+    """What is written about each picture of a document, by the hash of its file."""
+    async with async_session_factory() as db:
+        found = await db.execute(
+            select(DocumentChunk.image_path, DocumentChunk.text).where(
+                DocumentChunk.document_id == doc_id,
+                DocumentChunk.chunk_type == "image_description",
+                DocumentChunk.image_path.is_not(None),
+            )
+        )
+        rows = found.all()
+
+    def read() -> dict[str, str]:
+        known = {}
+        for path, written in rows:
+            # The first line is the title; the words in the picture are read again.
+            description = written.partition("\n")[2].partition("Text in the image:")[0].strip()
+            file = resolve_document_path(path)
+            if description and file.is_file():
+                known[_sha256(file.read_bytes())] = description
+        return known
+
+    return await asyncio.to_thread(read)
 
 
 async def text_in_picture(data: bytes) -> str:
@@ -1445,6 +1485,7 @@ async def digest_document(
 
         async def describe_images() -> None:
             total = len(extraction.images)
+            known: Optional[dict[str, str]] = None if old_embedded else {}
             for i, img in enumerate(extraction.images):
                 progress(
                     DigestProgress(
@@ -1455,6 +1496,11 @@ async def digest_document(
                 )
                 description = await describe_image_with_vision(img.image_bytes)
                 _log("digest: image %d/%d desc_len=%d", i + 1, total, len(description))
+                if not description:
+                    # The vision model is not there: what it wrote before still holds.
+                    if known is None:
+                        known = await _old_descriptions(doc_id)
+                    description = known.get(_sha256(img.image_bytes), "")
                 # The picture is kept without a description too: the user can
                 # download it later from the Brain page.
                 image_chunks.append(
@@ -1499,8 +1545,11 @@ async def digest_document(
                 embedding=getattr(c, "_embedding", None),  # type: ignore[attr-defined]
             )
 
-        async def replace_chunks(chunks: List[Chunk]) -> None:
+        async def replace_chunks(chunks: List[Chunk], keep_pictures: bool = False) -> None:
             """Old and new chunks change places together, or not at all."""
+            old = DocumentChunk.document_id == doc_id
+            if keep_pictures:
+                old = and_(old, DocumentChunk.chunk_type != "image_description")
             async with async_session_factory() as db_swap:
                 # Two runs for the same document must not both add their chunks.
                 state = await db_swap.execute(
@@ -1510,9 +1559,7 @@ async def digest_document(
                 )
                 if improving and state.scalar_one_or_none() != IMPROVING:
                     raise Superseded
-                await db_swap.execute(
-                    delete(DocumentChunk).where(DocumentChunk.document_id == doc_id)
-                )
+                await db_swap.execute(delete(DocumentChunk).where(old))
                 db_swap.add_all([chunk_row(c) for c in chunks])
                 await db_swap.commit()
 
@@ -1521,7 +1568,7 @@ async def digest_document(
             await reembedding.hold()
             held = True
             check(await embed(text_chunks), len(text_chunks))
-            await replace_chunks(text_chunks)
+            await replace_chunks(text_chunks, keep_pictures=True)
             reembedding.release()
             held = False
         if extraction.images and not later:
@@ -1583,6 +1630,7 @@ async def digest_document(
 
         if reuse_doc_id is not None:
             await replace_chunks(all_chunks)
+            await asyncio.to_thread(_remove_old_pictures, doc_id, all_chunks)
             total_persisted = len(all_chunks)
         batches = () if reuse_doc_id is not None else range(0, len(all_chunks), BATCH_SIZE)
         for batch_start in batches:
