@@ -3200,6 +3200,38 @@ def _drop_wrong_typed_optional_arrays(sheet: dict) -> None:
             sheet.pop(field, None)
 
 
+_PLAIN_MATH_RE = re.compile(r"=[\s\d.()+*/$-]*(?:\$?[A-Z]{1,3}\$?\d+[\s\d.()+*/$-]*)+", re.IGNORECASE)
+
+
+def _formulas_on_text(spec: dict) -> List[str]:
+    """Rows that calculate with names: "=B4+C4" where column B holds invoice numbers."""
+    problems = []
+    for si, sheet in enumerate(spec["sheets"]):
+        for ti, table in enumerate(sheet.get("tables") or []):
+            rows = [row for row in table["rows"] if isinstance(row, list)]
+            start = _start_column(table)
+            # "GBP 258.60" is an amount here, and "INV-7" stays text.
+            values, _total = _read_table_values(table["headers"], rows, None, {})
+            words = {}
+            for index, header in enumerate(table["headers"]):
+                cells = [row[index] for row in values if index < len(row)]
+                names = sum(isinstance(cell, str) and cell[:1].isalpha() for cell in cells)
+                numbers = sum(isinstance(cell, (int, float)) for cell in cells)
+                if names > numbers:
+                    words[get_column_letter(start + index)] = header
+            for ri, row in enumerate(rows):
+                for cell in row:
+                    if not isinstance(cell, str) or not _PLAIN_MATH_RE.fullmatch(cell):
+                        continue
+                    used = re.findall(r"([A-Z]{1,3})\$?\d", cell.upper())
+                    if name := next((words[column] for column in used if column in words), None):
+                        problems.append(
+                            f"sheets[{si}].tables[{ti}].rows[{ri}]: {cell} calculates with the "
+                            f"text column {name!r}. Write the amount from the source as a number"
+                        )
+    return problems
+
+
 def _name_operators(sheet: dict) -> None:
     """Conditional formats with "equal_to", "greaterThan" or ">=" as operator."""
     for entry in sheet.get("conditional_formats") or []:
@@ -3629,6 +3661,11 @@ async def _generate_workbook_json(
                 if _drop_bad_conditional_formats(parsed):
                     errors, warnings = validate_workbook_spec(parsed)
                     lost_formats = True
+            if not errors and (problems := _formulas_on_text(parsed)):
+                if attempt < 3:
+                    errors = problems
+                else:
+                    notes.append(f"Check the formulas: {problems[0].split(': ', 1)[1]}.")
             if warnings:
                 _log("validation warnings: %s", "; ".join(warnings[:8]))
             if not errors:
