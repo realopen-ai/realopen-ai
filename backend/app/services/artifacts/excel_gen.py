@@ -1567,6 +1567,19 @@ def _cover_all_rows_in_totals(spec: dict) -> None:
                 for v in table["total_row"]
             ]
             _align_total_row(table, first, last, col_lo)
+            if _says_nothing(table["total_row"]):
+                del table["total_row"]
+
+
+def _says_nothing(total: List[Any]) -> bool:
+    """Whether a total row has a label, but nothing under any column."""
+    words = {"", "total", "sum", "count", "average", "somme", "nombre", "moyenne"}
+    if isinstance(total[0], (int, float)) or str(total[0]).startswith("="):
+        return False
+    return all(
+        value is None or (isinstance(value, str) and value.strip().lower() in words)
+        for value in total[1:]
+    )
 
 
 def _correct_shares(spec: dict) -> None:
@@ -1610,11 +1623,18 @@ def _align_total_row(table: dict, first: int, last: int, col_lo: int) -> None:
     """Put every column total under the column it adds up.
 
     A total of a column that only holds text is removed: it would show 0.
+    So is a sum of dates.
     """
 
     def only_text(column: int) -> bool:
         values = [row[column] for row in table["rows"] if row[column] is not None]
         return bool(values) and all(isinstance(v, str) and not v.startswith("=") for v in values)
+
+    def pointless(formula: str, column: int) -> bool:
+        if only_text(column):
+            return not formula.upper().startswith("=COUNT")
+        dates = any(isinstance(row[column], (_date, _datetime)) for row in table["rows"])
+        return dates and formula.upper().startswith("=SUM")
 
     total = table["total_row"]
     owner: Dict[int, int] = {}  # position of a column total → its column
@@ -1624,12 +1644,11 @@ def _align_total_row(table: dict, first: int, last: int, col_lo: int) -> None:
             column = column_index_from_string(m[1].upper()) - col_lo
             if 0 <= column < len(total):
                 owner[i] = column
-    if all(i == column and not only_text(column) for i, column in owner.items()):
+    if all(i == column and not pointless(total[i], column) for i, column in owner.items()):
         return
     aligned = [None if i in owner else value for i, value in enumerate(total)]
     for i, column in owner.items():
-        counts = total[i].upper().startswith("=COUNT")
-        if only_text(column) and not counts:
+        if pointless(total[i], column):
             continue
         if aligned[column] is None:  # the first total of a column wins
             aligned[column] = total[i]
@@ -2206,6 +2225,8 @@ def _normalize_spec(spec: dict) -> dict:
                         cell_formats[f"{len(rows)}:{i}"] = value.number_format
                         row[i] = float(value)
                 rows.append([_coerce_cell_value(v) for v in row])
+
+            _drop_wrong_date_formats(numfmts, rows, start_col)
 
             # fill_down
             fill_down_rows = 0
@@ -2831,6 +2852,32 @@ def _name_columns(headers: List[Any], rows: List[Any]) -> set:
         if names > sum(isinstance(cell, (int, float)) for cell in cells):
             result.add(index)
     return result
+
+
+_DATE_TEXT_RE = re.compile(r"\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}|\b\d{1,2}\b.*\b(?:19|20)\d\d\b")
+
+
+def _drop_wrong_date_formats(formats: Dict[str, str], rows: List[Any], start_col: int) -> None:
+    """Remove a date format from a column of names and numbers.
+
+    Excel shows invoice number 5512 as 2 February 1915 with it.
+    """
+    for letter, number_format in list(formats.items()):
+        bare = re.sub(r"\[[^\]]*\]|\"[^\"]*\"|\\\\.", "", number_format)
+        column = column_index_from_string(letter) - start_col
+        if not re.search(r"[dy]", bare, re.IGNORECASE) or column < 0:
+            continue
+        cells = [row[column] for row in rows if column < len(row)]
+        numbers = any(type(cell) in (int, float) for cell in cells)
+        names = any(
+            isinstance(cell, str)
+            and cell.strip()
+            and not cell.startswith("=")
+            and not _DATE_TEXT_RE.search(cell)
+            for cell in cells
+        )
+        if numbers and names:
+            del formats[letter]
 
 
 def _start_column(table: dict) -> int:

@@ -110,7 +110,7 @@ async def test_the_workbook_leaves_it_empty_and_does_not_add_up_two_currencies(m
     )
     table = spec["sheets"][0]["tables"][0]
     assert [row[1] for row in table["rows"]] == ["3 April 2025", None]
-    assert table["total_row"][2] is None
+    assert "total_row" not in table  # nothing is left in it
     assert notes == ["Left empty, the documents do not state it: Due Date of two.txt."]
 
 
