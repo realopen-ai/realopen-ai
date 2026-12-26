@@ -270,7 +270,11 @@ function installed(folder, home, windows = process.platform === "win32") {
       path.join(folder, python),
       path.join(folder, "scripts/run-native.py"),
     ],
-    env: { REALOPEN_HOME: home },
+    env: {
+      REALOPEN_HOME: home,
+      // Python would otherwise keep files in the app, which breaks its signature.
+      PYTHONDONTWRITEBYTECODE: "1",
+    },
   };
 }
 

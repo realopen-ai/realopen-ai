@@ -43,7 +43,7 @@ function installOnMac() {
     program: path.join(app, "Contents/MacOS/RealOpen-AI"),
     runtime: path.join(app, "Contents/Resources/runtime"),
     unchanged: () =>
-      run("codesign", ["--verify", "--deep", "--strict", app], {
+      run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", app], {
         stdio: "inherit",
       }),
   };
@@ -63,6 +63,7 @@ async function main() {
   const { program, runtime, unchanged } = installOnMac();
   unchanged();
   run(path.join(runtime, "env/bin/python3"), [
+    "-B", // as the app does
     path.join(__dirname, "inside.py"),
     runtime,
   ]);
