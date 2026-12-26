@@ -17,9 +17,37 @@ RealOpen-AI runs language models through Ollama on your machine, with a FastAPI 
 
 Local inference does not require a paid cloud LLM API. **Local-first does not mean every feature is offline:** initial setup downloads images, packages, and model weights; web search, page fetching, dependency installation, optional remote access, and explicitly configured external providers use the network. Once the necessary models are cached, local chat and voice can run without those online features.
 
+## Quick start
+
+The simplest way on every system. It needs no Docker, installs what is missing and may ask for your password. The first start downloads several gigabytes and takes a while; you then choose models that fit your computer in the browser.
+
+**Windows 10/11:** open PowerShell as administrator, run `wsl --install -d Ubuntu`, and restart if Windows asks for it. Open **Ubuntu** from the Start menu and follow the Linux steps there. Keep the project in Ubuntu's home folder, not under `/mnt/c`. For an NVIDIA graphics card, install the normal Windows driver, nothing inside Ubuntu.
+
+WSL uses only half of the computer's memory unless told otherwise, and the app suggests models for what it sees. With 16 GB or more, you can give it more: put these lines in the file `.wslconfig` in your Windows user folder (`C:\Users\<you>`), then run `wsl --shutdown` in PowerShell and open Ubuntu again.
+
+```ini
+[wsl2]
+memory=12GB
+```
+
+**Linux (Ubuntu or Debian) and macOS:**
+
+```sh
+cd ~
+git clone https://github.com/realopen-ai/realopen-ai.git
+cd realopen-ai
+bash scripts/start-native.sh
+```
+
+If `git` is missing on Linux, run `sudo apt update && sudo apt install -y git` first. On other Linux distributions, the launcher lists what you need to install yourself.
+
+When it says **RealOpen-AI ready**, open **http://127.0.0.1:8000**. Keep the terminal open while you use the app and press Ctrl+C to stop it. To start it again, run the last two commands. To update, run `git pull` before them.
+
+AMD and Intel graphics cards are treated as CPU-only when choosing models.
+
 ## Run directly on the host
 
-Run `bash scripts/start-native.sh` on macOS/Linux, or `./scripts/start-native.ps1` on Windows (WSL by default). Add `--dev` on macOS/Linux or `-Dev` on Windows for hot reload. The launcher prepares dependencies, runs a private PostgreSQL/pgvector and Valkey instance, and serves the app without Docker. Coder sandboxes still use Docker.
+Run `bash scripts/start-native.sh` on macOS/Linux; on Windows, run it inside WSL. Add `--dev` for hot reload. The launcher prepares dependencies, runs a private PostgreSQL/pgvector and Valkey instance, and serves the app without Docker. Coder sandboxes still use Docker.
 
 Custom service URLs and explicit managed/external modes go in `.env.native`; see [.env.native.example](.env.native.example). All application storage stays under root `data/`. Existing Docker users must migrate named volumes before starting the new bind-mount setup. See [native startup and storage migration](scripts/README.md#native-application-startup) for commands, platform support and migration safeguards.
 
@@ -89,18 +117,16 @@ Text responses use SSE. Voice and terminal sessions use WebSockets. The backend 
 
 Use macOS, Linux, or Windows through **WSL2** with Docker Desktop integration. The shell scripts and Makefile assume a Unix-like shell. On Apple Silicon, the voice installer supports the native MLX path; other platforms use the available native speech runtime. Actual acceleration depends on the hardware and installed packages.
 
+On Linux without Docker Desktop, install [Docker Engine](https://docs.docker.com/engine/install/) with its Compose plugin and allow your user to use it: `sudo usermod -aG docker $USER`, then log out and in again.
+
 ### First run
 
 ```sh
 git clone https://github.com/realopen-ai/realopen-ai.git
 cd realopen-ai
 
-# Install host runtime dependencies.
-cd backend
-poetry install --no-root --with dev
-cd ..
-
-# Detect hardware, configure .env, install/start Ollama, and download models.
+# Install host runtime dependencies, detect hardware, configure .env,
+# install/start Ollama, and download models.
 make setup
 
 # Start the app in development mode.

@@ -1,0 +1,81 @@
+name: Setup
+
+# Installs and starts the app on clean computers, as a new user would.
+on:
+  pull_request:
+    paths:
+      - ".gitattributes"
+      - ".github/workflows/setup.yml"
+      - "scripts/**"
+      - "!scripts/**/*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: setup-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Start on ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:24.04", "ubuntu:22.04", "debian:12"]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install, start, restart after a power cut, and stop
+        run: |
+          docker run --rm --init -v "$PWD:/source:ro" "${{ matrix.image }}" \
+            bash /source/scripts/test-clean-linux.sh
+
+  docker:
+    name: Docker on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Reach services of the computer from the app's containers only
+        run: |
+          mkdir web && echo hello > web/index.html
+          python3 -m http.server 11434 --bind 127.0.0.1 --directory web &
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory web &
+          python3 scripts/docker-host-relay.py &
+          cp .env.example .env
+          docker compose up -d redis
+          fetch() {
+            docker run --rm --network "$1" --add-host host.docker.internal:host-gateway \
+              busybox wget -qO- -T 10 "http://host.docker.internal:$2/"
+          }
+          network=$(docker network ls -q --filter label=com.docker.compose.network=realopen-net)
+          test "$(fetch "$network" 11434)" = hello
+          test "$(fetch "$network" 8766)" = hello
+          if fetch bridge 8766; then
+            echo "Another container got in" >&2
+            exit 1
+          fi
+
+  windows:
+    name: Windows script
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Keep Unix line endings
+        shell: bash
+        run: |
+          ! grep -rlI $'\r' scripts sandbox backend/Dockerfile Makefile
+      - name: Explain how to install WSL
+        shell: powershell
+        run: |
+          $Output = (& powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-native.ps1 *>&1 | Out-String)
+          Write-Host $Output
+          if ($Output -notmatch "wsl --install -d Ubuntu") { throw "No instructions shown" }
+          exit 0

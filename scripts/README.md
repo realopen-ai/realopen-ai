@@ -15,7 +15,7 @@ bash scripts/start-native.sh status
 bash scripts/start-native.sh stop
 ```
 
-Windows: run `./scripts/start-native.ps1` in PowerShell (`-Dev` for development). It uses an installed WSL distribution by default. Ubuntu/Debian is the supported automatic-install path; keep the checkout in WSL's Linux filesystem so PostgreSQL can enforce its file permissions. `-ExperimentalNative` bypasses WSL. Direct Windows requires available PostgreSQL/pgvector, Redis-compatible and PDF libraries; setup attempts Python/Git/Ollama/Tesseract installation and directs you to WSL if native setup fails. Other Linux distributions can use dependencies already installed on `PATH`.
+Windows: run `./scripts/start-native.ps1` in PowerShell (`-Dev` for development). It uses an installed WSL distribution by default, or explains how to install one. Ubuntu/Debian is the supported automatic-install path. The checkout must be in WSL's Linux filesystem so PostgreSQL can enforce its file permissions; the launcher refuses to run from `/mnt/c`. `-ExperimentalNative` bypasses WSL. Direct Windows requires available PostgreSQL/pgvector, Redis-compatible and PDF libraries; setup attempts Python/Git/Ollama/Tesseract installation and directs you to WSL if native setup fails. Other Linux distributions can use dependencies already installed on `PATH`.
 
 First setup needs network access and may request administrator access through Homebrew, sudo or winget. It creates an isolated Python environment, installs locked backend/frontend dependencies, and prepares native search sources. Installed service binaries are reused; the launcher does not adopt an existing database cluster. OS package managers may install/update required shared-library dependencies. Normal runs serve the built frontend and API at `http://127.0.0.1:8000`; dev runs serve the frontend at `http://127.0.0.1:5173`. `--no-install` skips dependency preparation/builds after setup. Docker is optional until you use a coder sandbox (`make sandbox-build` prepares its image).
 
@@ -39,6 +39,7 @@ Core setup installs Tesseract with English (on Linux and in Docker also French a
 | --- | --- |
 | `setup.sh` | First-time hardware detection, configuration, Ollama setup, and model downloads |
 | `detect-hardware.sh` | Write detected hardware information to `data/hardware.json` |
+| `docker-host-relay.py` | On Linux with Docker Engine, lead the app's containers (and no others) to Ollama and the host runtime |
 | `startup.sh` | Create missing configuration, start Ollama/host runtime, and ensure the sandbox image exists |
 | `profile-helper.py` | Query and validate the root model/module YAML files |
 | `install-voice-models.py` | Delegate speech dependency/model installation to the backend installer |
@@ -72,7 +73,7 @@ poetry install --no-root --with dev
 poetry run python ../scripts/host-runtime-server.py
 ```
 
-Startup normally manages this process. Stop any existing instance before starting another on the same port. The runtime binds to `127.0.0.1:8766`; the backend reaches it through the configured host gateway. Startup writes its log and PID under `data/host-runtime.log` and `data/host-runtime.pid`.
+Startup normally manages this process. Stop any existing instance before starting another on the same port. The runtime binds to `127.0.0.1:8766`; the backend reaches it through the configured host gateway. On Linux with Docker Engine, `docker-host-relay.py` leads there; a firewall such as UFW must allow the containers in: `sudo ufw allow from 172.16.0.0/12 to any port 11434,8766 proto tcp`. Startup writes its log and PID under `data/host-runtime.log` and `data/host-runtime.pid`.
 
 ## Configuration and safety
 

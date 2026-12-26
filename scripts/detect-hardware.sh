@@ -78,7 +78,11 @@ detect_cpu_name() {
     if [[ "$OSTYPE" == "darwin"* ]]; then
         sysctl -n machdep.cpu.brand_string 2>/dev/null || echo "Unknown CPU"
     else
-        grep "model name" /proc/cpuinfo 2>/dev/null | head -1 | cut -d':' -f2 | xargs || echo "Unknown CPU"
+        local name
+        name=$(grep -m1 "model name" /proc/cpuinfo 2>/dev/null | cut -d':' -f2 | xargs || true)
+        # ARM processors have no name there.
+        [[ -n "$name" ]] || name=$(lscpu 2>/dev/null | grep -m1 "Model name" | cut -d':' -f2 | xargs || true)
+        echo "${name:-Unknown CPU}"
     fi
 }
 
@@ -189,6 +193,13 @@ gpu_json=$(detect_gpu)
 gpu_type=$(echo "$gpu_json" | python3 -c "import sys,json; print(json.load(sys.stdin)['type'])" 2>/dev/null || echo "none")
 gpu_vram_mb=$(echo "$gpu_json" | python3 -c "import sys,json; print(json.load(sys.stdin)['vram_mb'])" 2>/dev/null || echo 0)
 gpu_name=$(echo "$gpu_json" | python3 -c "import sys,json; print(json.load(sys.stdin)['name'])" 2>/dev/null || echo "Unknown")
+
+# A driver that does not answer is no graphics card.
+if ! [[ "$gpu_vram_mb" =~ ^[0-9]+$ ]] || [[ "$gpu_vram_mb" == 0 ]]; then
+    gpu_type="none"
+    gpu_vram_mb=0
+    gpu_name="No GPU detected"
+fi
 
 gpu_vram_gb=$((gpu_vram_mb / 1024))
 

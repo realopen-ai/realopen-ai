@@ -3,7 +3,7 @@ set -euo pipefail
 
 # =============================================================================
 # RealOpen-AI — First-time setup script
-# Prerequisites: Docker, Git, Make, Python3 (user-installed)
+# Prerequisites: Docker, Git, Make, Python 3.11+, Poetry (user-installed)
 # This script: detects hardware, installs Ollama, creates .env, pulls models
 # =============================================================================
 
@@ -71,7 +71,10 @@ detect_gpu() {
     if command -v nvidia-smi &> /dev/null; then
         local name=$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -1 | xargs)
         local vram=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -1)
-        result="nvidia|${vram:-0}|$name"
+        # A driver that does not answer is no graphics card.
+        if [[ "$vram" =~ ^[0-9]+$ && "$vram" != 0 ]]; then
+            result="nvidia|${vram}|$name"
+        fi
     elif [[ "$OSTYPE" == "darwin"* ]]; then
         # Apple Silicon detection — check multiple sources for M-series chips
         local chip=""
@@ -221,8 +224,20 @@ check_prerequisites() {
 
     if ! command -v python3 &> /dev/null; then
         missing+=("Python3")
+    elif ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+        missing+=("Python 3.11 or newer (found $(python3 --version 2>&1 | grep -oE '[0-9.]+'))")
     else
         ok "Python3 $(python3 --version 2>&1 | grep -oE '[0-9]+\.[0-9]+')"
+    fi
+
+    if ! command -v poetry &> /dev/null; then
+        missing+=("Poetry")
+    else
+        ok "Poetry"
+    fi
+
+    if command -v docker &> /dev/null && ! docker compose version &> /dev/null; then
+        missing+=("Docker Compose")
     fi
 
     if [[ ${#missing[@]} -gt 0 ]]; then
@@ -233,12 +248,19 @@ check_prerequisites() {
         echo "  - Git:     https://git-scm.com/downloads"
         echo "  - Make:    'xcode-select --install' (macOS) or 'sudo apt install build-essential' (Linux)"
         echo "  - Python3: 'brew install python3' (macOS) or 'sudo apt install python3' (Linux)"
+        echo "  - Poetry:  'brew install poetry' (macOS) or 'sudo apt install pipx && pipx install poetry' (Linux)"
+        echo "  - Compose: comes with Docker Desktop, or https://docs.docker.com/compose/install/linux/"
         exit 1
     fi
 
     # Check Docker is running
     if ! docker info &> /dev/null; then
-        error "Docker is installed but not running. Please start Docker Desktop."
+        if docker info 2>&1 | grep -qi "permission denied"; then
+            error "Your user may not use Docker. Run: sudo usermod -aG docker \$USER"
+            error "Then log out and in again, and rerun make setup."
+        else
+            error "Docker is installed but not running. Start Docker Desktop, or on Linux: sudo systemctl start docker"
+        fi
         exit 1
     fi
     ok "Docker daemon is running"
@@ -250,6 +272,17 @@ check_prerequisites() {
     else
         error "profiles.yml not found at $PROFILES_YML"
         exit 1
+    fi
+}
+
+# The host runtime (voice, sandboxes) runs outside Docker
+install_host_runtime() {
+    echo ""
+    info "Installing the host runtime's Python packages..."
+    if (cd "$PROJECT_ROOT/backend" && poetry install --no-root --with dev); then
+        ok "Host runtime packages installed"
+    else
+        warn "Installation failed. Retry: cd backend && poetry install --no-root --with dev"
     fi
 }
 
@@ -411,11 +444,6 @@ detect_and_configure() {
         if grep -q "^ENABLED_MODULES=" "$env_file"; then
             sed -i.bak "s/^ENABLED_MODULES=.*/ENABLED_MODULES=assistant/" "$env_file"
         fi
-        if [[ "$platform" == "linux" || "$platform" == "wsl" ]]; then
-            if grep -q "^OLLAMA_BASE_URL=" "$env_file"; then
-                sed -i.bak "s|^OLLAMA_BASE_URL=.*|OLLAMA_BASE_URL=http://172.17.0.1:11434|" "$env_file"
-            fi
-        fi
         rm -f "$env_file.bak"
         ok "Updated .env with hardware profile: $profile, default model: $default_model"
     fi
@@ -450,7 +478,7 @@ pull_models() {
             ok "Model '$model' is already available"
         else
             info "Pulling model '$model' (this may take a while on first run)..."
-            ollama pull "$model"
+            ollama pull "$model" || true
             if ollama list 2>/dev/null | awk '{print $1}' | grep -Fxq "$model"; then
                 ok "Model '$model' pulled successfully"
             else
@@ -482,7 +510,7 @@ pull_models() {
                 ok "Module model '$model' is already available"
             else
                 info "Pulling module model '$model'..."
-                ollama pull "$model"
+                ollama pull "$model" || true
                 if ollama list 2>/dev/null | awk '{print $1}' | grep -Fxq "$model"; then
                     ok "Module model '$model' pulled successfully"
                 else
@@ -552,6 +580,7 @@ main() {
     fi
 
     check_prerequisites
+    install_host_runtime
     install_ollama
     start_ollama
     create_env_file

@@ -36,7 +36,17 @@ create_env_file() {
     fi
 
     cp "$PROJECT_ROOT/.env.example" "$env_file"
-    ok "Created .env from .env.example"
+    # The example names one profile; use the one of this computer.
+    local profile=""
+    if bash "$PROJECT_ROOT/scripts/detect-hardware.sh" > /dev/null; then
+        profile=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['recommended_profile'])" \
+            "$PROJECT_ROOT/data/hardware.json" 2>/dev/null || true)
+    fi
+    if [[ -n "$profile" ]]; then
+        sed -i.bak "s/^HARDWARE_PROFILE=.*/HARDWARE_PROFILE=${profile}/" "$env_file"
+        rm -f "$env_file.bak"
+    fi
+    ok "Created .env from .env.example${profile:+ (profile: $profile)}"
 }
 
 # Start Ollama Service
@@ -117,6 +127,19 @@ PY
     warn "Host runtime did not start. Run 'make voice-install', then 'make'. See ${log_file}"
 }
 
+# Docker Engine on Linux does not lead containers to 127.0.0.1 of the computer,
+# as Docker Desktop does.
+start_docker_relay() {
+    [[ "$OSTYPE" == "linux"* ]] || return 0
+    local system
+    system=$(docker info --format '{{.OperatingSystem}}' 2>/dev/null) || return 0
+    [[ "$system" != "Docker Desktop" ]] || return 0
+    # Ends by itself when an earlier one still runs.
+    nohup python3 "${PROJECT_ROOT}/scripts/docker-host-relay.py" \
+        >> "${PROJECT_ROOT}/data/docker-relay.log" 2>&1 &
+    info "Leading containers to Ollama and the host runtime (log: data/docker-relay.log)"
+}
+
 ensure_sandbox_image() {
     if ! command -v docker &> /dev/null; then
         warn "Docker is unavailable; coding sandboxes will be disabled"
@@ -143,12 +166,15 @@ prepare_search_images() {
 
 main() {
     python3 "${PROJECT_ROOT}/scripts/migrate-storage.py" --check
+    # Docker on Linux creates missing folders as root, and the host runtime cannot write there.
+    mkdir -p "${PROJECT_ROOT}"/data/{huggingface,models,sandboxes,uploads,state,cache}
     mkdir -p "${PROJECT_ROOT}/data/monitoring/grafana" "${PROJECT_ROOT}/data/monitoring/victoria-metrics"
     create_env_file
     start_ollama
     prepare_search_images
     ensure_sandbox_image
     start_host_runtime
+    start_docker_relay
 }
 
 main "$@"

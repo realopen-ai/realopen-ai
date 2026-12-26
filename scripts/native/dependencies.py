@@ -52,8 +52,14 @@ class Installer:
         ]
         if missing:
             sudo = [] if hasattr(os, "geteuid") and os.geteuid() == 0 else ["sudo"]
+            # Otherwise packages may stop to ask for a time zone or which
+            # services to restart.
+            quiet = ["env", "DEBIAN_FRONTEND=noninteractive"]
             run([*sudo, "apt-get", "update"], self.cfg)
-            run([*sudo, "apt-get", "install", "-y", "--no-upgrade", *missing], self.cfg)
+            run(
+                [*sudo, *quiet, "apt-get", "install", "-y", "--no-upgrade", *missing],
+                self.cfg,
+            )
 
     def system(self):
         cfg = self.cfg
@@ -114,11 +120,23 @@ class Installer:
                     "tesseract-ocr-ara",
                     "libpango-1.0-0",
                     "libpangoft2-1.0-0",
-                    "libharfbuzz-subset0",
+                    "libharfbuzz0b",
                     "fontconfig",
                     "fonts-dejavu-core",
+                    # Ollama's installer unpacks with the first and finds the
+                    # graphics card with the second.
+                    "zstd",
+                    "pciutils",
                 ]
             )
+            # Older releases have it inside libharfbuzz0b.
+            if (
+                subprocess.run(
+                    ["apt-cache", "show", "libharfbuzz-subset0"], capture_output=True
+                ).returncode
+                == 0
+            ):
+                self.apt(["libharfbuzz-subset0"])
             if cfg.managed["DATABASE_URL"]:
                 if subprocess.run(
                     ["apt-cache", "show", "postgresql-17"], capture_output=True
@@ -184,7 +202,32 @@ class Installer:
                 "No automatic system installer for this distribution. Using dependencies already on PATH.",
                 "warning",
             )
+            self.require_installed()
         self.node()
+
+    def require_installed(self):
+        """Name everything that is missing at once, before the long downloads."""
+        cfg = self.cfg
+
+        def found(*names):
+            return any(shutil.which(name, path=cfg.env["PATH"]) for name in names)
+
+        missing = [name for name in ("git", "make", "gcc", "ffmpeg", "tesseract") if not found(name)]
+        if cfg.managed["DATABASE_URL"]:
+            try:
+                cfg.postgres_bin("initdb")
+                cfg.postgres_bin("pg_config")
+            except RuntimeError:
+                missing.append("PostgreSQL 17 (server and development files)")
+        if cfg.managed["REDIS_URL"] and not found("valkey-server", "redis-server"):
+            missing.append("Valkey or Redis")
+        if cfg.managed["OLLAMA_BASE_URL"] and not found("ollama"):
+            missing.append("Ollama (https://ollama.com/download)")
+        if missing:
+            raise RuntimeError(
+                "Install these with your package manager, then start again: "
+                + ", ".join(missing)
+            )
 
     def node(self):
         cfg = self.cfg
@@ -238,7 +281,10 @@ class Installer:
                 source.extractall(staging)
         else:
             with tarfile.open(archive) as source:
-                source.extractall(staging, filter="data")
+                # Python 3.11.0 to 3.11.3 (Debian 12) cannot filter; the archive's
+                # checksum was verified above.
+                safe = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+                source.extractall(staging, **safe)
         destination = cfg.runtime / "tools/node"
         destination.parent.mkdir(parents=True, exist_ok=True)
         if destination.exists():
