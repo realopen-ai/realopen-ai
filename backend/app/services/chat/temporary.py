@@ -8,7 +8,8 @@ import json
 import shutil
 import time
 import uuid
-from functools import partial
+from collections import Counter
+from functools import cached_property, partial
 from itertools import groupby
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
@@ -26,6 +27,8 @@ from app.services.documents.file_check import UnreadableFile, check_image
 from app.services.lens.encoders import image_mime
 from app.services.memory.store import MemoryManager
 from app.services.retrieval import rag
+from app.services.retrieval.contents import is_contents
+from app.services.retrieval.words import rank, stems
 
 MAX_ATTACHMENTS_BYTES = 64 * 1024 * 1024
 MAX_ATTACHMENTS = 24
@@ -114,6 +117,10 @@ class Attachment:
         default_factory=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
     message_id: str | None = None
+
+    @cached_property
+    def words(self) -> list[Counter[str]]:
+        return [Counter(stems(chunk.text)) for _, chunk in self.chunks]
 
 
 @dataclass
@@ -231,42 +238,49 @@ class TemporaryChat:
                     message_id=message_id,
                 )
             )
+        for item in additions:
+            await asyncio.to_thread(getattr, item, "words")  # counted once, before a search
         self.attachments.extend(additions)
         return additions
 
     def search(self, query, limit, *, document_ids, exact_text=None):
-        terms = set(query.casefold().split())
+        chunks = [
+            (item, position)
+            for item in self.visible_attachments
+            if item.id in document_ids
+            for position in range(len(item.chunks))
+        ]
+        scores = rank(
+            [item.words[position] for item, position in chunks],
+            set(stems(" ".join(rag._search_words(query)))),
+        )
         matches = []
-        for item in self.visible_attachments:
-            if item.id not in document_ids:
+        for (item, position), score in zip(chunks, scores):
+            chunk_id, chunk = item.chunks[position]
+            if exact_text and (
+                chunk.chunk_type != "text"
+                or exact_text.casefold() not in chunk.text.casefold()
+            ):
                 continue
-            for chunk_id, chunk in item.chunks:
-                if exact_text and (
-                    chunk.chunk_type != "text"
-                    or exact_text.casefold() not in chunk.text.casefold()
-                ):
-                    continue
-                score = len(terms.intersection(chunk.text.casefold().split()))
-                matches.append(
-                    (
-                        score,
-                        rag.RetrievedSource(
-                            document_id=str(item.id),
-                            document_filename=item.filename,
-                            chunk_id=str(chunk_id),
-                            text=chunk.text,
-                            page_number=chunk.page_number,
-                            line_start=chunk.line_start,
-                            line_end=chunk.line_end,
-                            chunk_type=chunk.chunk_type,
-                            score=float(score),
-                            vector_sim=0,
-                            bm25_score=float(score),
-                        ),
-                    )
+            if is_contents(chunk.text):
+                score *= rag.CONTENTS_WEIGHT
+            matches.append(
+                rag.RetrievedSource(
+                    document_id=str(item.id),
+                    document_filename=item.filename,
+                    chunk_id=str(chunk_id),
+                    text=chunk.text,
+                    page_number=chunk.page_number,
+                    line_start=chunk.line_start,
+                    line_end=chunk.line_end,
+                    chunk_type=chunk.chunk_type,
+                    score=round(score, 4),
+                    vector_sim=0,
+                    bm25_score=round(score, 4),
                 )
-        matches.sort(key=lambda match: match[0], reverse=True)
-        return [source for _, source in matches[:limit]]
+            )
+        matches.sort(key=lambda match: match.score, reverse=True)
+        return matches[:limit]
 
     async def save_attachments(self, db, message_ids, written):
         for item in self.attachments:

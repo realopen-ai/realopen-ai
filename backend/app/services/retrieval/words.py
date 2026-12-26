@@ -3,6 +3,7 @@
 import math
 import re
 import unicodedata
+from collections import Counter
 
 from sqlalchemy import Text, func, literal_column, type_coerce
 from sqlalchemy.types import TypeDecorator
@@ -30,6 +31,24 @@ def stems(text: str) -> list[str]:
         if len(word) > 1:
             result.append(word)
     return result
+
+
+def rank(passages: list[Counter[str]], wanted: set[str]) -> list[float]:
+    """Score counted stems like RANKED does, for passages that are not in the database."""
+    average = sum(len(passage) for passage in passages) / max(len(passages), 1) or 1
+    weights = {}
+    for word in wanted:
+        having = sum(word in passage for passage in passages)
+        weights[word] = math.log(1 + (len(passages) - having + 0.5) / (having + 0.5))
+    return [
+        sum(
+            weight * passage[word] * 2.2
+            / (passage[word] + 1.2 * (0.25 + 0.75 * len(passage) / average))
+            for word, weight in weights.items()
+            if word in passage
+        )
+        for passage in passages
+    ]
 
 
 class Stems(TypeDecorator):
