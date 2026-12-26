@@ -14,6 +14,7 @@ from app.services.inference import model_prefs, providers
 
 MAX_DOCUMENTS = 10
 MAX_SECONDS = 600
+_ID_LIKE = re.compile(r"\s*[0-9a-fA-F-]{20,}\s*$")
 _ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
@@ -90,7 +91,7 @@ class ExtractFieldsTool(BaseTool):
             "documents": {
                 **texts,
                 "maxItems": MAX_DOCUMENTS,
-                "description": "Filenames or IDs. Leave out for all documents of this chat.",
+                "description": "Filenames. Leave out to read all documents of this chat.",
             },
         }
 
@@ -135,8 +136,17 @@ class ExtractFieldsTool(BaseTool):
         if not sources:
             return done("This chat has no documents to read.")
         chosen, unknown = _choose(sources, list(map(str, wanted))) if wanted else (sources, [])
-        listed = "\n".join(f"- {source.filename} (ID {source.id})" for source in sources[:30])
-        if unknown:
+        filenames = [source.filename for source in sources]
+        # Small models mix up long IDs, so one is shown only where the name is not enough.
+        listed = "\n".join(
+            f"- {source.filename}"
+            + (f" (ID {source.id})" if filenames.count(source.filename) > 1 else "")
+            for source in sources[:30]
+        )
+        mixed_up = unknown and not chosen and all(_ID_LIKE.match(item) for item in unknown)
+        if mixed_up and len(sources) <= MAX_DOCUMENTS:
+            chosen, unknown = sources, []
+        if unknown and not chosen:
             return done(
                 f"No single document fits: {', '.join(unknown)}. Choose from:\n{listed}", False
             )
@@ -196,6 +206,8 @@ class ExtractFieldsTool(BaseTool):
             results.append((source, await read_fields(pages, names, ask, progress)))
         read = any(isinstance(found, Found) for _, found in results)
         report = _report(names, results)
+        if unknown:
+            report += f"\n\nNo single document fits: {', '.join(unknown)}."
         others = [source.filename for source in sources if source not in chosen]
         if others:
             report += (

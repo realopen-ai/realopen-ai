@@ -149,7 +149,14 @@ async def test_documents_are_chosen_by_name(tool):
     assert "| a.txt | 40" in result.output and "| b.txt | 50" in result.output
     assert "Not read" not in result.output
     unknown = await extract.execute(fields=["Total"], documents=["c"], _chat_model="chat-model")
-    assert not unknown.success and "- a.txt" in unknown.output
+    assert not unknown.success and "- a.txt" in unknown.output and "(ID" not in unknown.output
+    partly = await extract.execute(
+        fields=["Total"], documents=["a.txt", "c"], _chat_model="chat-model"
+    )
+    assert "| a.txt | 40" in partly.output and "No single document fits: c." in partly.output
+    wrong_id = [str(uuid.uuid4())]
+    result = await extract.execute(fields="Total", documents=wrong_id, _chat_model="chat-model")
+    assert "| a.txt | 40" in result.output and "| b.txt | 50" in result.output
     many = await tool([_source(f"{n}.txt", "x") for n in range(11)], {}).execute(fields=["Total"])
     assert not many.success and "At most 10" in many.output
 
@@ -173,3 +180,10 @@ def test_the_tool_is_offered_for_one_kind_of_document(question):
     registry.register(ExtractFieldsTool())
     assert "extract_fields" in select_tools(question, registry, {})
     assert "extract_fields" not in select_tools("Tell me a joke.", registry, {})
+
+
+@pytest.mark.asyncio
+async def test_ids_are_shown_for_files_with_the_same_name(tool):
+    sources = [_source("a.txt", "Total: 40"), _source("a.txt", "Total: 50")]
+    result = await tool(sources, {}).execute(fields="Total", documents=["a"])
+    assert not result.success and str(sources[1].id) in result.output
