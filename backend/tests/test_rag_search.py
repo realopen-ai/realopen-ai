@@ -421,3 +421,19 @@ async def test_a_long_document_gives_more_passages(mock_db, passages, kept):
         found = await rag.search_documents(mock_db, "query")
     names = [source.document_filename for source in found]
     assert names == ["book.pdf"] * kept + ["note.txt"] * 3
+
+
+@pytest.mark.asyncio
+async def test_a_table_of_contents_does_not_come_before_the_answer(mock_db):
+    contents = _make_row(distance=0.30, filename="contents.pdf")
+    contents.text = "\n".join(f"{n}. Heart disease\t\t{10 * n}" for n in range(1, 12))
+    answer = _make_row(distance=0.33, filename="answer.pdf")
+    far = _make_row(distance=0.45, filename="far.pdf")
+    vectors = MagicMock()
+    vectors.all.return_value = [contents, answer, far]
+    mock_db.execute.side_effect = [vectors, []]
+    with patch("app.services.retrieval.rag.get_embedding", new=AsyncMock(return_value=[0.1] * 768)):
+        found = await rag.search_documents(mock_db, "heart disease")
+    names = [source.document_filename for source in found]
+    # It is still found: someone may ask what a book is about.
+    assert names[0] == "answer.pdf" and "contents.pdf" in names

@@ -84,6 +84,7 @@ from app.services.chat.session_search import excerpt
 from app.services.memory.store import _CONTENT_STOPWORDS
 from app.services.retrieval.chunking import split_page
 from app.services.retrieval.embeddings import get_embedding, get_embeddings
+from app.services.retrieval.contents import is_contents
 from app.services.retrieval.words import RANKED, stems
 from app.services.inference import model_prefs
 from app.services.inference import providers
@@ -989,6 +990,8 @@ EMBEDDED_AT_ONCE = 50
 # So many candidate passages make a document long, and give it more places.
 LONG_DOCUMENT_CANDIDATES = 30
 LONG_DOCUMENT_EXTRA = 2
+# A table of contents names every topic, and would take the place of the answer.
+CONTENTS_WEIGHT = 0.5
 # Searchable, while the pages of a scan are read again or its pictures described.
 IMPROVING = "improving_text"
 
@@ -1868,6 +1871,10 @@ async def search_documents(
         vec_sim = 0.0  # no vector match
         all_candidates.append((w_bm25 * bm25_norm, vec_sim, bm25_norm, row))
 
+    all_candidates = [
+        (place * (CONTENTS_WEIGHT if is_contents(r.text) else 1.0), vec_sim, bm25_norm, r)
+        for place, vec_sim, bm25_norm, r in all_candidates
+    ]
     all_candidates.sort(key=lambda x: x[0], reverse=True)
 
     # ── Step 4: per-doc selection ───────────────────────────────────────
