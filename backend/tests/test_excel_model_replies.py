@@ -244,3 +244,11 @@ async def test_a_wrong_colour_rule_does_not_cost_the_workbook(monkeypatch):
     assert spec["sheets"][0]["tables"][0]["rows"] == [["A-1", 5]]
     assert [c["range"] for c in spec["sheets"][0]["conditional_formats"]] == ["B2:B3"]
     assert notes == ["Some conditional formatting could not be applied."]
+
+
+def test_a_list_of_invoices_is_not_made_into_one_invoice():
+    build = excel_gen.PATTERN_BUILDERS["invoice"]
+    items = [{"description": "Lamp", "quantity": 1, "unit_price": 40}]
+    with pytest.raises(ValueError, match="several invoices"):
+        build({"invoice_number": ["A-1", "A-2"], "items": items})
+    assert "A-1" in str(build({"invoice_number": ["A-1"], "items": items}))
