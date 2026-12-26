@@ -48,6 +48,7 @@ from app.api.documents import router as documents_router  # noqa: E402
 from app.api.projects import router as projects_router  # noqa: E402
 from app.api.automations import router as automations_router  # noqa: E402
 from app.services.automations import worker as automation_worker  # noqa: E402
+from app.voice import idle as speech_idle  # noqa: E402
 from app.api.global_search import router as global_search_router  # noqa: E402
 from app.api.reports import router as reports_router  # noqa: E402
 from app.api.workspace import router as workspace_router  # noqa: E402
@@ -405,6 +406,7 @@ async def lifespan(app: FastAPI):
     search_monitor = asyncio.create_task(search_services.monitor())
     lens_monitor = asyncio.create_task(lens_index.monitor())
     automation_monitor = asyncio.create_task(automation_worker.monitor())
+    speech_monitor = asyncio.create_task(speech_idle.monitor())
     try:
         yield
     finally:
@@ -413,6 +415,9 @@ async def lifespan(app: FastAPI):
         search_monitor.cancel()
         lens_monitor.cancel()
         automation_monitor.cancel()
+        speech_monitor.cancel()
+        with suppress(asyncio.CancelledError):
+            await speech_monitor
         with suppress(asyncio.CancelledError):
             await automation_monitor
         with suppress(asyncio.CancelledError):

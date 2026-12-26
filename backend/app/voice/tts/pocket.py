@@ -52,6 +52,7 @@ from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 import numpy as np
 
 from app.config import settings
+from app.voice import idle
 from app.voice.audio import chunk_pcm, float32_to_pcm, resample_linear
 from app.voice.hf_cache import ensure_hf_env, offline_hub
 from app.voice.tts import TtsError, TtsProvider
@@ -126,6 +127,7 @@ class PocketTtsEngine(TtsProvider):
         self._language = getattr(spec, "language", None)
         self._voice = getattr(spec, "voice", None)
         self._model: Optional[Any] = None
+        idle.register(self)
         self._assets_dir: Optional[Path] = None
         self._native_rate: Optional[int] = None
         # Per-engine cancellation flag (one engine instance per session;
@@ -144,6 +146,7 @@ class PocketTtsEngine(TtsProvider):
         load is negatively cached (short TTL) so repeated calls surface
         one error, not one per partial poll.
         """
+        idle.used()
         if self._model is not None:
             return self._model
         key = (self._model_id, self._language)
@@ -285,6 +288,16 @@ class PocketTtsEngine(TtsProvider):
             "loaded": self._model is not None,
             "sample_rate": settings.VOICE_TTS_SAMPLE_RATE,
         }
+
+    def in_use(self) -> bool:
+        return _SYNTHESIS_LOCK.locked() or _MODEL_CACHE_LOCK.locked()
+
+    def unload(self) -> bool:
+        held = self._model is not None or bool(_MODEL_CACHE)
+        self._model = None
+        _MODEL_CACHE.clear()
+        _VOICE_STATE_CACHE.clear()
+        return held
 
     # ── voice state (pretrained embedding → model_state) ─────────────
 
