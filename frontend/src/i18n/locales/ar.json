@@ -1521,6 +1521,8 @@
   "workspace.documents.noCollections": "لا توجد مجموعات بعد.",
   "workspace.documents.removeCollection": "إزالة {name}",
   "settings.voice": "الصوت",
+  "settings.updates": "البحث عن التحديثات تلقائياً",
+  "settings.updates.help": "يسأل التطبيق GitHub مرة واحدة في اليوم على الأكثر عن وجود إصدار جديد، ولا يثبّت شيئاً دون موافقتك.",
   "settings.network": "الفتح لشبكتي",
   "settings.network.isClosed": "هذا الحاسوب وحده يمكنه فتح RealOpen-AI. فعّل الخيار لاستخدامه من هاتفك أو من حاسوب آخر.",
   "settings.network.isOpen": "يمكن لكل جهاز على شبكتك فتح RealOpen-AI من دون كلمة مرور.",

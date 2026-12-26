@@ -49,6 +49,7 @@ import {
 import { SettingRow } from "@/components/brain/ToolsTab";
 import { DependenciesTab } from "@/components/settings/DependenciesTab";
 import { AiTab } from "@/components/settings/AiTab";
+import { AppUpdatesSetting } from "@/components/settings/AppUpdatesSetting";
 import { NetworkAccessSetting } from "@/components/settings/NetworkAccessSetting";
 import { VoiceTab } from "@/components/settings/VoiceTab";
 
@@ -685,6 +686,7 @@ export function SettingsModal({
                     ]}
                   />
                 </SettingRow>
+                <AppUpdatesSetting />
                 <NetworkAccessSetting />
               </div>
             )}

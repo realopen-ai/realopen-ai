@@ -36,10 +36,12 @@ test("versions are compared as numbers", () => {
 
 test("a new version is only installed after a yes", async () => {
   const { updates, seen } = make("v1.3.0", { yes: true });
+  updates.automatic = true;
   assert.equal(await updates.check(), "installing");
   assert.deepEqual(seen.installed, ["1.3.0"]);
 
   const no = make("v1.3.0");
+  no.updates.automatic = true;
   assert.equal(await no.updates.check({ now: DAY * 10 }), "later");
   assert.deepEqual(no.seen.installed, []);
   // Not again tomorrow, but in a week, and always when asked for.
@@ -51,8 +53,12 @@ test("a new version is only installed after a yes", async () => {
   assert.equal(no.seen.asked.length, 3);
 });
 
-test("it looks once a day, and not at all when switched off", async () => {
+test("it looks once a day, and only after a yes", async () => {
   const { updates, seen } = make("v1.2.3");
+  assert.equal(updates.automatic, false);
+  assert.equal(await updates.check({ now: DAY * 9 }), "off");
+  assert.equal(seen.requests, 0);
+  updates.automatic = true;
   assert.equal(await updates.check({ now: DAY * 10 }), "none");
   assert.equal(await updates.check({ now: DAY * 10.5 }), "off");
   updates.automatic = false;
@@ -63,8 +69,9 @@ test("it looks once a day, and not at all when switched off", async () => {
 });
 
 test("no release yet is no update, and a failure is reported", async () => {
-  assert.equal(await make("", { status: 404 }).updates.check(), "none");
+  const none = make("", { status: 404 }).updates;
+  assert.equal(await none.check({ asked: true }), "none");
   const { updates } = make("", { status: 500 });
-  await assert.rejects(updates.check(), /GitHub answered 500/);
+  await assert.rejects(updates.check({ asked: true }), /GitHub answered 500/);
   assert.equal(updates.busy, false);
 });

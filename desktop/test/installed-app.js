@@ -165,6 +165,12 @@ async function use({ home, settings, first }) {
     await seen("the app's page", page, 240_000);
     const seconds = Math.round((Date.now() - start) / 1000);
     console.log(`It was ready after ${seconds} seconds`);
+    // Nobody has said yes yet, so the app does not look for updates.
+    const choice = await seen(
+      "the choice about updates",
+      `window.choice ?? (window.desktop.updates().then((answer) => (window.choice = JSON.stringify(answer))), "")`,
+    );
+    assert.equal(choice, '{"automatic":false}');
     if (first) {
       const made = await seen(
         "a new project",
@@ -233,7 +239,10 @@ async function update({ home, settings }) {
     REALOPEN_TEST_UPDATES: `http://127.0.0.1:${server.address().port}`,
   };
   delete env.NODE_OPTIONS;
-  fs.rmSync(path.join(settings, "updates.json"), { force: true });
+  fs.writeFileSync(
+    path.join(settings, "updates.json"),
+    JSON.stringify({ automatic: true }),
+  );
   // Windows itself opens the new version, without the variables above.
   const usual = homeFolder(process.platform, process.env, os.homedir());
   const homes = process.platform === "win32" ? [usual, home] : [home];

@@ -15,7 +15,7 @@ It needs neither Docker nor a terminal. [Ollama](https://ollama.com/download) ru
 
 - **Not signed yet:** macOS refuses the first start. Open System Settings → Privacy & Security and choose “Open Anyway”. Windows shows a warning: More info → Run anyway.
 - **Existing data:** the first start offers to bring it over from a project folder or a backup. The menu has the same later, and “Save a Backup…”.
-- **Updates:** the app looks on GitHub once a day and asks before it installs anything. The menu switches that off. On macOS and with the Debian package it opens the download page or asks for your password. The new version saves a backup in `backups` before it changes the data.
+- **Updates:** off by default. Whoever says yes in the setup, the settings or the menu lets the app look on GitHub once a day; it asks before it installs anything. The menu can also look once. On macOS and with the Debian package it opens the download page or asks for your password. The new version saves a backup in `backups` before it changes the data.
 - **Not included:** Degoog, and running Python code in chats on Windows.
 
 **Building:** the “Installers” workflow builds all of them, then installs, opens, uses, updates and quits them on clean computers. A tag such as `v0.2.0` also puts them into a draft release. By hand, with micromamba, Node.js, and Poetry with its export plugin:

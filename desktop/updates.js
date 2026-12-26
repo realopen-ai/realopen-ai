@@ -48,8 +48,9 @@ class Updates {
     );
   }
 
+  /** Off until a person says yes: the app is made to work offline. */
   get automatic() {
-    return this.settings().automatic !== false;
+    return this.settings().automatic === true;
   }
 
   set automatic(automatic) {

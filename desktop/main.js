@@ -61,6 +61,13 @@ function projectRoot() {
 }
 
 const appOrigin = () => (runtime?.url ? new URL(runtime.url).origin : null);
+const origin = (address) => {
+  try {
+    return new URL(address).origin;
+  } catch {
+    return null;
+  }
+};
 const boundsFile = () => path.join(app.getPath("userData"), "window.json");
 
 function savedBounds() {
@@ -486,13 +493,6 @@ function showLog() {
 }
 
 function permissions() {
-  const origin = (address) => {
-    try {
-      return new URL(address).origin;
-    } catch {
-      return null;
-    }
-  };
   session.defaultSession.setPermissionCheckHandler(
     (_contents, permission, from, details) =>
       permitted(permission, origin(from), appOrigin(), [details.mediaType]),
@@ -544,6 +544,17 @@ if (!app.requestSingleInstanceLock()) {
       start();
       showStatus();
     }
+  });
+
+  ipcMain.handle("updates", (event, automatic) => {
+    const { senderFrame: frame, sender } = event;
+    if (!updates || !frame || frame !== sender.mainFrame) return null;
+    if (!appOrigin() || origin(frame.url) !== appOrigin()) return null;
+    if (typeof automatic === "boolean") {
+      updates.automatic = automatic;
+      menu(); // shows the same choice
+    }
+    return { automatic: updates.automatic };
   });
 
   app.whenReady().then(() => {

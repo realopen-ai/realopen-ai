@@ -99,6 +99,11 @@ const openIt = () =>
         `document.querySelector("#page")?.innerText === "It works"`,
       );
       console.log("The app's page is open");
+      // Here `git pull` does the updates, so there is no choice to offer.
+      await seen(
+        "no choice about updates",
+        `window.choice ?? (window.desktop.updates(true).then((answer) => (window.choice = answer === null)), false)`,
+      );
     },
   );
 
