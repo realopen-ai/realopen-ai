@@ -14,6 +14,7 @@ from app.services.inference import model_prefs, providers
 
 MAX_DOCUMENTS = 10
 MAX_SECONDS = 600
+_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
 def _choose(sources: List[Source], wanted: List[str]) -> tuple:
@@ -21,7 +22,10 @@ def _choose(sources: List[Source], wanted: List[str]) -> tuple:
     chosen, unknown = [], []
     for item in wanted:
         name = fold(item.strip())
-        same = [one for one in sources if name in (str(one.id), fold(one.filename))][:1]
+        # Models also write "ID:filename".
+        ident = _ID.search(name)
+        ident = ident.group() if ident else name
+        same = [one for one in sources if str(one.id) == ident or fold(one.filename) == name][:1]
         close = same or [one for one in sources if name and name in fold(one.filename)]
         if len(close) == 1:
             chosen += [one for one in close if one not in chosen]
@@ -191,4 +195,11 @@ class ExtractFieldsTool(BaseTool):
                 continue
             results.append((source, await read_fields(pages, names, ask, progress)))
         read = any(isinstance(found, Found) for _, found in results)
-        return done(_report(names, results), read)
+        report = _report(names, results)
+        others = [source.filename for source in sources if source not in chosen]
+        if others:
+            report += (
+                f"\n\nNot read, because documents did not name them: {', '.join(others[:30])}. "
+                "If the user asked for all documents, call again for these before going on."
+            )
+        return done(report, read)
