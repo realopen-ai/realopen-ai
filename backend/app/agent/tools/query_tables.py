@@ -6,7 +6,6 @@ query over all of their rows.
 """
 
 import asyncio
-import re
 import time
 import uuid
 from typing import List, Optional
@@ -56,7 +55,7 @@ def describe(source: Source, tables: List[DataTable]) -> str:
             columns.append(f"{column.name} ({kind}{label})")
         more = len(table.columns) - _MAX_COLUMNS
         parts.append(
-            f"\n{table.name}: {table.title or 'no title'}, {_place(table)}, {len(table.rows)} rows\n"
+            f'\nTable {table.name} (title "{table.title}"), {_place(table)}, {len(table.rows)} rows\n'
             f"Columns: {', '.join(columns)}{f' and {more} more' if more > 0 else ''}\n"
             + _markdown(
                 [column.name for column in table.columns[:_MAX_COLUMNS]],
@@ -69,13 +68,15 @@ def describe(source: Source, tables: List[DataTable]) -> str:
     return "\n".join(parts)
 
 
-def _result(source: Source, tables: List[DataTable], sql: str, answer: Answer) -> str:
-    used = [table for table in tables if re.search(rf"\b{table.name}\b", sql, re.IGNORECASE)]
+def _result(source: Source, tables: List[DataTable], answer: Answer) -> str:
+    used = [table for table in tables if table.name in answer.tables]
     where = ", ".join(f"{table.name} ({_place(table)})" for table in used)
     parts = [
         f"Result from {source.filename}, {where or 'no table'}:",
         _markdown(answer.columns, answer.rows) if answer.rows else "No rows match.",
     ]
+    if len(answer.rows) > 1 and not answer.more:
+        parts.append("Do not add up these rows yourself: a further total needs its own query.")
     if answer.more:
         parts.append(
             f"Only the first {len(answer.rows)} rows are shown. "
@@ -177,7 +178,7 @@ class QueryTablesTool(BaseTool):
             answer = await asyncio.to_thread(query, tables, sql)
         except ValueError as error:
             return done(f"The query failed: {error}\n\n{describe(source, tables)}", False)
-        return done(_result(source, tables, sql, answer))
+        return done(_result(source, tables, answer))
 
     @staticmethod
     def _choose(sources: List[Source], wanted: Optional[str]) -> Optional[Source]:

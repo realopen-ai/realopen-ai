@@ -14,7 +14,7 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 MAX_ROWS = 200_000
 MAX_RESULT_ROWS = 100
@@ -385,6 +385,7 @@ class Answer:
     columns: List[str]
     rows: List[tuple]
     more: bool  # there are more rows than given
+    tables: List[str] = field(default_factory=list)  # that the query read
 
 
 _ALLOWED = {
@@ -419,22 +420,58 @@ def _open(tables: List[DataTable]) -> sqlite3.Connection:
         connection.execute(f'CREATE TABLE "{table.name}" ({columns})')
         marks = ", ".join("?" * len(table.columns))
         connection.executemany(f'INSERT INTO "{table.name}" VALUES ({marks})', table.rows)
+    names = {table.name for table in tables}
+    for name, table in _other_names(tables).items():
+        if name.casefold() not in names:
+            connection.execute(f'CREATE VIEW "{name}" AS SELECT * FROM "{table.name}"')
+            names.add(name.casefold())
     connection.commit()
     return connection
+
+
+def _other_names(tables: List[DataTable]) -> Dict[str, DataTable]:
+    """The titles of the tables, which a query often uses instead of "t1"."""
+    found: Dict[str, List[DataTable]] = {}
+    for table in tables:
+        for name in {table.title.replace('"', ""), _identifier(table.title, "table", set())}:
+            if name and len(name) <= 60 and not name.casefold().startswith("sqlite_"):
+                found.setdefault(name, []).append(table)
+    return {name: same[0] for name, same in found.items() if len(same) == 1}
+
+
+def _with_known_names(sql: str, tables: List[DataTable]) -> str:
+    """Column names in quotes as the document writes them → the names in the tables."""
+    known = {column.label: column.name for table in tables for column in table.columns}
+    known = {fold(label).strip(): name for label, name in known.items()}
+
+    def replace(match: re.Match) -> str:
+        if match[0].startswith("'"):
+            return match[0]  # a text, not a name
+        name = known.get(fold(match[0][1:-1]).strip())
+        return f'"{name}"' if name else match[0]
+
+    return re.sub(r"""'(?:[^']|'')*'|"[^"]*"|`[^`]*`|\[[^\]]*\]""", replace, sql)
 
 
 def query(tables: List[DataTable], sql: str) -> Answer:
     """Run one reading query. Raises ValueError with a reason the model can act on."""
     connection = _open(tables)
+    read = set()
+
+    def allow(action, name, *_):
+        if action == sqlite3.SQLITE_READ:
+            read.add(name)
+        return sqlite3.SQLITE_OK if action in _ALLOWED else sqlite3.SQLITE_DENY
+
     try:
+        # Otherwise a wrong column name in quotes is taken for a text, and its sum is 0.
+        connection.setconfig(sqlite3.SQLITE_DBCONFIG_DQS_DML, False)
         connection.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, _MAX_VALUE)
-        connection.set_authorizer(
-            lambda action, *_: sqlite3.SQLITE_OK if action in _ALLOWED else sqlite3.SQLITE_DENY
-        )
+        connection.set_authorizer(allow)
         end = time.monotonic() + MAX_SECONDS
         connection.set_progress_handler(lambda: time.monotonic() > end, 10_000)
         try:
-            cursor = connection.execute(sql.strip().rstrip(";"))
+            cursor = connection.execute(_with_known_names(sql.strip().rstrip(";"), tables))
             rows = cursor.fetchmany(MAX_RESULT_ROWS + 1)
         except (sqlite3.Error, sqlite3.Warning, OverflowError) as error:
             reason = str(error)
@@ -446,6 +483,11 @@ def query(tables: List[DataTable], sql: str) -> Answer:
         if cursor.description is None:
             raise ValueError("only SELECT queries on the tables of the document are possible")
         names = [column[0] for column in cursor.description]
-        return Answer(names, rows[:MAX_RESULT_ROWS], len(rows) > MAX_RESULT_ROWS)
+        return Answer(
+            names,
+            rows[:MAX_RESULT_ROWS],
+            len(rows) > MAX_RESULT_ROWS,
+            [table.name for table in tables if table.name in read],
+        )
     finally:
         connection.close()

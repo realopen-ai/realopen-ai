@@ -31,6 +31,7 @@ class Source:
     path: Optional[Path] = None
     data: Optional[bytes] = None  # a file of a temporary chat, which is never saved
     changed: Any = None
+    attachment: Any = None  # keeps its tables, which so disappear with the temporary chat
 
 
 async def _saved_sources(
@@ -69,7 +70,7 @@ async def _saved_sources(
 
 def _temporary_sources(chat, document_ids, tables: bool) -> List[Source]:
     return [
-        Source(item.id, item.filename, data=item.data)
+        Source(item.id, item.filename, data=item.data, attachment=item)
         for item in chat.visible_attachments
         if not item.image
         and (document_ids is None or item.id in document_ids)
@@ -79,6 +80,18 @@ def _temporary_sources(chat, document_ids, tables: bool) -> List[Source]:
             or any("| --- |" in chunk.text for _, chunk in item.chunks)
         )
     ]
+
+
+async def outline(sources: List[Source]) -> str:
+    """The table and column names of a few documents, so that a query can use them at once."""
+    if len(sources) > 3:
+        return ""
+    lines = []
+    for source in sources:
+        for table in (await tables_of(source))[:6]:
+            columns = ", ".join(f"{column.name} {column.kind}" for column in table.columns[:30])
+            lines.append(f'{source.filename}: {table.name}({columns}), title "{table.title}"')
+    return "\n".join(lines)
 
 
 async def readable_sources(
@@ -130,9 +143,13 @@ async def tables_of(source: Source) -> List[DataTable]:
     if source.data is None and key in _cache:
         _cache.move_to_end(key)
         return _cache[key]
+    if (kept := getattr(source.attachment, "tables", None)) is not None:
+        return kept
     pages = await pages_of(source)
     tables = await asyncio.to_thread(tables_in, pages, source.filename)
-    if source.data is None:
+    if source.attachment is not None:
+        source.attachment.tables = tables
+    elif source.data is None:
         _cache[key] = tables
         while len(_cache) > _KEPT:
             _cache.popitem(last=False)
