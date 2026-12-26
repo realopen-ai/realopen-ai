@@ -630,6 +630,8 @@ const SERVER_PATTERNS: [RegExp, string][] = [
   [/^Choose a non-empty file under /, "errors.fileTooLarge"],
   [/^A batch can contain up to 12 files\./, "errors.batchFull"],
   [/^Host runtime unavailable or outdated\./, "errors.searchService"],
+  [/^Web search could not be downloaded\./, "errors.searchDownload"],
+  [/^Degoog is not part of the installed app yet\./, "errors.searchDegoog"],
   [/^Saved provider preferences are unavailable\./, "errors.searchSettings"],
   [
     /^The (generation|video) runtime could not be reached\./,

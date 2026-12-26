@@ -147,6 +147,28 @@ async function use({ home, settings, first }) {
       if (address === "/api/projects") assert(answer.includes(PROJECT), answer);
       else console.log(answer);
     }
+    if (first) {
+      // Web search is downloaded once the first setup is done.
+      await seen(
+        "the end of the setup",
+        ask("/api/setup/complete", { method: "POST" }),
+      );
+      await seen(
+        "web search",
+        `(() => {
+          if (!window.asking) {
+            window.asking = setInterval(async () => {
+              const answer = await fetch("/api/tools/use_websearch/runtime");
+              window.search = (await answer.json()).searxng;
+            }, 1000);
+          }
+          if (window.search?.status === "failed") throw new Error(window.search.error);
+          return window.search?.status === "ready";
+        })()`,
+        240_000,
+      );
+      console.log("Web search was downloaded and runs");
+    }
     console.log(`Memory in use: ${Math.round(memory())} MB`);
   });
 }
