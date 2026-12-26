@@ -61,6 +61,20 @@ const config = {
     },
     target: installer ? "dmg" : "dir",
   },
+  linux: {
+    icon: "icon.png",
+    category: "Utility",
+    executableName: "realopen-ai",
+    synopsis: "Private AI workspace on your own computer",
+    description:
+      "Chats, documents, study material and media with AI models that run on your own computer.",
+    maintainer: "RealOpen-AI <realopen-ai@users.noreply.github.com>",
+    target: ["AppImage", "deb"],
+  },
+  appImage: { artifactName: "RealOpen-AI-${version}-linux-${arch}.${ext}" },
+  deb: { artifactName: "RealOpen-AI-${version}-ubuntu-${arch}.${ext}" },
+  // Opens without libfuse2, which new systems do not have.
+  toolsets: { appimage: "1.0.3" },
   dmg: {
     artifactName: "RealOpen-AI-${version}-mac-${arch}.${ext}",
     writeUpdateInfo: false,

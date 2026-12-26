@@ -15,14 +15,18 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { destination, permitted } = require("./links.js");
-const { Runtime, backup, installed } = require("./runtime.js");
+const { Runtime, backup, homeFolder, installed } = require("./runtime.js");
 const { TEXTS, language } = require("./texts.js");
 
 const SLOW_MS = 15_000;
+const MAC = process.platform === "darwin";
+const home = homeFolder(process.platform, process.env, app.getPath("home"));
 
 // Tests and a second installation keep their own settings.
 if (process.env.REALOPEN_DESKTOP_DATA)
   app.setPath("userData", process.env.REALOPEN_DESKTOP_DATA);
+// Apart from the data, and from the window around a project folder.
+else if (bundled()) app.setPath("userData", path.join(home, "window"));
 
 let window = null;
 let runtime = null;
@@ -41,12 +45,7 @@ function bundled() {
 /** What to start, and where its data is. */
 function program() {
   const folder = bundled();
-  if (folder)
-    return installed(
-      folder,
-      process.env.REALOPEN_HOME ??
-        path.join(app.getPath("appData"), "RealOpen-AI"),
-    );
+  if (folder) return installed(folder, home);
   const root = projectRoot();
   fs.accessSync(path.join(root, "scripts/start-native.sh"));
   return { root };
@@ -194,6 +193,7 @@ function openWindow() {
     minWidth: 380,
     minHeight: 480,
     title: "RealOpen-AI",
+    ...(MAC ? {} : { icon: path.join(__dirname, "icon.png") }),
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#09090b" : "#fafafa",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -341,9 +341,13 @@ function menu() {
                 line,
               ]
             : []),
-          item("hide", texts.hide),
-          item("hideOthers", texts.hideOthers),
-          line,
+          ...(MAC
+            ? [
+                item("hide", texts.hide),
+                item("hideOthers", texts.hideOthers),
+                line,
+              ]
+            : []),
           item("quit", texts.quitApp),
         ],
       },
@@ -374,7 +378,15 @@ function menu() {
       {
         label: texts.window,
         submenu: [
-          { label: texts.newWindow, accelerator: "Cmd+N", click: openWindow },
+          ...(MAC
+            ? [
+                {
+                  label: texts.newWindow,
+                  accelerator: "Cmd+N",
+                  click: openWindow,
+                },
+              ]
+            : []),
           item("minimize", texts.minimize),
           item("close", texts.close),
           line,
@@ -408,7 +420,8 @@ function permissions() {
         return done(false);
       // macOS asks once for the whole app.
       done(
-        permission !== "media" ||
+        !MAC ||
+          permission !== "media" ||
           (await systemPreferences.askForMediaAccess("microphone")),
       );
     },
@@ -420,7 +433,8 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on("second-instance", openWindow);
   app.on("activate", () => app.isReady() && openWindow());
-  app.on("window-all-closed", () => {}); // stay in the Dock, as Mac apps do
+  // Mac apps stay in the Dock; elsewhere there would be no way back.
+  app.on("window-all-closed", () => MAC || app.quit());
   app.on("web-contents-created", (_event, contents) => guard(contents));
   app.on("will-quit", (event) => {
     if (stopped || (!runtime && !tool)) return;
