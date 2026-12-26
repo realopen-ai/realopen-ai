@@ -30,6 +30,12 @@ _MAX_CELL = 600
 # Stands for a hyphen at the end of a line until the whole document is read.
 _LINE_HYPHEN = "\x02"
 _WORD = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")
+# A number or date, letters with their vowel marks, or a single sign.
+_WORD_PART = re.compile(
+    r"\d+(?:[^\w\s]\d+)*"
+    r"|[^\W\d_](?:[^\W\d_]|[\u0300-\u036f\u0610-\u061a\u064b-\u065f\u0670])*"
+    r"|."
+)
 _SPLIT_WORD = re.compile(rf"([^\W\d_]+){_LINE_HYPHEN}(\s*)([^\W\d_]+)")
 # How many letters of a page are looked at to know which way its text runs.
 _ANGLE_SAMPLES = 400
@@ -168,14 +174,80 @@ def _holds(box: Box, char: _Char) -> bool:
     return box[0] <= x <= box[2] and box[1] <= y <= box[3]
 
 
+def _is_latin(text: str) -> bool:
+    return text.isalpha() and text < "\u0250"
+
+
+def _mixed_lines(chars: List[_Char]) -> List[bool]:
+    """For each letter, whether its line holds both Arabic and Latin letters."""
+    mixed: List[bool] = []
+    line: List[_Char] = []
+    for char in [*chars, _Char("\n")]:
+        line.append(char)
+        if char.box is None and char.text in "\r\n":
+            both = any(_ARABIC_RE.match(c.text) for c in line) and any(
+                _is_latin(c.text) for c in line
+            )
+            mixed += [both] * len(line)
+            line = []
+    return mixed[: len(chars)]
+
+
+def _order_cell_line(chars: List[_Char]) -> List[_Char]:
+    """Put the words of a cell in the order of its own language.
+
+    PDFium reads a whole line in one direction. In a row with French on one side
+    and Arabic on the other, the cells of one of them then come out backwards.
+    """
+    arabic = any(_ARABIC_RE.match(char.text) for char in chars)
+    if arabic == any(_is_latin(char.text) for char in chars):
+        return chars  # both, where the line's direction counts, or only numbers
+    words: List[List[_Char]] = [[]]
+    for char in chars:
+        if char.box is None or char.text.isspace():
+            words.append([])
+        else:
+            words[-1].append(char)
+    words = [
+        _order_word(word, arabic) if any(char.text.isalpha() for char in word) else word
+        for word in words
+        if word
+    ]
+    words.sort(key=lambda word: min(char.box[0] for char in word), reverse=arabic)
+    if arabic:  # numbers and signs next to each other still run to the right
+        ordered: List[List[_Char]] = []
+        others: List[List[_Char]] = []
+        for word in words:
+            if any(_ARABIC_RE.match(char.text) for char in word):
+                ordered += [*reversed(others), word]
+                others = []
+            else:
+                others.append(word)
+        words = [*ordered, *reversed(others)]
+    return [char for word in words for char in [*word, _Char(" ")]]
+
+
+def _order_word(word: List[_Char], arabic: bool) -> List[_Char]:
+    """Put the parts of "name/address:" where they stand, each with its own letters."""
+    text = "".join(char.text for char in word)
+    if len(text) != len(word):
+        return word
+    parts = [word[part.start() : part.end()] for part in _WORD_PART.finditer(text)]
+    parts.sort(key=lambda part: min(char.box[0] for char in part), reverse=arabic)
+    return [char for part in parts for char in part]
+
+
 def _cell_texts(table: _Table, chars: List[_Char]) -> Optional[List[List[str]]]:
     """The text of each cell, or None when the cells do not hold all of the table's text."""
     cells: dict = {}
     current = None
-    for char in chars:
+    mixed = _mixed_lines(chars)
+    line = 0
+    for index, char in enumerate(chars):
         if char.box is None:
+            line += char.text == "\n"
             if current is not None:
-                cells[current] += " "
+                cells[current].append((None, _Char(" ")))
             continue
         if not _holds(table.box, char):
             current = None
@@ -193,9 +265,21 @@ def _cell_texts(table: _Table, chars: List[_Char]) -> Optional[List[List[str]]]:
             if char.text.strip():
                 return None
             continue
-        cells[current] = cells.get(current, "") + char.text
+        cells.setdefault(current, []).append((line if mixed[index] else None, char))
+
+    def text(cell: List[Tuple[Optional[int], _Char]]) -> str:
+        parts: List[_Char] = []
+        number, waiting = None, []
+        for at, char in [*cell, (-1, _Char(""))]:
+            # A space belongs to the line around it.
+            if at != number and not (char.box is None and waiting and at is None):
+                parts += _order_cell_line(waiting)
+                number, waiting = at, []
+            (parts if number is None else waiting).append(char)
+        return " ".join("".join(char.text for char in parts).split())
+
     texts = [
-        [" ".join(cells.get((row, column), "").split()) for column in range(len(boxes))]
+        [text(cells.get((row, column), [])) for column in range(len(boxes))]
         for row, boxes in enumerate(table.rows)
     ]
     return [row for row in texts if any(row)]
