@@ -52,7 +52,13 @@ const config = {
   mac: {
     icon: "icon.icns",
     category: "public.app-category.productivity",
-    // Signed for this computer only, until there is an Apple certificate.
+    // A signature without a name, until there is an Apple certificate. The
+    // usual way opens every file of the included programs at once and fails.
+    sign: ({ app }) => {
+      execFileSync("codesign", ["--force", "--deep", "--sign", "-", app], {
+        stdio: "inherit",
+      });
+    },
     identity: "-",
     hardenedRuntime: false,
     extendInfo: {

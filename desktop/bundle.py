@@ -25,9 +25,19 @@ WINDOWS = os.name == "nt"
 MAC = sys.platform == "darwin"
 # The part of the environment that holds programs and their data.
 LIBRARY = ENV / "Library" if WINDOWS else ENV
+PACKAGES_FOLDER = ENV / (
+    "Lib/site-packages" if WINDOWS else "lib/python3.12/site-packages"
+)
 PYTHON = ENV / ("python.exe" if WINDOWS else "bin/python3")
 
-PACKAGES = ["python=3.12", "pip", "postgresql=17", "ffmpeg=9.1.*=gpl*", "pango", "fontconfig"]
+PACKAGES = [
+    "python=3.12",
+    "pip",
+    "postgresql=17",
+    "ffmpeg=9.1.*=gpl*",
+    "pango",
+    "fontconfig",
+]
 if not WINDOWS:
     PACKAGES.append("pgvector=0.8.*")
 if not MAC:
@@ -61,6 +71,7 @@ NOT_NEEDED = (
     "lib/girepository-1.0",
     "lib/tcl8.6",
     "lib/tk8.6",
+    "lib/python3.1",  # the same folder as python3.12 again
     "lib/python3.12/test",
     "lib/python3.12/idlelib",
     "lib/python3.12/ensurepip",
@@ -108,7 +119,15 @@ def environment():
     wanted = BUNDLE / "requirements.txt"
     export = ["export", "--only", "main", "--format", "requirements.txt", "-o", wanted]
     run(program("poetry"), *export, cwd=ROOT / "backend")
-    pip = [PYTHON, "-m", "pip", "install", "--no-input", "--no-cache-dir", "--no-compile"]
+    pip = [
+        PYTHON,
+        "-m",
+        "pip",
+        "install",
+        "--no-input",
+        "--no-cache-dir",
+        "--no-compile",
+    ]
     run(*pip, "--only-binary", ":all:", "--no-deps", "--require-hashes", "-r", wanted)
     wanted.unlink()
 
@@ -121,7 +140,9 @@ def collect_licences():
         folder = target / f"{package['name']}-{package['version']}"
         folder.mkdir(parents=True, exist_ok=True)
         about = {key: package.get(key) for key in ("name", "version", "license", "url")}
-        (folder / "package.json").write_text(json.dumps(about, indent=2), encoding="utf-8")
+        (folder / "package.json").write_text(
+            json.dumps(about, indent=2), encoding="utf-8"
+        )
         texts = Path(package.get("extracted_package_dir") or "-") / "info/licenses"
         if texts.is_dir():
             shutil.copytree(texts, folder, dirs_exist_ok=True)
@@ -131,8 +152,13 @@ def trim():
     for name in NOT_NEEDED:
         for base in {ENV, LIBRARY}:
             path = base / name
-            if path.is_dir():
+            if path.is_symlink():
+                path.unlink()
+            elif path.is_dir():
                 shutil.rmtree(path)
+    for library in ("numpy", "pandas", "networkx"):
+        for folder in list(PACKAGES_FOLDER.glob(f"{library}/**/tests")):
+            shutil.rmtree(folder)
     for path in [*ENV.rglob("*.a"), *ENV.rglob("*.la"), *ENV.rglob("*.pdb")]:
         path.unlink()
     for path in (LIBRARY / "share/tessdata").glob("*.traineddata"):
@@ -189,11 +215,23 @@ def project():
 def compile_all():
     """Now, because the installed app is read-only and must stay unchanged."""
     options = ["-q", "-j", "0", "--invalidation-mode", "unchecked-hash"]
-    run(PYTHON, "-m", "compileall", *options, "-x", r"starters|templates|bad_|lib2to3", BUNDLE)
+    run(
+        PYTHON,
+        "-m",
+        "compileall",
+        *options,
+        "-x",
+        r"starters|templates|bad_|lib2to3",
+        BUNDLE,
+    )
 
 
 def size(folder):
-    return sum(p.stat().st_size for p in folder.rglob("*") if p.is_file() and not p.is_symlink())
+    return sum(
+        p.stat().st_size
+        for p in folder.rglob("*")
+        if p.is_file() and not p.is_symlink()
+    )
 
 
 def main():
@@ -207,9 +245,15 @@ def main():
     make_movable()
     project()
     compile_all()
-    about = {"version": sys.argv[1], "system": platform.system(), "machine": platform.machine()}
+    about = {
+        "version": sys.argv[1],
+        "system": platform.system(),
+        "machine": platform.machine(),
+    }
     (BUNDLE / "bundle.json").write_text(json.dumps(about, indent=2), encoding="utf-8")
-    for path in sorted(ENV.glob("lib/python3.12/site-packages/*"), key=lambda p: -size(p))[:12]:
+    for path in sorted(
+        ENV.glob("lib/python3.12/site-packages/*"), key=lambda p: -size(p)
+    )[:12]:
         print(f"{size(path) / 1e6:7.1f} MB  {path.name}")
     print(f"{size(BUNDLE) / 1e6:.0f} MB in {BUNDLE}")
 
