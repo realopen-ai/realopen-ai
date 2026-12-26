@@ -15,7 +15,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { destination, permitted } = require("./links.js");
-const { Runtime, installed } = require("./runtime.js");
+const { Runtime, backup, installed } = require("./runtime.js");
 const { TEXTS, language } = require("./texts.js");
 
 const SLOW_MS = 15_000;
@@ -30,6 +30,7 @@ let texts = TEXTS.en;
 let name = "en";
 let status = { step: "prepare", detail: "", reason: null, since: Date.now() };
 let stopped = false;
+let tool = null; // the backup tool, while it runs
 
 /** The programs inside the installed app; null for the one around a project. */
 function bundled() {
@@ -134,7 +135,23 @@ function guard(contents) {
 
 function showStatus() {
   if (!window || runtime?.url) return;
+  if (status.welcome)
+    return show({
+      title: texts.welcome,
+      hint: texts.welcomeHint,
+      buttons: ["begin", "bring"],
+    });
   const failed = status.reason !== null;
+  if (status.bringing)
+    return show(
+      failed
+        ? {
+            title: texts.bringFailed,
+            detail: status.reason,
+            buttons: ["begin", "bring", "quit"],
+          }
+        : { busy: true, title: `${texts.bringing}…`, detail: status.detail },
+    );
   const slow = Date.now() - status.since > SLOW_MS;
   let hint = slow ? texts.slow : "";
   if (failed) {
@@ -143,15 +160,20 @@ function showStatus() {
       hint = texts.occupied;
     if (status.missing) hint = texts.missing;
   }
-  window.webContents.send("status", {
-    language: name,
-    failed,
+  show({
+    busy: !failed,
     title: failed ? texts.failed : `${texts[status.step]}…`,
     hint,
     detail: failed ? status.reason : slow ? status.detail : "",
-    retry: texts.retry,
-    log: texts.log,
-    quit: texts.quit,
+    buttons: failed ? ["retry", "log", "quit"] : [],
+  });
+}
+
+function show({ busy = false, title, hint = "", detail = "", buttons = [] }) {
+  window.webContents.send("status", {
+    language: name,
+    ...{ busy, title, hint, detail },
+    buttons: buttons.map((action) => ({ action, label: texts[action] })),
   });
 }
 
@@ -215,6 +237,93 @@ function start() {
   });
 }
 
+/** Whether the installed app has nothing yet, so that there is a choice. */
+function isNew() {
+  return (
+    bundled() && !fs.existsSync(path.join(program().root, "data/postgres"))
+  );
+}
+
+/** Asks what to bring over; nothing happens until something is chosen. */
+async function chooseData() {
+  openWindow();
+  const { response } = await dialog.showMessageBox(window, {
+    type: "question",
+    message: texts.bringFrom,
+    detail: texts.bringDetail,
+    buttons: [texts.project, texts.backupFile, texts.cancel],
+    defaultId: 0,
+    cancelId: 2,
+  });
+  if (response === 2) return null;
+  const { filePaths } = await dialog.showOpenDialog(window, {
+    properties: [response === 0 ? "openDirectory" : "openFile"],
+    filters:
+      response === 1 ? [{ name: "RealOpen-AI", extensions: ["gz"] }] : [],
+  });
+  return filePaths[0] ?? null;
+}
+
+/** Copies data into the installed app, which is closed meanwhile. */
+async function bringData() {
+  if (tool) return;
+  const source = await chooseData();
+  if (!source || tool) return;
+  status = { ...status, welcome: false, bringing: true };
+  Object.assign(status, { detail: "", reason: null });
+  const before = runtime;
+  runtime = null;
+  load();
+  try {
+    // Taken before waiting, so that quitting now waits for it too.
+    tool = { finished: before?.stop() ?? Promise.resolve(), stop() {} };
+    await tool.finished;
+    if (stopped) return;
+    tool = backup(program(), ["bring", source], (detail) => {
+      status.detail = detail;
+      showStatus();
+    });
+    await tool.finished;
+    tool = null;
+    start();
+  } catch (error) {
+    tool = null;
+    status.reason = error.message;
+  }
+  showStatus();
+}
+
+async function saveBackup() {
+  if (tool) return;
+  openWindow();
+  const { filePaths } = await dialog.showOpenDialog(window, {
+    title: texts.saveBackup,
+    buttonLabel: texts.saveHere,
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (!filePaths[0] || tool) return;
+  tool = backup(program(), ["create", filePaths[0]]);
+  let result;
+  try {
+    const said = await tool.finished;
+    const file = said
+      .map((line) => line.match(/Backup saved: (.+) \(\d+ MB\)$/)?.[1])
+      .find(Boolean);
+    result = { file, message: texts.saved, detail: texts.savedDetail };
+  } catch (error) {
+    result = { message: texts.saveFailed, detail: error.message };
+  } finally {
+    tool = null;
+  }
+  if (stopped) return;
+  const { file, message, detail } = result;
+  const { response } = await dialog.showMessageBox({
+    ...{ type: file ? "info" : "error", message, detail },
+    buttons: file ? [texts.ok, texts.show] : [texts.ok],
+  });
+  if (response === 1) shell.showItemInFolder(file);
+}
+
 function menu() {
   const item = (role, label) => ({ role, label });
   const line = { type: "separator" };
@@ -225,6 +334,13 @@ function menu() {
         submenu: [
           item("about", texts.about),
           line,
+          ...(bundled()
+            ? [
+                { label: texts.saveBackup, click: saveBackup },
+                { label: texts.bring, click: bringData },
+                line,
+              ]
+            : []),
           item("hide", texts.hide),
           item("hideOthers", texts.hideOthers),
           line,
@@ -307,9 +423,10 @@ if (!app.requestSingleInstanceLock()) {
   app.on("window-all-closed", () => {}); // stay in the Dock, as Mac apps do
   app.on("web-contents-created", (_event, contents) => guard(contents));
   app.on("will-quit", (event) => {
-    if (stopped || !runtime) return;
+    if (stopped || (!runtime && !tool)) return;
     event.preventDefault();
-    runtime.stop().finally(() => {
+    tool?.stop();
+    Promise.allSettled([tool?.finished, runtime?.stop()]).finally(() => {
       stopped = true;
       // Later: Electron ignores a second quit while it still handles this one.
       setTimeout(() => app.quit(), 0);
@@ -323,7 +440,9 @@ if (!app.requestSingleInstanceLock()) {
     if (action === "status") showStatus();
     if (action === "log") showLog();
     if (action === "quit") app.quit();
-    if (action === "retry" && status.reason !== null) {
+    if (action === "bring" && !runtime?.url) bringData();
+    const begin = action === "begin" && (status.welcome || status.bringing);
+    if (begin ? !tool : action === "retry" && status.reason !== null) {
       start();
       showStatus();
     }
@@ -335,7 +454,10 @@ if (!app.requestSingleInstanceLock()) {
     menu();
     permissions();
     openWindow();
-    start();
+    if (isNew()) {
+      status.welcome = true;
+      showStatus();
+    } else start();
     setInterval(() => status.reason === null && showStatus(), 5000).unref();
   });
 }

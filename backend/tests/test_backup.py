@@ -224,3 +224,37 @@ def test_docker_lets_the_backend_close_by_itself():
     for name in ("Dockerfile", "Dockerfile.dev"):
         command = (ROOT / "backend" / name).read_text().rpartition("\nCMD ")[2]
         assert re.search(r"&& (\w+=\S+ )?exec uvicorn ", command), name
+
+
+def test_the_installed_app_takes_over_the_data_of_a_project(app, tmp_path, monkeypatch):
+    before = files(app.data)
+    write(tmp_path / "scripts/native/config.py", "")
+    write(app.data / ".setup-complete", "")
+    write(tmp_path / ".env", "HARDWARE_PROFILE=cpu_small\nGRAFANA_ADMIN_PASSWORD=private\n")
+    home = tmp_path / "Application Support"
+    installed = App(home, "")
+    installed.data.mkdir(parents=True)
+    monkeypatch.setattr(backup, "find_app", lambda root, wanted: app if root == tmp_path else None)
+
+    backup.bring(installed, app.data, home, tmp_path)  # the data folder is close enough
+    assert installed.databases == {"realopen": "first chats"}
+    assert (home / "data/documents/a/invoice.pdf").read_text() == "invoice"
+    assert not (home / "data/state/groq_api_key").exists()
+    assert (home / ".env").read_text() == "HARDWARE_PROFILE=cpu_small\n"
+    assert (home / "data/.setup-complete").exists()
+    assert not list(home.glob("data/bring-*"))
+    assert not list(home.glob("backups/*"))
+    # The project keeps everything, and what the app had is saved first.
+    assert files(app.data) == {**before, ".setup-complete": ""}
+    installed.databases["realopen"] = "chats in the app"
+    archive = backup.create(app, tmp_path / "saved")
+    backup.bring(installed, archive, home, tmp_path)
+    assert installed.databases == {"realopen": "first chats"}
+    assert len(list((home / "backups").glob("before-restore-*"))) == 1
+
+
+def test_only_a_project_folder_is_taken_over(app, tmp_path):
+    other = tmp_path / "holiday/pictures"
+    other.mkdir(parents=True)
+    with pytest.raises(RuntimeError, match="is not the folder of RealOpen-AI"):
+        backup.bring(app, other, tmp_path, tmp_path)
