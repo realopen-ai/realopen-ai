@@ -75,6 +75,9 @@ if (installer) {
 }
 
 async function build() {
+  // Otherwise an app from a pull request stays without any signature, and macOS
+  // calls it damaged. This one needs no secrets.
+  process.env.CSC_FOR_PULL_REQUEST ??= "true";
   const { build: make } = require("electron-builder");
   const project = path.join(__dirname, "project.json");
   if (installer) fs.rmSync(project, { force: true });
