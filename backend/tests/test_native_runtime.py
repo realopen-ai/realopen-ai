@@ -275,7 +275,10 @@ def test_apt_install_preserves_installed_packages(tmp_path, monkeypatch):
     assert "--no-upgrade" in install
 
 
-def test_external_services_skip_linux_service_packages(tmp_path, monkeypatch):
+@pytest.mark.parametrize("separate_subset", [True, False])
+def test_external_services_skip_linux_service_packages(
+    tmp_path, monkeypatch, separate_subset
+):
     cfg = Config(
         tmp_path,
         {
@@ -290,8 +293,15 @@ def test_external_services_skip_linux_service_packages(tmp_path, monkeypatch):
     monkeypatch.setattr(dependencies.shutil, "which", lambda *_a, **_kw: "/bin/apt-get")
     monkeypatch.setattr(installer, "apt", lambda values: packages.extend(values))
     monkeypatch.setattr(installer, "node", lambda: None)
+    monkeypatch.setattr(
+        dependencies.subprocess,
+        "run",
+        lambda *_, **__: SimpleNamespace(returncode=0 if separate_subset else 100),
+    )
     installer.system()
-    assert "ffmpeg" in packages
+    assert {"ffmpeg", "zstd"} <= set(packages)
+    # Ubuntu 22.04 has no such package, and apt refuses the whole list then.
+    assert ("libharfbuzz-subset0" in packages) == separate_subset
     assert {f"tesseract-ocr-{name}" for name in ("eng", "fra", "ara")} <= set(packages)
     assert not any(
         name.startswith(("postgresql", "redis", "valkey", "ollama"))
