@@ -32,7 +32,7 @@ def _column(cells, name="a.csv"):
 def test_a_sheet_becomes_a_table():
     (table,) = tables_in([(1, SHEET)], "a.xlsx")
     assert [(column.name, column.kind, column.unit) for column in table.columns] == [
-        ("date_", "date", ""),
+        ("date", "date", ""),
         ("product", "text", ""),
         ("unit_price", "number", "€"),
         ("order_", "number", ""),
@@ -45,6 +45,11 @@ def test_the_total_of_the_document_is_not_added_again():
     assert _ask(SHEET, "select sum(unit_price), count(*) from t1") == [(1290.5, 3)]
     (table,) = tables_in([(1, SHEET)], "a.xlsx")
     assert any("total row" in note and "1 290,50" in note for note in table.notes)
+
+
+def test_a_column_called_date_keeps_its_name():
+    sql = "select count(date) from t1 where date >= '2025-02-10' and strftime('%m', date) = '02'"
+    assert _ask(SHEET, sql) == [(2,)]
 
 
 def test_accents_and_capitals_do_not_matter():

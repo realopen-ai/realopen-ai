@@ -37,7 +37,7 @@ _ISO_DATE = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T]00:00(?::00)?)?")
 _DATE = re.compile(r"(\d{1,2})([/.-])(\d{1,2})\2(\d{4})")
 _NOTHING = {"", "-", "–", "—", "n/a", "na", "nan", "none", "null", "/"}
 _RESERVED = set(
-    "all and as asc between by case check column create cross current date default delete desc "
+    "all and as asc between by case check column create cross current default delete desc "
     "distinct drop else end escape except exists filter for foreign from full group having if in "
     "index inner insert intersect into is join key left like limit natural not null of offset on "
     "or order outer over partition primary references right row rows select set table then time "
