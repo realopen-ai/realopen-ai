@@ -1590,7 +1590,7 @@ function CreateImages({
               >
                 <Sparkles className="size-4" />
                 {t(busy ? "images.addToQueue" : "images.generate")}
-                <kbd className="ms-1 font-sans text-[11px] font-normal opacity-80">
+                <kbd className="ms-1 font-sans text-[11px] font-normal opacity-80 pointer-coarse:hidden">
                   ⌘/Ctrl ↵
                 </kbd>
               </Button>

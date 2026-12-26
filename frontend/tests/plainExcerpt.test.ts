@@ -12,6 +12,10 @@ test("note excerpts read as plain text", () => {
     "one two See the book",
   );
   assert.equal(plainExcerpt("| A | B |\n|---|---|\n| 1 | 2 |"), "A B 1 2");
+  assert.equal(
+    plainExcerpt("Run ```js const a = 1; ``` then stop"),
+    "Run const a = 1; then stop",
+  );
 });
 
 test("note excerpts keep ordinary punctuation", () => {
