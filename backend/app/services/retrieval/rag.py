@@ -995,6 +995,11 @@ LONG_DOCUMENT_EXTRA = 2
 CONTENTS_WEIGHT = 0.5
 # Searchable, while the pages of a scan are read again or its pictures described.
 IMPROVING = "improving_text"
+# Raise it when documents are read so much better that it is worth indexing the
+# older ones again. 2: pictures, headings, and the tables of scans.
+READING_VERSION = 2
+# Other files (plain text, sheets) are read as before.
+_READ_BETTER = {"pdf", "md", "markdown", *READ_AS, "docx", "pptx"} - {"xls", "xlsm", "ods"}
 
 
 INTERRUPTED = "Processing was interrupted. Re-index this document to finish."
@@ -1038,7 +1043,51 @@ async def _improve(doc_id: uuid.UUID) -> None:
             pass
         except Exception as error:
             # The document stays searchable as it was.
-            logger.warning("The scan %s could not be read again: %s", doc_id, error)
+            logger.warning("The document %s could not be read again: %s", doc_id, error)
+            async with async_session_factory() as db:
+                await db.execute(
+                    update(Document)
+                    .where(Document.id == doc_id, Document.digestion_error == IMPROVING)
+                    .values(digestion_error=None)
+                )
+                if isinstance(error, ValueError):
+                    # The file is gone or unreadable: do not offer it again.
+                    await db.execute(
+                        update(Document)
+                        .where(Document.id == doc_id)
+                        .values(reading_version=READING_VERSION)
+                    )
+                await db.commit()
+
+
+def is_outdated(doc: Document) -> bool:
+    """True when indexing the document again would read it better."""
+    return (
+        doc.digestion_status == "ready"
+        and not doc.digestion_error
+        and (doc.reading_version or 1) < READING_VERSION
+        and get_file_extension(doc.filename) in _READ_BETTER
+    )
+
+
+async def reindex_outdated(db: AsyncSession) -> int:
+    """Index the older documents again in the background; returns how many.
+
+    They stay searchable meanwhile. A restart goes on with those that are left.
+    """
+    found = await db.scalars(
+        select(Document)
+        .where(Document.digestion_status == "ready", Document.digestion_error.is_(None))
+        .order_by(Document.file_size_bytes)  # a long book does not hold up the others
+    )
+    outdated = [doc for doc in found.all() if is_outdated(doc)]
+    for doc in outdated:
+        doc.digestion_error = IMPROVING
+    identifiers = [doc.id for doc in outdated]
+    await db.commit()
+    for doc_id in identifiers:
+        improve_in_background(doc_id)
+    return len(identifiers)
 
 
 async def resume_improvements() -> None:
@@ -1573,6 +1622,7 @@ async def digest_document(
                     total_images=len(image_chunks),
                     digestion_status="ready",
                     digestion_error=remark,
+                    reading_version=READING_VERSION,
                 )
             )
             await db3.execute(stmt)
@@ -2373,6 +2423,7 @@ def document_to_dict(doc: Document, *, include_chunks: bool = False) -> dict:
         "total_images": doc.total_images,
         "digestion_status": doc.digestion_status,
         "digestion_error": doc.digestion_error,
+        "outdated": is_outdated(doc),
         "collections": list(doc.collections) if doc.collections else [],
         "created_at": epoch_ms(doc.created_at),
         "updated_at": epoch_ms(doc.updated_at),
