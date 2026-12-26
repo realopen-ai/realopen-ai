@@ -82,6 +82,17 @@ NOT_NEEDED = (
     "Lib/turtledemo",
     "tcl",
 )
+# Parts of the media programs for special hardware, developer files, and
+# programs that nothing here starts.
+UNUSED = (
+    "lib/dri",
+    "lib/openvino-*/*_plugin.*",
+    "lib/openvino-*/cache.json",
+    "bin/rsvg-convert*",
+    "bin/x265*",
+    "bin/openvino*plugin.dll",
+    "lib/*.lib",
+)
 FONTS = """<?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
 <fontconfig>
@@ -161,7 +172,10 @@ def trim():
             shutil.rmtree(folder)
     for path in [*ENV.rglob("*.a"), *ENV.rglob("*.la"), *ENV.rglob("*.pdb")]:
         path.unlink()
-    for path in (LIBRARY / "share/tessdata").glob("*.traineddata"):
+    for pattern in UNUSED:
+        for path in list(LIBRARY.glob(pattern)):
+            shutil.rmtree(path) if path.is_dir() else path.unlink()
+    for path in (ENV / "share/tessdata").glob("*.traineddata"):
         if path.stem not in LANGUAGES:
             path.unlink()
 

@@ -230,7 +230,7 @@ class Config:
         certificates = prefix / ("Library/ssl/cacert.pem" if os.name == "nt" else "ssl/cacert.pem")
         if certificates.is_file():
             self.env.setdefault("SSL_CERT_FILE", str(certificates))
-        words = prefix / ("Library/share/tessdata" if os.name == "nt" else "share/tessdata")
+        words = prefix / "share/tessdata"
         if words.is_dir():
             self.env["TESSDATA_PREFIX"] = str(words)
 
