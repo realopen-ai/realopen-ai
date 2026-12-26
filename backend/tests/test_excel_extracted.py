@@ -1,0 +1,97 @@
+"""Workbooks keep to the values that were read out of the documents."""
+
+import json
+
+import pytest
+
+from app.agent.tools.extract_fields import _report
+from app.services.artifacts import excel_gen
+from app.services.artifacts.excel_extracted import keep_extracted
+from app.services.documents.fields import Found, Value, with_currency
+
+
+class _Source:
+    def __init__(self, filename):
+        self.filename = filename
+
+
+NAMES = ["Invoice number", "Due date", "Total"]
+
+
+def _found(number, due, total, line):
+    values = [
+        [Value(number, 1, f"No {number}")],
+        [Value(due, 1, f"Due: {due}")] if due else [],
+        [Value(total, 1, line)],
+    ]
+    return Found(dict(zip(NAMES, values)), 1, 1)
+
+
+SOURCES = (
+    _report(
+        NAMES,
+        [
+            (_Source("one.txt"), _found("A-10", "3 April 2025", "258.60", "Amount due GBP 258.60")),
+            (_Source("two.txt"), _found("B-20", "", "5 220,00", "Total 5 220,00 DH")),
+        ],
+    )
+    + "\n\ntwo.txt: Date : 12/02/2025"
+)
+
+
+def _spec(*rows, headers=("Invoice Number", "Due Date", "Total"), total=True):
+    table = {"headers": list(headers), "rows": [list(row) for row in rows], "total_row": total}
+    return {"sheets": [{"name": "S", "tables": [table]}]}
+
+
+def _rows(spec):
+    return spec["sheets"][0]["tables"][0]["rows"]
+
+
+@pytest.mark.parametrize(
+    "text, line, wanted",
+    [
+        ("258.60", "Amount due GBP 258.60", "258.60 GBP"),
+        ("5 220,00", "Total 5 220,00 DH", "5 220,00 DH"),
+        ("1440", "المجموع 1440 درهم", "1440 درهم"),
+        ("€5", "Total €5", "€5"),
+        ("12", "12 madeleines", "12"),
+        ("A-10", "No A-10 EUR", "A-10"),
+    ],
+)
+def test_an_amount_takes_the_currency_next_to_it(text, line, wanted):
+    assert with_currency(Value(text, 1, line)) == wanted
+
+
+def test_a_date_that_was_not_found_is_taken_out_and_currencies_come_back():
+    spec = _spec(["A-10", "3 April 2025", 258.6], ["B-20", "12/02/2025", 5220])
+    assert keep_extracted(spec, SOURCES) == ["Due Date of two.txt"]
+    assert _rows(spec) == [["A-10", "3 April 2025", "258.60 GBP"], ["B-20", None, "5 220,00 DH"]]
+
+
+def test_what_the_model_works_out_or_corrects_stays():
+    rows = [
+        ["A-10", "2025-04-03", 300],
+        ["B-20", "14 March 2025", "n/a"],
+        ["C-30", "12/02/2025", 1],
+    ]
+    spec = _spec(*rows)
+    assert keep_extracted(spec, SOURCES) == []
+    assert _rows(spec) == rows
+    assert keep_extracted(_spec(*rows), "no extraction") == []
+
+
+@pytest.mark.asyncio
+async def test_the_workbook_leaves_it_empty_and_does_not_add_up_two_currencies(monkeypatch):
+    async def reply(messages, **_):
+        return json.dumps(_spec(["A-10", "3 April 2025", 258.6], ["B-20", "12/02/2025", 5220]))
+
+    monkeypatch.setattr(excel_gen, "_call_llm", reply)
+    notes = []
+    spec = await excel_gen._generate_workbook_json(
+        "invoices", None, evidence=[{"text": SOURCES}], notes=notes
+    )
+    table = spec["sheets"][0]["tables"][0]
+    assert [row[1] for row in table["rows"]] == ["3 April 2025", None]
+    assert table["total_row"][2] is None
+    assert notes == ["Left empty, the documents do not state it: Due Date of two.txt."]

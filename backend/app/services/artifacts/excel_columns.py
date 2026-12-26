@@ -13,6 +13,7 @@ from typing import Any, List, NamedTuple, Optional
 
 _SPACE = "[ \u00a0\u202f]"
 _CURRENCY = r"[€$£¥]|USD|EUR|GBP|CHF|CAD|JPY|MAD|DHS?|درهم|دراهم"
+CURRENCY_RE = re.compile(rf"(?<![^\W\d_])(?:{_CURRENCY})(?![^\W\d_])", re.IGNORECASE)
 _SAME_CURRENCY = {"€": "EUR", "£": "GBP", "DHS": "DH", "درهم": "DH", "دراهم": "DH"}
 _UNIT_VALUE_RE = re.compile(
     rf"^(?P<sign>[+-]?)(?P<before>{_CURRENCY})?{_SPACE}?(?P<number>[+-]?[\d.,]*\d(?:{_SPACE}\d{{3}})*"
@@ -92,6 +93,16 @@ def _read_amount(number: str, unit: str, before: bool) -> Optional[Amount]:
         return None
     style = _currency_format(unit, before, True) if unit else "#,##0.00"
     return Amount(readings.pop(), _SAME_CURRENCY.get(unit, unit), style)
+
+
+def amount_value(text: str) -> Optional[float]:
+    """The number of a text such as "5 220,00 DH", or None when it is not surely one."""
+    match = _UNIT_VALUE_RE.match(text.strip())
+    if not match or match["after"] == "%":
+        return None
+    number = match["sign"] + re.sub(_SPACE, "", match["number"])
+    amount = _read_amount(number, "", False)
+    return None if amount is None else float(amount)
 
 
 def mixed_currencies(headers: List[Any], rows: List[List[Any]]) -> set:
