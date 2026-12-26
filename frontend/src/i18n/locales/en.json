@@ -508,6 +508,7 @@
   "errors.fileTooLarge": "Choose a file under 100 MB.",
   "errors.sandboxFileTooLarge": "Choose a file under 25 MB.",
   "errors.fileEmpty": "This file is empty.",
+  "errors.fileNoText": "No text was found in this file, so there is nothing to search. Check that its pages are not blank.",
   "errors.fileLocked": "This file is protected by a password. Remove the password, then add it again.",
   "errors.fileOldFormat": "This is an old Office format. Save it as docx, xlsx or pptx, or install LibreOffice in Settings, then add it again.",
   "errors.fileNeedsLibreOffice": "This type of file needs LibreOffice. Install it in Settings, or save the file as docx, xlsx or pptx, then add it again.",

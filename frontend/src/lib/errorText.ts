@@ -236,6 +236,8 @@ const SERVER_MESSAGES = new Map(
     "Upload a supported image under 20 megapixels.": "errors.imageTooDetailed",
     "Choose a file under 100 MiB.": "errors.fileTooLarge",
     "This file is empty.": "errors.fileEmpty",
+    "No text was found in this file, so there is nothing to search. Check that its pages are not blank.":
+      "errors.fileNoText",
     "This file is protected by a password. Remove the password, then add it again.":
       "errors.fileLocked",
     "This is an old Office format. Save it as docx, xlsx or pptx, or install LibreOffice in Settings, then add it again.":

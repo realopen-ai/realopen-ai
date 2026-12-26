@@ -508,6 +508,7 @@
   "errors.fileTooLarge": "اختر ملفًا أصغر من 100 ميغابايت.",
   "errors.sandboxFileTooLarge": "اختر ملفًا أصغر من 25 ميغابايت.",
   "errors.fileEmpty": "هذا الملف فارغ.",
+  "errors.fileNoText": "لم يُعثر على أي نص في هذا الملف، لذلك لا يوجد ما يمكن البحث فيه. تأكد من أن صفحاته ليست فارغة.",
   "errors.fileLocked": "هذا الملف محمي بكلمة مرور. أزل كلمة المرور ثم أضفه مرة أخرى.",
   "errors.fileOldFormat": "هذا تنسيق Office قديم. احفظ الملف بصيغة docx أو xlsx أو pptx، أو ثبّت LibreOffice من الإعدادات، ثم أضفه مرة أخرى.",
   "errors.fileNeedsLibreOffice": "يحتاج هذا النوع من الملفات إلى LibreOffice. ثبّته من الإعدادات، أو احفظ الملف بصيغة docx أو xlsx أو pptx، ثم أضفه مرة أخرى.",
