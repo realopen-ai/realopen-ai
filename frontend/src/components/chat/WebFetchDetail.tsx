@@ -50,11 +50,6 @@ export function WebFetchDetail({ tc }: { tc: ToolCallResult }) {
               remarkPlugins={[remarkGfm]}
               components={{
                 ...markdownCodeComponents,
-                a: ({ href, children }) => (
-                  <a href={href} target="_blank" rel="noopener noreferrer">
-                    {children}
-                  </a>
-                ),
                 img: () => null,
               }}
             >
