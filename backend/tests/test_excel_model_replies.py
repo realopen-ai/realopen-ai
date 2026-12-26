@@ -291,3 +291,53 @@ def test_a_number_of_things_is_added_up():
     sheet["tables"][0] |= {"rows": [["Mon", 4], ["Tue", 6]], "total_row": True}
     excel_gen._post_process_spec({"sheets": [sheet]})
     assert sheet["tables"][0]["total_row"] == ["Total", "=SUM(B{first_row}:B{last_row})"]
+
+
+def _text_formulas(headers, rows):
+    table = {"start_cell": "A2", "headers": headers, "rows": rows}
+    return excel_gen._formulas_on_text({"sheets": [{"name": "S", "tables": [table]}]})
+
+
+def test_formulas_that_calculate_with_names_are_found():
+    headers = ["File", "Invoice", "Due date", "Total"]
+    numbers = ["INV-1", "F-0098", 5512]
+    rows = [["a.txt", n, "", f"=B{at}+C{at}"] for at, n in enumerate(numbers, 3)]
+    problems = _text_formulas(headers, rows)
+    assert len(problems) == 3 and "'Invoice'" in problems[0]
+    assert not _text_formulas(["File", "Net", "Gross"], [["a.txt", "GBP 40.00", "=B3*1.2"]])
+    fine = [["Lamp", 2, 40, "=B3*C3"], ["Chair", 3, "85.5", "=B4*C4"], ["Desk", 1, None, 9]]
+    assert not _text_formulas(["Item", "Units", "Price", "Total"], fine)
+    joined = [["Ada", "Brook", '=A3&" "&B3', "=LEN(A3)"]]
+    assert not _text_formulas(["First", "Last", "Name", "Length"], joined)
+
+
+@pytest.mark.asyncio
+async def test_the_model_corrects_formulas_on_names(monkeypatch):
+    replies = [_reply('"rows":[["INV-1","=A2+A3"]]'), _reply('"rows":[["INV-1",258.6]]')]
+    asked = []
+
+    async def reply(messages, **_):
+        asked.append(messages[-1]["content"])
+        return replies[len(asked) - 1]
+
+    monkeypatch.setattr(excel_gen, "_call_llm", reply)
+    spec = await excel_gen._generate_workbook_json("invoices", None)
+    assert spec["sheets"][0]["tables"][0]["rows"] == [["INV-1", 258.6]]
+    assert "calculates with the text column 'Number'" in asked[1]
+
+
+@pytest.mark.asyncio
+async def test_a_wrong_dropdown_list_does_not_cost_the_workbook(monkeypatch):
+    lists = '{"range":"A2:A3","values":["5 220,00 DH","1"]},{"range":"B2:B3","values":["5","6"]}'
+    text = _reply('"rows":[["A-1",5]]', '{"range":"A2:A3","rules":[]}')
+    text = text[: -len("}]}")] + f',"data_validation":[{lists}]' + "}]}"
+
+    async def reply(messages, **_):
+        return text
+
+    monkeypatch.setattr(excel_gen, "_call_llm", reply)
+    notes = []
+    sheet = (await excel_gen._generate_workbook_json("invoices", None, notes=notes))["sheets"][0]
+    assert sheet["tables"][0]["rows"] == [["A-1", 5]]
+    assert [entry["range"] for entry in sheet["data_validation"]] == ["B2:B3"]
+    assert notes == ["Some conditional formatting and dropdown lists could not be applied."]
