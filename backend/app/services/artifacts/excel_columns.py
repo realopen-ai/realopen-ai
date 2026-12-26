@@ -12,7 +12,8 @@ import re
 from typing import Any, List, NamedTuple, Optional
 
 _SPACE = "[ \u00a0\u202f]"
-_CURRENCY = r"[€$£¥]|USD|EUR|GBP|CHF|CAD|JPY|MAD|DHS?"
+_CURRENCY = r"[€$£¥]|USD|EUR|GBP|CHF|CAD|JPY|MAD|DHS?|درهم|دراهم"
+_SAME_CURRENCY = {"€": "EUR", "£": "GBP", "DHS": "DH", "درهم": "DH", "دراهم": "DH"}
 _UNIT_VALUE_RE = re.compile(
     rf"^(?P<sign>[+-]?)(?P<before>{_CURRENCY})?{_SPACE}?(?P<number>[+-]?[\d.,]*\d(?:{_SPACE}\d{{3}})*"
     rf"(?:[.,]\d+)?){_SPACE}?(?P<after>{_CURRENCY}|%)?$",
@@ -39,6 +40,24 @@ _NOT_SUMMED_HEADER_RE = re.compile(
 )
 
 
+_CURRENCY_HEADER_RE = re.compile(r"\b(?:currency|devise|monnaie)\b|عملة|العملة", re.IGNORECASE)
+_MONEY_HEADER_RE = re.compile(
+    r"\b(?:totals?|amounts?|prices?|costs?|paid|due|tax|vat|montants?|prix|co[ûu]ts?|tva|ttc|ht)\b"
+    r"|مبلغ|المبلغ|إجمالي|الإجمالي|المجموع|السعر|سعر|الضريبة",
+    re.IGNORECASE,
+)
+
+
+class Amount(float):
+    """A number in a column with several currencies, with its own format."""
+
+    def __new__(cls, value: float, unit: str = "", number_format: str = "#,##0.00"):
+        amount = super().__new__(cls, value)
+        amount.unit = unit
+        amount.number_format = number_format
+        return amount
+
+
 class Column(NamedTuple):
     values: List[Any]
     number_format: Optional[str]
@@ -60,6 +79,37 @@ def _currency_format(unit: str, before: bool, decimals: bool) -> str:
     if len(unit) > 1:
         unit = unit.upper()
     return f'"{unit}"{digits}' if before and len(unit) == 1 else f'{digits} "{unit}"'
+
+
+def _read_amount(number: str, unit: str, before: bool) -> Optional[Amount]:
+    """An amount that can be read in one way only, or None: "1,234 €" has two."""
+    readings = {
+        _to_number(number, european)
+        for european, pattern in ((False, _ENGLISH_RE), (True, _EUROPEAN_RE))
+        if pattern.match(number)
+    }
+    if len(readings) != 1:
+        return None
+    style = _currency_format(unit, before, True) if unit else "#,##0.00"
+    return Amount(readings.pop(), _SAME_CURRENCY.get(unit, unit), style)
+
+
+def mixed_currencies(headers: List[Any], rows: List[List[Any]]) -> set:
+    """Column indices (0-based) of amounts in several currencies, which have no sum."""
+    columns = [[row[i] for row in rows if i < len(row)] for i in range(len(headers))]
+    mixed = {
+        i
+        for i, cells in enumerate(columns)
+        if len({cell.unit for cell in cells if isinstance(cell, Amount) and cell.unit}) > 1
+    }
+    for header, cells in zip(headers, columns):
+        names = {str(cell).strip().upper() for cell in cells if cell not in (None, "")}
+        if (
+            _CURRENCY_HEADER_RE.search(str(header))
+            and len({_SAME_CURRENCY.get(name, name) for name in names}) > 1
+        ):
+            mixed |= {i for i, name in enumerate(headers) if _MONEY_HEADER_RE.search(str(name))}
+    return mixed
 
 
 def read_column(header: Any, values: List[Any]) -> Column:
@@ -86,6 +136,10 @@ def read_column(header: Any, values: List[Any]) -> Column:
     plain = any(not unit for _number, unit, _before in found.values()) or any(
         _is_number(value) for value in values
     )
+    if len(units) > 1 and "%" not in units:
+        amounts = {i: _read_amount(*parts) for i, parts in found.items()}
+        if None not in amounts.values():
+            return Column([amounts.get(i, v) for i, v in enumerate(values)], None, False)
     if len(units) > 1 or ("%" in units and plain):
         return Column(list(values), None, True)  # no single format fits
     unit = next(iter(units), "")
