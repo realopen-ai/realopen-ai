@@ -11,7 +11,10 @@ from typing import Dict, List, NamedTuple, Optional, Tuple
 _NUMBER = re.compile(
     r"[^\W\d_]{0,3}[\s.€$£%<>≤≥~±+-]*\d[\d\s.,:/%€$£<>+-]*(?:[^\W\d_]{1,8}\.?[\d\s/%]*){0,2}$"
 )
+_PAGE = re.compile(r"[^\W\d_]{2}.*\s(\d{1,4})$")
+_NUMBERED = re.compile(r"(?:\d\W*\s)?\d{1,3}\s?[.)]\s")
 _ARABIC = re.compile(r"[\u0600-\u06ff]")
+_STROKES = "|_—–-=~+<>[]{}().,:;'`\"\\/ "
 _LONGEST_CELL = 60
 _FEWEST_ROWS = 3
 
@@ -22,7 +25,9 @@ class Line(NamedTuple):
     top: int
     width: int
     height: int
-    slope: float = 0.0  # how much it goes down on its way to the right
+    # How much it goes down on its way to the right; None when it is too short to tell.
+    slope: Optional[float] = 0.0
+    confidence: float = 100.0
 
     @property
     def right(self) -> int:
@@ -39,7 +44,7 @@ def _middles(lines: List[Line]) -> Dict[int, float]:
     A page of a photographed book is curved: the lines nearby say how much.
     """
     # Short lines are always given as level. When most long ones are too, the page is.
-    long = [line for line in lines if line.width > 6 * line.height]
+    long = [line for line in lines if line.slope is not None and line.width > 6 * line.height]
     tilted = [line for line in long if line.slope]
     if len(tilted) * 4 > len(long):
         long = tilted
@@ -164,6 +169,19 @@ def _join_wrapped(rows: List[List[Line]], cells: List[List[str]], number: int) -
     return joined
 
 
+def _is_contents(cells: List[List[str]]) -> bool:
+    """True for numbered titles, each with a page number that only goes up."""
+    lines = [" ".join(filter(None, row)) for row in cells]
+    pages = [int(found[1]) for line in lines if (found := _PAGE.search(line))]
+    numbered = sum(bool(_NUMBERED.match(line)) for line in lines)
+    steps = list(zip(pages, pages[1:]))
+    return (
+        len(pages) >= max(_FEWEST_ROWS, 0.4 * len(lines))
+        and numbered >= 0.5 * len(lines)
+        and sum(after >= before for before, after in steps) >= 0.8 * len(steps)
+    )
+
+
 def _table(rows: List[List[Line]]) -> Optional[str]:
     columns = _columns(rows)
     if len(columns) < 2:
@@ -179,6 +197,8 @@ def _table(rows: List[List[Line]]) -> Optional[str]:
     cells = _join_wrapped(rows, cells, number)
     if len(cells) < _FEWEST_ROWS:
         return None
+    if _is_contents(cells):  # search knows these lines, and ranks them lower
+        return "\n".join(" ".join(filter(None, row)) for row in cells)
     letters = [char for row in cells for cell in row for char in cell if char.isalpha()]
     if sum(bool(_ARABIC.match(char)) for char in letters) * 2 > len(letters):
         cells = [row[::-1] for row in cells]
@@ -220,21 +240,136 @@ def _runs(rows: List[List[Line]]) -> List[List[List[Line]]]:
     return trimmed
 
 
+def _is_stroke(word: Line, usual: float) -> bool:
+    """True for a drawn line of the table that was read as a sign or a few letters."""
+    if word.text == "-":
+        return False
+    letters = word.text.strip(_STROKES)
+    return not letters or (
+        len(letters) <= 3
+        and word.confidence < 70
+        and not any(char.isdigit() for char in letters)
+        and not 0.7 * usual <= word.height <= 1.4 * usual
+    )
+
+
+def pieces(words: List[Line]) -> List[Line]:
+    """Cut a line of words where the space is as wide as between two columns."""
+    if not words:
+        return []
+    height = median(word.height for word in words)
+    groups: List[List[Line]] = []
+    for word in sorted(words, key=lambda word: word.left):
+        if groups and word.left - max(other.right for other in groups[-1]) < 1.2 * height:
+            groups[-1].append(word)
+        else:
+            groups.append([word])
+    slope = None
+    if len(words) > 3:  # the middle of the slopes between all pairs of words
+        slopes = [
+            (b.top + b.height / 2 - a.top - a.height / 2) / (b.left - a.left)
+            for i, a in enumerate(words)
+            for b in words[i + 1 :]
+            if abs(b.left - a.left) > 3 * height
+        ]
+        slope = median(slopes) if slopes else None
+    # Arabic is read from the right: keep the order of the words.
+    order = {id(word): index for index, word in enumerate(words)}
+    cut = []
+    for group in sorted(groups, key=lambda group: min(order[id(word)] for word in group)):
+        left, right = min(word.left for word in group), max(word.right for word in group)
+        # Letters differ in height: the middle word stands for all.
+        middle = median(word.top + word.height / 2 for word in group)
+        size = max(round(height), 1)
+        text = " ".join(word.text for word in sorted(group, key=lambda word: order[id(word)]))
+        text = text.strip("|_ ")
+        if text.startswith("[") and "]" not in text:
+            text = text[1:].lstrip()  # the line beside the cell
+        cut.append(Line(text, left, round(middle - size / 2), right - left, size, slope))
+    return cut
+
+
+def arrange_words(lines: List[List[Line]]) -> str:
+    """Like `arrange`, for lines given word by word."""
+    words = [word for line in lines for word in line]
+    usual = median(word.height for word in words) if words else 0
+    cut = [
+        (index, piece)
+        for index, line in enumerate(lines)
+        for piece in pieces([word for word in line if not _is_stroke(word, usual)])
+    ]
+    tables = _tables([piece for _, piece in cut])
+    instead = {cut[table.members[0]][0]: table.text for table in tables}
+    members = {member for table in tables for member in table.members}
+    touched = {cut[member][0] for member in members}
+    parts = []
+    for index, line in enumerate(lines):
+        rest = [word.text for word in line]
+        if index in touched:
+            # What stands beside the table on the same line.
+            rest = [
+                piece.text
+                for at, (of, piece) in enumerate(cut)
+                if of == index and at not in members
+            ]
+        elif any(line) and all(
+            _is_stroke(word, usual) and any(table.holds(word) for table in tables) for word in line
+        ):
+            continue  # drawn lines of the table
+        if index in instead:
+            parts.append(instead[index])
+        if rest or index not in touched:
+            parts.append(" ".join(rest))
+    return "\n".join(parts)
+
+
 def arrange(lines: List[Line]) -> str:
     """The text of a page in the order it was read, with its tables row by row."""
-    place = {id(line): index for index, line in enumerate(lines)}
-    instead, taken = {}, set()
-    middles = _middles(lines)
-    for found in _runs(_rows(lines, middles)):
-        run = _without_edges(found)
-        if _clear(run, middles) and (written := _table(run)):
-            members = [place[id(line)] for row in run for line in row]
-            instead[min(members)] = written
-            taken.update(members)
+    tables = _tables(lines)
+    instead = {table.members[0]: table.text for table in tables}
+    members = {member for table in tables for member in table.members}
     parts = []
     for index, line in enumerate(lines):
         if index in instead:
             parts.append(instead[index])
-        elif index not in taken:
+        elif index not in members:
             parts.append(line.text)
     return "\n".join(parts)
+
+
+class _Table(NamedTuple):
+    text: str
+    members: List[int]  # the places of its lines, in the order they were read
+    left: int
+    top: int
+    right: int
+    bottom: int
+
+    def holds(self, word: Line) -> bool:
+        across, down = word.left + word.width / 2, word.top + word.height / 2
+        around = 2 * word.height
+        return (
+            self.left - around <= across <= self.right + around
+            and self.top - around <= down <= self.bottom + around
+        )
+
+
+def _tables(lines: List[Line]) -> List[_Table]:
+    place = {id(line): index for index, line in enumerate(lines)}
+    middles = _middles(lines)
+    tables = []
+    for found in _runs(_rows(lines, middles)):
+        run = _without_edges(found)
+        if _clear(run, middles) and (written := _table(run)):
+            cells = [line for row in run for line in row]
+            tables.append(
+                _Table(
+                    written,
+                    sorted(place[id(line)] for line in cells),
+                    min(line.left for line in cells),
+                    min(line.top for line in cells),
+                    max(line.right for line in cells),
+                    max(line.bottom for line in cells),
+                )
+            )
+    return tables
