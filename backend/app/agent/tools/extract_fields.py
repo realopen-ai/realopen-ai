@@ -68,6 +68,7 @@ class ExtractFieldsTool(BaseTool):
         "Copy named values out of the user's documents, page by page: for example the date, "
         "number, supplier and total of invoices, or the parties and end date of a contract. "
         "Gives one row per document with page numbers, and leaves empty what is not there. "
+        "Call it once for all documents, also before making an Excel file or report of them. "
         "Use query_tables instead for the rows of a table."
     )
     tool_type = ToolType.FIELDS
