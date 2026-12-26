@@ -1,3 +1,4 @@
+import { PageError } from "@/components/ui/PageError";
 import { SearchField, Toolbar } from "@/components/ui/Toolbar";
 import { Select } from "@/components/ui/select";
 import { FileButton } from "@/components/ui/FileButton";
@@ -1036,23 +1037,18 @@ export function DocumentsSection() {
       <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <div className="mx-auto w-full max-w-300 px-6 pb-16 pt-4 lg:px-10">
           {(error || loadError) && (
-            <div
-              role="alert"
-              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/25 bg-danger/5 px-4 py-3 text-[13px] text-danger"
+            <PageError
+              onRetry={
+                loadError
+                  ? () => {
+                      setError("");
+                      void refresh();
+                    }
+                  : undefined
+              }
             >
               {error || loadError}
-              {loadError && (
-                <button
-                  onClick={() => {
-                    setError("");
-                    void refresh();
-                  }}
-                  className="font-medium underline underline-offset-4"
-                >
-                  {t("common.retry")}
-                </button>
-              )}
-            </div>
+            </PageError>
           )}
           {outdated > 0 && !hidden && (
             <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-border/60 bg-secondary/40 px-4 py-3">
@@ -1125,7 +1121,9 @@ export function DocumentsSection() {
                   doc={doc}
                   busy={busyId === doc.id}
                   onOpen={() => setDetailDoc(doc)}
-                  onDownload={() => downloadDocument(doc)}
+                  onDownload={() =>
+                    void change(doc.id, () => downloadDocument(doc))
+                  }
                   onDelete={() => handleDelete(doc)}
                   onToggleScope={() => handleToggleScope(doc)}
                 />

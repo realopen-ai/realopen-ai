@@ -28,3 +28,12 @@ test("the chat picker groups models and leaves out those that cannot chat", () =
   assert.deepEqual(chatModelGroups([]), []);
   assert.equal(isEmbeddingModel({ id: "llama3.2:3b", type: "llama" }), false);
 });
+
+test("a model that has two jobs is listed once, under its first", () => {
+  const models = [
+    { id: "small", type: "chat", role: "default" },
+    { id: "coder", type: "chat", role: "default_coder" },
+    { id: "small", type: "chat", role: "default_utility" },
+  ];
+  assert.deepEqual(chatModelGroups(models), [["chat", models.slice(0, 2)]]);
+});

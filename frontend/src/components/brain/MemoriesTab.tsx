@@ -1,3 +1,4 @@
+import { PageError } from "@/components/ui/PageError";
 import { cn } from "@/lib/utils";
 import { fieldClass } from "@/components/ui/field";
 import { SearchField, Toolbar } from "@/components/ui/Toolbar";
@@ -518,14 +519,7 @@ export function MemoriesTab() {
           />
         </Toolbar>
 
-        {changeError && (
-          <p
-            role="alert"
-            className="rounded-lg bg-danger/10 px-3 py-2 text-[12.5px] text-danger"
-          >
-            {changeError}
-          </p>
-        )}
+        {changeError && <PageError>{changeError}</PageError>}
 
         {/* Audit result */}
         {auditResult === null && (

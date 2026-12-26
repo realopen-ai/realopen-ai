@@ -1,3 +1,4 @@
+import { PageError } from "@/components/ui/PageError";
 import { fieldClass } from "@/components/ui/field";
 import { Toolbar } from "@/components/ui/Toolbar";
 import { confirmDialog } from "@/lib/appDialogs";
@@ -130,19 +131,9 @@ export function TemplatesSection() {
         <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
           <div className="mx-auto w-full max-w-300 px-6 pb-16 pt-4 lg:px-10">
             {error && (
-              <div
-                role="alert"
-                className="mb-4 flex items-center gap-3 text-[13px] text-danger"
-              >
+              <PageError onRetry={() => void loadTemplates()}>
                 {error}
-                <Button
-                  variant="outline"
-                  size="xs"
-                  onClick={() => void loadTemplates()}
-                >
-                  {t("common.retry")}
-                </Button>
-              </div>
+              </PageError>
             )}
             {isLoading ? (
               <div className="flex items-center justify-center py-16 text-muted-foreground">

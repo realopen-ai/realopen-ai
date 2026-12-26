@@ -254,6 +254,15 @@ export function DocumentDetailModal({
     }
   };
 
+  const handleDownload = async () => {
+    setChangeError("");
+    try {
+      await downloadDocument(doc);
+    } catch (reason) {
+      setChangeError(errorText(reason));
+    }
+  };
+
   const handleDelete = async () => {
     if (
       !(await confirmDialog(
@@ -763,7 +772,7 @@ export function DocumentDetailModal({
           {deleting ? <Loader2 className="animate-spin" /> : <Trash2 />}
           {t("workspace.common.delete")}
         </Button>
-        <Button size="sm" onClick={() => downloadDocument(doc)}>
+        <Button size="sm" onClick={() => void handleDownload()}>
           <Download />
           {t("images.download")}
         </Button>

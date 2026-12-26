@@ -1,3 +1,4 @@
+import { PageError } from "@/components/ui/PageError";
 import { Toolbar } from "@/components/ui/Toolbar";
 import { useState, useEffect } from "react";
 import {
@@ -213,18 +214,9 @@ export function GeneratedFilesSection({
       <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <div className="mx-auto w-full max-w-300 px-6 pb-16 pt-4 lg:px-10">
           {error && !isLoading && (
-            <div
-              role="alert"
-              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/25 bg-danger/5 px-4 py-3 text-[13px] text-danger"
-            >
+            <PageError onRetry={() => setAttempt((current) => current + 1)}>
               {error}
-              <button
-                onClick={() => setAttempt((current) => current + 1)}
-                className="font-medium underline underline-offset-4"
-              >
-                {t("common.retry")}
-              </button>
-            </div>
+            </PageError>
           )}
           {isLoading ? (
             <div className="flex items-center justify-center py-16 text-muted-foreground">

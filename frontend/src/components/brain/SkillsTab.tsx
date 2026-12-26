@@ -1,3 +1,4 @@
+import { PageError } from "@/components/ui/PageError";
 import { fieldClass } from "@/components/ui/field";
 import { SearchField, Toolbar } from "@/components/ui/Toolbar";
 import { errorText } from "@/lib/errorText";
@@ -592,7 +593,7 @@ export function SkillsTab() {
         onChange={(e) => void importFiles(e.target.files, false)}
       />
 
-      {error && <p className="text-[13px] text-danger">{error}</p>}
+      {error && <PageError>{error}</PageError>}
 
       {/* Skill cards */}
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
