@@ -61,7 +61,10 @@ const config = {
     },
     target: installer ? "dmg" : "dir",
   },
-  dmg: { artifactName: "RealOpen-AI-${version}-mac-${arch}.${ext}" },
+  dmg: {
+    artifactName: "RealOpen-AI-${version}-mac-${arch}.${ext}",
+    writeUpdateInfo: false,
+  },
 };
 if (installer) {
   config.extraResources = [{ from: "bundle", to: "runtime" }];
