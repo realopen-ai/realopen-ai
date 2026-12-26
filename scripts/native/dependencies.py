@@ -1,6 +1,7 @@
 """Install missing dependencies into private environments; preserve user installs."""
 
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,8 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
+import urllib.error
 import urllib.request
 import venv
 import zipfile
@@ -18,20 +21,68 @@ from .config import atomic_json
 from .output import log
 
 
-def run(command, cfg, cwd=None, env=None):
+ATTEMPTS = 4
+
+
+def pause(attempt, problem):
+    """Wait before trying again: 5, 10, then 20 seconds."""
+    seconds = 5 * 2 ** (attempt - 1)
+    log(f"{problem}. Trying again in {seconds} seconds.", "warning")
+    time.sleep(seconds)
+
+
+def run(command, cfg, cwd=None, env=None, attempts=1):
+    """Run a command; more *attempts* for those that download without retrying."""
     log(" ".join(str(x) for x in command), "run")
-    subprocess.run(
-        [str(x) for x in command], cwd=cwd or cfg.root, env=env or cfg.env, check=True
-    )
+    for attempt in range(1, attempts + 1):
+        try:
+            subprocess.run(
+                [str(x) for x in command],
+                cwd=cwd or cfg.root,
+                env=env or cfg.env,
+                check=True,
+            )
+            return
+        except subprocess.CalledProcessError:
+            if attempt == attempts:
+                raise
+            pause(attempt, f"{Path(str(command[0])).name} failed")
+
+
+def fetch(url, target=None):
+    """Read a URL, or write it to the open file *target*, despite short outages."""
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=120) as response:
+                if target is None:
+                    return response.read()
+                target.seek(0)
+                target.truncate()
+                shutil.copyfileobj(response, target)
+                expected = response.headers.get("Content-Length")
+                if expected and target.tell() != int(expected):
+                    raise OSError("the download ended early")
+                return None
+        except (OSError, http.client.HTTPException) as exc:
+            # The address is wrong or closed to us: asking again changes nothing.
+            refused = isinstance(exc, urllib.error.HTTPError) and (
+                exc.code < 500 and exc.code not in (408, 429)
+            )
+            if refused or attempt == ATTEMPTS:
+                raise
+            pause(attempt, f"Could not download {url} ({exc})")
 
 
 def download(url, destination):
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with urllib.request.urlopen(url, timeout=120) as response, destination.open(
-        "wb"
-    ) as target:
-        shutil.copyfileobj(response, target)
+    partial = destination.with_name(destination.name + ".part")
+    try:
+        with partial.open("wb") as target:
+            fetch(url, target)
+        partial.replace(destination)
+    finally:
+        partial.unlink(missing_ok=True)
 
 
 class Installer:
@@ -55,9 +106,10 @@ class Installer:
             # Otherwise packages may stop to ask for a time zone or which
             # services to restart.
             quiet = ["env", "DEBIAN_FRONTEND=noninteractive"]
-            run([*sudo, "apt-get", "update"], self.cfg)
+            apt = ["apt-get", "-o", "Acquire::Retries=3"]
+            run([*sudo, *apt, "update"], self.cfg)
             run(
-                [*sudo, *quiet, "apt-get", "install", "-y", "--no-upgrade", *missing],
+                [*sudo, *quiet, *apt, "install", "-y", "--no-upgrade", *missing],
                 self.cfg,
             )
 
@@ -149,6 +201,7 @@ class Installer:
                             "-y",
                         ],
                         cfg,
+                        attempts=ATTEMPTS,
                     )
                 self.apt(
                     [
@@ -174,7 +227,7 @@ class Installer:
             ):
                 script = cfg.runtime / "install-ollama.sh"
                 download("https://ollama.com/install.sh", script)
-                run(["sh", script], cfg)
+                run(["sh", script], cfg, attempts=ATTEMPTS)
         elif os.name == "nt":
             # Experimental: native Windows may need pgvector/PDF/Valkey binaries
             # supplied by the user. The wrapper offers WSL on any setup failure.
@@ -247,25 +300,21 @@ class Installer:
         }.get(platform.machine())
         if not arch:
             raise RuntimeError("Unsupported Node architecture; supply Node 22+ on PATH")
-        with urllib.request.urlopen(
-            "https://nodejs.org/dist/index.json", timeout=30
-        ) as response:
-            release = next(
-                x["version"]
-                for x in json.load(response)
-                if x["version"].startswith("v22.")
-            )
+        release = next(
+            x["version"]
+            for x in json.loads(fetch("https://nodejs.org/dist/index.json"))
+            if x["version"].startswith("v22.")
+        )
         filename = f"node-{release}-{system}-{arch}." + (
             "zip" if os.name == "nt" else "tar.gz"
         )
         base = f"https://nodejs.org/dist/{release}/"
         archive = cfg.runtime / "downloads" / filename
         download(base + filename, archive)
-        with urllib.request.urlopen(base + "SHASUMS256.txt", timeout=30) as response:
-            hashes = dict(
-                (line.split()[1], line.split()[0])
-                for line in response.read().decode().splitlines()
-            )
+        hashes = dict(
+            (line.split()[1], line.split()[0])
+            for line in fetch(base + "SHASUMS256.txt").decode().splitlines()
+        )
         with archive.open("rb") as downloaded:
             if (
                 hashlib.file_digest(downloaded, "sha256").hexdigest()
@@ -374,6 +423,7 @@ class Installer:
             run(
                 [self.cfg.tool("git"), "clone", "--depth", "1", url, directory],
                 self.cfg,
+                attempts=ATTEMPTS,
             )
         if not (directory / ".git").exists():
             raise RuntimeError(

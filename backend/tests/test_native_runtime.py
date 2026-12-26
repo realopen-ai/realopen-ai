@@ -624,3 +624,75 @@ def test_other_distributions_are_told_everything_that_is_missing(tmp_path, monke
 def test_scripts_keep_unix_line_endings_on_windows():
     root = Path(__file__).resolve().parents[2]
     assert "* text=auto eol=lf" in (root / ".gitattributes").read_text()
+
+
+class _Answer(io.BytesIO):
+    def __init__(self, body, length=None):
+        super().__init__(body)
+        self.headers = {"Content-Length": str(len(body) if length is None else length)}
+
+
+def _answers(monkeypatch, *answers):
+    """Let urlopen give these in turn; returns the waits between them."""
+    left, waits = list(answers), []
+
+    def urlopen(*_, **__):
+        answer = left.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(dependencies.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(dependencies.time, "sleep", waits.append)
+    return waits
+
+
+def test_a_download_survives_short_outages(tmp_path, monkeypatch):
+    waits = _answers(
+        monkeypatch,
+        OSError("no route"),
+        dependencies.urllib.error.HTTPError("u", 503, "busy", {}, None),
+        _Answer(b"cut of", length=99),
+        _Answer(b"whole"),
+    )
+    dependencies.download("https://example.org/f", tmp_path / "sub/f")
+    assert (tmp_path / "sub/f").read_bytes() == b"whole"
+    assert waits == [5, 10, 20]
+
+
+def test_a_failed_download_leaves_no_file_and_keeps_the_old_one(tmp_path, monkeypatch):
+    target = tmp_path / "f"
+    target.write_bytes(b"old")
+    _answers(monkeypatch, *[OSError("offline")] * dependencies.ATTEMPTS)
+    with pytest.raises(OSError, match="offline"):
+        dependencies.download("https://example.org/f", target)
+    assert [path.name for path in tmp_path.iterdir()] == ["f"]
+    assert target.read_bytes() == b"old"
+
+
+def test_a_missing_page_is_not_asked_for_again(monkeypatch):
+    waits = _answers(
+        monkeypatch, dependencies.urllib.error.HTTPError("u", 404, "gone", {}, None)
+    )
+    with pytest.raises(dependencies.urllib.error.HTTPError):
+        dependencies.fetch("https://example.org/f")
+    assert waits == []
+
+
+def test_only_commands_that_download_are_repeated(tmp_path, monkeypatch):
+    cfg = Config(tmp_path, {})
+    waits, calls = [], []
+    monkeypatch.setattr(dependencies.time, "sleep", waits.append)
+
+    def fail(command, **_):
+        calls.append(command)
+        if len(calls) < 3:
+            raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(dependencies.subprocess, "run", fail)
+    dependencies.run(["git", "clone"], cfg, attempts=dependencies.ATTEMPTS)
+    assert len(calls) == 3 and waits == [5, 10]
+    calls.clear()
+    with pytest.raises(subprocess.CalledProcessError):
+        dependencies.run(["make"], cfg)
+    assert len(calls) == 1
