@@ -117,7 +117,10 @@ class Installer:
                     "libharfbuzz0b",
                     "fontconfig",
                     "fonts-dejavu-core",
-                    "zstd",  # Ollama's installer needs it
+                    # Ollama's installer unpacks with the first and finds the
+                    # graphics card with the second.
+                    "zstd",
+                    "pciutils",
                 ]
             )
             # Older releases have it inside libharfbuzz0b.
@@ -272,7 +275,10 @@ class Installer:
                 source.extractall(staging)
         else:
             with tarfile.open(archive) as source:
-                source.extractall(staging, filter="data")
+                # Python 3.11.0 to 3.11.3 (Debian 12) cannot filter; the archive's
+                # checksum was verified above.
+                safe = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+                source.extractall(staging, **safe)
         destination = cfg.runtime / "tools/node"
         destination.parent.mkdir(parents=True, exist_ok=True)
         if destination.exists():

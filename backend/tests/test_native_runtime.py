@@ -299,7 +299,7 @@ def test_external_services_skip_linux_service_packages(
         lambda *_, **__: SimpleNamespace(returncode=0 if separate_subset else 100),
     )
     installer.system()
-    assert {"ffmpeg", "zstd"} <= set(packages)
+    assert {"ffmpeg", "zstd", "pciutils"} <= set(packages)
     # Ubuntu 22.04 has no such package, and apt refuses the whole list then.
     assert ("libharfbuzz-subset0" in packages) == separate_subset
     assert {f"tesseract-ocr-{name}" for name in ("eng", "fra", "ara")} <= set(packages)
