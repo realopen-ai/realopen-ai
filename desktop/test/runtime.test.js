@@ -157,6 +157,21 @@ test("ignores the state file of a run that is gone", async (t) => {
   assert.equal(await runtime.running(), null);
 });
 
+test("reads only what is new in the log", (t) => {
+  const { make } = setup(t, "normal");
+  const runtime = make();
+  fs.mkdirSync(path.dirname(runtime.log), { recursive: true });
+  const long = "é".repeat(50_000); // longer than one read, split inside a letter
+  fs.writeFileSync(runtime.log, `a${long}\n[start] postgres — x\nhal`);
+  const news = runtime.news();
+  assert.deepEqual(news.next().value, [`a${long}`, "[start] postgres — x"]);
+  assert.deepEqual(news.next().value, []);
+  fs.appendFileSync(runtime.log, "f\n10%\r20%\r");
+  assert.deepEqual(news.next().value, ["half", "10%", "20%"]);
+  assert.equal(stepOf(["half"], "database"), "database");
+  news.return();
+});
+
 test("reads the starter's output", () => {
   assert.equal(stepOf([]), "prepare");
   assert.equal(

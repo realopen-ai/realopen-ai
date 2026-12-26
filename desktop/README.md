@@ -12,7 +12,7 @@ make desktop   # makes desktop/dist/RealOpen-AI.app
 - **Updates:** `git pull`, then open the app again. Run `make desktop` again when something in `desktop/` changed or the project folder moved.
 - **Log:** Window → Show the log, or `data/logs/native/desktop.log`.
 
-The app only works on the Mac it was built on and needs the project folder. The Docker version uses the same ports: stop it with `make down` first. Links to websites open in your browser. Theme and language are remembered per browser, so choose them once in this window.
+The app only works on the Mac it was built on and needs the project folder. The Docker version uses the same ports: stop it with `make down` first. Links to websites open in your browser. The window starts with the theme and language chosen last in a browser.
 
 | File                    | Purpose                                                |
 | ----------------------- | ------------------------------------------------------ |

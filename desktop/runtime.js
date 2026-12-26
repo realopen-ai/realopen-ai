@@ -6,6 +6,7 @@ const { spawn } = require("node:child_process");
 const { EventEmitter } = require("node:events");
 const fs = require("node:fs");
 const path = require("node:path");
+const { StringDecoder } = require("node:string_decoder");
 
 const POLL_MS = 300;
 const STOP_MS = 60_000;
@@ -36,9 +37,8 @@ function lines(text) {
     .filter(Boolean);
 }
 
-/** The step the start has reached, from its output so far. */
-function stepOf(output) {
-  let step = "prepare";
+/** The step the start has reached, given its next lines and the step before. */
+function stepOf(output, step = "prepare") {
   for (const line of output) {
     for (const [pattern, name] of STEPS) if (pattern.test(line)) step = name;
   }
@@ -134,6 +134,31 @@ class Runtime extends EventEmitter {
     }
   }
 
+  /** The lines since the last call; an installation can write megabytes. */
+  *news() {
+    const file = fs.openSync(this.log, "r");
+    const text = new StringDecoder("utf8");
+    const part = Buffer.alloc(64 * 1024);
+    let rest = "";
+    let place = 0;
+    try {
+      while (true) {
+        let size;
+        while ((size = fs.readSync(file, part, 0, part.length, place)) > 0) {
+          place += size;
+          rest += text.write(part.subarray(0, size));
+        }
+        const end =
+          Math.max(rest.lastIndexOf("\n"), rest.lastIndexOf("\r")) + 1;
+        const complete = rest.slice(0, end);
+        rest = rest.slice(end);
+        yield lines(complete);
+      }
+    } finally {
+      fs.closeSync(file);
+    }
+  }
+
   async start() {
     this.url = null;
     this.stopping = false;
@@ -163,22 +188,26 @@ class Runtime extends EventEmitter {
     let gone = false;
     this.exited.then(() => (gone = true));
 
-    let shown = "";
+    const news = this.news();
+    let first = true;
+    let step;
     while (!gone && !this.stopping) {
       const state = this.state();
       if (state && state.pid === child.pid) {
         fs.mkdirSync(path.dirname(this.ours), { recursive: true });
         fs.writeFileSync(this.ours, state.session);
+        news.return();
         return this.follow(state);
       }
-      const output = this.output();
-      const progress = { step: stepOf(output), detail: output.at(-1) ?? "" };
-      if (JSON.stringify(progress) !== shown) {
-        shown = JSON.stringify(progress);
-        this.emit("progress", progress);
+      const output = news.next().value;
+      if (output.length || first) {
+        first = false;
+        step = stepOf(output, step);
+        this.emit("progress", { step, detail: output.at(-1) ?? "" });
       }
       await Promise.race([wait(POLL_MS), this.exited]);
     }
+    news.return();
     if (!this.stopping) this.fail();
   }
 

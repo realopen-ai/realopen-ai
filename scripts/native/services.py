@@ -141,6 +141,7 @@ class Services:
             [cfg.postgres_bin("pg_isready"), "-q"],
             env={**env, "PGDATABASE": "postgres"},
         ).returncode:
+            self.processes.check()
             if time.monotonic() > deadline:
                 raise RuntimeError(
                     "Native PostgreSQL did not become ready; see data/logs/native/postgres.log"
@@ -189,6 +190,7 @@ class Services:
         )
         deadline = time.monotonic() + 15
         while not port_open("127.0.0.1", port):
+            self.processes.check()
             if time.monotonic() > deadline:
                 raise RuntimeError("Valkey did not become ready")
             time.sleep(0.1)

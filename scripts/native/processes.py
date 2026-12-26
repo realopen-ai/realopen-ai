@@ -20,9 +20,10 @@ def port_open(host, port):
         return False
 
 
-def wait_http(url, process=None, timeout=90):
+def wait_http(url, process=None, timeout=90, check=lambda: None):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
+        check()
         if process and process.poll() is not None:
             raise RuntimeError(
                 f"Service exited during startup. See data/logs/native/. Endpoint: {url}"
@@ -50,22 +51,19 @@ class Processes:
         self.owned = {}
         self.groups = groups
         self.stopping = threading.Event()
-        self.starting = False
 
-    def request_stop(self):
-        """Stop at once, but not between starting a process and owning it."""
-        self.stopping.set()
-        if not self.starting:
+    def check(self):
+        """End the start here if asked to. Never in the middle of a command:
+
+        a killed initdb would leave half a database behind.
+        """
+        if self.stopping.is_set():
             raise Stopped
 
     def start(self, *args, **kwargs):
-        self.starting = True
-        try:
-            process = self._start(*args, **kwargs)
-        finally:
-            self.starting = False
-        if self.stopping.is_set():
-            raise Stopped
+        self.check()
+        process = self._start(*args, **kwargs)
+        self.check()
         return process
 
     def _start(self, name, command, cwd, env, port=None):

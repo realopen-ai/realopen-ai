@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import signal
+import subprocess
 import sys
 import time
 from types import SimpleNamespace
@@ -13,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from native import dependencies  # noqa: E402
-from native.processes import Processes, Stopped  # noqa: E402
+from native.processes import Processes, Stopped, wait_http  # noqa: E402
 
 SLEEP = [sys.executable, "-c", "import time; time.sleep(60)"]
 
@@ -21,28 +22,22 @@ SLEEP = [sys.executable, "-c", "import time; time.sleep(60)"]
 @pytest.fixture
 def processes(tmp_path):
     processes = Processes(tmp_path)
-    before = signal.signal(signal.SIGUSR1, lambda *_: processes.request_stop())
     yield processes
-    signal.signal(signal.SIGUSR1, before)
     processes.close()
 
 
-def test_a_wait_ends_at_once(processes):
+def test_a_wait_ends_when_asked(processes):
+    processes.stopping.set()
     with pytest.raises(Stopped):
-        os.kill(os.getpid(), signal.SIGUSR1)
-        time.sleep(5)
-    assert processes.stopping.is_set()
+        wait_http("http://127.0.0.1:9/", timeout=5, check=processes.check)
 
 
-def test_a_process_that_just_starts_is_not_forgotten(processes, monkeypatch):
+def test_a_process_that_just_starts_is_stopped_too(processes, monkeypatch):
     start = processes._start
 
     def interrupted(*args, **kwargs):
         process = start(*args, **kwargs)
-        processes.owned.clear()  # as if the signal came before it was noted
-        os.kill(os.getpid(), signal.SIGUSR1)
-        time.sleep(0.01)
-        processes.owned["one"] = process
+        processes.stopping.set()
         return process
 
     monkeypatch.setattr(processes, "_start", interrupted)
@@ -53,39 +48,103 @@ def test_a_process_that_just_starts_is_not_forgotten(processes, monkeypatch):
     assert child.poll() is not None
 
 
+def test_nothing_more_starts_after_a_stop(processes):
+    processes.stopping.set()
+    with pytest.raises(Stopped):
+        processes.start("one", SLEEP, processes.logs, dict(os.environ))
+    assert not processes.owned
+
+
+LAUNCH = """
+import subprocess, sys, types
+sys.path.insert(0, {scripts!r})
+from pathlib import Path
+from native import cli
+root = Path({root!r})
+class Services:
+    def __init__(self, cfg, processes): pass
+    def database(self):
+        # Stands in for initdb: it must not be killed half-way.
+        code = "import pathlib,time;print('working',flush=True);time.sleep(1);pathlib.Path('whole').touch()"
+        subprocess.run([sys.executable, "-c", code], cwd=root, check=True)
+    def valkey(self):
+        cli_processes.check()
+        (root / "went on").touch()
+real = cli.Processes
+def make(data):
+    global cli_processes
+    cli_processes = real(data)
+    return cli_processes
+cli.Processes, cli.Services, cli.check_legacy = make, Services, lambda root: None
+cfg = types.SimpleNamespace(root=root, data=root, runtime=root, managed={{"DATABASE_URL": False}}, recovering_python=False)
+cli.launch(cfg, install=False)
+"""
+
+
+def test_a_running_command_is_finished_before_stopping(tmp_path):
+    code = LAUNCH.format(scripts=str(ROOT / "scripts"), root=str(tmp_path))
+    process = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+    assert process.stdout.readline() == "working\n"
+    process.send_signal(signal.SIGTERM)
+    output, _ = process.communicate(timeout=20)
+    assert process.returncode == 0
+    assert "Stopped before the start was complete" in output
+    assert (tmp_path / "whole").exists()
+    assert not (tmp_path / "went on").exists()
+
+
 @pytest.fixture
-def frontend(tmp_path):
+def frontend(tmp_path, monkeypatch):
     folder = tmp_path / "frontend"
-    for name in ("src/lib", "public", "node_modules", "dist"):
+    for name in ("src/lib", "public", "node_modules"):
         (folder / name).mkdir(parents=True)
-    past = time.time() - 100
-    for name in ("src/a.ts", "src/lib/b.ts", "public/c.svg", "package.json"):
+    for name in ("src/a.ts", "src/lib/b.ts", "public/c.svg", "vite.config.ts", ".env.local"):
         (folder / name).touch()
-    for path in [folder / "node_modules/.package-lock.json", tmp_path / ".env"]:
-        path.touch()
-    for path in [*folder.rglob("*"), tmp_path / ".env"]:
-        os.utime(path, (past, past))
-    (folder / "dist/index.html").touch()
+    builds = []
+
+    def build(command, *_):
+        builds.append(command)
+        (folder / "dist").mkdir(exist_ok=True)
+        (folder / "dist/index.html").write_text(str(len(builds)))
+        (folder / "tsconfig.tsbuildinfo").write_text(str(len(builds)))
+
+    monkeypatch.setattr(dependencies, "run", build)
     installer = dependencies.Installer.__new__(dependencies.Installer)
-    installer.cfg = SimpleNamespace(root=tmp_path)
-    return SimpleNamespace(folder=folder, changed=installer.frontend_changed)
+    env = {"VITE_DEBUG": "true", "PATH": "x"}
+    installer.cfg = SimpleNamespace(
+        root=tmp_path, runtime=tmp_path / "native", env=env, tool=lambda name: name
+    )
+    installer.build_frontend()
+
+    def built():
+        before = len(builds)
+        installer.build_frontend()
+        return len(builds) > before
+
+    assert not built()
+    return SimpleNamespace(folder=folder, env=env, built=built)
 
 
-def test_the_interface_is_built_only_after_a_change(frontend):
-    assert not frontend.changed()
-    later = time.time() + 100
-    for name in ("src/lib/b.ts", "package.json", "node_modules/.package-lock.json"):
-        old = (frontend.folder / name).stat().st_mtime
-        os.utime(frontend.folder / name, (later, later))
-        assert frontend.changed(), name
-        os.utime(frontend.folder / name, (old, old))
-    assert not frontend.changed()
-    (frontend.folder / "dist/index.html").unlink()
-    assert frontend.changed()
+@pytest.mark.parametrize("name", ["src/lib/b.ts", "public/c.svg", "vite.config.ts", ".env.local"])
+def test_a_changed_or_removed_file_is_built_in(frontend, name):
+    (frontend.folder / name).write_text("new")
+    assert frontend.built()
+    assert not frontend.built()
+    (frontend.folder / name).unlink()
+    assert frontend.built()
+    assert not frontend.built()
 
 
-def test_a_removed_file_is_a_change(frontend):
-    os.utime(frontend.folder / "dist/index.html", (time.time() - 50,) * 2)
-    assert not frontend.changed()
-    (frontend.folder / "src/lib/b.ts").unlink()
-    assert frontend.changed()
+def test_only_settings_of_the_interface_count(frontend):
+    frontend.env["PATH"] = "y"
+    assert not frontend.built()
+    del frontend.env["VITE_DEBUG"]
+    assert frontend.built()
+
+
+def test_a_missing_or_foreign_build_is_replaced(frontend):
+    page = frontend.folder / "dist/index.html"
+    os.utime(page, (time.time() + 50,) * 2)
+    assert frontend.built()
+    page.unlink()
+    assert frontend.built()
