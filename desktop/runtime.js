@@ -7,9 +7,11 @@ const { EventEmitter } = require("node:events");
 const fs = require("node:fs");
 const path = require("node:path");
 const { StringDecoder } = require("node:string_decoder");
+const { randomUUID } = require("node:crypto");
 
 const POLL_MS = 300;
 const STOP_MS = 60_000;
+const WINDOWS = process.platform === "win32";
 
 // What the starter prints, and the step that begins with it.
 const STEPS = [
@@ -55,7 +57,8 @@ function reasonOf(output) {
 }
 
 /** Programs opened from the Finder do not get the terminal's PATH. */
-function searchPath(current = "") {
+function searchPath(current = "", windows = WINDOWS) {
+  if (windows) return current; // nothing is missing there
   const usual = [
     "/opt/homebrew/bin",
     "/usr/local/bin",
@@ -70,6 +73,13 @@ function searchPath(current = "") {
   );
 }
 
+/** The environment for our programs; Windows calls PATH "Path". */
+function environment(own) {
+  const all = { ...process.env, ...own };
+  if (!WINDOWS) all.PATH = searchPath(process.env.PATH);
+  return all;
+}
+
 /**
  * Events: "progress" {step, detail}, "ready" url, "failed" reason.
  *
@@ -77,9 +87,10 @@ function searchPath(current = "") {
  * behind by a crash is still stopped on quitting, and one from a terminal is not.
  */
 class Runtime extends EventEmitter {
-  constructor({ root, ours, command, fetch: get = fetch }) {
+  constructor({ root, ours, command, env = {}, fetch: get = fetch }) {
     super();
-    this.root = root;
+    this.root = root; // the folder with "data" in it
+    this.env = env;
     this.ours = ours;
     this.command = command ?? [
       "/bin/bash",
@@ -170,10 +181,14 @@ class Runtime extends EventEmitter {
     // A file, not a pipe: the app goes on if this window's program crashes.
     const log = fs.openSync(this.log, "w");
     const [program, ...args] = this.command;
+    this.session = randomUUID();
     const child = spawn(program, args, {
       cwd: this.root,
-      detached: true, // a group of its own, to stop an installation with its helpers
-      env: { ...process.env, PATH: searchPath(process.env.PATH) },
+      // A group of its own, to stop an installation with its helpers. Windows
+      // would open a terminal for it.
+      detached: !WINDOWS,
+      windowsHide: true,
+      env: environment({ ...this.env, REALOPEN_SESSION: this.session }),
       stdio: ["ignore", log, log],
     });
     fs.closeSync(log);
@@ -229,13 +244,23 @@ class Runtime extends EventEmitter {
     if (!this.stopping) this.fail();
   }
 
+  askToStop(session) {
+    const folder = path.join(this.root, "data/native");
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(
+      path.join(folder, "stop.json"),
+      JSON.stringify({ session }),
+    );
+  }
+
   /** Stop what this app started. A run from a terminal stays. */
   async stop() {
     this.stopping = true;
     const deadline = Date.now() + STOP_MS;
     if (this.child) {
       try {
-        process.kill(-this.child.pid, "SIGTERM");
+        if (WINDOWS) this.askToStop(this.session);
+        else process.kill(-this.child.pid, "SIGTERM");
       } catch {
         return; // it has ended already
       }
@@ -248,12 +273,79 @@ class Runtime extends EventEmitter {
     }
     const state = this.state();
     if (!this.started(state) || !alive(state.pid)) return;
-    fs.writeFileSync(
-      path.join(this.root, "data/native/stop.json"),
-      JSON.stringify({ session: state.session }),
-    );
+    this.askToStop(state.session);
     while (alive(state.pid) && Date.now() < deadline) await wait(POLL_MS);
   }
 }
 
-module.exports = { Runtime, lines, reasonOf, searchPath, stepOf };
+/**
+ * The backup tool of the installed app. `finished` resolves with everything it
+ * said and rejects with the reason; `stop()` ends it, and it tidies up first.
+ */
+function backup({ command, env }, args, progress = () => {}) {
+  const [python, starter] = command;
+  const tool = path.join(path.dirname(starter), "backup.py");
+  const child = spawn(python, [tool, ...args], {
+    env: environment(env),
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  let text = "";
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.setEncoding("utf8");
+    stream.on("data", (part) => {
+      text += part;
+      progress(lines(text).at(-1) ?? "");
+    });
+  }
+  const finished = new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("close", (code) =>
+      code === 0
+        ? resolve(lines(text))
+        : reject(new Error(reasonOf(lines(text)))),
+    );
+  });
+  // Windows has no way to ask: it would end at once, in the middle of its work.
+  return { finished, stop: () => WINDOWS || child.kill("SIGTERM") };
+}
+
+/** How to start the program inside the installed app, with its data elsewhere. */
+function installed(folder, home, windows = process.platform === "win32") {
+  const python = windows ? "env/python.exe" : "env/bin/python3";
+  return {
+    root: home,
+    command: [
+      path.join(folder, python),
+      path.join(folder, "scripts/run-native.py"),
+    ],
+    env: { REALOPEN_HOME: home },
+  };
+}
+
+/** The installed app's own folder; the same as app_home() in scripts/native. */
+function homeFolder(system, env, user) {
+  if (env.REALOPEN_HOME) return env.REALOPEN_HOME;
+  if (system === "darwin")
+    return path.join(user, "Library/Application Support/RealOpen-AI");
+  if (system === "win32")
+    return path.join(
+      env.LOCALAPPDATA || path.join(user, "AppData/Local"),
+      "RealOpen-AI",
+    );
+  return path.join(
+    env.XDG_DATA_HOME || path.join(user, ".local/share"),
+    "realopen-ai",
+  );
+}
+
+module.exports = {
+  Runtime,
+  backup,
+  homeFolder,
+  installed,
+  lines,
+  reasonOf,
+  searchPath,
+  stepOf,
+};

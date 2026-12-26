@@ -186,6 +186,7 @@ class Config:
         self.env["PATH"] = os.pathsep.join(
             [
                 str(self.python.parent),
+                *(self._windows_folders() if os.name == "nt" else []),
                 str(self.runtime / "tools/node/bin"),
                 str(self.runtime / "tools/node"),
                 str(self.runtime / "tools/bun/node_modules/.bin"),
@@ -227,9 +228,21 @@ class Config:
         if fonts.is_dir():
             self.env["FONTCONFIG_PATH"] = str(fonts)
             self.env.setdefault("XDG_CACHE_HOME", str(self.data / "cache"))
+        certificates = prefix / ("Library/ssl/cacert.pem" if os.name == "nt" else "ssl/cacert.pem")
+        if certificates.is_file():
+            self.env.setdefault("SSL_CERT_FILE", str(certificates))
         words = prefix / ("Library/share/tessdata" if os.name == "nt" else "share/tessdata")
         if words.is_dir():
             self.env["TESSDATA_PREFIX"] = str(words)
+
+    def _windows_folders(self):
+        programs = self.env.get("LOCALAPPDATA", str(Path.home() / "AppData/Local"))
+        return [
+            # The libraries of the included programs are next to these.
+            str(self.python.parent / "Library/bin"),
+            str(self.python.parent / "Scripts"),
+            str(Path(programs) / "Programs/Ollama"),
+        ]
 
     def tool(self, name):
         binary = shutil.which(name, path=self.env["PATH"])
@@ -276,6 +289,9 @@ class Config:
                     subprocess.check_output([pg_config, "--bindir"], text=True).strip()
                 )
             )
+        if is_bundle(ROOT):  # the installed app reads a project folder
+            folder = Path(sys.executable).parent
+            candidates.append(folder / "Library/bin" if os.name == "nt" else folder)
         for directory in candidates:
             path = directory / (name + ".exe" if os.name == "nt" else name)
             if path.exists():

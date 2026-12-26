@@ -9,6 +9,7 @@ import time
 import threading
 from urllib.parse import urlsplit
 
+from . import searxng
 from .config import Config
 from .processes import Processes, port_open, wait_http
 
@@ -129,13 +130,20 @@ class Services:
             # Clients use loopback TCP. Avoid OS Unix-socket path length limits
             # for checkouts in long directories (including temporary tests).
             command += ["-k", ""]
-        self.processes.start(
-            "postgres",
-            command,
-            cfg.root,
-            {**cfg.env, "LC_ALL": "C"},
-            int(env["PGPORT"]),
-        )
+        if os.name == "nt":
+            from .windows import Postgres
+
+            self.processes.check()
+            output = self.processes.logs / "postgres.log"
+            self.processes.adopt("postgres", Postgres(cfg, directory, env["PGPORT"], output))
+        else:
+            self.processes.start(
+                "postgres",
+                command,
+                cfg.root,
+                {**cfg.env, "LC_ALL": "C"},
+                int(env["PGPORT"]),
+            )
         deadline = time.monotonic() + 30
         while subprocess.run(
             [cfg.postgres_bin("pg_isready"), "-q"],
@@ -203,6 +211,7 @@ class NativeSearchRuntime:
         self.cfg = Config() if root is None else Config(root)
         self.processes = Processes(self.cfg.data, groups=False)
         self.lock = threading.Lock()
+        self.download = searxng.Download(self.cfg)
 
     def reconcile(self, desired):
         with self.lock:
@@ -225,8 +234,13 @@ class NativeSearchRuntime:
                     states[name] = {"status": "stopped"}
                     continue
                 cfg = self.cfg
+                if cfg.bundled and name == "degoog":
+                    raise RuntimeError("Degoog is not part of the installed app yet.")
+                if cfg.bundled and (state := self.download.state()):
+                    states[name] = state
+                    continue
                 port = urlsplit(cfg.env[key]).port
-                env = dict(cfg.env)
+                env = searxng.environment(cfg) if cfg.bundled else dict(cfg.env)
                 source = cfg.runtime / "sources" / name
                 if name == "searxng":
                     settings = cfg.data / "searxng/settings.yml"
@@ -241,11 +255,16 @@ class NativeSearchRuntime:
                                 secrets.token_hex(32),
                             )
                             .replace("0.0.0.0", "127.0.0.1")
-                            .replace("valkey://redis:6379/0", cfg.env["REDIS_URL"])
+                            .replace(
+                                "valkey://redis:6379/0",
+                                # Only needed to limit strangers on a public server.
+                                "false" if cfg.bundled else cfg.env["REDIS_URL"],
+                            )
                         )
                         settings.write_text(contents, encoding="utf-8")
                     env["SEARXNG_SETTINGS_PATH"] = str(settings)
-                    env["SEARXNG_VALKEY_URL"] = cfg.env["REDIS_URL"]
+                    if not cfg.bundled:
+                        env["SEARXNG_VALKEY_URL"] = cfg.env["REDIS_URL"]
                     limiter = settings.with_name("limiter.toml")
                     if not limiter.exists():
                         shutil.copyfile(
@@ -256,6 +275,9 @@ class NativeSearchRuntime:
                         / "searxng"
                         / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
                     )
+                    if cfg.bundled:
+                        python = cfg.python
+                        source = searxng.folder(cfg) / "source"
                     command = [
                         python,
                         "-m",

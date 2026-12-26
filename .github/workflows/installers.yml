@@ -1,0 +1,116 @@
+name: Installers
+
+# Builds the app with everything inside, then installs, opens, uses and quits it
+# on a second, clean computer. Publishes nothing: the files stay with this run.
+# Not required for merging: a required check that never starts blocks merging.
+on:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "!desktop/**/*.md"
+      - "scripts/native/**"
+      - "scripts/run-native.py"
+      - "backend/poetry.lock"
+      - ".github/workflows/installers.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: installers-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build for ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Mac, os: macos-latest }
+          - { name: Linux, os: ubuntu-latest }
+          - { name: Windows, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            desktop/package-lock.json
+            frontend/package-lock.json
+      - name: Set up micromamba
+        uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
+        with:
+          init-shell: none
+      - name: Set up Poetry
+        run: |
+          pipx install poetry==2.1.4
+          pipx inject poetry poetry-plugin-export
+      - name: Collect everything the app needs
+        run: python3 desktop/bundle.py 0.1.0
+      - name: Build the installer
+        working-directory: desktop
+        run: |
+          npm ci --no-fund --no-audit
+          npm run installer
+          ls -lh dist
+      - name: Keep it for the next job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-${{ matrix.name }}
+          path: |
+            desktop/dist/RealOpen-AI-*.dmg
+            desktop/dist/RealOpen-AI-*.AppImage
+            desktop/dist/RealOpen-AI-*.deb
+            desktop/dist/RealOpen-AI-*.exe
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+  use:
+    name: Install and use on ${{ matrix.name }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Mac, os: macos-latest, from: Mac, type: dmg }
+          - { name: any Linux, os: ubuntu-latest, from: Linux, type: AppImage }
+          - { name: Ubuntu 24.04, os: ubuntu-24.04, from: Linux, type: deb }
+          - { name: Ubuntu 22.04, os: ubuntu-22.04, from: Linux, type: deb }
+          - { name: Windows, os: windows-latest, from: Windows, type: exe }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Take the installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer-${{ matrix.from }}
+          path: installer
+      - name: Hide the developer tools a normal Mac does not have
+        if: runner.os == 'macOS'
+        run: sudo mv /opt/homebrew /opt/homebrew-hidden
+      - name: Use the rules of a normal Ubuntu, and a screen that nobody sees
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1 || true
+          sudo apt-get install -y -q xvfb
+          echo "SCREEN=xvfb-run -a" >> "$GITHUB_ENV"
+      - name: Install, open, use and quit
+        run: $SCREEN node desktop/test/installed-app.js installer/RealOpen-AI-*.${{ matrix.type }}
