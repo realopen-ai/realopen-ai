@@ -82,7 +82,6 @@ export function ChatArea({
   const isExtracting = useMemoryStore((s) => s.isExtracting);
   const lastExtraction = useMemoryStore((s) => s.lastExtraction);
   const t = useT();
-  const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // Keep a newly-created ID available during the route transition. The URL is
   // updated immediately so a reload can reconnect to long-running work.
@@ -236,6 +235,14 @@ export function ChatArea({
   // Not while the user reads further up: they come back by scrolling down,
   // with the button, by sending a message or by opening another conversation.
   const followRef = useRef(true);
+  const scrollRootRef = useRef<HTMLDivElement>(null);
+  // Only the list: scrollIntoView also moved the page, and cut off the header on phones.
+  const scrollToEnd = useCallback((behavior?: ScrollBehavior) => {
+    const list = scrollRootRef.current?.querySelector(
+      "[data-radix-scroll-area-viewport]",
+    );
+    list?.scrollTo({ top: list.scrollHeight, behavior });
+  }, []);
   const userMessageCount = messages.filter((m) => m.role === "user").length;
   useEffect(() => {
     followRef.current = true;
@@ -245,20 +252,19 @@ export function ChatArea({
     if (!followRef.current) return;
     // wait 100ms to allow the new message to render before scrolling
     const timeout = setTimeout(() => {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      scrollToEnd("smooth");
     }, 100);
     return () => clearTimeout(timeout);
   }, [messages, messages.length, messages[messages.length - 1]?.content]);
 
   // A copy that was hidden until now opens on the latest message.
   useEffect(() => {
-    if (drawMessages) messagesEndRef.current?.scrollIntoView();
+    if (drawMessages) scrollToEnd();
   }, [drawMessages]);
 
   // ── Floating "scroll to bottom" button ──
   // Appears only when the user has scrolled away from the bottom of the
   // conversation. Listens on the Radix ScrollArea viewport element.
-  const scrollRootRef = useRef<HTMLDivElement>(null);
   const [showScrollButton, setShowScrollButton] = useState(false);
   const showMessagesArea =
     !isLoadingConv && (messages.length > 0 || effectiveConvId != null);
@@ -292,7 +298,7 @@ export function ChatArea({
 
   const scrollToBottom = useCallback(() => {
     followRef.current = true;
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    scrollToEnd("smooth");
   }, []);
 
   // ── Shared stream callbacks (used by BOTH text chat and voice) ──
@@ -1315,7 +1321,6 @@ export function ChatArea({
                   </div>
                 );
               })}
-              <div ref={messagesEndRef} />
             </div>
           </ScrollArea>
 
