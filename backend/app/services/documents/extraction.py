@@ -14,6 +14,7 @@ from app.services.documents.file_check import DAMAGED, READ_AS, UnreadableFile, 
 from app.services.documents.pdf_images import MAX_PICTURES, each_page, is_empty, shown_pictures
 from app.services.documents.page_pictures import cut_pictures
 from app.services.retrieval.rag import ExtractedImage, extract_content_async
+from app.services.artifacts.excel_recalc import with_results
 from app.services.artifacts.sources import sections_for
 import fitz
 from PIL import Image
@@ -166,6 +167,11 @@ async def extract(
     draft = draft and len(scans) >= DRAFT_PAGES
     if draft:
         scans.clear()
+    if Path(filename).suffix.lower() in (".xlsx", ".xlsm"):
+        try:
+            buf = await with_results(buf)
+        except Exception as error:  # the formulas are shown instead
+            logger.warning("The formulas of a workbook were not calculated: %s", error)
     result = await extract_content_async(buf, filename)
     methods, warnings, words, cut = {}, [], {}, {}
     if filename.lower().endswith(".pdf"):

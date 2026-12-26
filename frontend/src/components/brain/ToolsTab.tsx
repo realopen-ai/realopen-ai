@@ -89,6 +89,7 @@ function ToolIcon({
     case "use_report_gen":
     case "create_study_note":
       return <FileText className={className} />;
+    case "query_tables":
     case "use_pptx_gen":
     case "use_excel_gen":
       return <Sheet className={className} />;

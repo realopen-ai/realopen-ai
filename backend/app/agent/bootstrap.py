@@ -22,6 +22,7 @@ _TOOL_MODULES = (
     ("app.agent.tools.image_gen", ("ImageGenTool",)),
     ("app.agent.tools.video_gen", ("VideoGenTool",)),
     ("app.agent.tools.rag_search", ("RagSearchTool",)),
+    ("app.agent.tools.query_tables", ("QueryTablesTool",)),
     ("app.agent.tools.manage_memory", ("ManageMemoryTool",)),
     ("app.agent.tools.search_past_conversations", ("SearchPastConversationsTool",)),
     ("app.agent.tools.report_gen", ("ReportGenTool",)),

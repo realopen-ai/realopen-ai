@@ -87,6 +87,7 @@ def test_bootstrap_keeps_tool_order_and_is_safe_to_repeat_concurrently():
             "use_image_gen",
             "use_video_gen",
             "rag_search",
+            "query_tables",
             "manage_memory",
             "search_past_conversations",
             "use_report_gen",
@@ -164,4 +165,4 @@ def test_bootstrap_can_retry_without_partial_registration_after_import_failure()
         bootstrap.import_module = original
         bootstrap.register_tools()
         print(json.dumps({"tools": len(get_tool_registry().all_tools())}))
-    """) == {"tools": 25}
+    """) == {"tools": 26}

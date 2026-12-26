@@ -950,7 +950,13 @@ def test_only_reading_and_computing_tools_run_unloaded():
 
     register_tools()
     names = {t.name for t in get_tool_registry().all_tools() if t.runs_unloaded}
-    assert names == {"use_websearch", "use_webfetch", "rag_search", "use_code_exec"}
+    assert names == {
+        "use_websearch",
+        "use_webfetch",
+        "rag_search",
+        "query_tables",
+        "use_code_exec",
+    }
 
 
 @pytest.mark.asyncio
@@ -2057,3 +2063,44 @@ async def test_coder_command_delegates_directly_only_in_saved_chat(
         assert args["conversation_id"] == ident
         assert "Workspace task complete." in json.dumps(captured[0]["messages"])
     assert events[-1]["event"] == "done"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("has_table", [True, False])
+async def test_tables_can_be_asked_only_when_a_file_has_one(agent, monkeypatch, has_table):
+    from app.agent.tools.query_tables import QueryTablesTool
+
+    registry = ToolRegistry()
+    registry.register(RagSearchTool())
+    registry.register(QueryTablesTool())
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(config_store, "get_all_tool_configs", lambda: {})
+    monkeypatch.setattr(config_store, "get_tool_config", lambda _: None)
+    text = "Product,Price\nLamp,40\nChair,85.5" if has_table else "Lamps cost 40."
+    name = "prices.csv" if has_table else "prices.txt"
+    chat = TemporaryChat(uuid.uuid4())
+    chunks = [(uuid.uuid4(), Chunk(text, 0, 1))]
+    chat.attachments = [Attachment(uuid.uuid4(), name, text.encode(), False, 0, chunks, 1)]
+    question = {"sql": "select sum(price) as total from t1"}
+    rounds = [[{"tool_calls": [call(question, name="query_tables")], "done": True}]]
+    captured = script(
+        monkeypatch, [*(rounds if has_table else []), [{"content": "125.5", "done": True}]]
+    )
+
+    events = await run(
+        [{"role": "user", "content": "What is the total of the prices?"}],
+        temporary=True,
+        temporary_chat=chat,
+    )
+
+    offered = {schema["function"]["name"] for schema in captured[0]["tools"]}
+    assert "rag_search" in offered
+    assert ("query_tables" in offered) is has_table
+    # The names are known before the first query.
+    assert ("t1(product text, price number)" in json.dumps(captured[0]["messages"])) is has_table
+    assert events[-1]["event"] == "done"
+    if has_table:
+        assert "| 125.5 |" in json.dumps(captured[1]["messages"])
+        shown = [event["tool_call"] for event in events if event["event"] == "tool_call"][-1]
+        assert (shown["type"], shown["status"]) == ("tables", "completed")
+        assert (shown["code"], shown["language"]) == (question["sql"], "sql")

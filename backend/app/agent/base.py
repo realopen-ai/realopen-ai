@@ -26,6 +26,7 @@ class ToolType(str, Enum):
     IMAGE_SEARCH = "image_search"
     VISION = "vision"
     CODE_EXEC = "code_exec"
+    TABLES = "tables"
     SKILL = "skill"
     FLASHCARDS = "flashcards"
     NOTES = "notes"

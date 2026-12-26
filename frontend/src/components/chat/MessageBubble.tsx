@@ -612,6 +612,10 @@ function ToolCallBlockView({
       label: translate("tool.code.done"),
       runningLabel: translate("tool.code.running"),
     },
+    tables: {
+      label: translate("tool.tables.done"),
+      runningLabel: translate("tool.tables.running"),
+    },
     skill: {
       label: translate("tool.skill.done"),
       runningLabel: translate("tool.skill.running"),
@@ -812,9 +816,13 @@ function ToolCallBlockView({
           className={cn(
             "mb-2 ms-5.5 mt-1",
             // Files and code scroll inside their own frame.
-            !["video_gen", "image_gen", "file_write", "code_exec"].includes(
-              tc.type,
-            ) &&
+            ![
+              "video_gen",
+              "image_gen",
+              "file_write",
+              "code_exec",
+              "tables",
+            ].includes(tc.type) &&
               !(tc.type === "file_read" && tc.fileContent) &&
               "max-h-96 overflow-y-auto",
           )}
@@ -897,7 +905,10 @@ function ToolCallDetail({
         })
       : null;
   if (tc.status === "error") {
-    if (tc.type === "code_exec" && coderPresentation)
+    if (
+      (tc.type === "code_exec" && coderPresentation) ||
+      (tc.type === "tables" && tc.code)
+    )
       return <CodeExecDetail tc={tc} />;
     if (coderPresentation)
       return <CoderToolResultDetail result={coderPresentation} />;
@@ -919,7 +930,8 @@ function ToolCallDetail({
   if (tc.type === "websearch") return <WebSearchDetail tc={tc} />;
   if (tc.type === "webfetch") return <WebFetchDetail tc={tc} />;
   if (tc.type === "image_search") return <LensSearchDetail call={tc} />;
-  if (tc.type === "code_exec") return <CodeExecDetail tc={tc} />;
+  if (tc.type === "code_exec" || tc.type === "tables")
+    return <CodeExecDetail tc={tc} />;
   if (tc.type === "file_read" || tc.type === "file_write")
     return <FileToolDetail tc={tc} />;
   if (tc.type === "preview") return <PreviewToolDetail tc={tc} />;
