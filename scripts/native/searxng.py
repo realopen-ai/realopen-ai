@@ -63,6 +63,10 @@ def install(cfg):
     pip = [cfg.python, "-m", "pip", "install", "--no-input", "--disable-pip-version-check"]
     pip += ["--only-binary", ":all:", "--no-cache-dir", "--target", libraries]
     run([*pip, "-r", source / "requirements.txt", SERVER], cfg, attempts=ATTEMPTS)
+    if os.name == "nt":
+        # It loads this module everywhere, but only uses it to report that Valkey
+        # cannot be reached, and the installed app has no Valkey.
+        (libraries / "pwd.py").touch()
     env = {**cfg.env, "PYTHONPATH": str(libraries)}
     babel = [cfg.python, "-m", "babel.messages.frontend"]
     run([*babel, "compile", "-d", "searx/translations"], cfg, source, env)

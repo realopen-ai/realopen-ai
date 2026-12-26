@@ -50,6 +50,8 @@ class Processes:
         self.logs.mkdir(parents=True, exist_ok=True)
         self.owned = {}
         self.groups = groups
+        # Programs inside another one of ours: done before that one is ended by force.
+        self.patience = 20 if groups else 8
         self.stopping = threading.Event()
 
     def check(self):
@@ -85,12 +87,17 @@ class Processes:
                 start_new_session=self.groups and os.name != "nt",
                 creationflags=(
                     subprocess.CREATE_NEW_PROCESS_GROUP
-                    if self.groups and os.name == "nt"
+                    if os.name == "nt"  # Ctrl+Break only reaches whole groups
                     else 0
                 ),
             )
         self.owned[name] = process
         return process
+
+    def adopt(self, name, process):
+        """Look after a program that something else has started for us."""
+        self.owned[name] = process
+        self.check()
 
     def stop(self, name):
         process = self.owned.pop(name, None)
@@ -106,10 +113,15 @@ class Processes:
         except ProcessLookupError:
             return
         try:
-            process.wait(timeout=20)
+            process.wait(timeout=self.patience)
         except subprocess.TimeoutExpired:
             if self.groups and os.name != "nt":
                 os.killpg(process.pid, signal.SIGKILL)
+            elif os.name == "nt" and isinstance(process, subprocess.Popen):
+                # With its helpers, which Windows would leave running.
+                subprocess.run(
+                    ["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True
+                )
             else:
                 process.kill()
             process.wait(timeout=10)

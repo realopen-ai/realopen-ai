@@ -55,6 +55,8 @@ def _private_paths() -> list[str]:
     paths = [backend, settings.get_data_dir(), *(Path.home() / name for name in _PRIVATE_HOME)]
     if (backend.parent / "profiles.yml").is_file():  # not "/" in the Docker image
         paths.append(backend.parent)
+    if os.environ.get("REALOPEN_HOME"):  # settings and backups of the installed app
+        paths.append(Path(os.environ["REALOPEN_HOME"]))
     return [str(path) for path in paths]
 
 
@@ -159,6 +161,8 @@ class CodeExecTool(BaseTool):
         **kwargs,
     ) -> ToolResult:
         """Execute code and return the output."""
+        if os.name == "nt":  # the guard around the code is not made for it
+            return ToolResult(success=False, output="Code cannot be run on Windows yet.")
         if not code or not code.strip():
             return self.invalid_arguments("Provide non-empty Python code.")
         if language not in ("python", "python3"):

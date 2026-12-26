@@ -114,7 +114,9 @@ async function openAndQuit({ program, args = [], env, folders }, look) {
         ms,
       );
     await look({ seen, port });
-    app.kill("SIGTERM");
+    // Windows cannot ask a program to quit: close the window like a person.
+    if (process.platform === "win32") await inPage(port, "window.close()");
+    else app.kill("SIGTERM");
     await until("the end of the app", () => ended, 60_000);
     assert.deepEqual(ended, { code: 0, signal: null });
     await until(

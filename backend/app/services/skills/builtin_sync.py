@@ -1,7 +1,6 @@
 """Versioned local skill defaults; customized trees are never overwritten."""
 
 import hashlib
-import fcntl
 import json
 import os
 import tempfile
@@ -11,6 +10,11 @@ from pathlib import Path
 
 from app.services.safe_paths import confined_path
 
+try:
+    import fcntl
+except ImportError:  # Windows, where only the installed app runs, once
+    fcntl = None
+
 LOCK = threading.RLock()
 MANIFEST = ".builtin-skills.json"
 
@@ -18,11 +22,13 @@ MANIFEST = ".builtin-skills.json"
 @contextmanager
 def locked(root):
     with LOCK, confined_path(root, ".builtin-lock").open("a") as lock_file:
-        fcntl.flock(lock_file, fcntl.LOCK_EX)
+        if fcntl:
+            fcntl.flock(lock_file, fcntl.LOCK_EX)
         try:
             yield
         finally:
-            fcntl.flock(lock_file, fcntl.LOCK_UN)
+            if fcntl:
+                fcntl.flock(lock_file, fcntl.LOCK_UN)
 
 
 def snapshot(root):
