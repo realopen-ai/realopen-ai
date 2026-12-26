@@ -36,6 +36,11 @@ def is_available() -> bool:
     return _find_soffice() is not None
 
 
+# Installations that answered. On a busy computer a later check can take too
+# long, and LibreOffice must not seem to be missing then.
+_answered: set[tuple] = set()
+
+
 @lru_cache(maxsize=32)
 def _probe_soffice_version(binary: str, signature: tuple) -> bool:
     """Cache a bounded health check, invalidated by file changes or after 30s."""
@@ -58,8 +63,13 @@ def _usable_soffice(path: Path) -> bool:
         if not path.is_file() or not os.access(path, os.X_OK):
             return False
         stat = path.stat()
-        signature = (stat.st_ino, stat.st_mtime_ns, stat.st_size, int(time.monotonic() // 30))
-        return _probe_soffice_version(str(path), signature)
+        file = (str(path), stat.st_ino, stat.st_mtime_ns, stat.st_size)
+        if file in _answered:
+            return True
+        if _probe_soffice_version(str(path), (*file[1:], int(time.monotonic() // 30))):
+            _answered.add(file)
+            return True
+        return False
     except OSError:
         return False
 
