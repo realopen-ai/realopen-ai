@@ -276,3 +276,18 @@ def test_only_the_last_brackets_are_missing():
     assert excel_gen._missing_closers('{"a":[1,{"b":"]"') == "}]}"
     for text in ('{"a":[1}', '{"a":"cut', '{"a":1}'):
         assert excel_gen._missing_closers(text) == ""
+
+
+@pytest.mark.parametrize("header", ["Invoice number", "Numéro", "رقم الفاتورة"])
+def test_numbers_that_are_names_are_not_added_up(header):
+    table = {"headers": ["File", header, "Total"], "rows": [["a", "A-1", 5], ["b", 5512, 6]]}
+    sheet = {"name": "S", "tables": [{**table, "total_row": ["Total", None, None]}]}
+    excel_gen._post_process_spec({"sheets": [sheet]})
+    assert sheet["tables"][0]["total_row"] == ["Total", None, "=SUM(C{first_row}:C{last_row})"]
+
+
+def test_a_number_of_things_is_added_up():
+    sheet = {"name": "S", "tables": [{"headers": ["Day", "Number of guests"]}]}
+    sheet["tables"][0] |= {"rows": [["Mon", 4], ["Tue", 6]], "total_row": True}
+    excel_gen._post_process_spec({"sheets": [sheet]})
+    assert sheet["tables"][0]["total_row"] == ["Total", "=SUM(B{first_row}:B{last_row})"]
