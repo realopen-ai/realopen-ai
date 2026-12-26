@@ -39,6 +39,7 @@ if not WINDOWS:
     PACKAGES.append("pgvector=0.8.*")
 if not MAC:
     PACKAGES.append("tesseract=5.*")  # macOS reads text itself
+PGVECTOR = "v0.8.1"
 LANGUAGES = {"eng", "fra", "ara", "osd"}
 
 FROM_PROJECT = (
@@ -96,6 +97,9 @@ FONTS = """<?xml version="1.0"?>
 
 
 def run(*command, **options):
+    if WINDOWS:  # the libraries of the included programs are next to them
+        folders = os.pathsep.join([str(ENV), str(LIBRARY / "bin"), os.environ["PATH"]])
+        options.setdefault("env", {**os.environ, "PATH": folders})
     print("+", *command, flush=True)
     return subprocess.run([str(part) for part in command], check=True, **options)
 
@@ -112,6 +116,8 @@ def environment():
     channel = ["--override-channels", "-c", "conda-forge"]
     run(program("micromamba"), "create", "-y", "-q", "-p", ENV, *channel, *PACKAGES)
     collect_licences()
+    if WINDOWS:
+        pgvector_on_windows()
     wanted = BUNDLE / "requirements.txt"
     export = ["export", "--only", "main", "--format", "requirements.txt", "-o", wanted]
     run(program("poetry"), *export, cwd=ROOT / "backend")
@@ -128,6 +134,27 @@ def environment():
     wanted.unlink()
 
 
+def pgvector_on_windows():
+    """conda-forge only has it for an older PostgreSQL there."""
+    vswhere = Path(os.environ["ProgramFiles(x86)"], "Microsoft Visual Studio/Installer/vswhere.exe")
+    found = subprocess.check_output(
+        [vswhere, "-latest", "-property", "installationPath"], text=True
+    )
+    tools = Path(found.strip()) / "VC/Auxiliary/Build/vcvars64.bat"
+    source = BUNDLE / "pgvector"
+    address = "https://github.com/pgvector/pgvector.git"
+    run(program("git"), "clone", "-q", "--depth", "1", "--branch", PGVECTOR, address, source)
+    build = "nmake /NOLOGO /F Makefile.win"
+    script = f'call "{tools}"\r\nset "PGROOT={LIBRARY}"\r\n{build} && {build} install\r\n'
+    (source / "build.bat").write_text(script)
+    run("cmd", "/c", "build.bat", cwd=source)
+    target = BUNDLE / "licences/pgvector"
+    target.mkdir(parents=True)
+    shutil.copy2(source / "LICENSE", target)
+    # Git makes its files read-only, and Windows does not delete those.
+    shutil.rmtree(source, onexc=lambda _, path, __: (os.chmod(path, 0o700), os.unlink(path)))
+
+
 def collect_licences():
     """The texts that the licences of the included programs ask to pass on."""
     target = BUNDLE / "licences"
@@ -136,9 +163,7 @@ def collect_licences():
         folder = target / f"{package['name']}-{package['version']}"
         folder.mkdir(parents=True, exist_ok=True)
         about = {key: package.get(key) for key in ("name", "version", "license", "url")}
-        (folder / "package.json").write_text(
-            json.dumps(about, indent=2), encoding="utf-8"
-        )
+        (folder / "package.json").write_text(json.dumps(about, indent=2), encoding="utf-8")
         texts = Path(package.get("extracted_package_dir") or "-") / "info/licenses"
         if texts.is_dir():
             shutil.copytree(texts, folder, dirs_exist_ok=True)
@@ -218,11 +243,7 @@ def compile_all():
 
 
 def size(folder):
-    return sum(
-        p.stat().st_size
-        for p in folder.rglob("*")
-        if p.is_file() and not p.is_symlink()
-    )
+    return sum(p.stat().st_size for p in folder.rglob("*") if p.is_file() and not p.is_symlink())
 
 
 def main():
@@ -242,9 +263,7 @@ def main():
         "machine": platform.machine(),
     }
     (BUNDLE / "bundle.json").write_text(json.dumps(about, indent=2), encoding="utf-8")
-    for path in sorted(
-        ENV.glob("lib/python3.12/site-packages/*"), key=lambda p: -size(p)
-    )[:12]:
+    for path in sorted(ENV.glob("lib/python3.12/site-packages/*"), key=lambda p: -size(p))[:12]:
         print(f"{size(path) / 1e6:7.1f} MB  {path.name}")
     large = sorted(
         (p for p in ENV.rglob("*") if p.is_file() and not p.is_symlink()),

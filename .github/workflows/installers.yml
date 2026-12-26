@@ -17,6 +17,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: installers-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -30,6 +34,7 @@ jobs:
         include:
           - { name: Mac, os: macos-latest }
           - { name: Linux, os: ubuntu-latest }
+          - { name: Windows, os: windows-latest }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -67,6 +72,7 @@ jobs:
             desktop/dist/RealOpen-AI-*.dmg
             desktop/dist/RealOpen-AI-*.AppImage
             desktop/dist/RealOpen-AI-*.deb
+            desktop/dist/RealOpen-AI-*.exe
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
@@ -82,6 +88,7 @@ jobs:
           - { name: any Linux, os: ubuntu-latest, from: Linux, type: AppImage }
           - { name: Ubuntu 24.04, os: ubuntu-24.04, from: Linux, type: deb }
           - { name: Ubuntu 22.04, os: ubuntu-22.04, from: Linux, type: deb }
+          - { name: Windows, os: windows-latest, from: Windows, type: exe }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:

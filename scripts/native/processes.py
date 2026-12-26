@@ -85,12 +85,17 @@ class Processes:
                 start_new_session=self.groups and os.name != "nt",
                 creationflags=(
                     subprocess.CREATE_NEW_PROCESS_GROUP
-                    if self.groups and os.name == "nt"
+                    if os.name == "nt"  # Ctrl+Break only reaches whole groups
                     else 0
                 ),
             )
         self.owned[name] = process
         return process
+
+    def adopt(self, name, process):
+        """Look after a program that something else has started for us."""
+        self.owned[name] = process
+        self.check()
 
     def stop(self, name):
         process = self.owned.pop(name, None)

@@ -9,7 +9,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-const { endLeftovers, leftovers, openAndQuit } = require("./window.js");
+const { endLeftovers, leftovers, openAndQuit, until } = require("./window.js");
 
 const installer = path.resolve(process.argv[2]);
 const root = fs.realpathSync(
@@ -72,9 +72,31 @@ function installOnUbuntu() {
   };
 }
 
-const install = { ".dmg": installOnMac, ".deb": installOnUbuntu }[
-  path.extname(installer)
-];
+function installOnWindows() {
+  run(installer, ["/S"]);
+  const app = path.join(
+    process.env.LOCALAPPDATA,
+    "Programs/realopen-ai-desktop",
+  );
+  return {
+    program: path.join(app, "RealOpen-AI.exe"),
+    runtime: path.join(app, "resources/runtime"),
+    python: path.join(app, "resources/runtime/env/python.exe"),
+    folders: [root, app],
+    unchanged() {},
+    async remove() {
+      run(path.join(app, "Uninstall RealOpen-AI.exe"), ["/S"]);
+      const gone = () => !fs.existsSync(path.join(app, "resources"));
+      await until("the end of the removal", gone, 120_000);
+    },
+  };
+}
+
+const install = {
+  ".dmg": installOnMac,
+  ".deb": installOnUbuntu,
+  ".exe": installOnWindows,
+}[path.extname(installer)];
 const {
   program,
   runtime,
@@ -86,9 +108,13 @@ const {
 
 const memory = () =>
   leftovers(...folders).reduce((sum, line) => {
+    const pid = parseInt(line, 10);
     try {
-      const size = execFileSync("ps", ["-o", "rss=", "-p", parseInt(line, 10)]);
-      return sum + Number(size) / 1024;
+      if (process.platform !== "win32")
+        return sum + execFileSync("ps", ["-o", "rss=", "-p", pid]) / 1024;
+      const ask = `(Get-Process -Id ${pid}).WorkingSet64`;
+      const size = execFileSync("powershell", ["-NoProfile", "-Command", ask]);
+      return sum + size / 1024 ** 2;
     } catch {
       return sum;
     }
@@ -194,7 +220,7 @@ async function main() {
     tool(other, "bring", path.join(saved, fs.readdirSync(saved)[0]));
     await use({ home: other, settings });
     unchanged();
-    remove();
+    await remove();
     assert(fs.existsSync(path.join(home, "data/postgres")), "Data is gone");
     console.log("The app is unchanged, and its data is in its own folder");
   } catch (error) {

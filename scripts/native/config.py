@@ -186,6 +186,7 @@ class Config:
         self.env["PATH"] = os.pathsep.join(
             [
                 str(self.python.parent),
+                *(self._windows_folders() if os.name == "nt" else []),
                 str(self.runtime / "tools/node/bin"),
                 str(self.runtime / "tools/node"),
                 str(self.runtime / "tools/bun/node_modules/.bin"),
@@ -233,6 +234,15 @@ class Config:
         words = prefix / ("Library/share/tessdata" if os.name == "nt" else "share/tessdata")
         if words.is_dir():
             self.env["TESSDATA_PREFIX"] = str(words)
+
+    def _windows_folders(self):
+        programs = self.env.get("LOCALAPPDATA", str(Path.home() / "AppData/Local"))
+        return [
+            # The libraries of the included programs are next to these.
+            str(self.python.parent / "Library/bin"),
+            str(self.python.parent / "Scripts"),
+            str(Path(programs) / "Programs/Ollama"),
+        ]
 
     def tool(self, name):
         binary = shutil.which(name, path=self.env["PATH"])

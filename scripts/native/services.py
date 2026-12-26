@@ -130,13 +130,20 @@ class Services:
             # Clients use loopback TCP. Avoid OS Unix-socket path length limits
             # for checkouts in long directories (including temporary tests).
             command += ["-k", ""]
-        self.processes.start(
-            "postgres",
-            command,
-            cfg.root,
-            {**cfg.env, "LC_ALL": "C"},
-            int(env["PGPORT"]),
-        )
+        if os.name == "nt":
+            from .windows import Postgres
+
+            self.processes.check()
+            output = self.processes.logs / "postgres.log"
+            self.processes.adopt("postgres", Postgres(cfg, directory, env["PGPORT"], output))
+        else:
+            self.processes.start(
+                "postgres",
+                command,
+                cfg.root,
+                {**cfg.env, "LC_ALL": "C"},
+                int(env["PGPORT"]),
+            )
         deadline = time.monotonic() + 30
         while subprocess.run(
             [cfg.postgres_bin("pg_isready"), "-q"],

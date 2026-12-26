@@ -61,6 +61,14 @@ const config = {
     },
     target: installer ? "dmg" : "dir",
   },
+  win: { icon: "icon.png", target: "nsis" },
+  nsis: {
+    // For this person only, so it never asks for an administrator.
+    oneClick: true,
+    perMachine: false,
+    artifactName: "RealOpen-AI-${version}-windows-${arch}.${ext}",
+    deleteAppDataOnUninstall: false,
+  },
   linux: {
     icon: "icon.png",
     category: "Utility",
