@@ -57,3 +57,21 @@ def test_only_the_host_runtime_is_stopped(installation):
     finally:
         other.kill()
         own.kill()
+
+
+def test_make_down_stops_it(installation):
+    script = installation / "scripts/startup.sh"
+    script.write_text((ROOT / "scripts/startup.sh").read_text())
+    stop = ["bash", str(script), "stop"]
+    pid = installation / "data/host-runtime.pid"
+    wait = "import time; time.sleep(60)"
+    own = subprocess.Popen([sys.executable, "-c", wait, "host-runtime-server.py"])
+    try:
+        pid.write_text(str(own.pid))
+        threading.Thread(target=own.wait, daemon=True).start()
+        assert b"stopped" in subprocess.run(stop, capture_output=True, check=True).stdout
+        assert not subprocess.run(stop, capture_output=True, check=True).stdout  # not running
+        pid.unlink()
+        assert not subprocess.run(stop, capture_output=True, check=True).stdout
+    finally:
+        own.kill()

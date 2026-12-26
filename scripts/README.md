@@ -42,7 +42,7 @@ Core setup installs Tesseract with English (on Linux and in Docker also French a
 | `backup.py` | Save chats, documents and settings in one file, or restore them |
 | `docker-host-relay.py` | On Linux with Docker Engine, lead the app's containers (and no others) to Ollama and the host runtime |
 | `network_access.py` | Open the Docker version to the local network or keep it on this computer |
-| `startup.sh` | Create missing configuration, start Ollama/host runtime, and ensure the sandbox image exists |
+| `startup.sh` | Create missing configuration, start Ollama/host runtime, and ensure the sandbox image exists; `stop` ends the host runtime (`make down`) |
 | `profile-helper.py` | Query and validate the root model/module YAML files |
 | `install-voice-models.py` | Delegate speech dependency/model installation to the backend installer |
 | `host-runtime-server.py` | Native FastAPI runtime for ASR/TTS, custom voices, and sandbox operations |
