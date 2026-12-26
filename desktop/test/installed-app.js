@@ -4,12 +4,19 @@
 // thrown away afterwards, such as GitHub's; nothing else needs to be there.
 
 const assert = require("node:assert/strict");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawn } = require("node:child_process");
 const fs = require("node:fs");
+const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 
-const { endLeftovers, leftovers, openAndQuit, until } = require("./window.js");
+const {
+  endLeftovers,
+  leftovers,
+  openAndQuit,
+  until,
+  wait,
+} = require("./window.js");
 
 const installer = path.resolve(process.argv[2]);
 const root = fs.realpathSync(
@@ -200,6 +207,56 @@ async function use({ home, settings, first }) {
   });
 }
 
+/** Offers the same installer as version 999 and waits for the app to come back. */
+async function update({ home, settings }) {
+  const names = { ".AppImage": "latest-linux.yml", ".exe": "latest.yml" };
+  const name = names[path.extname(installer)];
+  if (!name) return; // the package asks for a password, and Macs for a person
+  const about = fs
+    .readFileSync(path.join(path.dirname(installer), name), "utf8")
+    .replace(/^version: .*$/m, "version: 999.0.0");
+  let taken = false;
+  const server = http.createServer((request, answer) => {
+    const wanted = decodeURIComponent(request.url.split("?")[0].slice(1));
+    if (wanted === name) return answer.end(about);
+    if (wanted !== path.basename(installer)) return answer.writeHead(404).end();
+    taken = true;
+    answer.setHeader("Content-Length", fs.statSync(installer).size);
+    fs.createReadStream(installer).pipe(answer);
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const env = {
+    ...process.env,
+    REALOPEN_HOME: home,
+    REALOPEN_DESKTOP_DATA: settings,
+    REALOPEN_TEST_UPDATES: `http://127.0.0.1:${server.address().port}`,
+  };
+  delete env.NODE_OPTIONS;
+  fs.rmSync(path.join(settings, "updates.json"), { force: true });
+  const state = () => {
+    try {
+      const file = path.join(home, "data/native/run.json");
+      return JSON.parse(fs.readFileSync(file, "utf8"));
+    } catch {
+      return null;
+    }
+  };
+  let ended = false;
+  const app = spawn(program, [], { env, stdio: "ignore" });
+  app.on("exit", () => (ended = true));
+  try {
+    await until("the end of the old version", () => ended, 300_000);
+    assert(taken, "It did not download the new version");
+    await until("the new version", state, 240_000);
+    console.log("It updated itself and opened again");
+  } finally {
+    server.close();
+    server.closeAllConnections();
+    endLeftovers(...folders);
+    await wait(2000);
+  }
+}
+
 async function main() {
   unchanged();
   run(python, ["-B", path.join(__dirname, "inside.py"), runtime], {
@@ -215,12 +272,19 @@ async function main() {
     });
   try {
     await use({ home, settings, first: true });
+    // As after an update by hand: the last start was an older version.
+    const known = path.join(home, "data/native/version.json");
+    assert(fs.existsSync(known), "The version is not remembered");
+    fs.writeFileSync(known, JSON.stringify({ version: "0.0.9" }));
     await use({ home, settings });
+    const backup = path.join(home, "backups/before-update-0.0.9.tar.gz");
+    assert(fs.existsSync(backup), "No backup before the update");
     const saved = path.join(root, "saved");
     tool(home, "create", saved);
     tool(other, "bring", path.join(saved, fs.readdirSync(saved)[0]));
     await use({ home: other, settings });
     unchanged();
+    await update({ home: other, settings });
     await remove();
     assert(fs.existsSync(path.join(home, "data/postgres")), "Data is gone");
     console.log("The app is unchanged, and its data is in its own folder");

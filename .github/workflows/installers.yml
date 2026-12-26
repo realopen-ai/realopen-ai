@@ -73,6 +73,7 @@ jobs:
             desktop/dist/RealOpen-AI-*.AppImage
             desktop/dist/RealOpen-AI-*.deb
             desktop/dist/RealOpen-AI-*.exe
+            desktop/dist/latest*.yml
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
