@@ -193,6 +193,12 @@ const SERVER_MESSAGES = new Map(
       "errors.waitForRun",
     "Host sandbox runtime failed. Check server logs.": "errors.workspaceFailed",
     "Sandbox deletion failed. Check server logs.": "errors.workspaceFailed",
+    "Host sandbox runtime unavailable. Check server logs.":
+      "errors.workspaceFailed",
+    "The workspace needs Docker. Start Docker, then try again.":
+      "errors.workspaceDocker",
+    "The workspace could not do this. Check that it is running, then try again.":
+      "errors.workspaceAction",
     "Media inspection is unavailable. Run runtime setup to install FFmpeg, then retry.":
       "errors.ffmpegMissing",
     "Audio enhancement could not finish. Check the FFmpeg installation and retry.":

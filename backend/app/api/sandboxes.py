@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime
 
 import websockets
+import httpx
 from fastapi import (
     APIRouter,
     Depends,
@@ -97,6 +98,28 @@ async def list_sandboxes(db: AsyncSession = Depends(get_db)):
     return {"sandboxes": [as_dict(row) for row in rows]}
 
 
+NEEDS_DOCKER = "The workspace needs Docker. Start Docker, then try again."
+
+
+def _needs_docker(exc: Exception) -> bool:
+    return isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 503
+
+
+async def _host(action: str, item: Sandbox, extra: dict | None = None) -> dict:
+    """Ask the host runtime, and say what to do when it cannot."""
+    try:
+        return await sandbox_host.call(action, item, extra)
+    except httpx.HTTPError as exc:
+        if _needs_docker(exc):
+            raise HTTPException(503, NEEDS_DOCKER) from exc
+        logger.warning("Sandbox %s failed: %s", action, exc)
+        if isinstance(exc, httpx.HTTPStatusError):
+            raise HTTPException(
+                502, "The workspace could not do this. Check that it is running, then try again."
+            ) from exc
+        raise HTTPException(503, "Host sandbox runtime failed. Check server logs.") from exc
+
+
 @router.post("")
 async def create_sandbox(body: CreateSandbox, db: AsyncSession = Depends(get_db)):
     conversation = None
@@ -116,6 +139,8 @@ async def create_sandbox(body: CreateSandbox, db: AsyncSession = Depends(get_db)
         )
     except Exception as exc:
         logger.exception("Sandbox provisioning failed")
+        if _needs_docker(exc):
+            raise HTTPException(503, NEEDS_DOCKER) from exc
         raise HTTPException(503, "Host sandbox runtime failed. Check server logs.") from exc
     return as_dict(item)
 
@@ -130,6 +155,8 @@ async def get_sandbox(sandbox_id: uuid.UUID, db: AsyncSession = Depends(get_db))
     except Exception as exc:
         logger.warning("Sandbox status failed: %s", exc)
         item.status, item.error = "error", "Host sandbox runtime unavailable. Check server logs."
+        if _needs_docker(exc):
+            item.error = NEEDS_DOCKER
     return as_dict(item)
 
 
@@ -140,6 +167,8 @@ async def _lifecycle(sandbox_id: uuid.UUID, action: str, db: AsyncSession):
     except Exception as exc:
         logger.exception("Sandbox lifecycle operation failed")
         item.status, item.error = "error", "Sandbox operation failed. Check server logs."
+        if _needs_docker(exc):
+            item.error = NEEDS_DOCKER
         raise HTTPException(503, item.error) from exc
     item.status = result["status"]
     item.desired_running = action != "stop"
@@ -170,6 +199,8 @@ async def delete_sandbox(sandbox_id: uuid.UUID, db: AsyncSession = Depends(get_d
         await sandbox_host.call("delete", item)
     except Exception as exc:
         logger.exception("Sandbox deletion failed")
+        if _needs_docker(exc):
+            raise HTTPException(503, NEEDS_DOCKER) from exc
         raise HTTPException(503, "Sandbox deletion failed. Check server logs.") from exc
     await db.delete(item)
     return {"deleted": True}
@@ -291,7 +322,7 @@ async def cancel_command(
     sandbox_id: uuid.UUID, command_id: str, db: AsyncSession = Depends(get_db)
 ):
     item = await get_one(db, sandbox_id)
-    return await sandbox_host.call(
+    return await _host(
         "exec/cancel",
         item,
         {"command": "cancel", "command_id": command_id, "timeout": 10},
@@ -305,7 +336,7 @@ async def files(
     db: AsyncSession = Depends(get_db),
 ):
     item = await get_one(db, sandbox_id)
-    return await sandbox_host.call("files", item, {"path": path})
+    return await _host("files", item, {"path": path})
 
 
 @router.get("/{sandbox_id}/file")
@@ -313,7 +344,7 @@ async def read_file(
     sandbox_id: uuid.UUID, path: str, db: AsyncSession = Depends(get_db)
 ):
     item = await get_one(db, sandbox_id)
-    return await sandbox_host.call("files/read", item, {"path": path})
+    return await _host("files/read", item, {"path": path})
 
 
 @router.put("/{sandbox_id}/file")
@@ -321,14 +352,14 @@ async def write_file(
     sandbox_id: uuid.UUID, body: FileWrite, db: AsyncSession = Depends(get_db)
 ):
     item = await get_one(db, sandbox_id)
-    usage = await sandbox_host.call("usage", item)
+    usage = await _host("usage", item)
     item.usage_bytes = usage["usage_bytes"]
-    current = await sandbox_host.call("files/stat", item, {"path": body.path})
+    current = await _host("files/stat", item, {"path": body.path})
     replacement_size = len(body.content.encode())
     projected_usage = max(0, item.usage_bytes - current["size"]) + replacement_size
     if projected_usage > item.workspace_quota_bytes:
         raise HTTPException(413, "Workspace quota exceeded")
-    result = await sandbox_host.call("files/write", item, body.model_dump())
+    result = await _host("files/write", item, body.model_dump())
     await touch(db, item)
     return result
 
@@ -346,12 +377,12 @@ async def upload_file(
         raise HTTPException(413, "Upload exceeds the 25 MB limit")
     filename = (upload.filename or "upload.bin").replace("/", "_")
     target = path.rstrip("/") + "/" + filename
-    usage = await sandbox_host.call("usage", item)
-    current = await sandbox_host.call("files/stat", item, {"path": target})
+    usage = await _host("usage", item)
+    current = await _host("files/stat", item, {"path": target})
     projected_usage = max(0, usage["usage_bytes"] - current["size"]) + len(data)
     if projected_usage > item.workspace_quota_bytes:
         raise HTTPException(413, "Workspace quota exceeded")
-    result = await sandbox_host.call(
+    result = await _host(
         "files/write",
         item,
         {"path": target, "content_base64": base64.b64encode(data).decode("ascii")},
@@ -365,7 +396,7 @@ async def download_file(
     sandbox_id: uuid.UUID, path: str, db: AsyncSession = Depends(get_db)
 ):
     item = await get_one(db, sandbox_id)
-    result = await sandbox_host.call("files/read", item, {"path": path})
+    result = await _host("files/read", item, {"path": path})
     data = base64.b64decode(result["content_base64"])
     filename = path.rsplit("/", 1)[-1] or "download.bin"
     return Response(

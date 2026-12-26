@@ -113,6 +113,8 @@ interface SandboxState {
   activeFileContent: string | null;
   /** Why the open file could not be loaded. */
   fileError: Error | null;
+  /** Why the file list could not be loaded. */
+  treeError: Error | null;
   previewUrl: string | null;
   previewPort: number | null;
   terminalHistory: string[];
@@ -168,6 +170,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
   activeFile: null,
   activeFileContent: null,
   fileError: null,
+  treeError: null,
   previewUrl: null,
   previewPort: null,
   terminalHistory: [],
@@ -414,7 +417,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
     const revision = ++fileTreeRevision;
     const id = get().sandboxId;
     if (!id) {
-      set({ fileTree: [] });
+      set({ fileTree: [], treeError: null });
       return;
     }
     set({ isLoadingTree: true });
@@ -423,10 +426,10 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
         `/api/sandboxes/${id}/files`,
       );
       if (revision === fileTreeRevision && get().sandboxId === id)
-        set({ fileTree: visibleWorkspaceTree(d.tree) });
+        set({ fileTree: visibleWorkspaceTree(d.tree), treeError: null });
     } catch (e) {
       if (revision === fileTreeRevision && get().sandboxId === id)
-        set({ error: String(e) });
+        set({ treeError: e instanceof Error ? e : new Error(String(e)) });
     } finally {
       if (revision === fileTreeRevision && get().sandboxId === id)
         set({ isLoadingTree: false });
