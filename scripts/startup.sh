@@ -77,6 +77,26 @@ start_ollama() {
     fi
 }
 
+# Its code is read once, at the start: the file with its number is as old as that.
+host_runtime_is_outdated() {
+    [[ -f "$1" && -n "$(find "${PROJECT_ROOT}/scripts" "${PROJECT_ROOT}/backend/app" \
+        "${PROJECT_ROOT}/profiles.yml" "${PROJECT_ROOT}/backend/poetry.lock" \
+        -type f \( -name '*.py' -o -name '*.yml' -o -name '*.lock' \) -newer "$1" -print 2>/dev/null | head -n 1)" ]]
+}
+
+stop_host_runtime() {
+    local pid
+    pid="$(cat "$1")"
+    # The number may belong to another program by now. Without -ww, Linux cuts long lines.
+    [[ "$pid" =~ ^[0-9]+$ && "$(ps -ww -p "$pid" -o command= 2>/dev/null)" == *host-runtime-server.py* ]] || return 1
+    kill "$pid" 2>/dev/null || return 1
+    for _ in {1..60}; do
+        kill -0 "$pid" 2>/dev/null || return 0
+        sleep 0.5
+    done
+    return 1
+}
+
 start_host_runtime() {
     local url="http://127.0.0.1:8766"
     local log_file="${PROJECT_ROOT}/data/host-runtime.log"
@@ -102,8 +122,15 @@ PY
     }
 
     if host_runtime_is_running; then
-        ok "Host runtime is running"
-        return 0
+        if ! host_runtime_is_outdated "$pid_file"; then
+            ok "Host runtime is running"
+            return 0
+        fi
+        info "Restarting the host runtime after an update..."
+        if ! stop_host_runtime "$pid_file"; then
+            warn "The host runtime still runs the version from before the update. Stop it, then try again."
+            return 0
+        fi
     fi
     if ! command -v poetry &> /dev/null; then
         warn "Poetry is unavailable; host runtime was not started"
