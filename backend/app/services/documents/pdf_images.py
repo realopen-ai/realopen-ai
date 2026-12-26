@@ -34,6 +34,22 @@ def each_page(buf: bytes) -> Iterator[fitz.Page]:
         start += _PAGES_AT_ONCE
 
 
+def is_empty(data: bytes) -> bool:
+    """True for a plain surface or an empty frame, which has nothing to describe."""
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            small = image.convert("RGBA")
+    except Exception:
+        return False  # left to the steps that follow
+    white = Image.new("RGBA", small.size, "white")
+    gray = Image.alpha_composite(white, small).convert("L").resize((128, 128), Image.BOX)
+    # The border does not count. Thin lines are pale at this size, but still there.
+    counts = gray.crop((13, 13, 115, 115)).histogram()
+    usual = counts.index(max(counts))
+    different = sum(n for level, n in enumerate(counts) if abs(level - usual) > 8)
+    return different <= 10
+
+
 def shown_pictures(page: fitz.Page, images: list) -> list[dict]:
     """The pictures on a page with their places and numbers."""
     if len(images) == 1:

@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from app.services.retrieval import embeddings
 from app.agent.execution_state import ExecutionState
 from app.agent.validation import argument_errors, normalize_structured_arguments
 from app.learn.quizzes import QUESTION_SCHEMA
@@ -168,10 +169,17 @@ def test_nullable_schema_types_are_not_coerced_or_crashed():
     assert argument_errors(None, schema) == []
 
 
-def test_automatic_context_rejects_request_boilerplate_and_weak_unrelated_matches():
+@pytest.mark.parametrize(
+    ("model", "weak", "strong"),
+    [("nomic-embed-text:v1.5", 0.7, 0.85), ("embeddinggemma:300m", 0.32, 0.42)],
+)
+def test_automatic_context_rejects_request_boilerplate_and_weak_unrelated_matches(
+    monkeypatch, model, weak, strong
+):
+    monkeypatch.setattr(embeddings, "_resolved_model", model)
     query = "Make for me a quiz with 5 multiple-choice questions about NumPy basics. Include Python code snippets."
-    assert not relevant_context(query, "Convert the invoice to Excel", 0.7)
-    assert relevant_context(query, "Previous NumPy array shapes", 0.7)
-    assert relevant_context("Explain neural attention", "Mécanisme d'attention", 0.85)
+    assert not relevant_context(query, "Convert the invoice to Excel", weak)
+    assert relevant_context(query, "Previous NumPy array shapes", weak)
+    assert relevant_context("Explain neural attention", "Mécanisme d'attention", strong)
     assert not topic_tokens("Hello!")
     assert not relevant_context("Hello!", "Old invoices", 0.99)
