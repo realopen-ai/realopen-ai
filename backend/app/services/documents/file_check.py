@@ -13,6 +13,7 @@ EMPTY = "This file is empty."
 LOCKED = "This file is protected by a password. Remove the password, then add it again."
 DAMAGED = "This file is damaged or has the wrong type. Save a new copy, then add it again."
 UNPACKS_TOO_LARGE = "This file unpacks to an unusually large size, so it was not opened. Save a new copy, then add it again."
+NO_TEXT = "No text was found in this file, so there is nothing to search. Check that its pages are not blank."
 IMAGE = "This image could not be read. Choose a valid image file."
 OLD_FORMAT = "This is an old Office format. Save it as docx, xlsx or pptx, or install LibreOffice in Settings, then add it again."
 NEEDS_LIBREOFFICE = "This type of file needs LibreOffice. Install it in Settings, or save the file as docx, xlsx or pptx, then add it again."
@@ -35,6 +36,10 @@ OPEN_DOCUMENT = {"odt", "ods", "odp"}
 # Office files with a password are stored in the container of the old formats.
 OLD_OFFICE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 _ENCRYPTED = "EncryptedPackage".encode("utf-16-le")
+
+# Read as text, a renamed PDF, Office file or picture would be saved as gibberish.
+_PLAIN_TEXT = {"txt", "md", "markdown", "csv", "tsv"}
+_NOT_TEXT = (b"%PDF-", b"PK\x03\x04", b"\x89PNG\r\n", b"\xff\xd8\xff", b"GIF89a", OLD_OFFICE)
 
 # A large table packs 16 times, or 29 with the same sentence in every cell.
 _LARGE_PART = 50 * 1024**2
@@ -120,6 +125,8 @@ def check_file(buf: bytes, filename: str) -> None:
     if not buf:
         raise UnreadableFile(EMPTY)
     extension = filename.lower().rpartition(".")[2]
+    if extension in _PLAIN_TEXT and buf.startswith(_NOT_TEXT):
+        raise UnreadableFile(DAMAGED)
     if extension in {"docx", "xlsx", "pptx", "docm", "xlsm", "pptm"} and buf.startswith(OLD_OFFICE):
         raise UnreadableFile(LOCKED if _ENCRYPTED in buf else DAMAGED)
     if extension in OPEN_DOCUMENT and _is_locked_open_document(buf):

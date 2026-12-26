@@ -26,7 +26,7 @@ from app.services.documents.file_check import (
     UnreadableFile,
     check_file,
 )
-from app.services.retrieval.rag import extract_content_async
+from app.services.retrieval.rag import ExtractedPage, _has_text, extract_content_async
 
 OLD_OFFICE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 600
 
@@ -259,3 +259,33 @@ def test_a_large_drawing_or_a_blank_scan_is_no_reason_to_refuse_a_pdf():
     assert len(drawing) > 10 * 1024**2  # otherwise this proves nothing
     check_file(_pdf_with(drawing), "map.pdf")
     check_file(_pdf_with(b"\xff" * 20_000_000, b"/Type/XObject /Subtype /Image"), "scan.pdf")
+
+
+@pytest.mark.parametrize("name", ["a.txt", "a.csv", "A.MD"])
+@pytest.mark.parametrize(
+    "data", [_pdf(), _zip(), OLD_OFFICE, b"\x89PNG\r\n\x1a\n....", b"\xff\xd8\xff\xe0...."]
+)
+def test_a_renamed_file_is_not_read_as_text(name, data):
+    with pytest.raises(UnreadableFile, match=DAMAGED):
+        check_file(data, name)
+
+
+@pytest.mark.parametrize("text", ["PK is a short word", "é, à", "A,B\n1,2"])
+@pytest.mark.parametrize("encoding", ["utf-8", "latin-1", "utf-16"])
+def test_text_in_any_encoding_is_accepted(text, encoding):
+    check_file(text.encode(encoding), "a.txt")
+
+
+@pytest.mark.parametrize(
+    "texts,found",
+    [
+        ([], False),
+        (["", "  \n\n "], False),
+        (["# Sheet: Sheet1", "# Sheet: Sheet2\n"], False),
+        (["", "Page two has words"], True),
+        (["# Sheet: Sheet1\nRent,950"], True),
+    ],
+)
+def test_blank_documents_are_noticed(texts, found):
+    pages = [ExtractedPage(page_number=n, text=text) for n, text in enumerate(texts, 1)]
+    assert _has_text(pages) is found
