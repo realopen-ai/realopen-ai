@@ -239,7 +239,7 @@ async def test_a_wrong_colour_rule_does_not_cost_the_workbook(monkeypatch):
 
     monkeypatch.setattr(excel_gen, "_call_llm", reply)
     notes = []
-    spec = await excel_gen._generate_workbook_json("invoices", notes=notes)
+    spec = await excel_gen._generate_workbook_json("invoices", None, notes=notes)
     assert len(calls) == 2  # the model may correct it once
     assert spec["sheets"][0]["tables"][0]["rows"] == [["A-1", 5]]
     assert [c["range"] for c in spec["sheets"][0]["conditional_formats"]] == ["B2:B3"]
