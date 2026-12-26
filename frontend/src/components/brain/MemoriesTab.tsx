@@ -557,7 +557,7 @@ export function MemoriesTab() {
         )}
 
         {/* Category filter chips */}
-        <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5">
+        <div className="scrollbar-none -mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5">
           <FilterChip
             active={activeCategory === "all"}
             onClick={() => setActiveCategory("all")}

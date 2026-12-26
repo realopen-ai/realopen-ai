@@ -1,3 +1,4 @@
+import { Modal } from "@/components/ui/dialog";
 import { useState, useCallback, useEffect } from "react";
 import {
   X,
@@ -501,325 +502,316 @@ export function SettingsModal({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-black/65 backdrop-blur-sm"
-        onClick={onClose}
-      />
+    <Modal
+      label={t("settings.title")}
+      onClose={onClose}
+      className="h-[min(620px,92vh)] max-w-210"
+    >
+      {/* Section nav on the left, settings rows on the right. Mobile: header +
+          chip nav. */}
+      {/* ── Header ── */}
+      <div className="flex h-14 shrink-0 items-center justify-between border-b border-border/60 px-5">
+        <h2 className="text-[16.5px] font-semibold tracking-[-0.01em] text-foreground">
+          {t("settings.title")}
+        </h2>
+        <button
+          onClick={onClose}
+          aria-label={t("common.close")}
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
 
-      {/* Modal — desktop-application settings layout: section nav on the
-          left, settings rows on the right. Mobile: header + chip nav. */}
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("settings.title")}
-        className="relative flex h-[min(620px,92vh)] w-full max-w-210 animate-fade-in flex-col overflow-hidden rounded-xl border border-border/70 bg-card shadow-[0_24px_70px_-12px_var(--color-shadow-strong)]"
-      >
-        {/* ── Header ── */}
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-border/60 px-5">
-          <h2 className="text-[16.5px] font-semibold tracking-[-0.01em] text-foreground">
-            {t("settings.title")}
-          </h2>
-          <button
-            onClick={onClose}
-            aria-label={t("common.close")}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
+      {/* ── Mobile: horizontal chip nav ── */}
+      <div className="scrollbar-none flex gap-1.5 overflow-x-auto border-b border-border/60 px-3 py-2.5 md:hidden">
+        {tabs.map((tabItem) => (
+          <FilterChip
+            key={tabItem.key}
+            active={tab === tabItem.key}
+            onClick={() => setTab(tabItem.key)}
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+            {tabItem.icon}
+            {tabItem.label}
+          </FilterChip>
+        ))}
+      </div>
 
-        {/* ── Mobile: horizontal chip nav ── */}
-        <div className="scrollbar-none flex gap-1.5 overflow-x-auto border-b border-border/60 px-3 py-2.5 md:hidden">
+      {/* ── Body: section nav (desktop) + content ── */}
+      <div className="flex min-h-0 flex-1">
+        {/* Section nav */}
+        <nav className="hidden w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-e border-border/60 p-2.5 md:flex">
           {tabs.map((tabItem) => (
-            <FilterChip
+            <button
               key={tabItem.key}
-              active={tab === tabItem.key}
               onClick={() => setTab(tabItem.key)}
+              className={cn(
+                "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-start text-[13px] transition-colors",
+                tab === tabItem.key
+                  ? "bg-primary/10 font-medium text-foreground"
+                  : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
+              )}
             >
-              {tabItem.icon}
-              {tabItem.label}
-            </FilterChip>
-          ))}
-        </div>
-
-        {/* ── Body: section nav (desktop) + content ── */}
-        <div className="flex min-h-0 flex-1">
-          {/* Section nav */}
-          <nav className="hidden w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-e border-border/60 p-2.5 md:flex">
-            {tabs.map((tabItem) => (
-              <button
-                key={tabItem.key}
-                onClick={() => setTab(tabItem.key)}
+              <span
                 className={cn(
-                  "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-start text-[13px] transition-colors",
+                  "shrink-0 transition-colors",
                   tab === tabItem.key
-                    ? "bg-primary/10 font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
+                    ? "text-primary"
+                    : "text-muted-foreground",
                 )}
               >
-                <span
-                  className={cn(
-                    "shrink-0 transition-colors",
-                    tab === tabItem.key
-                      ? "text-primary"
-                      : "text-muted-foreground",
-                  )}
-                >
-                  {tabItem.icon}
-                </span>
-                {tabItem.label}
-              </button>
-            ))}
-            <div className="mt-auto px-2.5 pt-3">
-              <p className="text-[11px] leading-relaxed text-muted-foreground">
-                RealOpen-AI
-              </p>
-            </div>
-          </nav>
+                {tabItem.icon}
+              </span>
+              {tabItem.label}
+            </button>
+          ))}
+          <div className="mt-auto px-2.5 pt-3">
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
+              RealOpen-AI
+            </p>
+          </div>
+        </nav>
 
-          {/* Scrollable settings content */}
-          <div className="min-w-0 flex-1 overflow-y-auto">
-            <div className="px-5 py-6 md:px-7 md:py-7">
-              {tab === "general" && (
+        {/* Scrollable settings content */}
+        <div className="min-w-0 flex-1 overflow-y-auto">
+          <div className="px-5 py-6 md:px-7 md:py-7">
+            {tab === "general" && (
+              <div className="divide-y divide-border/50">
+                <SettingRow
+                  label={t("settings.appearance")}
+                  className="flex-wrap"
+                >
+                  <SegmentedControl<Appearance>
+                    value={appearance}
+                    onChange={setAppearance}
+                    ariaLabel={t("settings.appearance")}
+                    options={[
+                      {
+                        value: "system",
+                        label: t("settings.appearance.system"),
+                        icon: <Monitor className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        value: "dark",
+                        label: t("settings.appearance.dark"),
+                        icon: <Moon className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        value: "light",
+                        label: t("settings.appearance.light"),
+                        icon: <Sun className="w-3.5 h-3.5" />,
+                      },
+                    ]}
+                  />
+                </SettingRow>
+
+                <SettingRow
+                  label={t("settings.accentColor")}
+                  className="flex-wrap"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(Object.keys(accentColorMap) as AccentColor[]).map(
+                      (color) => (
+                        <AccentSwatch
+                          key={color}
+                          color={color}
+                          current={accentColor}
+                          onChange={setAccentColor}
+                        />
+                      ),
+                    )}
+                  </div>
+                </SettingRow>
+
+                <SettingRow
+                  label={t("settings.fontSize")}
+                  className="flex-wrap"
+                >
+                  <SegmentedControl<FontSize>
+                    value={fontSize}
+                    onChange={setFontSize}
+                    ariaLabel={t("settings.fontSize")}
+                    options={fontSizeOptions.map((size) => ({
+                      value: size,
+                      label: t(`settings.fontSize.${size}`),
+                      icon: (
+                        <span
+                          className="font-semibold leading-none"
+                          style={{ fontSize: size }}
+                        >
+                          Aa
+                        </span>
+                      ),
+                    }))}
+                  />
+                </SettingRow>
+
+                <SettingRow
+                  label={t("settings.contrast")}
+                  className="flex-wrap"
+                >
+                  <SegmentedControl<Contrast>
+                    value={contrast}
+                    onChange={setContrast}
+                    ariaLabel={t("settings.contrast")}
+                    options={[
+                      {
+                        value: "medium",
+                        label: t("settings.contrast.medium"),
+                      },
+                      {
+                        value: "increased",
+                        label: t("settings.contrast.increased"),
+                      },
+                    ]}
+                  />
+                </SettingRow>
+
+                <SettingRow
+                  label={t("settings.language")}
+                  className="flex-wrap"
+                >
+                  <SegmentedControl<Language>
+                    value={language}
+                    onChange={setLanguage}
+                    ariaLabel={t("settings.language")}
+                    options={[
+                      { value: "en", label: t("settings.language.en") },
+                      { value: "fr", label: t("settings.language.fr") },
+                      { value: "ar", label: t("settings.language.ar") },
+                    ]}
+                  />
+                </SettingRow>
+              </div>
+            )}
+
+            {tab === "ai" && <AiTab onManageModels={onClose} />}
+
+            {tab === "voice" && <VoiceTab />}
+
+            {tab === "modules" && (
+              <div>
+                <SectionHeader
+                  title={t("settings.modules")}
+                  description={t("modules.description")}
+                />
+                {modulesError && (
+                  <LoadError error={modulesError} onRetry={loadModules} />
+                )}
+                {modules.length > 0 ? (
+                  <div className="divide-y divide-border/50">
+                    {modules.map((module) => (
+                      <ModuleRow
+                        key={module.name}
+                        module={module}
+                        onToggle={handleToggleModule}
+                        onInstall={handleInstallModule}
+                        installing={installingModule === module.name}
+                        installProgress={installProgress}
+                        error={moduleErrors[module.name]}
+                      />
+                    ))}
+                  </div>
+                ) : modulesError ? null : (
+                  <EmptyState
+                    icon={<Puzzle />}
+                    title={t("modules.noModules")}
+                    className="py-10"
+                  />
+                )}
+              </div>
+            )}
+
+            {tab === "dependencies" && <DependenciesTab />}
+
+            {tab === "notifications" && (
+              <div>
+                <SectionHeader
+                  title={t("settings.responseCompletion")}
+                  description={t("settings.responseCompletionDescription")}
+                />
                 <div className="divide-y divide-border/50">
                   <SettingRow
-                    label={t("settings.appearance")}
-                    className="flex-wrap"
+                    label={t("settings.completionSound")}
+                    help={t("settings.completionSoundDescription")}
                   >
-                    <SegmentedControl<Appearance>
-                      value={appearance}
-                      onChange={setAppearance}
-                      ariaLabel={t("settings.appearance")}
-                      options={[
-                        {
-                          value: "system",
-                          label: t("settings.appearance.system"),
-                          icon: <Monitor className="w-3.5 h-3.5" />,
-                        },
-                        {
-                          value: "dark",
-                          label: t("settings.appearance.dark"),
-                          icon: <Moon className="w-3.5 h-3.5" />,
-                        },
-                        {
-                          value: "light",
-                          label: t("settings.appearance.light"),
-                          icon: <Sun className="w-3.5 h-3.5" />,
-                        },
-                      ]}
+                    <Switch
+                      checked={completionSound}
+                      onChange={setCompletionSound}
+                      label={t("settings.completionSound")}
                     />
                   </SettingRow>
-
                   <SettingRow
-                    label={t("settings.accentColor")}
-                    className="flex-wrap"
+                    label={t("settings.browserNotifications")}
+                    help={
+                      notificationPermission === "denied"
+                        ? t("settings.browserNotificationsBlocked")
+                        : t("settings.browserNotificationsDescription")
+                    }
                   >
-                    <div className="flex flex-wrap items-center gap-2">
-                      {(Object.keys(accentColorMap) as AccentColor[]).map(
-                        (color) => (
-                          <AccentSwatch
-                            key={color}
-                            color={color}
-                            current={accentColor}
-                            onChange={setAccentColor}
-                          />
-                        ),
+                    <Switch
+                      checked={
+                        browserCompletionNotifications &&
+                        notificationPermission === "granted"
+                      }
+                      onChange={(value) =>
+                        void toggleBrowserNotifications(value)
+                      }
+                      disabled={
+                        notificationPermission === "denied" ||
+                        notificationPermission === "unsupported"
+                      }
+                      label={t("settings.browserNotifications")}
+                    />
+                  </SettingRow>
+                  <SettingRow
+                    label={t("settings.inAppNotifications")}
+                    help={t("settings.inAppNotificationsDescription")}
+                  >
+                    <Switch
+                      checked={inAppCompletionNotifications}
+                      onChange={setInAppCompletionNotifications}
+                      label={t("settings.inAppNotifications")}
+                    />
+                  </SettingRow>
+                </div>
+
+                <div className="mt-6 border-t border-border/50 pt-2">
+                  <div className="flex items-center gap-4 py-3.5">
+                    <div
+                      className={cn(
+                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
+                        notifyDeepSearch
+                          ? "bg-primary/10 text-primary"
+                          : "bg-secondary text-muted-foreground",
+                      )}
+                    >
+                      {notifyDeepSearch ? (
+                        <Bell className="h-4.5 w-4.5" />
+                      ) : (
+                        <BellOff className="h-4.5 w-4.5" />
                       )}
                     </div>
-                  </SettingRow>
-
-                  <SettingRow
-                    label={t("settings.fontSize")}
-                    className="flex-wrap"
-                  >
-                    <SegmentedControl<FontSize>
-                      value={fontSize}
-                      onChange={setFontSize}
-                      ariaLabel={t("settings.fontSize")}
-                      options={fontSizeOptions.map((size) => ({
-                        value: size,
-                        label: t(`settings.fontSize.${size}`),
-                        icon: (
-                          <span
-                            className="font-semibold leading-none"
-                            style={{ fontSize: size }}
-                          >
-                            Aa
-                          </span>
-                        ),
-                      }))}
-                    />
-                  </SettingRow>
-
-                  <SettingRow
-                    label={t("settings.contrast")}
-                    className="flex-wrap"
-                  >
-                    <SegmentedControl<Contrast>
-                      value={contrast}
-                      onChange={setContrast}
-                      ariaLabel={t("settings.contrast")}
-                      options={[
-                        {
-                          value: "medium",
-                          label: t("settings.contrast.medium"),
-                        },
-                        {
-                          value: "increased",
-                          label: t("settings.contrast.increased"),
-                        },
-                      ]}
-                    />
-                  </SettingRow>
-
-                  <SettingRow
-                    label={t("settings.language")}
-                    className="flex-wrap"
-                  >
-                    <SegmentedControl<Language>
-                      value={language}
-                      onChange={setLanguage}
-                      ariaLabel={t("settings.language")}
-                      options={[
-                        { value: "en", label: t("settings.language.en") },
-                        { value: "fr", label: t("settings.language.fr") },
-                        { value: "ar", label: t("settings.language.ar") },
-                      ]}
-                    />
-                  </SettingRow>
-                </div>
-              )}
-
-              {tab === "ai" && <AiTab onManageModels={onClose} />}
-
-              {tab === "voice" && <VoiceTab />}
-
-              {tab === "modules" && (
-                <div>
-                  <SectionHeader
-                    title={t("settings.modules")}
-                    description={t("modules.description")}
-                  />
-                  {modulesError && (
-                    <LoadError error={modulesError} onRetry={loadModules} />
-                  )}
-                  {modules.length > 0 ? (
-                    <div className="divide-y divide-border/50">
-                      {modules.map((module) => (
-                        <ModuleRow
-                          key={module.name}
-                          module={module}
-                          onToggle={handleToggleModule}
-                          onInstall={handleInstallModule}
-                          installing={installingModule === module.name}
-                          installProgress={installProgress}
-                          error={moduleErrors[module.name]}
-                        />
-                      ))}
-                    </div>
-                  ) : modulesError ? null : (
-                    <EmptyState
-                      icon={<Puzzle />}
-                      title={t("modules.noModules")}
-                      className="py-10"
-                    />
-                  )}
-                </div>
-              )}
-
-              {tab === "dependencies" && <DependenciesTab />}
-
-              {tab === "notifications" && (
-                <div>
-                  <SectionHeader
-                    title={t("settings.responseCompletion")}
-                    description={t("settings.responseCompletionDescription")}
-                  />
-                  <div className="divide-y divide-border/50">
-                    <SettingRow
-                      label={t("settings.completionSound")}
-                      help={t("settings.completionSoundDescription")}
-                    >
-                      <Switch
-                        checked={completionSound}
-                        onChange={setCompletionSound}
-                        label={t("settings.completionSound")}
-                      />
-                    </SettingRow>
-                    <SettingRow
-                      label={t("settings.browserNotifications")}
-                      help={
-                        notificationPermission === "denied"
-                          ? t("settings.browserNotificationsBlocked")
-                          : t("settings.browserNotificationsDescription")
-                      }
-                    >
-                      <Switch
-                        checked={
-                          browserCompletionNotifications &&
-                          notificationPermission === "granted"
-                        }
-                        onChange={(value) =>
-                          void toggleBrowserNotifications(value)
-                        }
-                        disabled={
-                          notificationPermission === "denied" ||
-                          notificationPermission === "unsupported"
-                        }
-                        label={t("settings.browserNotifications")}
-                      />
-                    </SettingRow>
-                    <SettingRow
-                      label={t("settings.inAppNotifications")}
-                      help={t("settings.inAppNotificationsDescription")}
-                    >
-                      <Switch
-                        checked={inAppCompletionNotifications}
-                        onChange={setInAppCompletionNotifications}
-                        label={t("settings.inAppNotifications")}
-                      />
-                    </SettingRow>
-                  </div>
-
-                  <div className="mt-6 border-t border-border/50 pt-2">
-                    <div className="flex items-center gap-4 py-3.5">
-                      <div
-                        className={cn(
-                          "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
-                          notifyDeepSearch
-                            ? "bg-primary/10 text-primary"
-                            : "bg-secondary text-muted-foreground",
-                        )}
-                      >
-                        {notifyDeepSearch ? (
-                          <Bell className="h-4.5 w-4.5" />
-                        ) : (
-                          <BellOff className="h-4.5 w-4.5" />
-                        )}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13.5px] text-foreground">
+                        {t("settings.notifyDeepSearch")}
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[13.5px] text-foreground">
-                          {t("settings.notifyDeepSearch")}
-                        </div>
-                        <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                          {t("settings.notifyDeepSearchDescription")}
-                        </div>
+                      <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                        {t("settings.notifyDeepSearchDescription")}
                       </div>
-                      <Switch
-                        checked={notifyDeepSearch}
-                        onChange={(v) => setNotifyDeepSearch(v)}
-                        label={t("settings.notifyDeepSearch")}
-                      />
                     </div>
+                    <Switch
+                      checked={notifyDeepSearch}
+                      onChange={(v) => setNotifyDeepSearch(v)}
+                      label={t("settings.notifyDeepSearch")}
+                    />
                   </div>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

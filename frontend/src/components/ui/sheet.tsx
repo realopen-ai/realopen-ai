@@ -1,6 +1,7 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
+import { RememberFocus, useReturnFocus } from "@/lib/returnFocus";
 import { cn } from "@/lib/utils";
 import { useDirection, useT } from "@/store/settingsStore";
 
@@ -50,6 +51,7 @@ const SheetContent = React.forwardRef<
 >(({ side = "right", className, children, ...props }, ref) => {
   // Right-to-left languages open the panels on the other side.
   const mirrored = useDirection() === "rtl";
+  const { opener, onCloseAutoFocus } = useReturnFocus(props.onCloseAutoFocus);
   const edge = mirrored
     ? ({ left: "right", right: "left" }[side as string] ?? side)
     : side;
@@ -64,7 +66,9 @@ const SheetContent = React.forwardRef<
           className,
         )}
         {...props}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
+        <RememberFocus opener={opener} />
         {children}
         <DialogPrimitive.Close className="absolute end-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
           <X className="h-4 w-4" />
