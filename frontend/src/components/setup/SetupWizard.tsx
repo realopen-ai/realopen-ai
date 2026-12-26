@@ -1200,6 +1200,7 @@ function InstallingStep() {
   const isPulling = useSetupStore((s) => s.isPulling);
   const pullProgress = useSetupStore((s) => s.pullProgress);
   const completeSetup = useSetupStore((s) => s.completeSetup);
+  const error = useSetupStore((s) => s.error);
 
   useEffect(() => {
     if (!isPulling && pullProgress.status !== "done") {
@@ -1317,6 +1318,19 @@ function InstallingStep() {
                 </div>
               ))}
             </div>
+          </div>
+        )}
+
+        {error && (
+          <div className="mt-3 w-full space-y-3 text-start">
+            <p role="alert" className="text-sm text-danger">
+              {t(error)}
+            </p>
+            {pullProgress.errors.length === 0 && (
+              <Button onClick={() => void completeSetup()}>
+                {t("common.retry")}
+              </Button>
+            )}
           </div>
         )}
 

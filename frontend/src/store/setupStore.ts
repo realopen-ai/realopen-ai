@@ -425,10 +425,9 @@ export const useSetupStore = create<SetupState>((set, get) => ({
   },
 
   completeSetup: async () => {
-    const success = await apiCompleteSetup();
-    if (success) {
-      set({ setupComplete: true, step: "done" });
-    }
+    set({ error: null });
+    if (await apiCompleteSetup()) set({ setupComplete: true, step: "done" });
+    else set({ error: "setup.error.complete" });
   },
 
   setError: (error) => set({ error }),

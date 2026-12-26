@@ -2444,6 +2444,7 @@
   "setup.checking": "Checking setup status…",
   "setup.step": "Step {current} of {count}",
   "setup.error.search": "Could not load search providers. Click to retry.",
+  "setup.error.complete": "The setup could not be finished. Check that RealOpen-AI is still running, then try again.",
   "setup.error.apply": "Could not apply the setup. Please try again.",
   "setup.prerequisites.ollamaServer": "Ollama server",
   "setup.prerequisites.checkAgain": "Check again",
