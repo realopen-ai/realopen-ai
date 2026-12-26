@@ -2096,8 +2096,11 @@ async def test_tables_can_be_asked_only_when_a_file_has_one(agent, monkeypatch, 
     offered = {schema["function"]["name"] for schema in captured[0]["tools"]}
     assert "rag_search" in offered
     assert ("query_tables" in offered) is has_table
+    # The names are known before the first query.
+    assert ("t1(product text, price number)" in json.dumps(captured[0]["messages"])) is has_table
     assert events[-1]["event"] == "done"
     if has_table:
         assert "| 125.5 |" in json.dumps(captured[1]["messages"])
-        shown = json.dumps([event for event in events if "tool" in event["event"]])
-        assert question["sql"] in shown and '"tables"' in shown
+        shown = [event["tool_call"] for event in events if event["event"] == "tool_call"][-1]
+        assert (shown["type"], shown["status"]) == ("tables", "completed")
+        assert (shown["code"], shown["language"]) == (question["sql"], "sql")

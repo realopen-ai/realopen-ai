@@ -35,7 +35,7 @@ def ask(monkeypatch):
 async def test_without_a_query_the_tables_are_described(ask):
     result = await ask([_source()])
     assert result.success
-    assert "t1: " in result.output and "150 rows" in result.output
+    assert "Table t1 " in result.output and "150 rows" in result.output
     assert "kind (text)" in result.output
     assert "| Lamp 1 | 1 | big |" in result.output
 
@@ -47,6 +47,9 @@ async def test_a_query_uses_every_row_and_is_shown(ask):
     assert "| big | 75 | 5625 |" in result.output
     assert "| small | 75 | 5700 |" in result.output
     assert "prices.csv, t1 (page 1)" in result.output
+    assert "Do not add up" in result.output
+    one = await ask([_source()], sql="select count(*) from t1")
+    assert "Do not add up" not in one.output
     assert (result.tool_call.code, result.tool_call.language) == (sql, "sql")
 
 
@@ -119,3 +122,7 @@ async def test_files_of_a_temporary_chat_stay_in_that_chat(monkeypatch):
     assert [source.filename for source in found] == ["b.md"]
     (read,) = await document_tables.tables_of(found[0])
     assert read.rows == [["x", 1.0], ["y", 2.0]]
+    # Read once, and kept with the file of the chat, nowhere else.
+    monkeypatch.setattr(document_tables, "_pages", None)
+    assert (await document_tables.tables_of(found[0]))[0] is read
+    assert not document_tables._cache

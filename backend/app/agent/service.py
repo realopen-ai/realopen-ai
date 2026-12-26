@@ -97,7 +97,7 @@ from app.services.chat.command_sources import (
     pinned_source,
     restrict_citations,
 )
-from app.services.documents.document_tables import readable_sources
+from app.services.documents.document_tables import outline, readable_sources
 from app.learn.notebooks import for_conversation, selected_document_ids, source_catalog
 
 logger = logging.getLogger(__name__)
@@ -483,6 +483,9 @@ def _tool_call_to_update_dict(tc: ToolCall) -> dict:
         d["ocrText"] = tc.ocr_text
     if tc.error:
         d["error"] = tc.error
+    # The interface gets the code of a script from its arguments, a query is named differently.
+    if tc.type is ToolType.TABLES and tc.code:
+        d["code"], d["language"] = tc.code, tc.language
     return d
 
 
@@ -669,12 +672,18 @@ async def _find_attachment_text(
     yield _sse_event("done", {})
 
 
-async def _has_tables(conversation_id, document_ids, temporary_chat) -> bool:
+async def _document_tables(conversation_id, document_ids, temporary_chat) -> tuple[bool, str]:
+    """Whether a document of this chat has a table, and the names a query can use."""
     try:
-        return bool(await readable_sources(conversation_id, document_ids, temporary_chat))
+        sources = await readable_sources(conversation_id, document_ids, temporary_chat)
     except Exception:
         logger.exception("Could not look for tables in the documents")
-        return False
+        return False, ""
+    try:
+        return bool(sources), await asyncio.wait_for(outline(sources), timeout=10)
+    except Exception as error:  # the tool itself shows the names, or the reason
+        logger.warning("Table names are not given up front: %r", error)
+        return bool(sources), ""
 
 
 # Tools suitable for a scheduled research or document-creation run.
@@ -1223,8 +1232,15 @@ async def run_agent_stream(
             or selected_tools & {"rag_search", "query_tables"}
         )
     ):
-        if await _has_tables(conversation_id, document_scope, temporary_chat):
+        has_tables, table_names = await _document_tables(
+            conversation_id, document_scope, temporary_chat
+        )
+        if has_tables:
             selected_tools.add("query_tables")
+            if table_names:
+                context_messages.append(
+                    untrusted_context_message("tables for query_tables", table_names)
+                )
         else:
             selected_tools.discard("query_tables")
 

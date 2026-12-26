@@ -191,3 +191,32 @@ async def test_a_workbook_with_results_is_not_calculated_again(monkeypatch):
     book.save(data)
     monkeypatch.setattr(excel_recalc, "calculate", None)  # would fail when called
     assert await excel_recalc.with_results(data.getvalue()) == data.getvalue()
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "select sum(unit_price) from sales",
+        "select sum(unit_price) from Sales",
+        'select sum("Unit price") from "Sales"',
+        "select sum(`unit price`) from t1",
+        "select sum([Unit Price]) from t1 where product <> 'Unit price'",
+    ],
+)
+def test_the_names_of_the_document_work_too(sql):
+    answer = query(tables_in([(1, SHEET)], "a.xlsx"), sql)
+    assert (answer.rows, answer.tables) == ([(1290.5,)], ["t1"])
+
+
+def test_a_wrong_name_in_quotes_is_an_error_not_a_zero():
+    with pytest.raises(ValueError, match="no such column"):
+        _ask(SHEET, 'select sum("Net price") from t1')
+
+
+def test_a_title_that_two_tables_share_stands_for_none():
+    sheet = "# Sheet: Budget\nKind,Cost\nFood,5\nBus,6\n\nJob,Pay\nA,1\nB,2"
+    tables = tables_in([(1, sheet)], "a.xlsx")
+    assert len(tables) == 2
+    if tables[0].title == tables[1].title:
+        with pytest.raises(ValueError, match="no such table"):
+            query(tables, "select * from budget")
