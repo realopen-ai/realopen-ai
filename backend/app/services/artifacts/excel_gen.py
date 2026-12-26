@@ -2611,6 +2611,10 @@ def _repair_json_text(src: str) -> Optional[str]:
     return "".join(out)
 
 
+# How far before the place where reading fails a slip is looked for.
+_SLIP_REACH = 60
+
+
 def _missing_closers(text: str) -> str:
     """The brackets that close a reply which is right but ends too early, or ""."""
     opened: List[str] = []
@@ -2622,6 +2626,40 @@ def _missing_closers(text: str) -> str:
         elif token in "}]" and (not opened or opened.pop() != token):
             return ""
     return "".join(reversed(opened))
+
+
+def _fix_one_slip(text: str, decoder: json.JSONDecoder) -> Any:
+    """The object when one character is missing or too many, or None.
+
+    Tries every such correction close to where reading fails. Different results mean
+    that the text can be meant in several ways: then the model has to write it again.
+    """
+
+    def read(candidate: str) -> tuple:
+        try:
+            value, end = decoder.raw_decode(candidate)
+        except json.JSONDecodeError as error:
+            return None, error.pos
+        return (value, end) if not candidate[end:].strip("` \n") else (None, end)
+
+    _value, place = read(text)
+    found: Dict[str, Any] = {}
+    for at in range(max(1, place - _SLIP_REACH), min(place + 2, len(text)) + 1):
+        # A quote opens right before a text or closes right after it, not beside a space.
+        before, after = text[:at].rstrip()[-1:], text[at:].lstrip()[:1]
+        opens = before in "{[,:" and not text[at : at + 1].isspace()
+        closes = after in ",:]}" and not text[at - 1].isspace()
+        marks = ",:[]{}" + ('"' if opens or closes else "")
+        candidates = [text[:at] + mark + text[at:] for mark in marks]
+        if text[at - 1] in '",:[]{}':
+            candidates.append(text[: at - 1] + text[at:])
+        for candidate in candidates:
+            value, _end = read(candidate)
+            if isinstance(value, dict):
+                found.setdefault(json.dumps(value, sort_keys=True), value)
+                if len(found) > 1:
+                    return None
+    return next(iter(found.values()), None)
 
 
 def _keep_every_row(pairs: List[Tuple[str, Any]]) -> dict:
@@ -2656,7 +2694,8 @@ def _extract_json_object(content: str) -> Any:
       4. structural repair walker (missing ``]``/``}`` closers,
          missing commas, truncated strings, extra data after the
          root object);
-      5. strict parse from every subsequent ``{`` — the first brace
+      5. one missing or extra character, if only one correction is possible;
+      6. strict parse from every subsequent ``{`` — the first brace
          may live in prose (``blah {oops} {"sheets": ...}``).
 
     Raises ValueError when no object can be extracted at all.
@@ -2669,6 +2708,10 @@ def _extract_json_object(content: str) -> Any:
     if text.startswith("```"):
         text = text.split("\n", 1)[-1] if "\n" in text else text[3:]
         text = text.rsplit("```", 1)[0]
+
+    # The very first bracket is missing: "filename": "a.xlsx", "sheets": [...
+    if re.match(r'"\w+"\s*:', text):
+        text = "{" + text
 
     # Find the first '{' and parse the balanced object from there
     start = text.find("{")
@@ -2712,19 +2755,34 @@ def _extract_json_object(content: str) -> Any:
             else:
                 _log("JSON repair walker recovered a broken spec")
 
-    # 5. the first '{' may live in prose — try every other one
+    # 5. one character is missing or too many
     if obj is None:
+        obj = _fix_one_slip(body, decoder)
+        if obj is not None:
+            _log("repaired one character of a broken spec")
+
+    # 6. the first '{' may live in prose — try every other one. A part of a broken
+    # workbook is not the workbook.
+    if obj is None:
+        wanted = [key for key in ("sheets", "pattern", "params") if f'{key}"' in body]
         for pos in [m.start() for m in re.finditer(r"\{", body)][:200]:
             if pos == 0:
                 continue
             try:
-                obj, _ = decoder.raw_decode(body[pos:])
+                part, _ = decoder.raw_decode(body[pos:])
             except json.JSONDecodeError:
                 continue
+            inner = [part, *(part.values() if len(part) == 1 else [])]
+            if wanted and not any(isinstance(o, dict) and set(wanted) & set(o) for o in inner):
+                continue
+            obj = part
             break
 
     if obj is None:
         detail = str(first_error) if first_error is not None else "no parseable object"
+        if first_error is not None:
+            near = body[max(0, first_error.pos - 40) : first_error.pos + 20]
+            detail += f", near {near!r}"
         raise ValueError(f"unparseable JSON from LLM: {detail}")
 
     # Unwrap {"workbook": {...}} / {"spec": {...}} single-key wrappers
