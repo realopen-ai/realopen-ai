@@ -261,6 +261,11 @@ from app.services.artifacts.excel_formulas import (
 from app.services.artifacts.excel_labels import KEYWORDS as TRANSLATED_KEYWORDS
 from app.services.artifacts.excel_labels import TRANSLATED_PATTERNS
 from app.services.artifacts.excel_dates import changed_dates
+from app.services.artifacts.excel_extracted import (
+    keep_extracted,
+    missing_documents,
+    read_together,
+)
 from app.services.artifacts.excel_invented import drop_invented, lost_amounts
 from app.services.artifacts.excel_left_out import (
     add_unread,
@@ -475,7 +480,9 @@ def _default_date_format(value: Any) -> Optional[str]:
         return "yyyy-mm-dd hh:mm:ss"
     if isinstance(value, _date):
         return "yyyy-mm-dd"
-    if isinstance(value, str) and re.match(r"=(?:TODAY|DATE|EDATE|EOMONTH)\([^()]*(?:\(\))?[^()]*\)$", value):
+    if isinstance(value, str) and re.match(
+        r"=(?:TODAY|DATE|EDATE|EOMONTH)\([^()]*(?:\(\))?[^()]*\)$", value
+    ):
         return "yyyy-mm-dd"
     return None
 
@@ -528,9 +535,7 @@ def validate_workbook_spec(spec: Any) -> Tuple[List[str], List[str]]:
         if len(name) > 31:
             errors.append(f"{ctx}: sheet name {name!r} longer than 31 chars")
         if re.search(r"[\[\]:*?/\\]", name):
-            errors.append(
-                f"{ctx}: sheet name {name!r} contains forbidden chars [ ] : * ? / \\"
-            )
+            errors.append(f"{ctx}: sheet name {name!r} contains forbidden chars [ ] : * ? / \\")
         key = name.strip().lower()
         if key in seen_names:
             errors.append(f"{ctx}: duplicate sheet name {name!r}")
@@ -604,9 +609,7 @@ def _validate_sheet(ctx: str, sheet: dict) -> Tuple[List[str], List[str], List[d
         and sheet["tab_color"] is not None
         and not valid_hex_color(sheet["tab_color"])
     ):
-        warnings.append(
-            f"{ctx}: invalid tab_color {sheet['tab_color']!r} — using default"
-        )
+        warnings.append(f"{ctx}: invalid tab_color {sheet['tab_color']!r} — using default")
 
     if "freeze_panes" in sheet and sheet["freeze_panes"] is not None:
         if not is_valid_cell(sheet["freeze_panes"]):
@@ -632,9 +635,7 @@ def _validate_sheet(ctx: str, sheet: dict) -> Tuple[List[str], List[str], List[d
                     f"{ctx}: {len(dvs)} validations > {MAX_VALIDATIONS_PER_SHEET} — truncated"
                 )
             for di, dv in enumerate(dvs[:MAX_VALIDATIONS_PER_SHEET]):
-                errors.extend(
-                    _validate_data_validation(f"{ctx}.data_validation[{di}]", dv)
-                )
+                errors.extend(_validate_data_validation(f"{ctx}.data_validation[{di}]", dv))
 
     cfs = sheet.get("conditional_formats")
     if cfs is not None:
@@ -669,9 +670,7 @@ def _validate_sheet(ctx: str, sheet: dict) -> Tuple[List[str], List[str], List[d
                         try:
                             parse_range(str(rng), sheet.get("name", "Sheet"))
                         except ValueError:
-                            errors.append(
-                                f"{ctx}: invalid protect.unlocked_range {rng!r}"
-                            )
+                            errors.append(f"{ctx}: invalid protect.unlocked_range {rng!r}")
             if (
                 "password" in prot
                 and prot["password"] is not None
@@ -686,13 +685,9 @@ def _validate_sheet(ctx: str, sheet: dict) -> Tuple[List[str], List[str], List[d
         else:
             for col, width in cw.items():
                 if not re.match(r"^[A-Za-z]{1,3}$", str(col)):
-                    errors.append(
-                        f"{ctx}: column_widths key {col!r} is not a column letter"
-                    )
+                    errors.append(f"{ctx}: column_widths key {col!r} is not a column letter")
                 if not isinstance(width, (int, float)) or not (1 <= width <= 100):
-                    warnings.append(
-                        f"{ctx}: column width for {col!r} out of range — clamped"
-                    )
+                    warnings.append(f"{ctx}: column width for {col!r} out of range — clamped")
 
     if "merged_cells" in sheet and sheet["merged_cells"] is not None:
         mc = sheet["merged_cells"]
@@ -717,9 +712,7 @@ def _validate_sheet(ctx: str, sheet: dict) -> Tuple[List[str], List[str], List[d
             errors.append(f"{ctx}: 'tables' must be an array")
             tables = []
         if len(tables) > MAX_TABLES_PER_SHEET:
-            warnings.append(
-                f"{ctx}: {len(tables)} tables > {MAX_TABLES_PER_SHEET} — truncated"
-            )
+            warnings.append(f"{ctx}: {len(tables)} tables > {MAX_TABLES_PER_SHEET} — truncated")
         for ti, table in enumerate(tables[:MAX_TABLES_PER_SHEET]):
             tctx = f"{ctx}.tables[{ti}]"
             if not isinstance(table, dict):
@@ -746,21 +739,15 @@ def _validate_sheet(ctx: str, sheet: dict) -> Tuple[List[str], List[str], List[d
                 if not is_valid_cell(block.get("cell")):
                     errors.append(f"{bctx}: invalid 'cell' {block.get('cell')!r}")
                 if not isinstance(block.get("text"), (str, int, float, bool)):
-                    errors.append(
-                        f"{bctx}: 'text' must be a string, number, or boolean"
-                    )
+                    errors.append(f"{bctx}: 'text' must be a string, number, or boolean")
                 if (
                     "font_color" in block
                     and block["font_color"] is not None
                     and not valid_hex_color(block["font_color"])
                 ):
                     warnings.append(f"{bctx}: invalid font_color — using default")
-                if "font_size" in block and not isinstance(
-                    block.get("font_size"), (int, float)
-                ):
-                    warnings.append(
-                        f"{bctx}: font_size must be a number — using default"
-                    )
+                if "font_size" in block and not isinstance(block.get("font_size"), (int, float)):
+                    warnings.append(f"{bctx}: font_size must be a number — using default")
                 if (
                     "number_format" in block
                     and block["number_format"] is not None
@@ -785,9 +772,7 @@ def _validate_sheet(ctx: str, sheet: dict) -> Tuple[List[str], List[str], List[d
                         f"{ctx}.formulas: formula for {cell!r} must be a non-empty string"
                     )
                 elif not formula.lstrip().startswith("="):
-                    warnings.append(
-                        f"{ctx}.formulas: formula for {cell!r} missing '=' — prepended"
-                    )
+                    warnings.append(f"{ctx}.formulas: formula for {cell!r} missing '=' — prepended")
 
     charts = sheet.get("charts", [])
     if charts is not None:
@@ -795,17 +780,12 @@ def _validate_sheet(ctx: str, sheet: dict) -> Tuple[List[str], List[str], List[d
             errors.append(f"{ctx}: 'charts' must be an array")
         else:
             if len(charts) > MAX_CHARTS_PER_SHEET:
-                warnings.append(
-                    f"{ctx}: {len(charts)} charts > {MAX_CHARTS_PER_SHEET} — truncated"
-                )
+                warnings.append(f"{ctx}: {len(charts)} charts > {MAX_CHARTS_PER_SHEET} — truncated")
             for ci, chart in enumerate(charts[:MAX_CHARTS_PER_SHEET]):
                 errors.extend(_validate_chart(f"{ctx}.charts[{ci}]", chart))
 
     has_content = bool(
-        table_list
-        or sheet.get("text_blocks")
-        or sheet.get("formulas")
-        or sheet.get("notes")
+        table_list or sheet.get("text_blocks") or sheet.get("formulas") or sheet.get("notes")
     )
     if not has_content:
         warnings.append(f"{ctx}: sheet {sheet.get('name')!r} has no content")
@@ -853,9 +833,7 @@ def _validate_sheet(ctx: str, sheet: dict) -> Tuple[List[str], List[str], List[d
             for row in (table.get("rows") or [])[:MAX_ROWS_PER_TABLE]:
                 if isinstance(row, list):
                     formula_texts.extend(
-                        v
-                        for v in row
-                        if isinstance(v, str) and v.lstrip().startswith("=")
+                        v for v in row if isinstance(v, str) and v.lstrip().startswith("=")
                     )
             for v in table.get("total_row") or []:
                 if isinstance(v, str) and v.lstrip().startswith("="):
@@ -873,9 +851,7 @@ def _validate_sheet(ctx: str, sheet: dict) -> Tuple[List[str], List[str], List[d
                         if not col_s or not row_s:
                             continue
                         try:
-                            ci = column_index_from_string(
-                                col_s.replace("$", "").upper()
-                            )
+                            ci = column_index_from_string(col_s.replace("$", "").upper())
                         except ValueError:
                             continue
                         ri = int(row_s)
@@ -911,13 +887,9 @@ def _validate_table(ctx: str, table: dict, sheet_name: str) -> List[str]:
         else:
             for col, align in alignments.items():
                 if not re.match(r"^[A-Za-z]{1,3}$", str(col)):
-                    errors.append(
-                        f"{ctx}: alignments key {col!r} is not a column letter"
-                    )
+                    errors.append(f"{ctx}: alignments key {col!r} is not a column letter")
                 if align not in ("left", "center", "right"):
-                    errors.append(
-                        f"{ctx}: alignments[{col!r}] must be left/center/right"
-                    )
+                    errors.append(f"{ctx}: alignments[{col!r}] must be left/center/right")
 
     headers = table.get("headers")
     if not isinstance(headers, list) or not headers:
@@ -939,9 +911,7 @@ def _validate_table(ctx: str, table: dict, sheet_name: str) -> List[str]:
             continue
         for ci, val in enumerate(row):
             if isinstance(val, (dict, list)):
-                errors.append(
-                    f"{ctx}.rows[{ri}][{ci}]: value must be a string/number/boolean/null"
-                )
+                errors.append(f"{ctx}.rows[{ri}][{ci}]: value must be a string/number/boolean/null")
 
     total_row = table.get("total_row")
     if total_row is not None:
@@ -1084,15 +1054,9 @@ def _validate_chart(ctx: str, chart: Any) -> List[str]:
 
     ctype = chart.get("type")
     if ctype not in ("bar", "bar_h", "line", "area", "pie", "scatter"):
-        errors.append(
-            f"{ctx}: type must be one of bar/bar_h/line/area/pie/scatter, got {ctype!r}"
-        )
+        errors.append(f"{ctx}: type must be one of bar/bar_h/line/area/pie/scatter, got {ctype!r}")
 
-    if (
-        "anchor" in chart
-        and chart["anchor"] is not None
-        and not is_valid_cell(chart["anchor"])
-    ):
+    if "anchor" in chart and chart["anchor"] is not None and not is_valid_cell(chart["anchor"]):
         errors.append(f"{ctx}: invalid anchor {chart['anchor']!r}")
 
     if "categories_range" in chart and chart["categories_range"] is not None:
@@ -1100,13 +1064,9 @@ def _validate_chart(ctx: str, chart: Any) -> List[str]:
             errors.append(f"{ctx}: categories_range must be a string")
         else:
             try:
-                parse_range(
-                    _expand_placeholder(chart["categories_range"], 100), "Sheet"
-                )
+                parse_range(_expand_placeholder(chart["categories_range"], 100), "Sheet")
             except ValueError:
-                errors.append(
-                    f"{ctx}: unparseable categories_range {chart['categories_range']!r}"
-                )
+                errors.append(f"{ctx}: unparseable categories_range {chart['categories_range']!r}")
 
     series = chart.get("series")
     if not isinstance(series, list) or not series:
@@ -1257,10 +1217,7 @@ def _resolve_text_table_collisions(
 
         for t in tables:
             t["rows"] = [
-                [
-                    (_shift_any(v) if isinstance(v, str) and v.startswith("=") else v)
-                    for v in row
-                ]
+                [(_shift_any(v) if isinstance(v, str) and v.startswith("=") else v) for v in row]
                 for row in t.get("rows") or []
             ]
             if t.get("total_row"):
@@ -1281,8 +1238,7 @@ def _resolve_text_table_collisions(
                 try:
                     r, c = cell_to_indices(cell)
                     if any(
-                        lo <= r <= hi and clo <= c <= chi
-                        for (lo, hi, clo, chi) in shift_intervals
+                        lo <= r <= hi and clo <= c <= chi for (lo, hi, clo, chi) in shift_intervals
                     ):
                         new_cell = f"{get_column_letter(c)}{r + 1}"
                 except (ValueError, TypeError):
@@ -1298,9 +1254,7 @@ def _resolve_text_table_collisions(
                 )
             for sr in chart.get("series") or []:
                 if isinstance(sr.get("values_range"), str):
-                    sr["values_range"] = _shift_any(
-                        sr["values_range"], own_sheet=sheet_name
-                    )
+                    sr["values_range"] = _shift_any(sr["values_range"], own_sheet=sheet_name)
 
     # 3. Drop blocks inside table rectangles (recomputed — a promoted
     #    title extends the table downward by one row) or on a titled
@@ -1453,9 +1407,7 @@ def _table_geometry(table: dict) -> Optional[Tuple[int, int, int, int, int]]:
     return (header, header + 1, header + n_data, c, c + ncols - 1)
 
 
-def _touches_row_in_band(
-    text: str, row: int, col_lo: int, col_hi: int, own_sheet: str
-) -> bool:
+def _touches_row_in_band(text: str, row: int, col_lo: int, col_hi: int, own_sheet: str) -> bool:
     """True when `text` references `row` through the table's column band.
 
     Single cells (=B3) and range endpoints (=SUM(B3:B38)) both count.
@@ -1611,9 +1563,7 @@ def _cover_all_rows_in_totals(spec: dict) -> None:
                 return f"{c1}{start}:{c2}{end}"
 
             table["total_row"] = [
-                _FORMULA_RANGE_RE.sub(fix, v)
-                if isinstance(v, str) and v.startswith("=")
-                else v
+                _FORMULA_RANGE_RE.sub(fix, v) if isinstance(v, str) and v.startswith("=") else v
                 for v in table["total_row"]
             ]
             _align_total_row(table, first, last, col_lo)
@@ -1664,9 +1614,7 @@ def _align_total_row(table: dict, first: int, last: int, col_lo: int) -> None:
 
     def only_text(column: int) -> bool:
         values = [row[column] for row in table["rows"] if row[column] is not None]
-        return bool(values) and all(
-            isinstance(v, str) and not v.startswith("=") for v in values
-        )
+        return bool(values) and all(isinstance(v, str) and not v.startswith("=") for v in values)
 
     total = table["total_row"]
     owner: Dict[int, int] = {}  # position of a column total → its column
@@ -1731,15 +1679,11 @@ def _heal_off_by_one_formula_rows(spec: dict) -> None:
                 if isinstance(v, str) and v.startswith("=")
             ]
             formulas += [
-                v
-                for v in (t.get("total_row") or [])
-                if isinstance(v, str) and v.startswith("=")
+                v for v in (t.get("total_row") or []) if isinstance(v, str) and v.startswith("=")
             ]
             if not formulas:
                 continue
-            if not any(
-                _touches_row_in_band(f, header, clo, chi, sheet_name) for f in formulas
-            ):
+            if not any(_touches_row_in_band(f, header, clo, chi, sheet_name) for f in formulas):
                 continue
             bands.append((sheet_name, header, last - 1, clo, chi))
             try:
@@ -1789,9 +1733,7 @@ def _heal_off_by_one_formula_rows(spec: dict) -> None:
                 ]
         pairs = s.get("formulas")
         if pairs:
-            s["formulas"] = [
-                (cell, _shift_band_refs(f, own_sheet, bands)) for cell, f in pairs
-            ]
+            s["formulas"] = [(cell, _shift_band_refs(f, own_sheet, bands)) for cell, f in pairs]
         for chart in s.get("charts") or []:
             if isinstance(chart.get("categories_range"), str):
                 chart["categories_range"] = _shift_band_refs(
@@ -1799,9 +1741,7 @@ def _heal_off_by_one_formula_rows(spec: dict) -> None:
                 )
             for sr in chart.get("series") or []:
                 if isinstance(sr.get("values_range"), str):
-                    sr["values_range"] = _shift_band_refs(
-                        sr["values_range"], own_sheet, bands
-                    )
+                    sr["values_range"] = _shift_band_refs(sr["values_range"], own_sheet, bands)
         # Freeze panes chosen against the model's one-row-low layout:
         # when the frozen region reaches a healed table, move it too.
         fp = s.get("freeze_panes")
@@ -2151,16 +2091,12 @@ def _normalize_spec(spec: dict) -> dict:
                     _sheet, r1, r2, c1, c2 = parse_range(str(rng), s["name"])
                 except ValueError:
                     continue
-                unlocked.append(
-                    f"{get_column_letter(c1)}{r1}:{get_column_letter(c2)}{r2}"
-                )
+                unlocked.append(f"{get_column_letter(c1)}{r1}:{get_column_letter(c2)}{r2}")
             password = prot.get("password")
             s["protect"] = {
                 "unlocked": unlocked,
                 "password": (
-                    password.strip()
-                    if isinstance(password, str) and password.strip()
-                    else None
+                    password.strip() if isinstance(password, str) and password.strip() else None
                 ),
             }
 
@@ -2178,9 +2114,7 @@ def _normalize_spec(spec: dict) -> dict:
             for rng in mc:
                 try:
                     sheet_name, r1, r2, c1, c2 = parse_range(str(rng), s["name"])
-                    good.append(
-                        f"{get_column_letter(c1)}{r1}:{get_column_letter(c2)}{r2}"
-                    )
+                    good.append(f"{get_column_letter(c1)}{r1}:{get_column_letter(c2)}{r2}")
                 except ValueError:
                     continue
             if good:
@@ -2230,11 +2164,7 @@ def _normalize_spec(spec: dict) -> dict:
             if not isinstance(table, dict):
                 continue
             headers = [
-                (
-                    _sanitize_cell_text(str(h))
-                    if not isinstance(h, str)
-                    else _sanitize_cell_text(h)
-                )
+                (_sanitize_cell_text(str(h)) if not isinstance(h, str) else _sanitize_cell_text(h))
                 for h in (table.get("headers") or [])
             ][:MAX_HEADERS_PER_TABLE]
             if not headers:
@@ -2282,13 +2212,9 @@ def _normalize_spec(spec: dict) -> dict:
             exclude_cols: List[str] = []
             fd = table.get("fill_down")
             if isinstance(fd, dict):
-                fill_down_rows = int(
-                    _clamp(fd.get("rows", 0), 0, MAX_FILL_DOWN_ROWS, 0)
-                )
+                fill_down_rows = int(_clamp(fd.get("rows", 0), 0, MAX_FILL_DOWN_ROWS, 0))
                 if isinstance(fd.get("exclude_columns"), list):
-                    exclude_cols = [
-                        str(c).upper() for c in fd["exclude_columns"][:nrows]
-                    ]
+                    exclude_cols = [str(c).upper() for c in fd["exclude_columns"][:nrows]]
             if fill_down_rows and not can_continue(rows):
                 _log("fill_down ignored: the rows are a list, not a pattern")
                 fill_down_rows = 0
@@ -2310,9 +2236,7 @@ def _normalize_spec(spec: dict) -> dict:
 
             tnorm: Dict[str, Any] = {
                 "start_cell": (
-                    table["start_cell"].upper()
-                    if is_valid_cell(table.get("start_cell"))
-                    else "A1"
+                    table["start_cell"].upper() if is_valid_cell(table.get("start_cell")) else "A1"
                 ),
                 "headers": headers,
                 "rows": rows,
@@ -2344,9 +2268,7 @@ def _normalize_spec(spec: dict) -> dict:
             hs = table.get("header_style")
             if isinstance(hs, dict):
                 tnorm["header_style"] = {
-                    "fill": (
-                        hs["fill"].upper() if valid_hex_color(hs.get("fill")) else NAVY
-                    ),
+                    "fill": (hs["fill"].upper() if valid_hex_color(hs.get("fill")) else NAVY),
                     "font_color": (
                         hs["font_color"].upper()
                         if valid_hex_color(hs.get("font_color"))
@@ -2388,9 +2310,7 @@ def _normalize_spec(spec: dict) -> dict:
                 continue
             series = []
             for sr in (chart.get("series") or [])[:MAX_SERIES_PER_CHART]:
-                if not isinstance(sr, dict) or not isinstance(
-                    sr.get("values_range"), str
-                ):
+                if not isinstance(sr, dict) or not isinstance(sr.get("values_range"), str):
                     continue
                 name = sr.get("name") if isinstance(sr.get("name"), str) else None
                 series.append({"name": name, "values_range": sr["values_range"]})
@@ -2399,11 +2319,7 @@ def _normalize_spec(spec: dict) -> dict:
             c: Dict[str, Any] = {
                 "type": chart["type"],
                 "series": series,
-                "anchor": (
-                    chart["anchor"].upper()
-                    if is_valid_cell(chart.get("anchor"))
-                    else "E2"
-                ),
+                "anchor": (chart["anchor"].upper() if is_valid_cell(chart.get("anchor")) else "E2"),
                 "width": _clamp(chart.get("width"), 4, 40, 15.0),
                 "height": _clamp(chart.get("height"), 3, 30, 9.0),
             }
@@ -3296,12 +3212,7 @@ def _coerce_data_validation_shape(sheet: dict) -> None:
             has_source = isinstance(e.get("source_range"), str) and bool(
                 e.get("source_range").strip()
             )
-            if (
-                rng_ok
-                and (has_values or has_source)
-                and "list" not in e
-                and "options" not in e
-            ):
+            if rng_ok and (has_values or has_source) and "list" not in e and "options" not in e:
                 entries.append(e)  # already correct — keep untouched
                 continue
             # Needs healing — find the range key.
@@ -3369,7 +3280,9 @@ def _drop_wrong_typed_optional_arrays(sheet: dict) -> None:
             sheet.pop(field, None)
 
 
-_PLAIN_MATH_RE = re.compile(r"=[\s\d.()+*/$-]*(?:\$?[A-Z]{1,3}\$?\d+[\s\d.()+*/$-]*)+", re.IGNORECASE)
+_PLAIN_MATH_RE = re.compile(
+    r"=[\s\d.()+*/$-]*(?:\$?[A-Z]{1,3}\$?\d+[\s\d.()+*/$-]*)+", re.IGNORECASE
+)
 
 
 def _formulas_on_text(spec: dict) -> List[str]:
@@ -3561,9 +3474,7 @@ def _post_process_spec(spec: Any) -> Any:
         if not isinstance(tables, list):
             continue
         # An empty extra table must not make the whole workbook invalid.
-        filled = [
-            t for t in tables if not isinstance(t, dict) or t.get("headers") or t.get("rows")
-        ]
+        filled = [t for t in tables if not isinstance(t, dict) or t.get("headers") or t.get("rows")]
         if filled:
             sheet["tables"] = tables = filled
         for table in tables:
@@ -3596,9 +3507,7 @@ def _llm_limits() -> tuple:
     return timeout, num_predict
 
 
-_SOURCES_CUT = (
-    "The sources were too long to use in full, so some records may be missing."
-)
+_SOURCES_CUT = "The sources were too long to use in full, so some records may be missing."
 
 
 class _SourcesTooLong(RuntimeError):
@@ -3690,9 +3599,7 @@ def _add_sources(messages: List[dict], evidence, input_limit: int):
         raise _SourcesTooLong(str(e)) from e
     # Quotes inside a source are escaped, so its text cannot match these.
     sources = fitted[-2]["content"]
-    whole = '"omitted_sources":0' in sources and (
-        '"excerpt_shortened":true' not in sources
-    )
+    whole = '"omitted_sources":0' in sources and ('"excerpt_shortened":true' not in sources)
     return fitted, whole
 
 
@@ -3780,9 +3687,7 @@ async def _generate_workbook_json(
     """
     user_content = f"Brief: {brief}"
     if requirements and requirements.strip():
-        user_content += (
-            f"\n\nAdditional requirements (MUST follow):\n{requirements.strip()}"
-        )
+        user_content += f"\n\nAdditional requirements (MUST follow):\n{requirements.strip()}"
     user_content += "\n\nRespond with the JSON workbook specification now."
 
     messages: List[dict] = [
@@ -3811,9 +3716,7 @@ async def _generate_workbook_json(
                 raw = await _call_llm(messages, model=model, evidence=evidence)
             except _SourcesTooLong:
                 messages = compact
-                raw = await _call_llm(
-                    messages, model=model, evidence=evidence, warnings=notes
-                )
+                raw = await _call_llm(messages, model=model, evidence=evidence, warnings=notes)
         except _EmptyReply:
             raw = ""
         except _ReplyCutOff as e:
@@ -3830,6 +3733,12 @@ async def _generate_workbook_json(
             # and freeze_header would otherwise surface as schema
             # errors even though the model's intent is perfectly clear.
             parsed = _post_process_spec(parsed)
+            emptied = []
+            if evidence and not validate_workbook_spec(parsed)[0]:
+                emptied = keep_extracted(
+                    parsed, "\n".join(str(item.get("text", "")) for item in evidence)
+                )
+                parsed = _post_process_spec(parsed)
             errors, warnings = validate_workbook_spec(parsed)
             # Asked again once; after that, extras do not cost the user the workbook.
             optional = [f".{field}[" for field in _EXTRAS]
@@ -3853,6 +3762,15 @@ async def _generate_workbook_json(
                 elif wrong:
                     listed = ", ".join(f"{day} ({header})" for header, day in wrong[:5])
                     notes.append(f"Check these dates, the documents do not state them: {listed}.")
+                if not errors and (missing := missing_documents(parsed, sources)):
+                    if attempt == 1:
+                        errors = [
+                            f"{name} is missing: give every document its own row, unless the "
+                            "user asked for only some of them"
+                            for name in missing
+                        ]
+                    else:
+                        notes.append(f"Not in the workbook: {', '.join(missing[:10])}.")
             if warnings:
                 _log("validation warnings: %s", "; ".join(warnings[:8]))
             if not errors:
@@ -3872,6 +3790,10 @@ async def _generate_workbook_json(
                 if partial is not None and _row_count(normalized) < _row_count(partial):
                     break  # made shorter by leaving rows out
                 notes.extend(dropped)
+                if emptied:
+                    notes.append(
+                        f"Left empty, the documents do not state it: {', '.join(emptied[:5])}."
+                    )
                 if lost_extras:
                     notes.append(f"Some {' and '.join(lost_extras)} could not be applied.")
                 _log(
@@ -3967,14 +3889,12 @@ def _keyword_regex(keyword: str) -> re.Pattern:
 
 # English keywords from each pattern, then the translated ones
 _ROUTING_KEYWORDS = {
-    name: (*kws, *TRANSLATED_KEYWORDS.get(name, ()))
-    for name, kws in PATTERN_KEYWORDS.items()
+    name: (*kws, *TRANSLATED_KEYWORDS.get(name, ())) for name, kws in PATTERN_KEYWORDS.items()
 }
 
 # name → one compiled regex per routing keyword
 _PATTERN_KEYWORD_RES: Dict[str, List[re.Pattern]] = {
-    name: [_keyword_regex(kw) for kw in kws]
-    for name, kws in sorted(_ROUTING_KEYWORDS.items())
+    name: [_keyword_regex(kw) for kw in kws] for name, kws in sorted(_ROUTING_KEYWORDS.items())
 }
 
 # Union of EVERY pattern's routing keywords — the cheap pre-gate.
@@ -4111,9 +4031,8 @@ async def _populate_pattern_params(
     user_content = f"Today's date: {_date.today().isoformat()}\n\nRequest: {brief}"
     if requirements and requirements.strip():
         user_content += f"\n\nAdditional requirements: {requirements.strip()}"
-    user_content += (
-        "\n\nExtracted parameters (verbatim from the request):\n"
-        + json.dumps(params, ensure_ascii=False, default=str)
+    user_content += "\n\nExtracted parameters (verbatim from the request):\n" + json.dumps(
+        params, ensure_ascii=False, default=str
     )
     user_content += "\n\nRespond with the JSON object now."
 
@@ -4241,6 +4160,8 @@ async def _try_pattern_spec(
         return None
 
     shortlist = _shortlist_patterns(brief)
+    if read_together(evidence):
+        shortlist = [name for name in shortlist if name != "invoice"]
     if not shortlist:
         # Passed the gate only via a bare digit and no pattern's
         # routing vocabulary is present — not a templated document.
@@ -4456,8 +4377,7 @@ class _SheetWriter:
                     color=block["font_color"] or INK,
                 ),
                 align=Alignment(wrap_text=block["wrap"], vertical="center"),
-                number_format=block.get("number_format")
-                or _default_date_format(block["text"]),
+                number_format=block.get("number_format") or _default_date_format(block["text"]),
             )
             if isinstance(block["text"], str) and not block["text"].startswith("="):
                 self.long_texts.append(self.ws.cell(row=row, column=col))
@@ -4529,8 +4449,7 @@ class _SheetWriter:
         fd = table.get("fill_down")
         last_row = first_data_row + n_explicit - 1 + ((fd or {}).get("rows") or 0)
         rows = [
-            [self._expand_row_formula(v, first_data_row, last_row) for v in row]
-            for row in rows
+            [self._expand_row_formula(v, first_data_row, last_row) for v in row] for row in rows
         ]
         table = {**table, "rows": rows}
         if fd and fd.get("rows"):
@@ -4550,9 +4469,7 @@ class _SheetWriter:
         for ri, data_row in enumerate(rows):
             r = first_data_row + ri
             if data_row is None:  # fill_down row
-                data_row = self._fill_down_row(
-                    table, r, origin_row, exclude_cols, seq_diffs
-                )
+                data_row = self._fill_down_row(table, r, origin_row, exclude_cols, seq_diffs)
             is_zebra = zebra and (ri % 2 == 1)
             for ci, value in enumerate(data_row):
                 col = start_col + ci
@@ -4569,35 +4486,27 @@ class _SheetWriter:
                     font=data_font,
                     fill=zebra_fill if is_zebra else None,
                     border=_ALL_THIN if borders_on else None,
-                    align=Alignment(
-                        vertical="center", horizontal=alignments.get(col_letter)
-                    ),
+                    align=Alignment(vertical="center", horizontal=alignments.get(col_letter)),
                     number_format=nf,
                 )
         last_data_row = first_data_row + len(rows) - 1 if rows else first_data_row - 1
         table_end_row = last_data_row
 
-        self.table_spans.append(
-            (start_col, start_col + ncols - 1, first_data_row, last_data_row)
-        )
+        self.table_spans.append((start_col, start_col + ncols - 1, first_data_row, last_data_row))
 
         # Total row
         total_row = table.get("total_row")
         if total_row:
             r = last_data_row + 1
             t_font = Font(bold=True, color=INK)
-            t_fill = PatternFill(
-                fill_type="solid", start_color=CALLOUT_BG, end_color=CALLOUT_BG
-            )
+            t_fill = PatternFill(fill_type="solid", start_color=CALLOUT_BG, end_color=CALLOUT_BG)
             t_border = Border(left=_THIN, right=_THIN, top=_TOP_GOLD, bottom=_THIN)
             for ci, value in enumerate(total_row):
                 col = start_col + ci
                 col_letter = get_column_letter(col)
                 nf = numfmts.get(col_letter)
                 if isinstance(value, str):
-                    value = self._expand_row_placeholders(
-                        value, first_data_row, last_data_row
-                    )
+                    value = self._expand_row_placeholders(value, first_data_row, last_data_row)
                 nf = nf or _default_date_format(value)
                 self._put_styled(
                     r,
@@ -4709,9 +4618,7 @@ class _SheetWriter:
     def _expand_row_placeholders(value: str, first_row: int, last_row: int) -> str:
         if "{" not in value:
             return value
-        return value.replace("{first_row}", str(first_row)).replace(
-            "{last_row}", str(last_row)
-        )
+        return value.replace("{first_row}", str(first_row)).replace("{last_row}", str(last_row))
 
     def write_formulas(self) -> None:
         for cell_ref, formula in self.spec.get("formulas", []):
@@ -4767,9 +4674,7 @@ class _SheetWriter:
         range's own sheet. A range that also takes in the header or the total
         row is corrected.
         """
-        sheet, r1, r2, c1, c2 = parse_range(
-            _expand_placeholder(range_str, 1), self.sheet_name
-        )
+        sheet, r1, r2, c1, c2 = parse_range(_expand_placeholder(range_str, 1), self.sheet_name)
         writer = self.book.get(sheet.lower(), self)
         spans = [span for span in writer.table_spans if span[0] <= c1 <= span[1]]
         if "{" in range_str:
@@ -4791,13 +4696,9 @@ class _SheetWriter:
 
         categories_ref = None
         if chart_spec.get("categories_range"):
-            sheet, r1, r2, c1, c2 = self._parse_spec_range(
-                chart_spec["categories_range"]
-            )
+            sheet, r1, r2, c1, c2 = self._parse_spec_range(chart_spec["categories_range"])
             ws = self._resolve_ws(sheet)
-            categories_ref = Reference(
-                ws, min_col=c1, min_row=r1, max_col=c2, max_row=r2
-            )
+            categories_ref = Reference(ws, min_col=c1, min_row=r1, max_col=c2, max_row=r2)
 
         if ctype == "pie":
             chart = PieChart()
@@ -4918,9 +4819,7 @@ class _SheetWriter:
         pts = []
         for i in range(min(count, 20)):
             pt = DataPoint(idx=i)
-            pt.graphicalProperties.solidFill = CHART_SERIES_COLORS[
-                i % len(CHART_SERIES_COLORS)
-            ]
+            pt.graphicalProperties.solidFill = CHART_SERIES_COLORS[i % len(CHART_SERIES_COLORS)]
             pts.append(pt)
         series.data_points = pts
 
@@ -5159,9 +5058,7 @@ class _SheetWriter:
             size = cell.font.size or 11
             # Column widths count characters of 11 points.
             per_line = max(1.0, width * 11 / size * (0.9 if cell.font.bold else 1.0))
-            lines = sum(
-                max(1, math.ceil(len(line) / per_line)) for line in cell.value.split("\n")
-            )
+            lines = sum(max(1, math.ceil(len(line) / per_line)) for line in cell.value.split("\n"))
             if lines == 1:
                 continue
             if last > cell.column:
@@ -5407,13 +5304,10 @@ async def generate_spreadsheet(
     if user_request and user_request.strip() not in brief:
         # The brief is a small model's rewrite and may have lost some numbers.
         request += (
-            "\n\nOriginal user request (takes priority over the brief): "
-            + user_request.strip()
+            "\n\nOriginal user request (takes priority over the brief): " + user_request.strip()
         )
     # Lists of sections hold no data. Saved drafts may be what the user wants.
-    evidence = [
-        item for item in evidence or [] if item.get("evidence_kind") != "outline_only"
-    ]
+    evidence = [item for item in evidence or [] if item.get("evidence_kind") != "outline_only"]
     warnings: List[str] = []
     pattern_result = await _try_pattern_spec(
         request,

@@ -9,7 +9,14 @@ from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
 from app.agent.tools.query_tables import _markdown
 from app.services.documents.data_tables import fold
 from app.services.documents.document_tables import Source, pages_of, readable_sources
-from app.services.documents.fields import INSTRUCTIONS, MAX_FIELDS, Found, read_fields
+from app.services.documents.fields import (
+    EMPTY_CELLS,
+    INSTRUCTIONS,
+    MAX_FIELDS,
+    Found,
+    read_fields,
+    with_currency,
+)
 from app.services.inference import model_prefs, providers
 
 MAX_DOCUMENTS = 10
@@ -45,7 +52,7 @@ def _report(names: List[str], results: List[tuple]) -> str:
         for name in names:
             values = found.values[name]
             # The pages stand below: in the cells they ended up in Excel files.
-            row.append("; ".join(value.text for value in values))
+            row.append("; ".join(with_currency(value) for value in values))
             checks += [
                 f'- {source.filename}, {name}, page {value.page}: "{value.near}"'
                 for value in values
@@ -55,9 +62,7 @@ def _report(names: List[str], results: List[tuple]) -> str:
     parts = []
     if rows:
         parts.append(_markdown(["Document", *names], rows))
-        parts.append(
-            "An empty cell means that the value was not found. Never fill it with a guess."
-        )
+        parts.append(EMPTY_CELLS)
     if checks:
         parts.append("Where each value stands, to check that it is the right one:")
         parts.append("\n".join(checks[: MAX_DOCUMENTS * MAX_FIELDS]))

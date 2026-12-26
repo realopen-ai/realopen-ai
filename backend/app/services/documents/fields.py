@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tuple
 
+from app.services.artifacts.excel_columns import CURRENCY_RE
 from app.services.documents.data_tables import fold
 
 Page = Tuple[int, str]
@@ -20,6 +21,7 @@ MAX_PARTS = 12  # for one document
 MAX_FIELDS = 15
 _MAX_VALUES = 5
 _MAX_VALUE = 300
+EMPTY_CELLS = "An empty cell means that the value was not found. Never fill it with a guess."
 _NOTHING = {"", "-", "—", "n/a", "na", "none", "null", "unknown", "not found", "non trouvé"}
 
 # Asked for a due date alone, a small model gives the only date there is. Asked for the
@@ -159,6 +161,20 @@ def _locate(text: str, part: List[Page]) -> Optional[Value]:
             near = " ".join(" ".join(page.split("\n")[first : last + 1]).split())
             return Value(text, number, near[:200])
     return None
+
+
+def with_currency(value: Value) -> str:
+    """An amount with the currency that stands next to it: "258.60" of "GBP 258.60"."""
+    if not re.fullmatch(r"[\d\s.,'’]*\d", value.text):
+        return value.text
+    around = re.search(
+        rf"(?P<before>{CURRENCY_RE.pattern})?[ \u00a0\u202f]?(?<![\d.,]){re.escape(value.text)}"
+        rf"(?![\d.,]\d)[ \u00a0\u202f]?(?P<after>{CURRENCY_RE.pattern})?",
+        value.near,
+        re.IGNORECASE,
+    )
+    unit = around and (around["after"] or around["before"])
+    return f"{value.text} {unit}" if unit else value.text
 
 
 async def read_fields(
