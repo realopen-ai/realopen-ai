@@ -69,6 +69,7 @@ from app.services.documents.file_check import (
     OLD_OFFICE,
     OPEN_DOCUMENT,
     READ_AS,
+    NO_TEXT,
     UnreadableFile,
     check_file,
 )
@@ -1079,6 +1080,15 @@ async def flag_unsearchable_documents() -> None:
         await db.commit()
 
 
+def _has_text(pages: List[ExtractedPage]) -> bool:
+    """False for blank pages, and for a workbook with nothing but sheet names."""
+    return any(
+        line.strip() and not line.startswith("# Sheet: ")
+        for page in pages
+        for line in page.text.splitlines()
+    )
+
+
 async def digest_document(
     db: AsyncSession,
     *,
@@ -1339,16 +1349,8 @@ async def digest_document(
             len(extraction.pages),
             len(extraction.images),
         )
-        if not extraction.pages or all(not p.text.strip() for p in extraction.pages):
-            # No text at all — create a single placeholder chunk so the doc
-            # is at least retrievable by filename.
-            _log("digest: no text extracted from %s, using placeholder", filename)
-            extraction.pages = [
-                ExtractedPage(
-                    page_number=1,
-                    text=f"[Document: {filename} — no extractable text]",
-                )
-            ]
+        if not extraction.images and not _has_text(extraction.pages):
+            raise UnreadableFile(NO_TEXT)
 
         progress(
             DigestProgress(

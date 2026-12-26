@@ -508,6 +508,7 @@
   "errors.fileTooLarge": "Choisissez un fichier de moins de 100 Mo.",
   "errors.sandboxFileTooLarge": "Choisissez un fichier de moins de 25 Mo.",
   "errors.fileEmpty": "Ce fichier est vide.",
+  "errors.fileNoText": "Aucun texte n’a été trouvé dans ce fichier, il n’y a donc rien à rechercher. Vérifiez que ses pages ne sont pas vides.",
   "errors.fileLocked": "Ce fichier est protégé par un mot de passe. Retirez le mot de passe, puis ajoutez-le à nouveau.",
   "errors.fileOldFormat": "C’est un ancien format Office. Enregistrez le fichier en docx, xlsx ou pptx, ou installez LibreOffice dans les paramètres, puis ajoutez-le à nouveau.",
   "errors.fileNeedsLibreOffice": "Ce type de fichier nécessite LibreOffice. Installez-le dans les paramètres, ou enregistrez le fichier en docx, xlsx ou pptx, puis ajoutez-le à nouveau.",
