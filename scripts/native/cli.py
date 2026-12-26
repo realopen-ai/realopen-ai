@@ -55,7 +55,12 @@ def launch(cfg, dev=False, install=True, migrate=False):
             )
         processes = Processes(cfg.data)
         stop = threading.Event()
-        for signum in (signal.SIGINT, signal.SIGTERM):
+        stopping = [signal.SIGINT, signal.SIGTERM]
+        # Closing the terminal window; nohup asks to ignore it.
+        hangup = getattr(signal, "SIGHUP", None)
+        if hangup and signal.getsignal(hangup) != signal.SIG_IGN:
+            stopping.append(hangup)
+        for signum in stopping:
             signal.signal(signum, lambda *_: stop.set())
         session = uuid.uuid4().hex
         try:
