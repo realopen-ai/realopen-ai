@@ -18,7 +18,7 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-_CHECK_SECONDS = 30
+_CHECK_SECONDS = 60
 _engines: "weakref.WeakSet[Any]" = weakref.WeakSet()
 _last_use = 0.0
 
