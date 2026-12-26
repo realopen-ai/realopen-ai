@@ -1,3 +1,4 @@
+import { copyText } from "@/lib/insecurePage";
 import { isValidElement, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import { MarkdownImage } from "@/components/chat/MarkdownImage";
@@ -23,13 +24,9 @@ export function MarkdownPre({ children }: { children?: ReactNode }) {
   const code = String(children.props.children ?? "").replace(/\n$/, "");
   const language = children.props.className?.match(/language-([^\s]+)/)?.[1];
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1200);
-    } catch {
-      // Clipboard access can be unavailable outside a secure browser context.
-    }
+    if (!(await copyText(code))) return;
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1200);
   };
   return (
     <div

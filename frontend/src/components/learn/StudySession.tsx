@@ -1,3 +1,4 @@
+import { newId } from "@/lib/insecurePage";
 import { errorText } from "@/lib/errorText";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Pencil, Shuffle, Loader2 } from "lucide-react";
@@ -94,7 +95,7 @@ export function StudySession({
         reviewKey.current?.card !== card.id ||
         reviewKey.current.rating !== rating
       )
-        reviewKey.current = { card: card.id, rating, id: crypto.randomUUID() };
+        reviewKey.current = { card: card.id, rating, id: newId() };
       try {
         const result = await flashcardsApi.review(
           cardDeckId,
