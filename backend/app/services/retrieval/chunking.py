@@ -9,6 +9,7 @@ the middle of a section begins with the headings above it, for the same reason.
 from bisect import bisect_left, bisect_right
 import csv
 import re
+from collections import Counter
 from typing import Iterator, List, NamedTuple, Optional, Tuple
 
 _SENTENCE_END = re.compile(r"(?<=[.!?؟。])\s+|\n\s*\n\s*")
@@ -19,6 +20,10 @@ MAX_HEADER = 1000
 _HEADING = re.compile(r"(#{1,6})[ \t]+(\S.*)")
 _FENCE = re.compile(r"\s*(?:```|~~~)")
 MAX_HEADINGS = 200
+# A longer rest is not the end of one sentence.
+MAX_REST = 400
+_FEWEST_WORDS = 5
+_ENDING = 60
 
 
 class Table(NamedTuple):
@@ -32,6 +37,56 @@ class Passage(NamedTuple):
     text: str
     line_start: int
     line_end: int
+
+
+class Cut(NamedTuple):
+    """A sentence that goes on at the top of the next page."""
+
+    ending: str  # the last words of the page, above what is repeated on each page
+    rest: str
+
+
+def _key(line: str) -> str:
+    """The line without its numbers: "Page 2 of 9" is the same line on every page."""
+    return re.sub(r"[\W\d_]+", "", line).lower()
+
+
+def cut_sentences(pages: List[str]) -> List[Optional[Cut]]:
+    """For each page, the sentence that the end of the page cuts in two."""
+    keys = [{_key(line) for line in page.splitlines()} for page in pages]
+    count = Counter(key for page in keys for key in page)
+    repeated = {key for key, times in count.items() if times >= max(2, 0.5 * len(pages))}
+    texts = [
+        [line.strip() for line in page.splitlines() if _key(line) and _key(line) not in repeated]
+        for page in pages
+    ]
+    cuts: List[Optional[Cut]] = []
+    for lines, following in zip(texts, texts[1:]):
+        cuts.append(None)
+        if not lines or not following or lines[-1].startswith("|"):
+            continue
+        line = lines[-1]
+        # A small letter goes on with a sentence. Few words are a title or a label.
+        if (
+            line[-1] in ".!?:;…"
+            or len(line.split()) < _FEWEST_WORDS
+            or not following[0][0].islower()
+        ):
+            continue
+        rest = ""
+        for part in following:
+            if part.startswith("|"):
+                break
+            rest = f"{rest} {part}".strip()
+            if end := re.search(r"[.!?](?=\s|$)", rest):
+                if end.end() <= MAX_REST:
+                    cuts[-1] = Cut(line[-_ENDING:], rest[: end.end()])
+                break
+            if len(rest) > MAX_REST:
+                break
+    if pages:
+        cuts.append(None)
+    return cuts
 
 
 def _fields(line: str, delimiter: str) -> int:

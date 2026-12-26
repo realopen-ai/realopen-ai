@@ -83,7 +83,7 @@ from app.services.documents.pdf_images import pdf_pictures
 from app.services.documents.pdf_text import pdf_pages
 from app.services.chat.session_search import excerpt
 from app.services.memory.store import _CONTENT_STOPWORDS
-from app.services.retrieval.chunking import split_page
+from app.services.retrieval.chunking import cut_sentences, split_page
 from app.services.retrieval.embeddings import get_embedding, get_embeddings
 from app.services.retrieval.contents import is_contents
 from app.services.retrieval.words import RANKED, stems
@@ -730,8 +730,17 @@ def chunk_pages(
     overlap_chars = int(chunk_size * overlap_ratio)
 
     chunks: List[Chunk] = []
-    for page in pages:
-        for passage in split_page(page.text, chunk_size, overlap_chars):
+    for page, cut in zip(pages, cut_sentences([page.text for page in pages])):
+        passages = split_page(page.text, chunk_size, overlap_chars)
+        if cut:
+            # The whole sentence stands where it begins.
+            for index in range(len(passages) - 1, -1, -1):
+                before, found, after = passages[index].text.rpartition(cut.ending)
+                if found:
+                    whole = f"{before}{found} {cut.rest}{after}"
+                    passages[index] = passages[index]._replace(text=whole)
+                    break
+        for passage in passages:
             chunks.append(
                 Chunk(
                     text=passage.text,
