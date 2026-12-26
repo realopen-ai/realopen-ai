@@ -3247,17 +3247,28 @@ def _name_operators(sheet: dict) -> None:
                 rule["operator"] = name
 
 
-def _drop_bad_conditional_formats(spec: dict) -> bool:
-    """Leave out the conditional formats that cannot be used; True when there were any."""
-    dropped = False
+# Parts that a workbook can do without.
+_EXTRAS = {"conditional_formats": "conditional formatting", "data_validation": "dropdown lists"}
+
+
+def _drop_bad_extras(spec: dict) -> List[str]:
+    """Leave out the colour rules and dropdown lists that cannot be used; names them."""
+    dropped = []
     for sheet in spec["sheets"]:
-        entries = sheet.get("conditional_formats")
-        if not isinstance(entries, list):
-            continue
-        kept = [e for e in entries if not _validate_conditional_format("", e, sheet["name"])]
-        dropped = dropped or len(kept) < len(entries)
-        sheet["conditional_formats"] = kept
-    return dropped
+        checks = {
+            "conditional_formats": lambda e, name=sheet["name"]: _validate_conditional_format(
+                "", e, name
+            ),
+            "data_validation": lambda e: _validate_data_validation("", e),
+        }
+        for field, check in checks.items():
+            entries = sheet.get(field)
+            if not isinstance(entries, list):
+                continue
+            sheet[field] = [entry for entry in entries if not check(entry)]
+            if len(sheet[field]) < len(entries):
+                dropped.append(_EXTRAS[field])
+    return list(dict.fromkeys(dropped))
 
 
 def _expand_freeze_header(sheet: dict) -> None:
@@ -3628,7 +3639,7 @@ async def _generate_workbook_json(
     last_raw = ""
     partial: Optional[dict] = None
     for attempt in (1, 2, 3):
-        lost_formats = False
+        lost_extras: List[str] = []
         _log("LLM call %d: brief=%r", attempt, brief[:60])
         cut = False
         try:
@@ -3656,11 +3667,11 @@ async def _generate_workbook_json(
             # errors even though the model's intent is perfectly clear.
             parsed = _post_process_spec(parsed)
             errors, warnings = validate_workbook_spec(parsed)
-            # Asked again once; after that, colours do not cost the user the workbook.
-            if attempt > 1 and errors and all(".conditional_formats[" in e for e in errors):
-                if _drop_bad_conditional_formats(parsed):
-                    errors, warnings = validate_workbook_spec(parsed)
-                    lost_formats = True
+            # Asked again once; after that, extras do not cost the user the workbook.
+            optional = [f".{field}[" for field in _EXTRAS]
+            if attempt > 1 and errors and all(any(o in e for o in optional) for e in errors):
+                lost_extras = _drop_bad_extras(parsed)
+                errors, warnings = validate_workbook_spec(parsed)
             if not errors and (problems := _formulas_on_text(parsed)):
                 if attempt < 3:
                     errors = problems
@@ -3685,8 +3696,8 @@ async def _generate_workbook_json(
                 if partial is not None and _row_count(normalized) < _row_count(partial):
                     break  # made shorter by leaving rows out
                 notes.extend(dropped)
-                if lost_formats:
-                    notes.append("Some conditional formatting could not be applied.")
+                if lost_extras:
+                    notes.append(f"Some {' and '.join(lost_extras)} could not be applied.")
                 _log(
                     "spec OK: %d sheets, %d cells",
                     len(normalized["sheets"]),

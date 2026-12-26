@@ -324,3 +324,20 @@ async def test_the_model_corrects_formulas_on_names(monkeypatch):
     spec = await excel_gen._generate_workbook_json("invoices", None)
     assert spec["sheets"][0]["tables"][0]["rows"] == [["INV-1", 258.6]]
     assert "calculates with the text column 'Number'" in asked[1]
+
+
+@pytest.mark.asyncio
+async def test_a_wrong_dropdown_list_does_not_cost_the_workbook(monkeypatch):
+    lists = '{"range":"A2:A3","values":["5 220,00 DH","1"]},{"range":"B2:B3","values":["5","6"]}'
+    text = _reply('"rows":[["A-1",5]]', '{"range":"A2:A3","rules":[]}')
+    text = text[: -len("}]}")] + f',"data_validation":[{lists}]' + "}]}"
+
+    async def reply(messages, **_):
+        return text
+
+    monkeypatch.setattr(excel_gen, "_call_llm", reply)
+    notes = []
+    sheet = (await excel_gen._generate_workbook_json("invoices", None, notes=notes))["sheets"][0]
+    assert sheet["tables"][0]["rows"] == [["A-1", 5]]
+    assert [entry["range"] for entry in sheet["data_validation"]] == ["B2:B3"]
+    assert notes == ["Some conditional formatting and dropdown lists could not be applied."]
