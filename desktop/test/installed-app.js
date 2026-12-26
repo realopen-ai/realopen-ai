@@ -40,8 +40,52 @@ function installOnMac() {
   };
 }
 
-const memory = (folder) =>
-  leftovers(folder).reduce((sum, line) => {
+/** The one file for every Linux: nothing is installed. */
+function takeAppImage() {
+  const program = path.join(root, "RealOpen-AI.AppImage");
+  fs.copyFileSync(installer, program);
+  fs.chmodSync(program, 0o755);
+  run(program, ["--appimage-extract"], { cwd: root, stdio: "ignore" });
+  const runtime = path.join(root, "squashfs-root/resources/runtime");
+  return {
+    program,
+    runtime,
+    python: path.join(runtime, "env/bin/python3"),
+    folders: [root, "/.mount_"],
+    unchanged() {},
+  };
+}
+
+function installOnUbuntu() {
+  run("sudo", ["apt-get", "install", "-y", "-q", installer]);
+  const app = "/opt/RealOpen-AI";
+  return {
+    program: "/usr/bin/realopen-ai",
+    runtime: path.join(app, "resources/runtime"),
+    python: path.join(app, "resources/runtime/env/bin/python3"),
+    folders: [root, app],
+    unchanged: () => run("dpkg", ["--verify", "realopen-ai-desktop"]),
+    remove() {
+      run("sudo", ["apt-get", "remove", "-y", "-q", "realopen-ai-desktop"]);
+      assert(!fs.existsSync(path.join(app, "resources")), "Not removed");
+    },
+  };
+}
+
+const install = { ".dmg": installOnMac, ".deb": installOnUbuntu }[
+  path.extname(installer)
+];
+const {
+  program,
+  runtime,
+  python,
+  unchanged,
+  remove = () => {},
+  folders = [root],
+} = (install ?? takeAppImage)();
+
+const memory = () =>
+  leftovers(...folders).reduce((sum, line) => {
     try {
       const size = execFileSync("ps", ["-o", "rss=", "-p", parseInt(line, 10)]);
       return sum + Number(size) / 1024;
@@ -71,10 +115,10 @@ const click = (index) =>
   `(document.querySelectorAll("#buttons button")[${index}]?.click(), true)`;
 const page = `location.protocol === "http:" && document.querySelector("#root")?.innerText.length > 20`;
 
-async function use({ program, home, settings, first }) {
+async function use({ home, settings, first }) {
   const start = Date.now();
   const env = { REALOPEN_HOME: home, REALOPEN_DESKTOP_DATA: settings };
-  await openAndQuit({ program, env, folder: root }, async ({ seen }) => {
+  await openAndQuit({ program, env, folders }, async ({ seen }) => {
     if (first) {
       await seen(
         "the welcome",
@@ -103,12 +147,11 @@ async function use({ program, home, settings, first }) {
       if (address === "/api/projects") assert(answer.includes(PROJECT), answer);
       else console.log(answer);
     }
-    console.log(`Memory in use: ${Math.round(memory(root))} MB`);
+    console.log(`Memory in use: ${Math.round(memory())} MB`);
   });
 }
 
 async function main() {
-  const { program, runtime, python, unchanged } = installOnMac();
   unchanged();
   run(python, [path.join(__dirname, "inside.py"), runtime], {
     env: { ...process.env, REALOPEN_HOME: path.join(root, "inside") },
@@ -122,13 +165,15 @@ async function main() {
       env: { ...process.env, REALOPEN_HOME: where },
     });
   try {
-    await use({ program, home, settings, first: true });
-    await use({ program, home, settings });
+    await use({ home, settings, first: true });
+    await use({ home, settings });
     const saved = path.join(root, "saved");
     tool(home, "create", saved);
     tool(other, "bring", path.join(saved, fs.readdirSync(saved)[0]));
-    await use({ program, home: other, settings });
+    await use({ home: other, settings });
     unchanged();
+    remove();
+    assert(fs.existsSync(path.join(home, "data/postgres")), "Data is gone");
     console.log("The app is unchanged, and its data is in its own folder");
   } catch (error) {
     const log = path.join(home, "data/logs/native");
@@ -138,7 +183,7 @@ async function main() {
       );
     throw error;
   } finally {
-    endLeftovers(root);
+    endLeftovers(...folders);
   }
 }
 

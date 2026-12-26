@@ -10,6 +10,7 @@ const { test } = require("node:test");
 const {
   Runtime,
   backup,
+  homeFolder,
   installed,
   reasonOf,
   searchPath,
@@ -196,6 +197,15 @@ test("reads the starter's output", () => {
   assert.equal(reasonOf([]), "");
   assert.equal(searchPath("/mine:/usr/bin").split(":")[0], "/mine");
   assert.ok(searchPath().includes("/opt/homebrew/bin"));
+});
+
+test("each system has its own place for the data", () => {
+  const home = (system, env = {}) => homeFolder(system, env, "/me");
+  assert.equal(home("darwin"), "/me/Library/Application Support/RealOpen-AI");
+  assert.equal(home("linux"), "/me/.local/share/realopen-ai");
+  assert.equal(home("linux", { XDG_DATA_HOME: "/d" }), "/d/realopen-ai");
+  assert.equal(home("win32", { LOCALAPPDATA: "/l" }), "/l/RealOpen-AI");
+  assert.equal(home("linux", { REALOPEN_HOME: "/x" }), "/x");
 });
 
 test("the installed app brings its programs and keeps its data elsewhere", () => {

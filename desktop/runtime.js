@@ -304,9 +304,26 @@ function installed(folder, home, windows = process.platform === "win32") {
   };
 }
 
+/** The installed app's own folder; the same as app_home() in scripts/native. */
+function homeFolder(system, env, user) {
+  if (env.REALOPEN_HOME) return env.REALOPEN_HOME;
+  if (system === "darwin")
+    return path.join(user, "Library/Application Support/RealOpen-AI");
+  if (system === "win32")
+    return path.join(
+      env.LOCALAPPDATA || path.join(user, "AppData/Local"),
+      "RealOpen-AI",
+    );
+  return path.join(
+    env.XDG_DATA_HOME || path.join(user, ".local/share"),
+    "realopen-ai",
+  );
+}
+
 module.exports = {
   Runtime,
   backup,
+  homeFolder,
   installed,
   lines,
   reasonOf,

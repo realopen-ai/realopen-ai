@@ -80,7 +80,7 @@ const openIt = () =>
     {
       program: path.join(bundle, "Contents/MacOS/RealOpen-AI"),
       env: { REALOPEN_DESKTOP_DATA: at("settings") },
-      folder: root,
+      folders: [root],
     },
     async ({ seen }) => {
       await seen(

@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "description": "RealOpen-AI in its own window, without Docker",
+  "homepage": "https://github.com/realopen-ai/realopen-ai",
+  "license": "MIT",
   "productName": "RealOpen-AI",
   "main": "main.js",
   "scripts": {

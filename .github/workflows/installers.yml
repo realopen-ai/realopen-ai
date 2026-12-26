@@ -29,6 +29,7 @@ jobs:
       matrix:
         include:
           - { name: Mac, os: macos-latest }
+          - { name: Linux, os: ubuntu-latest }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -62,7 +63,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-${{ matrix.name }}
-          path: desktop/dist/RealOpen-AI-*
+          path: |
+            desktop/dist/RealOpen-AI-*.dmg
+            desktop/dist/RealOpen-AI-*.AppImage
+            desktop/dist/RealOpen-AI-*.deb
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
@@ -74,7 +78,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Mac, os: macos-latest }
+          - { name: Mac, os: macos-latest, from: Mac, type: dmg }
+          - { name: any Linux, os: ubuntu-latest, from: Linux, type: AppImage }
+          - { name: Ubuntu 24.04, os: ubuntu-24.04, from: Linux, type: deb }
+          - { name: Ubuntu 22.04, os: ubuntu-22.04, from: Linux, type: deb }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -87,10 +94,16 @@ jobs:
       - name: Take the installer
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: installer-${{ matrix.name }}
+          name: installer-${{ matrix.from }}
           path: installer
       - name: Hide the developer tools a normal Mac does not have
         if: runner.os == 'macOS'
         run: sudo mv /opt/homebrew /opt/homebrew-hidden
+      - name: Use the rules of a normal Ubuntu, and a screen that nobody sees
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1 || true
+          sudo apt-get install -y -q xvfb
+          echo "SCREEN=xvfb-run -a" >> "$GITHUB_ENV"
       - name: Install, open, use and quit
-        run: node desktop/test/installed-app.js "$(ls installer/RealOpen-AI-*)"
+        run: $SCREEN node desktop/test/installed-app.js installer/RealOpen-AI-*.${{ matrix.type }}
