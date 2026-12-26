@@ -76,3 +76,5 @@ state/
 
 # Benchmark reports and traces
 backend/benchmarks/results/
+desktop/bundle/
+desktop/project.json

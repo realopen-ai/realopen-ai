@@ -3,6 +3,7 @@
 
     python3 scripts/backup.py create [FOLDER]
     python3 scripts/backup.py restore FILE [--yes]
+    python3 scripts/backup.py bring FOLDER_OR_FILE   (used by the installed app)
 
 A backup holds the database (chats, projects, memories, study material, settings),
 documents, files the app created, voices, skills and coding projects. It leaves
@@ -22,10 +23,12 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 from urllib.parse import urlsplit
 import zlib
@@ -33,12 +36,14 @@ import zlib
 sys.dont_write_bytecode = True  # also runs in a container, with this folder read-only
 
 from native.bootstrap import ensure_python  # noqa: E402
-from native.config import ROOT, Config  # noqa: E402
+from native.config import ROOT, Config, app_home, dotenv, is_bundle  # noqa: E402
 from native.migration import containers, docker, extract_volume_archive  # noqa: E402
 from native.output import log  # noqa: E402
 from native.processes import Processes, RuntimeLock, port_open  # noqa: E402
 from native.services import Services  # noqa: E402
 
+# The installed app has its data in a folder of its own.
+HOME = app_home(os.environ).resolve() if is_bundle(ROOT) else ROOT
 FORMAT = 1
 # Named one by one, so that nothing new, such as a key, gets into a backup unnoticed.
 FOLDERS = (
@@ -467,8 +472,9 @@ def _stop_projects(root: Path) -> None:
         log("Docker does not answer, so running coding projects were not stopped.", "warning")
 
 
-def restore(app, archive: Path, root: Path, folder: Path) -> None:
-    manifest = read_manifest(archive, root)
+def restore(app, archive: Path, root: Path, folder: Path, code: Path | None = None) -> None:
+    """Into the data in *root*; *code* is where the program is, when elsewhere."""
+    manifest = read_manifest(archive, code or root)
     if shutil.disk_usage(root / "data").free < manifest["bytes"] * 1.2:
         raise RuntimeError(f"Not enough free space: {manifest['bytes'] * 1.2 / 1e9:.1f} GB needed.")
     if app.name == "native":
@@ -505,6 +511,29 @@ def restore(app, archive: Path, root: Path, folder: Path) -> None:
     log("Restored. API keys saved on this computer are unchanged.", "success")
     if not app.running:
         log("Start RealOpen-AI as usual.")
+
+
+def bring(app, source: Path, home: Path, code: Path) -> None:
+    """Copy the data of a project folder, or of a backup, into the installed app."""
+    if source.is_file():
+        restore(app, source, home, home / "backups", code)
+        return
+    project = next(
+        (path for path in (source, source.parent) if (path / "scripts/native").is_dir()), None
+    )
+    if project is None:
+        raise RuntimeError(f"{source} is not the folder of RealOpen-AI.")
+    app.stop()  # before a long copy
+    (home / "data").mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=home / "data", prefix="bring-") as folder:
+        archive = create(find_app(project, None), Path(folder))
+        restore(app, archive, home, home / "backups", code)
+    # The same computer, so the choices of the first setup still fit.
+    if (project / "data/.setup-complete").exists() and not (home / ".env").exists():
+        chosen = {**dotenv(project / ".env"), **dotenv(project / ".env.native")}
+        keep = [name for name in ("HARDWARE_PROFILE", "ENABLED_MODULES") if chosen.get(name)]
+        (home / ".env").write_text("".join(f"{name}={chosen[name]}\n" for name in keep))
+        shutil.copy2(project / "data/.setup-complete", home / "data/.setup-complete")
 
 
 def _restore_database(app, dump: Path, new: str) -> None:
@@ -565,12 +594,20 @@ def main() -> None:
         for kind in ("docker", "native"):
             version.add_argument(f"--{kind}", dest="kind", action="store_const", const=kind)
         if name == "create":
-            command.add_argument("folder", nargs="?", type=Path, default=ROOT / "backups")
+            command.add_argument("folder", nargs="?", type=Path, default=HOME / "backups")
         else:
             command.add_argument("file", type=Path)
             command.add_argument("--yes", action="store_true", help="do not ask")
+    if is_bundle(ROOT):
+        commands.add_parser("bring").add_argument("source", type=Path)
     args = parser.parse_args()
-    app = find_app(ROOT, args.kind)
+    if is_bundle(ROOT):
+        app = NativeApp(ROOT)
+    else:
+        app = find_app(ROOT, args.kind)
+    if args.command == "bring":
+        bring(app, args.source.expanduser().resolve(), HOME, ROOT)
+        return
     if args.command == "create":
         create(app, args.folder.expanduser().resolve())
         return
@@ -581,7 +618,7 @@ def main() -> None:
         if input("Type yes to go on: ").strip().lower() != "yes":
             log("Nothing was changed.")
             return
-    restore(app, archive, ROOT, ROOT / "backups")
+    restore(app, archive, HOME, HOME / "backups", ROOT)
 
 
 if __name__ == "__main__":
@@ -591,6 +628,8 @@ if __name__ == "__main__":
             _files(action, Path(data), Path(archive), sys.stdin.read())
         else:
             ensure_python()
+            # Stopped from outside: still put everything back and end the database.
+            signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
             main()
     except (
         RuntimeError,
