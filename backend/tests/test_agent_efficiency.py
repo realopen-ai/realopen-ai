@@ -2124,8 +2124,9 @@ async def test_a_search_for_an_excel_file_leads_to_the_extraction(
     for tool in (RagSearchTool(), ExtractFieldsTool(), ExcelGenTool()):
         registry.register(tool)
     monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
-    monkeypatch.setattr(config_store, "get_all_tool_configs", lambda: {})
-    monkeypatch.setattr(config_store, "get_tool_config", lambda _: None)
+    monkeypatch.setattr(
+        service, "_select_tools", lambda q: routing.select_tools(q, registry, defaults(registry))
+    )
     chat = TemporaryChat(uuid.uuid4())
     text = "Invoice A-1, total 40"
     chunks = [(uuid.uuid4(), Chunk(text, 0, 1))]
@@ -2136,4 +2137,7 @@ async def test_a_search_for_an_excel_file_leads_to_the_extraction(
         [[{"tool_calls": [search], "done": True}], [{"content": "Done.", "done": True}]],
     )
     await run([{"role": "user", "content": question}], temporary=True, temporary_chat=chat)
-    assert ("call extract_fields now" in json.dumps(captured[1]["messages"])) is hinted
+    result = next(m["content"] for m in captured[1]["messages"] if m["role"] == "tool")
+    assert text in result
+    # After the end of the untrusted block, where the model may follow it.
+    assert ("call extract_fields now" in result.split("END_UNTRUSTED")[1]) is hinted

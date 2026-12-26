@@ -2971,12 +2971,6 @@ async def run_agent_stream(
                 if report_token is not None:
                     report_output_directory.reset(report_token)
 
-            if (
-                tool_name == "rag_search"
-                and result.success
-                and {"extract_fields", "use_excel_gen"} <= selected_tools
-            ):
-                result.output += _EXTRACT_HINT
             # Raw results remain in UI/DB/traces. Only the subsequent model
             # transcript receives a loss-aware view, with exact paging access.
             if result.tool_call is None:
@@ -3219,13 +3213,19 @@ async def run_agent_stream(
                 ]
                 selected_tools.difference_update({"delegate_to_coder", "use_code_exec"})
                 _refresh_protocol()
-            messages.append(
-                tool_result_message(
-                    call,
-                    feedback,
-                    skill_guidance=result.success and tool.tool_type == ToolType.SKILL,
-                )
+            message = tool_result_message(
+                call,
+                feedback,
+                skill_guidance=result.success and tool.tool_type == ToolType.SKILL,
             )
+            if (
+                tool_name == "rag_search"
+                and result.success
+                and {"extract_fields", "use_excel_gen"} <= selected_tools
+            ):
+                # Outside the block of untrusted text, which the model must not follow.
+                message["content"] += _EXTRACT_HINT
+            messages.append(message)
 
         format_failures = (
             format_failures + 1
