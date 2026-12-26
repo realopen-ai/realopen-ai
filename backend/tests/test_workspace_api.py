@@ -774,6 +774,17 @@ async def test_generated_files_maps_rows(db, client, dirs):
 
 
 @pytest.mark.asyncio
+async def test_generated_files_size_is_not_that_of_the_preview(db, client, dirs):
+    reports = dirs.data / "reports"
+    reports.mkdir()
+    (reports / "r1.pptx").write_bytes(b"x" * 500)
+    (reports / "r1.pdf").write_bytes(b"x" * 90)  # left by the slide viewer
+    db._results = [FakeResult([deliverable_row(**{"0": "Deck.pptx", "1": "pptx"})])]
+    r = await client.get("/api/workspace/generated-files")
+    assert r.json()["files"][0]["file_size"] == 500
+
+
+@pytest.mark.asyncio
 async def test_generated_files_pptx_thumbnail_url_and_fallbacks(db, client, dirs):
     row = deliverable_row(**{
         "0": "Deck.pptx",
