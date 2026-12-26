@@ -186,6 +186,7 @@ def test_rows_that_do_not_fit_the_headers_are_reported():
         (["Total", "Total"], [{"Total": 1}]),
         (["Number", "Total"], ["A-1", 258.6, "A-2"]),
         (["Number", "Total"], ["A-1", ["A-2", 5]]),
+        (["Number", "Total"], [["A-1", 5], ["A-2", 6], "A-3"]),
     ):
         rows, errors = _rows(headers, given)
         assert rows == given
@@ -252,3 +253,26 @@ def test_a_list_of_invoices_is_not_made_into_one_invoice():
     with pytest.raises(ValueError, match="several invoices"):
         build({"invoice_number": ["A-1", "A-2"], "items": items})
     assert "A-1" in str(build({"invoice_number": ["A-1"], "items": items}))
+
+
+def test_cells_between_rows_and_two_rows_in_one():
+    rows, errors = _rows(["Number", "Total"], [["A-1", 5], "A-2", 6, "A-3", 7, ["A-4", 8]])
+    assert rows == [["A-1", 5], ["A-2", 6], ["A-3", 7], ["A-4", 8]] and not errors
+    rows, _ = _rows(["Number", "Total"], [["A-1", 5], ["A-2", 6, "A-3", 7]])
+    assert rows == [["A-1", 5], ["A-2", 6], ["A-3", 7]]
+    # Every row is longer than the headers: these cells may belong together.
+    wide = [["A-1", 5, "x", 1], ["A-2", 6, "y", 2]]
+    assert _rows(["Number", "Total"], wide)[0] == wide
+    longer = [["A-1", 5], ["A-2", 6, "note"]]
+    assert _rows(["Number", "Total"], longer)[0] == longer
+
+
+def test_only_the_last_brackets_are_missing():
+    text = _reply('"rows":[["A-1",5],"A-2",6,"A-3",7]', '{"range":"B2:B3","rules":[]}')
+    for missing in (1, 2, 3):
+        spec = excel_gen._post_process_spec(excel_gen._extract_json_object(text[:-missing]))
+        table = spec["sheets"][0]["tables"][0]
+        assert table["rows"] == [["A-1", 5], ["A-2", 6], ["A-3", 7]]
+    assert excel_gen._missing_closers('{"a":[1,{"b":"]"') == "}]}"
+    for text in ('{"a":[1}', '{"a":"cut', '{"a":1}'):
+        assert excel_gen._missing_closers(text) == ""

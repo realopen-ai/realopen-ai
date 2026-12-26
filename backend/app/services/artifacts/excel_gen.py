@@ -2611,6 +2611,19 @@ def _repair_json_text(src: str) -> Optional[str]:
     return "".join(out)
 
 
+def _missing_closers(text: str) -> str:
+    """The brackets that close a reply which is right but ends too early, or ""."""
+    opened: List[str] = []
+    for token in re.findall(r'"(?:[^"\\]|\\.)*"|["{}\[\]]', text, re.DOTALL):
+        if token == '"':
+            return ""  # ends inside a text
+        if token in "{[":
+            opened.append("}" if token == "{" else "]")
+        elif token in "}]" and (not opened or opened.pop() != token):
+            return ""
+    return "".join(reversed(opened))
+
+
 def _keep_every_row(pairs: List[Tuple[str, Any]]) -> dict:
     """A JSON object in which "rows" may stand once for each row.
 
@@ -2639,10 +2652,11 @@ def _extract_json_object(content: str) -> Any:
     instead):
       1. strict parse from the first ``{``;
       2. trailing-comma cleanup;
-      3. structural repair walker (missing ``]``/``}`` closers,
+      3. closing brackets that are missing at the very end;
+      4. structural repair walker (missing ``]``/``}`` closers,
          missing commas, truncated strings, extra data after the
          root object);
-      4. strict parse from every subsequent ``{`` — the first brace
+      5. strict parse from every subsequent ``{`` — the first brace
          may live in prose (``blah {oops} {"sheets": ...}``).
 
     Raises ValueError when no object can be extracted at all.
@@ -2680,7 +2694,14 @@ def _extract_json_object(content: str) -> Any:
         except json.JSONDecodeError:
             pass
 
-    # 3. structural repair walker
+    # 3. only the last brackets are missing: the text itself stays as it is
+    if obj is None and (closers := _missing_closers(body)):
+        try:
+            obj, _ = decoder.raw_decode(body.rstrip() + closers)
+        except json.JSONDecodeError:
+            pass
+
+    # 4. structural repair walker
     if obj is None:
         repaired = _repair_json_text(body)
         if repaired is not None and repaired != body:
@@ -2691,7 +2712,7 @@ def _extract_json_object(content: str) -> Any:
             else:
                 _log("JSON repair walker recovered a broken spec")
 
-    # 4. the first '{' may live in prose — try every other one
+    # 5. the first '{' may live in prose — try every other one
     if obj is None:
         for pos in [m.start() for m in re.finditer(r"\{", body)][:200]:
             if pos == 0:
@@ -3256,7 +3277,7 @@ def _lift_nested_sheets(sheets: List[Any]) -> None:
 
 
 def _rows_as_arrays(table: dict) -> None:
-    """Accept rows given as named values, or as one flat list of cells.
+    """Accept rows given as named values, or as cells without their brackets.
 
     Small models write ``{"Total": 258.6}`` or ``["A", 1, "B", 2]`` for rows and
     repeat it when told. Only rows that fit the headers exactly are changed; the
@@ -3274,8 +3295,24 @@ def _rows_as_arrays(table: dict) -> None:
             if cells and len(cells) == len(row) and set(cells) <= set(names):
                 rows[index] = [cells.get(name) for name in names]
     width = len(headers)
-    if len(rows) % width == 0 and not any(isinstance(cell, (dict, list)) for cell in rows):
-        table["rows"] = [rows[at : at + width] for at in range(0, len(rows), width)]
+    fits = any(isinstance(row, list) and len(row) == width for row in rows)
+    result: List[Any] = []
+    loose: List[Any] = []  # cells that stand between the rows
+    for row in [*rows, []]:
+        if not isinstance(row, (dict, list)):
+            loose.append(row)
+            continue
+        if len(loose) % width:
+            return
+        result += [loose[at : at + width] for at in range(0, len(loose), width)]
+        loose = []
+        # Two rows in one, among rows of the right length.
+        joined = isinstance(row, list) and fits and 1 < width < len(row)
+        if joined and len(row) % width == 0:
+            result += [row[at : at + width] for at in range(0, len(row), width)]
+        else:
+            result.append(row)
+    table["rows"] = result[:-1]
 
 
 def _post_process_spec(spec: Any) -> Any:
