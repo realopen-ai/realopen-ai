@@ -6,6 +6,7 @@ cell with another date of the document, and drops the currency.
 """
 
 import re
+from collections import Counter
 from typing import Any, List, NamedTuple, Optional
 
 from app.services.artifacts.excel_columns import CURRENCY_RE, amount_value
@@ -41,16 +42,25 @@ def _tables(text: str) -> List[_Table]:
     return tables
 
 
-def _same_row(row: List[Any], table: _Table) -> Optional[List[str]]:
-    """The one document that a row of the workbook is about."""
-    keys = {_key(cell) for cell in row} - {""}
-    found = []
-    for candidate in table.rows:
-        others = {_key(cell) for other in table.rows if other is not candidate for cell in other}
-        # Its file name or number, not a date or total that another one has too.
-        if any(len(key) > 2 and key in keys and key not in others for key in map(_key, candidate)):
-            found.append(candidate)
-    return found[0] if len(found) == 1 else None
+def _matched(rows: List[List[Any]], table: _Table) -> List[Optional[List[str]]]:
+    """The one document that each row of the workbook is about."""
+    keys = [{_key(cell) for cell in row} - {""} for row in rows]
+    seen = Counter(key for row in keys for key in row)
+    stated = Counter(key for row in table.rows for key in {_key(cell) for cell in row})
+    matched = []
+    for row in keys:
+        named = [source for source in table.rows if _key(source[0]) in row]
+        # Else its number: not a date or total that another row or document has too.
+        found = named or [
+            source
+            for source in table.rows
+            if any(
+                len(key) > 2 and key in row and stated[key] == seen[key] == 1
+                for key in map(_key, source)
+            )
+        ]
+        matched.append(found[0] if len(found) == 1 else None)
+    return matched
 
 
 def _words(name: Any) -> set:
@@ -116,7 +126,7 @@ def keep_extracted(spec: dict, sources: str) -> List[str]:
             rows = [row for row in made.get("rows") or [] if isinstance(row, list)]
             # The last extraction counts: the model may have asked again.
             for table in reversed(tables):
-                pairs = [(row, found) for row in rows if (found := _same_row(row, table))]
+                pairs = [(row, found) for row, found in zip(rows, _matched(rows, table)) if found]
                 if not pairs:
                     continue
                 filled = False
@@ -155,11 +165,12 @@ def missing_documents(spec: dict, sources: str) -> List[str]:
     if not tables:
         return []
     found = [
-        _same_row(row, tables[-1])
+        source
         for sheet in spec.get("sheets") or []
         for made in sheet.get("tables") or []
-        for row in made.get("rows") or []
-        if isinstance(row, list)
+        for source in _matched(
+            [row for row in made.get("rows") or [] if isinstance(row, list)], tables[-1]
+        )
     ]
     # A document without any value has nothing to show.
     return [row[0] for row in tables[-1].rows if row not in found and any(row[1:])]

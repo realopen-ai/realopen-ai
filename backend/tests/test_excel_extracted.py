@@ -155,3 +155,14 @@ async def test_the_model_is_asked_once_for_a_missing_document(monkeypatch, corre
     assert len(asked) == 2 and "two.txt is missing" in asked[1]
     assert len(_rows(spec)) == (2 if corrected else 1)
     assert notes == ([] if corrected else ["Not in the workbook: two.txt."])
+
+
+@pytest.mark.parametrize("names", [True, False])
+def test_a_due_date_copied_into_every_row_is_taken_out(names):
+    rows = [["one.txt", "A-10", "3 April 2025", 258.6], ["two.txt", "B-20", "3 April 2025", 5220]]
+    headers = ["Document", "Invoice Number", "Due Date", "Total"]
+    start = 0 if names else 1
+    spec = _spec(*[row[start:] for row in rows], headers=headers[start:])
+    assert missing_documents(spec, SOURCES) == []
+    assert keep_extracted(spec, SOURCES) == ["Due Date of two.txt"]
+    assert [row[-2] for row in _rows(spec)] == ["3 April 2025", None]
