@@ -7,13 +7,12 @@ from app.services.documents import ocr
 from app.services.dependencies import manager as deps_manager
 
 
-def test_both_images_ship_only_english():
+def test_both_images_ship_the_languages_of_the_app():
     root = Path(__file__).parents[1]
     for name in ("Dockerfile", "Dockerfile.dev"):
-        dockerfile = (root / name).read_text()
-        assert "tesseract-ocr tesseract-ocr-eng" in dockerfile
-        assert "tesseract-ocr-fra" not in dockerfile
-        assert "tesseract-ocr-ara" not in dockerfile
+        packages = (root / name).read_text().split()
+        for language in ("eng", "fra", "ara"):
+            assert f"tesseract-ocr-{language}" in packages
 
 
 def test_optional_languages_use_existing_dependency_install_flow(monkeypatch):
