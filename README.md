@@ -222,7 +222,7 @@ Model roles include `default` (general chat), `default_coder`, `default_utility`
 | `make setup` | First-time hardware and model setup |
 | `make up` | Production environment |
 | `make network` / `make network-on` / `make network-off` | Show, open or close access from your network |
-| `make down` / `make re` | Stop services / restart development |
+| `make down` / `make re` | Stop services and the host runtime / restart development |
 | `make logs` / `make logs-backend` | Follow application logs |
 | `make health` | Check service health |
 | `make detect-hardware` | Update hardware detection |

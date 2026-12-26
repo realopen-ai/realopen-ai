@@ -192,6 +192,14 @@ prepare_search_images() {
 }
 
 main() {
+    if [[ "${1:-}" == "stop" ]]; then
+        # It would keep its memory and the port that the native version needs.
+        local pid_file="${PROJECT_ROOT}/data/host-runtime.pid"
+        if [[ -f "$pid_file" ]] && stop_host_runtime "$pid_file"; then
+            ok "Host runtime stopped"
+        fi
+        return 0
+    fi
     python3 "${PROJECT_ROOT}/scripts/migrate-storage.py" --check
     # Docker on Linux creates missing folders as root, and the host runtime cannot write there.
     mkdir -p "${PROJECT_ROOT}"/data/{huggingface,models,sandboxes,uploads,state,cache}
