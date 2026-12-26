@@ -255,6 +255,11 @@ def build_invoice_spec(params: dict) -> dict:
         discount = abs(to_number(raw_discount) or 0.0)
 
     inv_number = _pick(params, "invoice_number", "number", "invoice_no", "id")
+    if isinstance(inv_number, list):
+        if len(inv_number) > 1:
+            # The template would turn a list of invoices into one that sells them.
+            raise ValueError("several invoices are a list, not one invoice")
+        inv_number = inv_number[0] if inv_number else None
     inv_number = str(inv_number).strip() if inv_number is not None else ""
     inv_date = to_iso_date(_pick(params, "date", "invoice_date")) or ""
     due_date = to_iso_date(_pick(params, "due_date", "due")) or ""
