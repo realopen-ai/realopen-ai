@@ -28,7 +28,12 @@ export function LensImageResults({ images }: { images: LensImage[] }) {
             loading="lazy"
             className="aspect-4/3 w-full bg-secondary object-contain"
           />
-          <span className="block truncate p-2 text-xs">{image.filename}</span>
+          <span
+            dir="auto"
+            className="align-interface block truncate p-2 text-xs"
+          >
+            {image.filename}
+          </span>
         </button>
       ))}
     </div>

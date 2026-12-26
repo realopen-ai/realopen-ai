@@ -109,7 +109,8 @@ export function ConvertedResultCards({
               <ResultThumbnail result={result} />
               <div className="min-w-0 p-3 pe-14">
                 <p
-                  className="truncate text-xs font-medium"
+                  dir="auto"
+                  className="align-interface truncate text-xs font-medium"
                   title={result.filename}
                 >
                   {result.filename}

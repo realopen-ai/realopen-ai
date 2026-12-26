@@ -348,7 +348,8 @@ function DocumentCard({
       {/* Info */}
       <div className="p-3.5">
         <p
-          className="truncate text-[13.5px] font-medium text-foreground"
+          dir="auto"
+          className="align-interface truncate text-[13.5px] font-medium text-foreground"
           title={doc.original_filename}
         >
           {doc.filename}

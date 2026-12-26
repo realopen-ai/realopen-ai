@@ -61,7 +61,10 @@ function ProviderCard({
           <div className="text-[13.5px] font-medium text-foreground">
             {title}
           </div>
-          <div className="truncate text-xs text-muted-foreground">
+          <div
+            dir="auto"
+            className="align-interface truncate text-xs text-muted-foreground"
+          >
             {subtitle}
           </div>
         </div>

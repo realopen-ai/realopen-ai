@@ -61,10 +61,16 @@ function ModelRow({
       />
 
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] text-foreground">
+        <span
+          dir="auto"
+          className="align-interface block truncate text-[13px] text-foreground"
+        >
           {model.description}
         </span>
-        <span className="block truncate text-[11px] text-muted-foreground">
+        <span
+          dir="auto"
+          className="align-interface block truncate text-[11px] text-muted-foreground"
+        >
           {model.id}
           {model.provider === "ollama" &&
             !model.installed &&
@@ -185,7 +191,10 @@ export function ModelSelect({
           )}
           aria-hidden
         />
-        <span className="min-w-0 flex-1 truncate text-[13px] text-foreground">
+        <span
+          dir="auto"
+          className="align-interface min-w-0 flex-1 truncate text-[13px] text-foreground"
+        >
           {isInherit
             ? inheritOption
             : current
@@ -225,7 +234,10 @@ export function ModelSelect({
                 className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-start transition-colors hover:bg-surface-hover"
               >
                 <Sparkles className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1 truncate text-[13px] text-foreground">
+                <span
+                  dir="auto"
+                  className="align-interface min-w-0 flex-1 truncate text-[13px] text-foreground"
+                >
                   {inheritOption}
                 </span>
                 {isInherit && (

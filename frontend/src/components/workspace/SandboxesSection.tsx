@@ -125,7 +125,10 @@ export function SandboxesSection() {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <h3 className="truncate text-[15px] font-medium text-foreground">
+                      <h3
+                        dir="auto"
+                        className="align-interface truncate text-[15px] font-medium text-foreground"
+                      >
                         {item.name}
                       </h3>
                       <div className="mt-1.5">

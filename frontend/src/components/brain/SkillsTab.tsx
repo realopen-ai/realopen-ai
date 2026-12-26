@@ -343,7 +343,12 @@ export function SkillsTab() {
                       onClick={() => void viewResource(path)}
                     >
                       <FileText className="h-3.5 w-3.5 shrink-0" />
-                      <span className="min-w-0 truncate font-mono">{path}</span>
+                      <span
+                        dir="auto"
+                        className="align-interface min-w-0 truncate font-mono"
+                      >
+                        {path}
+                      </span>
                     </button>
                   ))
                 ) : (
@@ -363,7 +368,10 @@ export function SkillsTab() {
           <section>
             <SectionHeader
               title={
-                <span className="truncate font-mono text-[13px] font-medium">
+                <span
+                  dir="auto"
+                  className="align-interface truncate font-mono text-[13px] font-medium"
+                >
                   {selectedResource}
                 </span>
               }
@@ -640,7 +648,10 @@ export function SkillsTab() {
 
             <div className="min-w-0 pe-7">
               <div className="flex items-center gap-2">
-                <h3 className="truncate text-[14px] font-medium text-foreground">
+                <h3
+                  dir="auto"
+                  className="align-interface truncate text-[14px] font-medium text-foreground"
+                >
                   {skill.name}
                 </h3>
                 {!skill.enabled && (
@@ -649,7 +660,10 @@ export function SkillsTab() {
                   </span>
                 )}
               </div>
-              <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-muted-foreground">
+              <p
+                dir="auto"
+                className="align-interface mt-1 line-clamp-2 text-[13px] leading-relaxed text-muted-foreground"
+              >
                 {skill.description}
               </p>
             </div>

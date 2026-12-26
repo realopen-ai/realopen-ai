@@ -158,7 +158,11 @@ export function SearchSourceCards({
             >
               <SourceThumbnail key={thumbnail ?? source.id} url={thumbnail} />
               <div className="space-y-1 px-3 py-2.5">
-                <p className="truncate text-sm font-medium" title={source.name}>
+                <p
+                  dir="auto"
+                  className="align-interface truncate text-sm font-medium"
+                  title={source.name}
+                >
                   {source.name}
                 </p>
                 {details.length > 0 && (

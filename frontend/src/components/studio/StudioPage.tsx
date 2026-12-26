@@ -870,7 +870,10 @@ function CreateImages({
                 loading="lazy"
                 className="aspect-4/3 w-full object-cover"
               />
-              <span className="block truncate px-1.5 py-1 text-[11px] text-muted-foreground">
+              <span
+                dir="auto"
+                className="align-interface block truncate px-1.5 py-1 text-[11px] text-muted-foreground"
+              >
                 {value.prompt}
               </span>
             </button>
@@ -1772,7 +1775,10 @@ function CreateImages({
                       <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] text-muted-foreground sm:grid-cols-4">
                         <div>
                           <dt>{t("images.model")}</dt>
-                          <dd className="truncate text-foreground">
+                          <dd
+                            dir="auto"
+                            className="align-interface truncate text-foreground"
+                          >
                             {config?.models.find((m) => m.id === selected.model)
                               ?.title || selected.model}
                           </dd>

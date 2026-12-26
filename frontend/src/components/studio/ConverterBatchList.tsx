@@ -50,7 +50,8 @@ export function ConverterBatchList({
                 onClick={() => onChoose(job.id)}
               >
                 <span
-                  className="block truncate text-xs font-medium"
+                  dir="auto"
+                  className="align-interface block truncate text-xs font-medium"
                   title={job.file.name}
                 >
                   {job.file.name}

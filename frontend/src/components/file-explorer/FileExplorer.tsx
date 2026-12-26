@@ -121,8 +121,9 @@ function FileTreeItem({
         )}
         <Icon className={cn("size-3.75 shrink-0", iconColor)} />
         <span
+          dir="auto"
           className={cn(
-            "min-w-0 flex-1 truncate text-[13px]",
+            "align-interface min-w-0 flex-1 truncate text-[13px]",
             isDir && !isActive && "font-medium text-foreground/85",
           )}
         >
@@ -342,11 +343,17 @@ export function FileEditorPane() {
         <div className="flex min-w-0 items-center gap-1.5">
           <Icon className={cn("size-3.5 shrink-0", getFileColor(filename))} />
           {dirPath && (
-            <span className="truncate text-[12px] text-muted-foreground">
+            <span
+              dir="auto"
+              className="align-interface truncate text-[12px] text-muted-foreground"
+            >
               {dirPath}
             </span>
           )}
-          <span className="truncate text-[12.5px] font-medium text-foreground">
+          <span
+            dir="auto"
+            className="align-interface truncate text-[12.5px] font-medium text-foreground"
+          >
             {filename}
           </span>
           {changed && (

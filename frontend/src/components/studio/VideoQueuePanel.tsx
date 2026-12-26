@@ -40,7 +40,8 @@ export function VideoQueuePanel({
           </p>
           {typeof job.parameters.prompt === "string" && (
             <p
-              className="mb-1 truncate text-[11px] text-muted-foreground"
+              dir="auto"
+              className="align-interface mb-1 truncate text-[11px] text-muted-foreground"
               title={job.parameters.prompt}
             >
               {job.parameters.prompt}

@@ -262,7 +262,7 @@ function ProjectWorkspace({
               <li key={chat.id}>
                 <Link className={`${row} hover:bg-accent`} to={`/${chat.id}`}>
                   <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="truncate">
+                  <span dir="auto" className="align-interface truncate">
                     {chat.title || t("chat.newChat")}
                   </span>
                   {chat.archived && (
@@ -490,7 +490,9 @@ export function ProjectsPage() {
               className={`${row} hover:bg-accent aria-[current=page]:bg-accent`}
             >
               <FolderKanban className="size-4 shrink-0 text-muted-foreground" />
-              <span className="truncate">{project.name}</span>
+              <span dir="auto" className="align-interface truncate">
+                {project.name}
+              </span>
             </Link>
           ))}
         </nav>

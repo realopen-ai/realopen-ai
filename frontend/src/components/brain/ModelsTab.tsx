@@ -543,7 +543,10 @@ export function ModelsTab() {
                 <h3 className="break-all text-sm font-medium">
                   {result.title}
                 </h3>
-                <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                <p
+                  dir="auto"
+                  className="align-interface mt-1 line-clamp-2 text-xs text-muted-foreground"
+                >
                   {result.description || result.catalog}
                 </p>
               </button>

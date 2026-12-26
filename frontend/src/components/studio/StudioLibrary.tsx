@@ -178,7 +178,10 @@ export function StudioLibrary({
                     </span>
                   </div>
                 )}
-                <p className="line-clamp-2 p-2 text-xs">
+                <p
+                  dir="auto"
+                  className="align-interface line-clamp-2 p-2 text-xs"
+                >
                   {entry.kind === "image"
                     ? entry.value.prompt
                     : entry.kind === "video"

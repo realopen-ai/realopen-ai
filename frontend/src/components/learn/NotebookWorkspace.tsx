@@ -646,7 +646,12 @@ export function NotebookWorkspace({ id }: { id: string }) {
                         })
                       }
                     >
-                      <span className="text-sm truncate">{c.title}</span>
+                      <span
+                        dir="auto"
+                        className="align-interface text-sm truncate"
+                      >
+                        {c.title}
+                      </span>
                       <Plus className="size-4 shrink-0" />
                     </button>
                   ))

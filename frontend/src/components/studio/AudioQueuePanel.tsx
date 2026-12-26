@@ -53,7 +53,9 @@ export function AudioQueuePanel({
       <ol className="max-h-80 space-y-2 overflow-y-auto">
         {jobs.map((job) => (
           <li key={job.id} className="rounded-xl border border-border/60 p-3">
-            <p className="line-clamp-2 text-xs">{job.input.text}</p>
+            <p dir="auto" className="align-interface line-clamp-2 text-xs">
+              {job.input.text}
+            </p>
             <p className="mt-1 text-[11px] text-muted-foreground">
               {job.voiceName.startsWith("custom:")
                 ? t("settings.voice.customVoice")
