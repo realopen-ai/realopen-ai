@@ -128,10 +128,13 @@ export function ConversationItem({
     return (
       <Tooltip delayDuration={300}>
         <TooltipTrigger asChild>
-          <div
+          <button
+            type="button"
+            aria-label={conv.title}
+            aria-current={active ? "page" : undefined}
             onClick={() => !renaming && onSelect(conv.id)}
             className={cn(
-              "relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg transition-colors",
+              "relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60",
               active
                 ? "bg-surface-selected text-foreground"
                 : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
@@ -141,7 +144,7 @@ export function ConversationItem({
               <span className="absolute start-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
             )}
             {leadIcon}
-          </div>
+          </button>
         </TooltipTrigger>
         <TooltipContent
           side="right"
@@ -161,7 +164,7 @@ export function ConversationItem({
     <div
       onClick={() => !renaming && onSelect(conv.id)}
       className={cn(
-        "group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 transition-colors",
+        "group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 transition-colors has-[[data-open-chat]:focus-visible]:ring-2 has-[[data-open-chat]:focus-visible]:ring-ring/60",
         active
           ? "bg-surface-selected text-foreground"
           : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
@@ -190,13 +193,20 @@ export function ConversationItem({
         />
       ) : (
         <>
-          <span
+          <button
+            type="button"
+            data-open-chat
             dir="auto"
-            className="align-interface min-w-0 flex-1 truncate text-[13.5px]"
+            aria-current={active ? "page" : undefined}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect(conv.id);
+            }}
+            className="align-interface min-w-0 flex-1 cursor-pointer truncate text-[13.5px] outline-none"
             title={conv.title}
           >
             {conv.title}
-          </span>
+          </button>
 
           {conv.temporary && (
             <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">

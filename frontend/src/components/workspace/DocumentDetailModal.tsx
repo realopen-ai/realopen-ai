@@ -70,6 +70,51 @@ type KnowledgeAction = "reindex" | "remove" | null;
 
 const sectionLabelClass = "mb-2.5 text-xs font-medium text-muted-foreground";
 
+/** Longer documents get a field for the page instead of a button for each. */
+const MAX_PAGE_BUTTONS = 12;
+
+function PageField({
+  page,
+  count,
+  onChange,
+}: {
+  page: number;
+  count: number;
+  onChange: (page: number) => void;
+}) {
+  const t = useT();
+  const [value, setValue] = useState(String(page));
+  useEffect(() => setValue(String(page)), [page]);
+  const go = () => {
+    const wanted = Number.parseInt(value, 10);
+    if (Number.isNaN(wanted)) setValue(String(page));
+    else {
+      const next = Math.min(count, Math.max(1, wanted));
+      setValue(String(next));
+      if (next !== page) onChange(next);
+    }
+  };
+  return (
+    <label className="mt-2.5 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+      {t("workspace.documents.goToPage")}
+      <input
+        inputMode="numeric"
+        value={value}
+        onChange={(e) => setValue(e.target.value.replace(/\D/g, ""))}
+        onFocus={(e) => e.target.select()}
+        onBlur={go}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") go();
+        }}
+        className={cn(
+          fieldClass,
+          "h-7 w-16 px-2 text-center text-xs tabular-nums",
+        )}
+      />
+    </label>
+  );
+}
+
 export function DocumentDetailModal({
   doc,
   onClose,
@@ -367,8 +412,8 @@ export function DocumentDetailModal({
         <div className="grid md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           {/* ── Preview column ─────────────────────────────────── */}
           <div className="border-b border-border/60 p-5 md:border-b-0 md:border-e">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className={sectionLabelClass}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <p className={cn(sectionLabelClass, "mb-0")}>
                 {t("workspace.documents.preview")}
               </p>
               {artifact ? (
@@ -450,7 +495,14 @@ export function DocumentDetailModal({
                     </>
                   )}
                 </div>
-                {pages.count > 1 && (
+                {pages.count > MAX_PAGE_BUTTONS && (
+                  <PageField
+                    page={currentPage}
+                    count={pages.count}
+                    onChange={setCurrentPage}
+                  />
+                )}
+                {pages.count > 1 && pages.count <= MAX_PAGE_BUTTONS && (
                   <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
                     {Array.from({ length: pages.count }, (_, i) => i + 1).map(
                       (n) => (
