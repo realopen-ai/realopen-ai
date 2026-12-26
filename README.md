@@ -23,6 +23,13 @@ The simplest way on every system. It needs no Docker, installs what is missing a
 
 **Windows 10/11:** open PowerShell as administrator, run `wsl --install -d Ubuntu`, and restart if Windows asks for it. Open **Ubuntu** from the Start menu and follow the Linux steps there. Keep the project in Ubuntu's home folder, not under `/mnt/c`. For an NVIDIA graphics card, install the normal Windows driver, nothing inside Ubuntu.
 
+WSL uses only half of the computer's memory unless told otherwise, and the app suggests models for what it sees. With 16 GB or more, you can give it more: put these lines in the file `.wslconfig` in your Windows user folder (`C:\Users\<you>`), then run `wsl --shutdown` in PowerShell and open Ubuntu again.
+
+```ini
+[wsl2]
+memory=12GB
+```
+
 **Linux (Ubuntu or Debian) and macOS:**
 
 ```sh
@@ -109,6 +116,8 @@ Text responses use SSE. Voice and terminal sessions use WebSockets. The backend 
 - Node.js **24** and npm if running frontend tests or developing outside Docker.
 
 Use macOS, Linux, or Windows through **WSL2** with Docker Desktop integration. The shell scripts and Makefile assume a Unix-like shell. On Apple Silicon, the voice installer supports the native MLX path; other platforms use the available native speech runtime. Actual acceleration depends on the hardware and installed packages.
+
+On Linux without Docker Desktop, install [Docker Engine](https://docs.docker.com/engine/install/) with its Compose plugin and allow your user to use it: `sudo usermod -aG docker $USER`, then log out and in again.
 
 ### First run
 
