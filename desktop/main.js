@@ -292,7 +292,8 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault();
     runtime.stop().finally(() => {
       stopped = true;
-      app.quit();
+      // Later: Electron ignores a second quit while it still handles this one.
+      setTimeout(() => app.quit(), 0);
     });
   });
   for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"])

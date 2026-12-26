@@ -14,13 +14,13 @@ make desktop   # makes desktop/dist/RealOpen-AI.app
 
 The app only works on the Mac it was built on and needs the project folder. The Docker version uses the same ports: stop it with `make down` first. Links to websites open in your browser. Theme and language are remembered per browser, so choose them once in this window.
 
-| File | Purpose |
-| --- | --- |
-| `main.js` | Window, menu, permissions, quitting |
-| `runtime.js` | Start, follow and stop the native version |
-| `links.js` | What may open in the window, and what the page may use |
-| `start.*`, `preload.js` | Start and error page |
-| `texts.js` | English, French and Arabic |
-| `build.js` | Make `RealOpen-AI.app` |
+| File                    | Purpose                                                |
+| ----------------------- | ------------------------------------------------------ |
+| `main.js`               | Window, menu, permissions, quitting                    |
+| `runtime.js`            | Start, follow and stop the native version              |
+| `links.js`              | What may open in the window, and what the page may use |
+| `start.*`, `preload.js` | Start and error page                                   |
+| `texts.js`              | English, French and Arabic                             |
+| `build.js`              | Make `RealOpen-AI.app`                                 |
 
 `npm test` runs the tests, without Electron.
