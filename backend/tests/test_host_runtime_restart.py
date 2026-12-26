@@ -45,7 +45,7 @@ def test_only_the_host_runtime_is_stopped(installation):
     pid = installation / "data/host-runtime.pid"
     wait = "import time; time.sleep(60)"
     other = subprocess.Popen([sys.executable, "-c", wait])
-    own = subprocess.Popen([sys.executable, "-c", wait, "host-runtime-server.py"])
+    own = subprocess.Popen([sys.executable, "-c", wait, "x" * 200, "host-runtime-server.py"])
     try:
         for text in ("999999", "", "-1", str(other.pid)):
             pid.write_text(text)

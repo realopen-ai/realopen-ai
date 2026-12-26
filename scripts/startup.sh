@@ -87,8 +87,8 @@ host_runtime_is_outdated() {
 stop_host_runtime() {
     local pid
     pid="$(cat "$1")"
-    # The number may belong to another program by now.
-    [[ "$pid" =~ ^[0-9]+$ && "$(ps -p "$pid" -o command= 2>/dev/null)" == *host-runtime-server.py* ]] || return 1
+    # The number may belong to another program by now. Without -ww, Linux cuts long lines.
+    [[ "$pid" =~ ^[0-9]+$ && "$(ps -ww -p "$pid" -o command= 2>/dev/null)" == *host-runtime-server.py* ]] || return 1
     kill "$pid" 2>/dev/null || return 1
     for _ in {1..60}; do
         kill -0 "$pid" 2>/dev/null || return 0
