@@ -23,6 +23,12 @@ updates:
     groups:
       backend:
         patterns: ["*"]
+    # Speech recognition needs these versions, see pyproject.toml.
+    ignore:
+      - dependency-name: tokenizers
+        versions: [">=0.23"]
+      - dependency-name: huggingface-hub
+        versions: [">=1.0"]
 
   - package-ecosystem: docker
     directory: /backend

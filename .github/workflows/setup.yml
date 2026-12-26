@@ -95,6 +95,18 @@ jobs:
           docker compose logs --tail 60 backend nginx
           tail -n 60 data/host-runtime.log data/docker-relay.log
 
+  speech:
+    # Downloads several gigabytes: only when started by hand.
+    if: github.event_name == 'workflow_dispatch'
+    name: Speech on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install speech, say a sentence and understand it
+        run: bash scripts/test-linux-speech.sh
+
   windows:
     name: Windows script
     runs-on: windows-latest
