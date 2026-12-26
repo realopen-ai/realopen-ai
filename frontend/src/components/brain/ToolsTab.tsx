@@ -80,6 +80,7 @@ function ToolIcon({
     case "use_image_gen":
     case "search_images":
       return <ImageIcon className={className} />;
+    case "extract_fields":
     case "rag_search":
       return <FileSearch className={className} />;
     case "manage_memory":

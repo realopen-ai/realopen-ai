@@ -234,6 +234,7 @@ _TOOL_TAGS = {
     "use_vision",
     "rag_search",
     "query_tables",
+    "extract_fields",
     "use_image_gen",
     "use_video_gen",
     "use_report_gen",
@@ -679,7 +680,7 @@ async def _has_tables(conversation_id, document_ids, temporary_chat) -> bool:
 
 # Tools suitable for a scheduled research or document-creation run.
 AUTOMATION_TOOLS = frozenset({
-    "use_websearch", "use_webfetch", "rag_search", "query_tables", "list_artifacts", "read_artifact",
+    "use_websearch", "use_webfetch", "rag_search", "query_tables", "extract_fields", "list_artifacts", "read_artifact",
     "summarize_artifact", "use_report_gen", "use_pptx_gen", "use_excel_gen",
     "discover_tools", "read_tool_result",
 })
@@ -1025,12 +1026,13 @@ async def run_agent_stream(
                     learn_tool,
                     "rag_search",
                     "query_tables",
+                    "extract_fields",
                     "read_artifact",
                     "summarize_artifact",
                     "read_tool_result",
                 }
                 and (name != "rag_search" or source_documents or command == "/find")
-                and (name != "query_tables" or source_documents)
+                and (name not in {"query_tables", "extract_fields"} or source_documents)
             }
             selected_tools.intersection_update(available_tools)
             context_messages = [
@@ -2787,9 +2789,11 @@ async def run_agent_stream(
             if temporary:
                 exec_args.pop("conversation_id", None)
                 exec_args["_temporary_chat"] = temporary_chat
-            if tool_name in {"rag_search", "query_tables"}:
+            if tool_name in {"rag_search", "query_tables", "extract_fields"}:
                 exec_args["conversation_id"] = conversation_id
                 exec_args["_attachment_ids"] = document_scope
+                if tool_name == "extract_fields":
+                    exec_args["_chat_model"] = resolved_model
             elif tool_name == "search_past_conversations":
                 exec_args["_project_id"] = project.id if project is not None else None
             elif tool_name == "search_images":
@@ -2850,6 +2854,7 @@ async def run_agent_stream(
                     if tool_name in {
                         "delegate_to_coder",
                         "summarize_artifact",
+                        "extract_fields",
                         "use_report_gen",
                         "use_image_gen",
                         "use_video_gen",
@@ -2886,6 +2891,7 @@ async def run_agent_stream(
                                         tool_name
                                         in {
                                             "summarize_artifact",
+                                            "extract_fields",
                                             "use_report_gen",
                                             "use_image_gen",
                                             "use_video_gen",

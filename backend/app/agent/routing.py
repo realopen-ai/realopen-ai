@@ -64,6 +64,7 @@ _TRANSLATED_KEYWORDS = {
         "جدول بيانات",
         "إكسل",
     ),
+    "extract_fields": ("extraire", "extrais", "extrait", "relève", "استخرج", "استخراج"),
     "use_websearch": (
         "sur le web",
         "sur internet",
@@ -80,6 +81,7 @@ NOTEBOOK_TOOLS = frozenset(
     {
         "rag_search",
         "query_tables",
+        "extract_fields",
         "list_artifacts",
         "read_artifact",
         "summarize_artifact",

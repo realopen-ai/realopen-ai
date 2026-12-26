@@ -42,6 +42,7 @@ export interface ToolCallResult {
     | "vision"
     | "code_exec"
     | "tables"
+    | "fields"
     | "skill"
     | "tool_access"
     | "tool_output"

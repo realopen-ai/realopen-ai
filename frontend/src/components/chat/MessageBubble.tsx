@@ -616,6 +616,10 @@ function ToolCallBlockView({
       label: translate("tool.tables.done"),
       runningLabel: translate("tool.tables.running"),
     },
+    fields: {
+      label: translate("tool.fields.done"),
+      runningLabel: translate("tool.fields.running"),
+    },
     skill: {
       label: translate("tool.skill.done"),
       runningLabel: translate("tool.skill.running"),
@@ -822,6 +826,7 @@ function ToolCallBlockView({
               "file_write",
               "code_exec",
               "tables",
+              "fields",
             ].includes(tc.type) &&
               !(tc.type === "file_read" && tc.fileContent) &&
               "max-h-96 overflow-y-auto",
@@ -930,7 +935,16 @@ function ToolCallDetail({
   if (tc.type === "websearch") return <WebSearchDetail tc={tc} />;
   if (tc.type === "webfetch") return <WebFetchDetail tc={tc} />;
   if (tc.type === "image_search") return <LensSearchDetail call={tc} />;
-  if (tc.type === "code_exec" || tc.type === "tables")
+  if (tc.type === "fields" && tc.status === "running")
+    return (
+      <p className="text-[11.5px] text-muted-foreground">
+        {tc.title}
+        {tc.progress &&
+          tc.progress.total > 0 &&
+          ` · ${tc.progress.completed}/${tc.progress.total}`}
+      </p>
+    );
+  if (["code_exec", "tables", "fields"].includes(tc.type))
     return <CodeExecDetail tc={tc} />;
   if (tc.type === "file_read" || tc.type === "file_write")
     return <FileToolDetail tc={tc} />;

@@ -95,6 +95,7 @@ READ_TOOLS = {
     "search_images",
     "rag_search",
     "query_tables",
+    "extract_fields",
     "search_past_conversations",
     "load_skill",
     "discover_tools",

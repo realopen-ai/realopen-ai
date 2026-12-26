@@ -27,6 +27,7 @@ class ToolType(str, Enum):
     VISION = "vision"
     CODE_EXEC = "code_exec"
     TABLES = "tables"
+    FIELDS = "fields"
     SKILL = "skill"
     FLASHCARDS = "flashcards"
     NOTES = "notes"
