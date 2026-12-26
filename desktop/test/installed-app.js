@@ -15,13 +15,6 @@ const installer = path.resolve(process.argv[2]);
 const root = fs.realpathSync(
   fs.mkdtempSync(path.join(os.tmpdir(), "realopen-installed-")),
 );
-// With a space, like the real one on macOS.
-const home = path.join(root, "Application Support");
-const env = {
-  REALOPEN_HOME: home,
-  REALOPEN_DESKTOP_DATA: path.join(root, "settings"),
-};
-
 const run = (program, args, options) =>
   execFileSync(program, args, { stdio: "inherit", ...options });
 
@@ -42,10 +35,8 @@ function installOnMac() {
   return {
     program: path.join(app, "Contents/MacOS/RealOpen-AI"),
     runtime: path.join(app, "Contents/Resources/runtime"),
-    unchanged: () =>
-      run("codesign", ["--verify", "--deep", "--strict", app], {
-        stdio: "inherit",
-      }),
+    python: path.join(app, "Contents/Resources/runtime/env/bin/python3"),
+    unchanged: () => run("codesign", ["--verify", "--deep", "--strict", app]),
   };
 }
 
@@ -59,36 +50,85 @@ const memory = (folder) =>
     }
   }, 0);
 
-async function main() {
-  const { program, runtime, unchanged } = installOnMac();
-  unchanged();
-  run(path.join(runtime, "env/bin/python3"), [
-    path.join(__dirname, "inside.py"),
-    runtime,
-  ]);
-  const ask = (address) =>
-    `(window.answers ??= {}, window.answers["${address}"] ??= (fetch("${address}").then(async (r) => (window.answers["${address}"] = r.status + " " + (await r.text()))), "")).slice(0, 4000)`;
-  try {
-    for (const turn of ["first", "second"]) {
-      const start = Date.now();
-      await openAndQuit({ program, env, folder: root }, async ({ seen }) => {
-        await seen(
-          "the app's page",
-          `location.protocol === "http:" && document.querySelector("#root")?.innerText.length > 20`,
-          240_000,
-        );
-        const seconds = Math.round((Date.now() - start) / 1000);
-        console.log(`The ${turn} start took ${seconds} seconds`);
-        for (const address of ["/api/documents", "/api/setup/hardware"]) {
-          const answer = await seen(address, ask(address));
-          assert.match(answer, /^200 /, `${address}: ${answer}`);
-          console.log(address, answer.slice(0, 600));
-        }
-        console.log(`Memory in use: ${Math.round(memory(root))} MB`);
+/** Asks the running app, from its own page; true once the answer is there. */
+function ask(address, options = {}) {
+  const key = JSON.stringify([address, options.method, options.body]);
+  return `(() => {
+    const key = ${JSON.stringify(key)};
+    const answers = (window.answers ??= {});
+    if (!(key in answers)) {
+      answers[key] = "";
+      fetch(${JSON.stringify(address)}, ${JSON.stringify(options)}).then(async (answer) => {
+        answers[key] = answer.status + " " + (await answer.text());
       });
     }
+    return answers[key].slice(0, 4000);
+  })()`;
+}
+
+const PROJECT = "Autumn garden";
+const click = (index) =>
+  `(document.querySelectorAll("#buttons button")[${index}]?.click(), true)`;
+const page = `location.protocol === "http:" && document.querySelector("#root")?.innerText.length > 20`;
+
+async function use({ program, home, settings, first }) {
+  const start = Date.now();
+  const env = { REALOPEN_HOME: home, REALOPEN_DESKTOP_DATA: settings };
+  await openAndQuit({ program, env, folder: root }, async ({ seen }) => {
+    if (first) {
+      await seen(
+        "the welcome",
+        `document.querySelectorAll("#buttons button").length === 2`,
+      );
+      assert(!fs.existsSync(path.join(home, "data")), "It did not wait");
+      await seen("the start button", click(0));
+    }
+    await seen("the app's page", page, 240_000);
+    const seconds = Math.round((Date.now() - start) / 1000);
+    console.log(`It was ready after ${seconds} seconds`);
+    if (first) {
+      const made = await seen(
+        "a new project",
+        ask("/api/projects", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: PROJECT }),
+        }),
+      );
+      assert.match(made, /^2/, made);
+    }
+    for (const address of ["/api/projects", "/api/setup/hardware"]) {
+      const answer = await seen(address, ask(address));
+      assert.match(answer, /^200 /, `${address}: ${answer}`);
+      if (address === "/api/projects") assert(answer.includes(PROJECT), answer);
+      else console.log(answer);
+    }
+    console.log(`Memory in use: ${Math.round(memory(root))} MB`);
+  });
+}
+
+async function main() {
+  const { program, runtime, python, unchanged } = installOnMac();
+  unchanged();
+  run(python, [path.join(__dirname, "inside.py"), runtime], {
+    env: { ...process.env, REALOPEN_HOME: path.join(root, "inside") },
+  });
+  // With a space, like the real one on macOS.
+  const home = path.join(root, "Application Support");
+  const other = path.join(root, "Other Computer");
+  const settings = path.join(root, "settings");
+  const tool = (where, ...args) =>
+    run(python, [path.join(runtime, "scripts/backup.py"), ...args], {
+      env: { ...process.env, REALOPEN_HOME: where },
+    });
+  try {
+    await use({ program, home, settings, first: true });
+    await use({ program, home, settings });
+    const saved = path.join(root, "saved");
+    tool(home, "create", saved);
+    tool(other, "bring", path.join(saved, fs.readdirSync(saved)[0]));
+    await use({ program, home: other, settings });
     unchanged();
-    assert(fs.existsSync(path.join(home, "data/postgres")), "No database");
     console.log("The app is unchanged, and its data is in its own folder");
   } catch (error) {
     const log = path.join(home, "data/logs/native");

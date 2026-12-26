@@ -279,6 +279,9 @@ class Config:
                     subprocess.check_output([pg_config, "--bindir"], text=True).strip()
                 )
             )
+        if is_bundle(ROOT):  # the installed app reads a project folder
+            folder = Path(sys.executable).parent
+            candidates.append(folder / "Library/bin" if os.name == "nt" else folder)
         for directory in candidates:
             path = directory / (name + ".exe" if os.name == "nt" else name)
             if path.exists():

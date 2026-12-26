@@ -52,7 +52,7 @@ p:empty {
 #detail:empty {
   display: none;
 }
-.failed #detail {
+body:not(.busy) #detail {
   -webkit-line-clamp: 6;
   user-select: text;
 }
@@ -71,7 +71,7 @@ p:empty {
   background: var(--muted);
   animation: move 1.4s ease-in-out infinite alternate;
 }
-.failed #bar {
+body:not(.busy) #bar {
   display: none;
 }
 #buttons {
@@ -81,7 +81,7 @@ p:empty {
   gap: 8px;
   margin-top: 8px;
 }
-#buttons[hidden] {
+#buttons:empty {
   display: none;
 }
 button {
