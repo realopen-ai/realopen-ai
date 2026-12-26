@@ -327,6 +327,18 @@ _CF_OPERATORS = {
     "between": "between",
     "not_between": "notBetween",
 }
+# Other names that models use for them.
+_CF_OPERATOR_NAMES = {
+    "=": "equal",
+    "==": "equal",
+    "equals": "equal",
+    "!=": "not_equal",
+    "<>": "not_equal",
+    ">": "greater_than",
+    "<": "less_than",
+    ">=": "greater_than_or_equal",
+    "<=": "less_than_or_equal",
+}
 
 # Design tokens (same as report_gen.py)
 NAVY = "16304F"
@@ -2599,6 +2611,35 @@ def _repair_json_text(src: str) -> Optional[str]:
     return "".join(out)
 
 
+def _missing_closers(text: str) -> str:
+    """The brackets that close a reply which is right but ends too early, or ""."""
+    opened: List[str] = []
+    for token in re.findall(r'"(?:[^"\\]|\\.)*"|["{}\[\]]', text, re.DOTALL):
+        if token == '"':
+            return ""  # ends inside a text
+        if token in "{[":
+            opened.append("}" if token == "{" else "]")
+        elif token in "}]" and (not opened or opened.pop() != token):
+            return ""
+    return "".join(reversed(opened))
+
+
+def _keep_every_row(pairs: List[Tuple[str, Any]]) -> dict:
+    """A JSON object in which "rows" may stand once for each row.
+
+    JSON keeps only the last of them, and the other rows would be lost unnoticed.
+    """
+    result = dict(pairs)
+    given = [value for key, value in pairs if key == "rows"]
+    if len(given) > 1 and all(isinstance(value, list) for value in given):
+        rows: List[Any] = []
+        for value in given:
+            nested = any(isinstance(item, (list, dict)) for item in value)
+            rows.extend(value if nested else [value] if value else [])
+        result["rows"] = rows
+    return result
+
+
 def _extract_json_object(content: str) -> Any:
     """Extract the first balanced JSON object from LLM output.
 
@@ -2611,10 +2652,11 @@ def _extract_json_object(content: str) -> Any:
     instead):
       1. strict parse from the first ``{``;
       2. trailing-comma cleanup;
-      3. structural repair walker (missing ``]``/``}`` closers,
+      3. closing brackets that are missing at the very end;
+      4. structural repair walker (missing ``]``/``}`` closers,
          missing commas, truncated strings, extra data after the
          root object);
-      4. strict parse from every subsequent ``{`` — the first brace
+      5. strict parse from every subsequent ``{`` — the first brace
          may live in prose (``blah {oops} {"sheets": ...}``).
 
     Raises ValueError when no object can be extracted at all.
@@ -2633,7 +2675,7 @@ def _extract_json_object(content: str) -> Any:
     if start == -1:
         raise ValueError("no JSON object found in LLM output")
 
-    decoder = json.JSONDecoder()
+    decoder = json.JSONDecoder(object_pairs_hook=_keep_every_row)
     body = text[start:]
     obj: Any = None
     first_error: Optional[json.JSONDecodeError] = None
@@ -2652,7 +2694,14 @@ def _extract_json_object(content: str) -> Any:
         except json.JSONDecodeError:
             pass
 
-    # 3. structural repair walker
+    # 3. only the last brackets are missing: the text itself stays as it is
+    if obj is None and (closers := _missing_closers(body)):
+        try:
+            obj, _ = decoder.raw_decode(body.rstrip() + closers)
+        except json.JSONDecodeError:
+            pass
+
+    # 4. structural repair walker
     if obj is None:
         repaired = _repair_json_text(body)
         if repaired is not None and repaired != body:
@@ -2663,7 +2712,7 @@ def _extract_json_object(content: str) -> Any:
             else:
                 _log("JSON repair walker recovered a broken spec")
 
-    # 4. the first '{' may live in prose — try every other one
+    # 5. the first '{' may live in prose — try every other one
     if obj is None:
         for pos in [m.start() for m in re.finditer(r"\{", body)][:200]:
             if pos == 0:
@@ -3151,6 +3200,34 @@ def _drop_wrong_typed_optional_arrays(sheet: dict) -> None:
             sheet.pop(field, None)
 
 
+def _name_operators(sheet: dict) -> None:
+    """Conditional formats with "equal_to", "greaterThan" or ">=" as operator."""
+    for entry in sheet.get("conditional_formats") or []:
+        rules = entry.get("rules") if isinstance(entry, dict) else None
+        for rule in rules if isinstance(rules, list) else []:
+            operator = rule.get("operator") if isinstance(rule, dict) else None
+            if not isinstance(operator, str) or operator in _CF_OPERATORS:
+                continue
+            name = re.sub(r"(?<=[a-z])(?=[A-Z])", "_", operator.strip())
+            name = re.sub(r"[\s_-]+", "_", name).lower().removesuffix("_to")
+            name = _CF_OPERATOR_NAMES.get(name, name)
+            if name in _CF_OPERATORS:
+                rule["operator"] = name
+
+
+def _drop_bad_conditional_formats(spec: dict) -> bool:
+    """Leave out the conditional formats that cannot be used; True when there were any."""
+    dropped = False
+    for sheet in spec["sheets"]:
+        entries = sheet.get("conditional_formats")
+        if not isinstance(entries, list):
+            continue
+        kept = [e for e in entries if not _validate_conditional_format("", e, sheet["name"])]
+        dropped = dropped or len(kept) < len(entries)
+        sheet["conditional_formats"] = kept
+    return dropped
+
+
 def _expand_freeze_header(sheet: dict) -> None:
     """Expand `freeze_header: true` → freeze_panes (in place).
 
@@ -3199,6 +3276,45 @@ def _lift_nested_sheets(sheets: List[Any]) -> None:
         i += 1
 
 
+def _rows_as_arrays(table: dict) -> None:
+    """Accept rows given as named values, or as cells without their brackets.
+
+    Small models write ``{"Total": 258.6}`` or ``["A", 1, "B", 2]`` for rows and
+    repeat it when told. Only rows that fit the headers exactly are changed; the
+    validator reports the others.
+    """
+    headers, rows = table.get("headers"), table.get("rows")
+    if not isinstance(headers, list) or not isinstance(rows, list) or not headers or not rows:
+        return
+    names = [str(header).strip().casefold() for header in headers]
+    if len(set(names)) == len(names):
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict):
+                continue
+            cells = {str(key).strip().casefold(): value for key, value in row.items()}
+            if cells and len(cells) == len(row) and set(cells) <= set(names):
+                rows[index] = [cells.get(name) for name in names]
+    width = len(headers)
+    fits = any(isinstance(row, list) and len(row) == width for row in rows)
+    result: List[Any] = []
+    loose: List[Any] = []  # cells that stand between the rows
+    for row in [*rows, []]:
+        if not isinstance(row, (dict, list)):
+            loose.append(row)
+            continue
+        if len(loose) % width:
+            return
+        result += [loose[at : at + width] for at in range(0, len(loose), width)]
+        loose = []
+        # Two rows in one, among rows of the right length.
+        joined = isinstance(row, list) and fits and 1 < width < len(row)
+        if joined and len(row) % width == 0:
+            result += [row[at : at + width] for at in range(0, len(row), width)]
+        else:
+            result.append(row)
+    table["rows"] = result[:-1]
+
+
 def _post_process_spec(spec: Any) -> Any:
     """Expand LLM shortcut keys into concrete spec structures.
 
@@ -3213,6 +3329,7 @@ def _post_process_spec(spec: Any) -> Any:
     - model-invented ``data_validation`` shapes (maps keyed by
       column/header) → the documented array form
       (see _coerce_data_validation_shape)
+    - rows as objects or as one flat list → arrays (see _rows_as_arrays)
     - non-array ``conditional_formats`` / ``charts`` / ``text_blocks``
       / ``merged_cells`` → dropped (cosmetic fields must never kill a
       workbook)
@@ -3232,6 +3349,7 @@ def _post_process_spec(spec: Any) -> Any:
         _expand_freeze_header(sheet)
         _coerce_data_validation_shape(sheet)
         _drop_wrong_typed_optional_arrays(sheet)
+        _name_operators(sheet)
         tables = sheet.get("tables")
         if not isinstance(tables, list):
             continue
@@ -3243,6 +3361,7 @@ def _post_process_spec(spec: Any) -> Any:
             sheet["tables"] = tables = filled
         for table in tables:
             if isinstance(table, dict):
+                _rows_as_arrays(table)
                 _expand_total_row_shortcut(table)
     return spec
 
@@ -3477,6 +3596,7 @@ async def _generate_workbook_json(
     last_raw = ""
     partial: Optional[dict] = None
     for attempt in (1, 2, 3):
+        lost_formats = False
         _log("LLM call %d: brief=%r", attempt, brief[:60])
         cut = False
         try:
@@ -3504,6 +3624,11 @@ async def _generate_workbook_json(
             # errors even though the model's intent is perfectly clear.
             parsed = _post_process_spec(parsed)
             errors, warnings = validate_workbook_spec(parsed)
+            # Asked again once; after that, colours do not cost the user the workbook.
+            if attempt > 1 and errors and all(".conditional_formats[" in e for e in errors):
+                if _drop_bad_conditional_formats(parsed):
+                    errors, warnings = validate_workbook_spec(parsed)
+                    lost_formats = True
             if warnings:
                 _log("validation warnings: %s", "; ".join(warnings[:8]))
             if not errors:
@@ -3523,6 +3648,8 @@ async def _generate_workbook_json(
                 if partial is not None and _row_count(normalized) < _row_count(partial):
                     break  # made shorter by leaving rows out
                 notes.extend(dropped)
+                if lost_formats:
+                    notes.append("Some conditional formatting could not be applied.")
                 _log(
                     "spec OK: %d sheets, %d cells",
                     len(normalized["sheets"]),
