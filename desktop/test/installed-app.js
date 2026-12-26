@@ -243,34 +243,40 @@ async function update({ home, settings }) {
     path.join(settings, "updates.json"),
     JSON.stringify({ automatic: true }),
   );
-  // Windows itself opens the new version, without the variables above.
+  // Windows itself opens the new version, without the variables above. So it
+  // uses the usual folder, which is empty here, and waits on its welcome page.
+  const windows = process.platform === "win32";
   const usual = homeFolder(process.platform, process.env, os.homedir());
-  const homes = process.platform === "win32" ? [usual, home] : [home];
-  const state = () =>
-    homes.some((folder) =>
-      fs.existsSync(path.join(folder, "data/native/run.json")),
-    );
-  assert(!state(), "The app still runs");
+  const all = windows ? [...folders, usual] : folders;
+  const opened = windows
+    ? () =>
+        leftovers(...folders).some((line) =>
+          line.trimEnd().endsWith(" --updated"),
+        )
+    : () => fs.existsSync(path.join(home, "data/native/run.json"));
+  assert(!opened(), "The app still runs");
   const old = path.join(runtime, "../from-the-old-version");
-  const replaced = process.platform === "win32";
-  if (replaced) fs.writeFileSync(old, "");
+  if (windows) fs.writeFileSync(old, "");
   let ended = false;
   const app = spawn(program, [], { env, stdio: "ignore" });
   app.on("exit", () => (ended = true));
   try {
     await until("the end of the old version", () => ended, 300_000);
     assert(taken, "It did not download the new version");
-    if (replaced)
-      await until("the new files", () => !fs.existsSync(old), 240_000);
-    await until("the new version", state, 240_000);
+    await until("the new version", opened, 600_000);
+    if (windows) {
+      assert(!fs.existsSync(old), "The files are the old ones");
+      const done = () => !leftovers("realopen-ai-desktop-updater").length;
+      await until("the end of the installer", done, 120_000);
+    }
     console.log("It updated itself and opened again");
   } catch (error) {
-    console.error("Running:", leftovers(...folders, ...homes));
+    console.error("Running:", leftovers(...all));
     throw error;
   } finally {
     server.close();
     server.closeAllConnections();
-    endLeftovers(...folders, ...homes);
+    endLeftovers(...all);
     await wait(2000);
   }
 }

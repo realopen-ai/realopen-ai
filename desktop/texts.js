@@ -68,7 +68,7 @@ const TEXTS = {
     automaticUpdates: "Check for Updates Automatically",
     updateFound: "Version {version} is available",
     updateDetail:
-      "The app closes, updates and opens again. It saves a backup of your data before it changes anything.",
+      "The app closes, updates and opens again. This can take a few minutes. It saves a backup of your data before it changes anything.",
     updateByHand:
       "Download it and replace RealOpen-AI in your Applications folder. It saves a backup of your data before it changes anything.",
     update: "Update",
@@ -144,7 +144,7 @@ const TEXTS = {
     automaticUpdates: "Rechercher automatiquement les mises à jour",
     updateFound: "La version {version} est disponible",
     updateDetail:
-      "L’application se ferme, se met à jour et s’ouvre à nouveau. Elle sauvegarde vos données avant toute modification.",
+      "L’application se ferme, se met à jour et s’ouvre à nouveau. Cela peut prendre quelques minutes. Elle sauvegarde vos données avant toute modification.",
     updateByHand:
       "Téléchargez-la et remplacez RealOpen-AI dans votre dossier Applications. Elle sauvegarde vos données avant toute modification.",
     update: "Mettre à jour",
@@ -220,7 +220,7 @@ const TEXTS = {
     automaticUpdates: "البحث عن التحديثات تلقائيًا",
     updateFound: "الإصدار {version} متاح",
     updateDetail:
-      "يُغلق التطبيق ويُحدَّث ثم يُفتح من جديد. ويحفظ نسخة احتياطية من بياناتك قبل أي تغيير.",
+      "يُغلق التطبيق ويُحدَّث ثم يُفتح من جديد. قد يستغرق ذلك بضع دقائق. ويحفظ نسخة احتياطية من بياناتك قبل أي تغيير.",
     updateByHand:
       "نزّله واستبدل RealOpen-AI في مجلد التطبيقات. ويحفظ نسخة احتياطية من بياناتك قبل أي تغيير.",
     update: "تحديث",

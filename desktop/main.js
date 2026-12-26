@@ -303,7 +303,9 @@ async function installUpdate(test) {
   await tool.finished;
   tool = null;
   stopped = true;
-  autoUpdater.quitAndInstall(true, true);
+  // Windows needs a few minutes: its installer shows that something happens.
+  const silent = process.platform !== "win32";
+  autoUpdater.quitAndInstall(silent, true);
 }
 
 /** Asked for in the menu, so it always answers. */
