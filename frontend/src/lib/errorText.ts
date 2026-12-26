@@ -236,6 +236,8 @@ const SERVER_MESSAGES = new Map(
     "Upload a supported image under 20 megapixels.": "errors.imageTooDetailed",
     "Choose a file under 100 MiB.": "errors.fileTooLarge",
     "This file is empty.": "errors.fileEmpty",
+    "The embedding model is not available. Start Ollama, then try again.":
+      "errors.embeddingOff",
     "No text was found in this file, so there is nothing to search. Check that its pages are not blank.":
       "errors.fileNoText",
     "This file is protected by a password. Remove the password, then add it again.":

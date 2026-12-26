@@ -23,6 +23,7 @@ import {
   AlertCircle,
   FolderOpen,
   Files,
+  RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, FilterChip } from "@/components/ui/primitives";
@@ -31,6 +32,7 @@ import {
   listDocuments,
   uploadDocumentStream,
   downloadDocument,
+  reindexOutdatedDocuments,
   deleteDocument,
   updateDocument,
   documentThumbnailUrl,
@@ -50,6 +52,9 @@ import { DropHint } from "@/components/ui/DropHint";
 import { formatBytes, formatDate } from "@/lib/format";
 
 // ─── Helpers ─────────────────────────────────────────────────────────
+
+/** The notice about older documents was hidden, for this version of the reading. */
+const HIDDEN_KEY = "documents-outdated-hidden-2";
 
 function fileExt(name: string): string {
   return name.split(".").pop()?.toLowerCase() || "";
@@ -785,6 +790,23 @@ export function DocumentsSection() {
 
   // The text of a long scan gets better in the background.
   const improving = docs.some(isImproving);
+  const outdated = docs.filter((doc) => doc.outdated).length;
+  const [hidden, setHidden] = useState(
+    () => localStorage.getItem(HIDDEN_KEY) === "1",
+  );
+  const [readingAgain, setReadingAgain] = useState(false);
+  const readAgain = async () => {
+    setReadingAgain(true);
+    setError("");
+    try {
+      await reindexOutdatedDocuments();
+      await refresh();
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setReadingAgain(false);
+    }
+  };
   useEffect(() => {
     if (!improving) return;
     const timer = setInterval(() => void refresh(), 20_000);
@@ -1035,6 +1057,41 @@ export function DocumentsSection() {
                   {t("common.retry")}
                 </button>
               )}
+            </div>
+          )}
+          {outdated > 0 && !hidden && (
+            <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-border/60 bg-secondary/40 px-4 py-3">
+              <div className="min-w-0 flex-1 basis-64">
+                <p className="text-[13px] font-medium text-foreground">
+                  {outdated === 1
+                    ? t("workspace.documents.outdatedOne")
+                    : t("workspace.documents.outdated", { count: outdated })}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t("workspace.documents.outdatedDescription")}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void readAgain()}
+                  disabled={readingAgain}
+                >
+                  <RefreshCw className={cn(readingAgain && "animate-spin")} />
+                  {t("workspace.documents.readAgain")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    localStorage.setItem(HIDDEN_KEY, "1");
+                    setHidden(true);
+                  }}
+                >
+                  {t("workspace.documents.outdatedHide")}
+                </Button>
+              </div>
             </div>
           )}
           {loading ? (
