@@ -352,6 +352,19 @@ def test_migration_refuses_nonempty_target_before_stopping_containers(
     assert (target / "precious").read_text() == "retain"
 
 
+def test_migration_needs_safe_unpacking_before_stopping_containers(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(migration, "containers", lambda _: [])
+    monkeypatch.setattr(migration, "docker", lambda *args, **_: calls.append(args))
+    monkeypatch.setattr(
+        migration, "legacy_mounts", lambda _: [{"volume": "old", "destination": "uploads"}]
+    )
+    monkeypatch.delattr(migration.tarfile, "data_filter")
+    with pytest.raises(RuntimeError, match="Nothing was changed"):
+        migration.migrate_storage(tmp_path)
+    assert calls == []
+
+
 def test_legacy_guard_requires_migration_and_respects_completed_marker(
     tmp_path, monkeypatch
 ):

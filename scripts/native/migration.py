@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tarfile
 import os
+import platform
 import re
 import uuid
 
@@ -241,6 +242,12 @@ def migrate_storage(root):
     ):
         log("No Docker database or unmigrated legacy volumes found; nothing changed.")
         return
+    if pending and not hasattr(tarfile, "data_filter"):
+        # Python 3.11.0 to 3.11.3, as on Debian 12. Say so while the app still runs.
+        raise RuntimeError(
+            f"Python {platform.python_version()} cannot unpack the volumes safely. Run this "
+            "with Python 3.12, or 3.11.4 and later. Nothing was changed."
+        )
     for item in pending:
         target = data / item["destination"]
         if target.exists() and any(target.iterdir()):
