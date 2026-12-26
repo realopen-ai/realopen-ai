@@ -17,6 +17,7 @@ const {
   until,
   wait,
 } = require("./window.js");
+const { homeFolder } = require("../runtime.js");
 
 const installer = path.resolve(process.argv[2]);
 const root = fs.realpathSync(
@@ -233,26 +234,34 @@ async function update({ home, settings }) {
   };
   delete env.NODE_OPTIONS;
   fs.rmSync(path.join(settings, "updates.json"), { force: true });
-  const state = () => {
-    try {
-      const file = path.join(home, "data/native/run.json");
-      return JSON.parse(fs.readFileSync(file, "utf8"));
-    } catch {
-      return null;
-    }
-  };
+  // Windows itself opens the new version, without the variables above.
+  const usual = homeFolder(process.platform, process.env, os.homedir());
+  const homes = process.platform === "win32" ? [usual, home] : [home];
+  const state = () =>
+    homes.some((folder) =>
+      fs.existsSync(path.join(folder, "data/native/run.json")),
+    );
+  assert(!state(), "The app still runs");
+  const old = path.join(runtime, "../from-the-old-version");
+  const replaced = process.platform === "win32";
+  if (replaced) fs.writeFileSync(old, "");
   let ended = false;
   const app = spawn(program, [], { env, stdio: "ignore" });
   app.on("exit", () => (ended = true));
   try {
     await until("the end of the old version", () => ended, 300_000);
     assert(taken, "It did not download the new version");
+    if (replaced)
+      await until("the new files", () => !fs.existsSync(old), 240_000);
     await until("the new version", state, 240_000);
     console.log("It updated itself and opened again");
+  } catch (error) {
+    console.error("Running:", leftovers(...folders, ...homes));
+    throw error;
   } finally {
     server.close();
     server.closeAllConnections();
-    endLeftovers(...folders);
+    endLeftovers(...folders, ...homes);
     await wait(2000);
   }
 }
