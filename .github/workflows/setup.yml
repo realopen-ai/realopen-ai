@@ -2,18 +2,13 @@ name: Setup
 
 # Installs and starts the app on clean computers, as a new user would.
 on:
+  # Required for merging, so they run on the same pull requests as CI: a required
+  # check that never starts would block the pull request.
   pull_request:
-    paths:
-      - ".gitattributes"
-      - ".github/workflows/setup.yml"
-      - "scripts/**"
-      - "backend/poetry.lock"
-      - "backend/Dockerfile"
-      - "backend/app/services/voice/model_installer.py"
-      - "backend/app/services/dependencies/**"
-      - "frontend/package-lock.json"
-      - "docker-compose.yml"
-      - "!scripts/**/*.md"
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "screenshots/**"
   workflow_dispatch:
 
 permissions:
