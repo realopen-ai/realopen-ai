@@ -265,7 +265,7 @@ function DocumentCard({
   return (
     <div
       className={cn(
-        "group relative cursor-pointer overflow-hidden rounded-xl border border-border/60 bg-card transition-colors hover:bg-surface-hover",
+        "group relative cursor-pointer overflow-hidden rounded-xl border border-border/60 bg-card transition-colors hover:bg-surface-hover has-[[data-open-document]:focus-visible]:ring-2 has-[[data-open-document]:focus-visible]:ring-ring/60",
         busy && "pointer-events-none opacity-60",
       )}
       onClick={onOpen}
@@ -348,13 +348,19 @@ function DocumentCard({
 
       {/* Info */}
       <div className="p-3.5">
-        <p
+        <button
+          type="button"
+          data-open-document
           dir="auto"
-          className="align-interface truncate text-[13.5px] font-medium text-foreground"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpen();
+          }}
+          className="align-interface block w-full cursor-pointer truncate text-[13.5px] font-medium text-foreground outline-none"
           title={doc.original_filename}
         >
           {doc.filename}
-        </p>
+        </button>
         <div className="mt-1.5">
           <RagStatus doc={doc} />
         </div>

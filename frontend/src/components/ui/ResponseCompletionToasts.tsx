@@ -52,9 +52,14 @@ export function ResponseCompletionToasts() {
             <Check className="h-4 w-4" />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="text-[13.5px] font-medium text-foreground">
+            {/* A click anywhere opens the chat; this one is for the keyboard. */}
+            <button
+              type="button"
+              dir="auto"
+              className="align-interface block w-full cursor-pointer rounded text-[13.5px] font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
               {item.conversationTitle}
-            </div>
+            </button>
             <div className="mt-1 max-h-20 overflow-hidden whitespace-pre-wrap wrap-break-word text-xs leading-relaxed text-muted-foreground">
               {item.responsePreview || t("notifications.responseCompleted")}
             </div>
