@@ -341,3 +341,32 @@ async def test_a_wrong_dropdown_list_does_not_cost_the_workbook(monkeypatch):
     assert sheet["tables"][0]["rows"] == [["A-1", 5]]
     assert [entry["range"] for entry in sheet["data_validation"]] == ["B2:B3"]
     assert notes == ["Some conditional formatting and dropdown lists could not be applied."]
+
+
+_GOOD = _reply('"rows":[["INV-1", 258.6], ["F-98", 5220.0], ["5512", 1440.0]],"zebra": true')
+
+
+@pytest.mark.parametrize("edit", ["missing", "doubled"])
+def test_one_slip_never_changes_a_cell(edit):
+    want = [["INV-1", 258.6], ["F-98", 5220.0], ["5512", 1440.0]]
+    read = 0
+    places = [at for at, char in enumerate(_GOOD) if char in '[]{}",:']
+    for at in places:
+        text = _GOOD[:at] + (_GOOD[at + 1 :] if edit == "missing" else _GOOD[at] + _GOOD[at:])
+        try:
+            spec = excel_gen._post_process_spec(excel_gen._extract_json_object(text))
+        except ValueError as error:
+            assert "near" in str(error)
+            continue
+        assert "sheets" in spec  # never a part from its middle
+        if not excel_gen.validate_workbook_spec(spec)[0]:
+            assert spec["sheets"][0]["tables"][0]["rows"] == want, text
+            read += 1
+    assert read > len(places) * 0.7  # the others are reported, not guessed
+
+
+def test_a_text_that_can_be_meant_in_two_ways_is_not_guessed():
+    # Does the comma belong to the name or not?
+    text = _GOOD.replace('"INV-1", 258.6', '"INV-1, 7, 258.6')
+    with pytest.raises(ValueError, match="near"):
+        excel_gen._extract_json_object(text)
