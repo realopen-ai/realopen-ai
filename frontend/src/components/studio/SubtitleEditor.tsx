@@ -1,3 +1,4 @@
+import { newId } from "@/lib/insecurePage";
 import { cn } from "@/lib/utils";
 import { fieldClass } from "@/components/ui/field";
 import { transcriptDraft, unsavedTranscripts } from "@/lib/unsavedWork";
@@ -248,7 +249,7 @@ export function SubtitleEditor({
               [
                 ...old,
                 {
-                  id: crypto.randomUUID(),
+                  id: newId(),
                   start,
                   end: Math.min(transcript.duration, start + 2),
                   text: "",

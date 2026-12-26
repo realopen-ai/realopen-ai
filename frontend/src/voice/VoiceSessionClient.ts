@@ -33,6 +33,7 @@
  * /api/chat/stream path. This client is voice-only.
  */
 
+import { microphoneBlocked } from "@/lib/insecurePage";
 import { createDebugLogger, dbgError } from "@/lib/debug";
 import {
   VAD_NOISE_MULTIPLIER,
@@ -989,6 +990,11 @@ export class VoiceSessionClient {
 
 /** Map a getUserMedia error to a typed voice error code + message. */
 function mapMicError(err: unknown): { code: string; message: string } {
+  if (microphoneBlocked())
+    return {
+      code: "mic_blocked",
+      message: "The browser blocks the microphone on this page.",
+    };
   const name =
     err instanceof DOMException
       ? err.name

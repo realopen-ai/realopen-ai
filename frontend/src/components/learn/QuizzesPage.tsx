@@ -1,3 +1,4 @@
+import { newId } from "@/lib/insecurePage";
 import { Select } from "@/components/ui/select";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
@@ -44,7 +45,7 @@ import { SourceAction } from "./SourceAction";
 import { formatDateTime } from "@/lib/format";
 
 const blank = (): QuizQuestion => ({
-  id: crypto.randomUUID(),
+  id: newId(),
   type: "short_answer",
   prompt: "",
   answer: "",

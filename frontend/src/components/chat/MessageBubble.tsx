@@ -1,3 +1,4 @@
+import { copyText } from "@/lib/insecurePage";
 import { fieldClass } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { toolActivity } from "@/lib/toolActivity";
@@ -2159,21 +2160,9 @@ export const MessageBubble = memo(function MessageBubble({
   };
 
   const handleCopy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(message.content);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Fallback
-      const textArea = document.createElement("textarea");
-      textArea.value = message.content;
-      document.body.appendChild(textArea);
-      textArea.select();
-      document.execCommand("copy");
-      document.body.removeChild(textArea);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
+    if (!(await copyText(message.content))) return;
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   }, [message.content]);
 
   const handleReadAloud = useCallback(() => {

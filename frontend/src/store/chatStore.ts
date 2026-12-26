@@ -1,3 +1,4 @@
+import { newId } from "@/lib/insecurePage";
 import { chatDrafts } from "../lib/chatDrafts.ts";
 import type { PinnedArtifact } from "@/api/artifactsClient";
 import { create } from "zustand";
@@ -686,7 +687,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }
     }
     if (projectId) throw new Error("Could not create project chat.");
-    const id = temporary ? crypto.randomUUID() : `local-${Date.now()}`;
+    const id = temporary ? newId() : `local-${Date.now()}`;
     const now = Date.now();
     const conv: Conversation = {
       id,

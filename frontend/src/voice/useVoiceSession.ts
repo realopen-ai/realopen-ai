@@ -28,6 +28,7 @@
  * /api/chat/stream path unchanged.
  */
 
+import { microphoneBlocked } from "@/lib/insecurePage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dispatchAgentEvent, type StreamCallbacks } from "@/api/stream";
 import { type MessageDTO } from "@/api/client";
@@ -397,6 +398,12 @@ export function useVoiceSession(
   const startVoiceSession = useCallback(async () => {
     const voiceStore = useVoiceStore.getState();
     voiceStore.clearVoiceError();
+
+    // Known before a chat is created for the call.
+    if (microphoneBlocked()) {
+      voiceStore.setVoiceError({ code: "mic_blocked", message: "" });
+      return;
+    }
 
     // Gate on backend readiness (fetched on mount / refreshed here).
     let readiness = voiceStore.readiness;

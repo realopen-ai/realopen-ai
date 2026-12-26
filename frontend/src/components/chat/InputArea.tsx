@@ -49,6 +49,8 @@ import {
 import { useChatStore } from "@/store/chatStore";
 import { spokenLanguage, t, useT } from "@/store/settingsStore";
 import { useVoiceStore } from "@/voice/voiceStore";
+import { voiceErrorText } from "@/voice/voiceErrorText";
+import { microphoneBlocked } from "@/lib/insecurePage";
 import { DropHint } from "@/components/ui/DropHint";
 import { LoadError } from "@/components/ui/LoadError";
 import {
@@ -486,6 +488,8 @@ export function InputArea({
 
   // ── Voice state (global store — one session per ChatArea) ──
   const voiceState = useVoiceStore((s) => s.voiceState);
+  const voiceError = useVoiceStore((s) => s.voiceError);
+  const clearVoiceError = useVoiceStore((s) => s.clearVoiceError);
   const readiness = useVoiceStore((s) => s.readiness);
   const voiceSetupDisabled = readiness !== null && !readiness.ready;
   const missingItems = readiness?.missing ?? [];
@@ -898,7 +902,11 @@ export function InputArea({
             className="mb-2 text-xs text-muted-foreground"
           >
             {dictationError
-              ? t("input.dictation.error")
+              ? t(
+                  microphoneBlocked()
+                    ? "voice.error.micBlocked"
+                    : "input.dictation.error",
+                )
               : t(`input.dictation.${dictation}`)}
             {failedSpeech && (
               <button
@@ -909,6 +917,18 @@ export function InputArea({
                 {t("common.retry")}
               </button>
             )}
+          </p>
+        )}
+        {voiceError && voiceState === "inactive" && (
+          <p role="alert" className="mb-2 break-words text-xs text-danger">
+            {voiceErrorText(voiceError)}
+            <button
+              type="button"
+              onClick={clearVoiceError}
+              className="ms-1.5 cursor-pointer font-medium text-foreground underline underline-offset-2"
+            >
+              {t("voice.error.dismiss")}
+            </button>
           </p>
         )}
         {refusedFiles.length > 0 && (

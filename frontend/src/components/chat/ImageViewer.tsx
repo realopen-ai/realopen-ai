@@ -1,3 +1,4 @@
+import { copyText, newId } from "@/lib/insecurePage";
 import { errorText } from "@/lib/errorText";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -195,7 +196,7 @@ export function ImageViewer() {
         openSideTab(
           {
             kind: "lens-results",
-            id: crypto.randomUUID(),
+            id: newId(),
             title: t("chat.image.similar"),
             images: result.items,
           },
@@ -422,10 +423,11 @@ export function ImageViewer() {
                     title={t("chat.image.copyText")}
                     aria-label={t("chat.image.copyText")}
                     onClick={() =>
-                      void navigator.clipboard
-                        .writeText(ocrText ?? "")
-                        .then(() => setCopied(true))
-                        .catch(() => setError(t("chat.image.actionError")))
+                      void copyText(ocrText ?? "").then((done) =>
+                        done
+                          ? setCopied(true)
+                          : setError(t("chat.image.actionError")),
+                      )
                     }
                   >
                     <Copy className="size-4" />
