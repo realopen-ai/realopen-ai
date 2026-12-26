@@ -40,6 +40,7 @@ Core setup installs Tesseract with English (on Linux and in Docker also French a
 | `setup.sh` | First-time hardware detection, configuration, Ollama setup, and model downloads |
 | `detect-hardware.sh` | Write detected hardware information to `data/hardware.json` |
 | `docker-host-relay.py` | On Linux with Docker Engine, lead the app's containers (and no others) to Ollama and the host runtime |
+| `network_access.py` | Open the Docker version to the local network or keep it on this computer |
 | `startup.sh` | Create missing configuration, start Ollama/host runtime, and ensure the sandbox image exists |
 | `profile-helper.py` | Query and validate the root model/module YAML files |
 | `install-voice-models.py` | Delegate speech dependency/model installation to the backend installer |

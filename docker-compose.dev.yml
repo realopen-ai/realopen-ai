@@ -32,7 +32,7 @@ services:
       - ./data/cache/apt:/var/cache/apt
       - ./data/cache/apt-lists:/var/lib/apt/lists
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     mem_limit: 4g
@@ -49,7 +49,7 @@ services:
       - ./frontend/index.html:/app/index.html
       - ./frontend/vite.config.ts:/app/vite.config.ts
     ports:
-      - "5173:5173"
+      - "${APP_BIND:-127.0.0.1}:5173:5173"
     environment:
       - CHOKIDAR_USEPOLLING=true
       - VITE_API_URL=http://localhost:8000

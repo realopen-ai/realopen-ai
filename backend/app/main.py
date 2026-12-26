@@ -41,6 +41,7 @@ from app.services.lens import index as lens_index  # noqa: E402
 from app.api.model_manager import router as model_manager_router  # noqa: E402
 from app.api.models import router as models_router  # noqa: E402
 from app.api.modules import router as modules_router  # noqa: E402
+from app.api.network import router as network_router  # noqa: E402
 from app.api.setup import router as setup_router  # noqa: E402
 from app.api.memory import router as memory_router  # noqa: E402
 from app.api.documents import router as documents_router  # noqa: E402
@@ -487,6 +488,7 @@ app.include_router(video_router, prefix="/api")
 app.include_router(transcription_router, prefix="/api")
 
 app.include_router(modules_router, prefix="/api", tags=["modules"])
+app.include_router(network_router, prefix="/api")
 app.include_router(setup_router, prefix="/api", tags=["setup"])
 app.include_router(memory_router, prefix="/api", tags=["memory"])
 app.include_router(documents_router, prefix="/api", tags=["documents"])

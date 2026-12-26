@@ -46,6 +46,7 @@ from sandbox_runtime import (  # noqa: E402
     SandboxRuntime,
     SandboxSpec,
 )
+from network_access import NetworkAccess  # noqa: E402
 from search_runtime import SearchRuntime  # noqa: E402
 from native.services import NativeSearchRuntime  # noqa: E402
 from app.services.model_manager.jobs import ModelJobs  # noqa: E402
@@ -94,6 +95,7 @@ sandbox_runtime = None
 search_runtime = (
     NativeSearchRuntime() if settings.REALOPEN_RUNTIME == "native" else SearchRuntime()
 )
+network_access = NetworkAccess()
 direct_preview_specs: dict[int, SandboxSpec] = {}
 
 
@@ -121,6 +123,22 @@ class SearchServicesPayload(BaseModel):
 @app.post("/v1/search-services/reconcile")
 async def reconcile_search_services(payload: SearchServicesPayload) -> dict:
     return await asyncio.to_thread(search_runtime.reconcile, payload.model_dump())
+
+
+class NetworkAccessPayload(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+    open: bool
+
+
+@app.get("/v1/network-access")
+async def network_access_status() -> dict:
+    return await asyncio.to_thread(network_access.status)
+
+
+@app.post("/v1/network-access", status_code=202)
+async def change_network_access(payload: NetworkAccessPayload) -> dict:
+    network_access.change_soon(payload.open)
+    return {"changing": True}
 
 
 class VoiceRequest(BaseModel):
