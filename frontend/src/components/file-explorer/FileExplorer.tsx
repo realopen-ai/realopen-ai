@@ -169,6 +169,7 @@ export function FileExplorer() {
   const isLoadingTree = useSandboxStore((s) => s.isLoadingTree);
   const sandboxId = useSandboxStore((s) => s.sandboxId);
   const fetchFileTree = useSandboxStore((s) => s.fetchFileTree);
+  const treeError = useSandboxStore((s) => s.treeError);
   const uploadFile = useSandboxStore((s) => s.uploadFile);
   const uploadRef = useRef<HTMLInputElement>(null);
   const [uploadError, setUploadError] = useState("");
@@ -243,6 +244,27 @@ export function FileExplorer() {
             {isLoadingTree ? (
               <div className="flex items-center justify-center py-10">
                 <div className="size-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+              </div>
+            ) : sandboxId && treeError && fileTree.length === 0 ? (
+              <div
+                role="alert"
+                className="flex flex-col items-center gap-2.5 px-4 py-10 text-center"
+              >
+                <div>
+                  <p className="text-[12.5px] font-medium text-foreground">
+                    {t("panel.filesFailed")}
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
+                    {errorText(treeError)}
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void fetchFileTree()}
+                >
+                  {t("common.retry")}
+                </Button>
               </div>
             ) : fileTree.length === 0 ? (
               <div className="flex flex-col items-center gap-2.5 px-4 py-10 text-center">

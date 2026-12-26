@@ -1254,3 +1254,51 @@ async def test_terminal_proxy_host_connect_failure_is_swallowed(monkeypatch):
     # Accepted, then the exception is swallowed by the outer handler
     assert ws.accepted is True
     assert ws.sent == []
+
+
+def _refusal(status):
+    request = httpx.Request("POST", "http://127.0.0.1:8766/v1/sandboxes/files")
+    if status is None:
+        return httpx.ConnectError("refused", request=request)
+    return httpx.HTTPStatusError(
+        "refused", request=request, response=httpx.Response(status, request=request)
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("host_status", "status", "words"),
+    [
+        (503, 503, "needs Docker"),
+        (500, 502, "Check that it is running"),
+        (None, 503, "Host sandbox runtime failed"),
+    ],
+)
+@pytest.mark.parametrize("path", ["files", "file?path=/workspace/a.py", "download?path=/a"])
+async def test_a_failing_host_is_explained(env, monkeypatch, path, host_status, status, words):
+    client, db = env
+    sb = _make_sandbox()
+    db.sandboxes[sb.id] = sb
+    monkeypatch.setattr(
+        sandboxes.sandbox_host, "call", AsyncMock(side_effect=_refusal(host_status))
+    )
+    r = await client.get(f"/api/sandboxes/{sb.id}/{path}")
+    assert r.status_code == status
+    assert words in r.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_starting_and_deleting_say_that_docker_is_needed(env, monkeypatch):
+    client, db = env
+    sb = _make_sandbox()
+    db.sandboxes[sb.id] = sb
+    monkeypatch.setattr(sandboxes.sandbox_host, "call", AsyncMock(side_effect=_refusal(503)))
+    for answer in (
+        await client.post(f"/api/sandboxes/{sb.id}/start"),
+        await client.delete(f"/api/sandboxes/{sb.id}"),
+    ):
+        assert answer.status_code == 503
+        assert answer.json()["detail"] == sandboxes.NEEDS_DOCKER
+    shown = (await client.get(f"/api/sandboxes/{sb.id}")).json()
+    assert (shown["status"], shown["error"]) == ("error", sandboxes.NEEDS_DOCKER)
+    assert sb.id in db.sandboxes

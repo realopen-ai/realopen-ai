@@ -124,3 +124,25 @@ test("a refused upload is reported", async () => {
     server.restore();
   }
 });
+
+test("a file list that cannot be loaded is not shown as empty", async () => {
+  const original = globalThis.fetch;
+  const detail = "The workspace needs Docker. Start Docker, then try again.";
+  let works = false;
+  globalThis.fetch = (async () =>
+    works
+      ? Response.json({ tree: [] })
+      : Response.json({ detail }, { status: 503 })) as typeof fetch;
+  useSandboxStore.setState({ sandboxId: "s1", fileTree: [], treeError: null });
+  try {
+    const { fetchFileTree } = useSandboxStore.getState();
+    await fetchFileTree();
+    assert.equal(useSandboxStore.getState().treeError?.message, detail);
+    assert.equal(useSandboxStore.getState().isLoadingTree, false);
+    works = true;
+    await fetchFileTree();
+    assert.equal(useSandboxStore.getState().treeError, null);
+  } finally {
+    globalThis.fetch = original;
+  }
+});

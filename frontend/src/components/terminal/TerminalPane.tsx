@@ -144,6 +144,7 @@ export function TerminalPane({
     let socket: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let disposed = false;
+    let failures = 0;
     if (mode === "shell" && sandboxId) {
       const connect = () => {
         if (disposed) return;
@@ -171,6 +172,7 @@ export function TerminalPane({
             xterm.focus();
         };
         nextSocket.onmessage = (event) => {
+          failures = 0;
           if (!disposed)
             xterm.write(
               typeof event.data === "string"
@@ -180,10 +182,15 @@ export function TerminalPane({
         };
         nextSocket.onclose = () => {
           if (!disposed && socket === nextSocket) {
-            xterm.writeln(
-              "\r\n\x1b[2;37m  Reconnecting to workspace shell...\x1b[0m",
+            if (failures === 0)
+              xterm.writeln(
+                "\r\n\x1b[2;37m  Reconnecting to workspace shell...\x1b[0m",
+              );
+            // Docker can be off for hours: say it once and ask less often.
+            reconnectTimer = setTimeout(
+              connect,
+              Math.min(1000 * 2 ** failures++, 15_000),
             );
-            reconnectTimer = setTimeout(connect, 1000);
           }
         };
       };
