@@ -7,6 +7,7 @@ import pytest
 from app.agent.tools.extract_fields import _report
 from app.services.artifacts import excel_gen
 from app.services.artifacts.excel_extracted import (
+    drop_invented_rates,
     keep_extracted,
     missing_documents,
     read_together,
@@ -172,3 +173,39 @@ def test_brackets_around_a_value_are_removed():
     spec = _spec(["A-10", "3 April 2025", 258.6], ["[B-20]", "", 5220])
     keep_extracted(spec, SOURCES)
     assert [row[0] for row in _rows(spec)] == ["A-10", "B-20"]
+
+
+def test_a_date_in_another_language_is_the_same_date():
+    sources = SOURCES.replace("12/02/2025", "6 mai 2025")
+    spec = _spec(["A-10", "3 avril 2025", 258.6], ["B-20", "6 May 2025", 5220])
+    assert keep_extracted(spec, sources) == ["Due Date of two.txt"]
+    assert _rows(spec)[0][1] == "3 avril 2025"
+
+
+def _with_rates(rate):
+    spec = _spec(["A-10", "3 April 2025", 258.6])
+    spec["sheets"][0]["tables"].append(
+        {"start_cell": "F1", "headers": ["Currency", "Exchange Rate"], "rows": [["DH", rate]]}
+    )
+    spec["sheets"][0]["formulas"] = {"G5": "=AVERAGE(G2:G4)", "B9": "=1+1"}
+    return spec
+
+
+@pytest.mark.parametrize("listed", [False, True])
+def test_made_up_exchange_rates_are_left_out(listed):
+    spec = _with_rates(0.075)
+    kept = {"B9": "=1+1"}
+    if listed:
+        formulas = spec["sheets"][0]["formulas"].items()
+        spec["sheets"][0]["formulas"] = [{"cell": cell, "formula": f} for cell, f in formulas]
+        kept = [{"cell": "B9", "formula": "=1+1"}]
+    assert drop_invented_rates(spec, SOURCES)
+    assert len(spec["sheets"][0]["tables"]) == 1
+    assert spec["sheets"][0]["formulas"] == kept
+
+
+def test_exchange_rates_of_the_user_stay():
+    spec = _with_rates(0.075)
+    assert not drop_invented_rates(spec, f"Use a rate of 0,075.\n{SOURCES}")
+    assert not drop_invented_rates(_with_rates(0.075), "no extraction")
+    assert len(spec["sheets"][0]["tables"]) == 2

@@ -33,8 +33,8 @@ _LABEL_HEADER_RE = re.compile(
 # Numbers whose sum means nothing.
 _NOT_SUMMED_HEADER_RE = re.compile(
     r"\b(?:year|ann[ée]e|founded|launched|released|id|no|n°|rank|rang|rate|taux|"
-    r"percent(?:age)?|pourcentage|average|avg|moyenne|rating|score|age|âge)\b|"
-    r"\b(?:number\b(?!\s+of\b)|num[ée]ro\b)|رقم|"
+    r"deadline|(?<!to )dates?|percent(?:age)?|pourcentage|average|avg|moyenne|rating|score|age|âge)\b|"
+    r"\b(?:number\b(?!\s+of\b)|num[ée]ro\b)|رقم|تاريخ|échéance|"
     r"\b(?:unit|per)\b.*\b(?:price|cost)\b|\b(?:price|cost)\b.*\bper\b|"
     r"\b(?:prix|co[ûu]t)\b.*\bunitaire\b|[#%]|n°|سنة|السنة|نسبة|متوسط|سعر الوحدة",
     re.IGNORECASE,

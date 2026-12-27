@@ -262,6 +262,7 @@ from app.services.artifacts.excel_labels import KEYWORDS as TRANSLATED_KEYWORDS
 from app.services.artifacts.excel_labels import TRANSLATED_PATTERNS
 from app.services.artifacts.excel_dates import changed_dates
 from app.services.artifacts.excel_extracted import (
+    drop_invented_rates,
     keep_extracted,
     missing_documents,
     read_together,
@@ -1818,6 +1819,29 @@ class _Text(str):
     """A cell that looks like a number but must stay text."""
 
 
+def _is_other_list(validation: dict, tables: List[dict]) -> bool:
+    """Whether a dropdown list holds none of the values of the column it is on.
+
+    Excel would refuse every value that the column already has.
+    """
+    values = {str(value).strip().casefold() for value in validation.get("values") or []}
+    if not values:
+        return False
+    _sheet, first, last, column, last_column = parse_range(validation["range"], "")
+    for table in tables:
+        _sheet, top, _top, left, _left = parse_range(table["start_cell"], "")
+        position = column - left
+        bottom = top + len(table["rows"]) + bool(table.get("title"))
+        if column != last_column or not 0 <= position < len(table["headers"]):
+            continue
+        if first > bottom or last < top:
+            continue
+        cells = [row[position] for row in table["rows"] if row[position] not in (None, "")]
+        cells = [cell for cell in cells if not str(cell).startswith("=")]
+        return bool(cells) and not any(str(cell).strip().casefold() in values for cell in cells)
+    return False
+
+
 def _coerce_cell_value(value: Any) -> Any:
     """Coerce LLM cell values into openpyxl-friendly values.
 
@@ -2227,6 +2251,7 @@ def _normalize_spec(spec: dict) -> dict:
                 rows.append([_coerce_cell_value(v) for v in row])
 
             _drop_wrong_date_formats(numfmts, rows, start_col)
+            _drop_wrong_number_formats(numfmts, cell_formats, headers, rows, start_col)
 
             # fill_down
             fill_down_rows = 0
@@ -2301,6 +2326,9 @@ def _normalize_spec(spec: dict) -> dict:
             tables.append(tnorm)
         if tables:
             s["tables"] = tables
+            lists = [dv for dv in s.get("data_validation") or [] if not _is_other_list(dv, tables)]
+            if "data_validation" in s:
+                s["data_validation"] = lists
 
         # formulas
         pairs = _normalize_formula_pairs(sheet.get("formulas"))
@@ -2877,6 +2905,36 @@ def _drop_wrong_date_formats(formats: Dict[str, str], rows: List[Any], start_col
             for cell in cells
         )
         if numbers and names:
+            del formats[letter]
+
+
+_NUMBERING_HEADER_RE = re.compile(
+    r"\b(?:id|num[ée]ro|number(?!\s+of\b))\b|\bn°|^\s*no\.?\s*$|رقم", re.IGNORECASE
+)
+_REFERENCE_RE = re.compile(r"(?=.*(?:[^\W\d_]|\d[-/]\d))[\w/#-]*\d[\w/#-]*")
+
+
+def _drop_wrong_number_formats(
+    formats: Dict[str, str],
+    cell_formats: Dict[str, str],
+    headers: List[Any],
+    rows: List[Any],
+    start_col: int,
+) -> None:
+    """Show dates as dates, and invoice number 5512 without a comma."""
+    for letter, number_format in list(formats.items()):
+        bare = re.sub(r"\[[^\]]*\]|\"[^\"]*\"|\\\\.", "", number_format)
+        column = column_index_from_string(letter) - start_col
+        if re.search(r"[dymh]", bare, re.IGNORECASE) or not 0 <= column < len(headers):
+            continue
+        for position, row in enumerate(rows):
+            if style := _default_date_format(row[column]):
+                cell_formats.setdefault(f"{position}:{column}", style)
+        numbering = _NUMBERING_HEADER_RE.search(str(headers[column])) or any(
+            isinstance(row[column], str) and _REFERENCE_RE.fullmatch(row[column].strip())
+            for row in rows
+        )
+        if numbering and "," in bare:
             del formats[letter]
 
 
@@ -3781,17 +3839,20 @@ async def _generate_workbook_json(
             # errors even though the model's intent is perfectly clear.
             parsed = _post_process_spec(parsed)
             emptied = []
+            # Asked again once; after that, extras do not cost the user the workbook.
+            optional = [f".{field}[" for field in _EXTRAS]
+            errors = validate_workbook_spec(parsed)[0]
+            if attempt > 1 and errors and all(any(o in e for o in optional) for e in errors):
+                lost_extras = _drop_bad_extras(parsed)
             if evidence and not validate_workbook_spec(parsed)[0]:
                 emptied = keep_extracted(
                     parsed, "\n".join(str(item.get("text", "")) for item in evidence)
                 )
+                sources = "\n".join(str(item.get("text", "")) for item in evidence)
+                if drop_invented_rates(parsed, f"{user_content}\n{sources}"):
+                    _log("left out exchange rates that no source states")
                 parsed = _post_process_spec(parsed)
             errors, warnings = validate_workbook_spec(parsed)
-            # Asked again once; after that, extras do not cost the user the workbook.
-            optional = [f".{field}[" for field in _EXTRAS]
-            if attempt > 1 and errors and all(any(o in e for o in optional) for e in errors):
-                lost_extras = _drop_bad_extras(parsed)
-                errors, warnings = validate_workbook_spec(parsed)
             if not errors and (problems := _formulas_on_text(parsed)):
                 if attempt < 3:
                     errors = problems
