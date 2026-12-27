@@ -182,3 +182,10 @@ def test_named_months_place_one_off_items():
     result = coerce_cashflow_forecast_params(params)
     assert result["start_month"] == (2026, 11)
     assert [item[0] for item in result["extra_items"]] == [2, 5, 4, 2]
+
+
+def test_forecast_income_can_be_labelled_like_the_expenses():
+    from app.services.patterns.cashflow_forecast import coerce_params
+
+    income = [{"category": "Shop sales", "amount": 18500}]
+    assert coerce_params({"monthly_income": income})["monthly_income"] == [("Shop sales", 18500.0)]

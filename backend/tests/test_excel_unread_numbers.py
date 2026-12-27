@@ -39,7 +39,7 @@ async def test_the_chat_and_the_workbook_name_the_amounts(monkeypatch):
     names = "Moby (90 - 120), Museum (15-20)"
     assert notes == [f"Not everything fits this template. Left out: {names}."]
     assert spec["sheets"][0]["notes"].startswith(
-        f"Left out of the calculations, because the value is not a single number: {names}. One"
+        f"Left out of the calculations, because the value is not a single number: {names}. Fill"
     )
     costs = [row[3] for row in spec["sheets"][2]["tables"][0]["rows"][:2]]
     assert costs == [360, None]  # not free

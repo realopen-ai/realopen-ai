@@ -223,23 +223,24 @@ class TestInvoiceBuilder:
         assert errors == []
         sheet = eg._normalize_spec(spec)["sheets"][0]
         table = sheet["tables"][0]
-        # Meta rows 3-5 (inv #, date, due), blank 6, From heading 7 +
-        # name 8 + address 9, blank 10, Bill To 11 + name 12, blank 13
-        # → items table starts at row 14
-        items_start = 14
+        # Number and dates in rows 3-4, blank 5, the two parties side by
+        # side in rows 6-8, blank 9 → items table starts at row 10
+        items_start = 10
         first_data = items_start + 1
         assert table["start_cell"] == f"A{items_start}"
         assert table["rows"][0][3] == f"=B{first_data}*C{first_data}"
         assert table["rows"][1][3] == f"=B{first_data + 1}*C{first_data + 1}"
         assert table["total_row"][3] == "=SUM(D{first_row}:D{last_row})"
         blocks = {b["text"]: b["cell"] for b in sheet["text_blocks"]}
-        subtotal_row = first_data + 2  # data 15-16 → total row 17
+        subtotal_row = first_data + 2  # data 11-12 → total row 13
         # professional party blocks
-        assert blocks["From"] == "A7"
-        assert blocks["Acme"] == "A8"
-        assert blocks["12 Rue"] == "A9"
-        assert blocks["Bill To"] == "A11"
-        assert blocks["Client SARL"] == "A12"
+        assert (blocks["Invoice #"], blocks["Date"], blocks["Due Date"]) == ("A3", "B3", "D3")
+        assert blocks["INV-1"] == "A4"
+        assert blocks["From"] == "A6"
+        assert blocks["Acme"] == "A7"
+        assert blocks["12 Rue"] == "A8"
+        assert blocks["Bill To"] == "B6"
+        assert blocks["Client SARL"] == "B7"
         # totals: tax on the full subtotal when there is no discount
         assert blocks["Tax (20%)"] == f"C{subtotal_row + 1}"  # label col C
         assert blocks["TOTAL DUE"] == f"C{subtotal_row + 2}"
@@ -266,14 +267,14 @@ class TestInvoiceBuilder:
         )
         sheet = eg._normalize_spec(spec)["sheets"][0]
         by_cell = {b["cell"]: b for b in sheet["text_blocks"]}
-        # no meta/parties → items at row 4, data 5-6, subtotal 7,
-        # discount 8, tax 9, TOTAL DUE 10
-        assert by_cell["C8"]["text"] == "Discount (10%)"
-        assert by_cell["D8"]["text"] == "=-D7*0.1"
-        assert by_cell["C9"]["text"] == "Tax (20%)"
+        # no meta/parties → items at row 3, data 4-5, subtotal 6,
+        # discount 7, tax 8, TOTAL DUE 9
+        assert by_cell["C7"]["text"] == "Discount (10%)"
+        assert by_cell["D7"]["text"] == "=-D6*0.1"
+        assert by_cell["C8"]["text"] == "Tax (20%)"
         # tax base = subtotal + (negative) discount
-        assert by_cell["D9"]["text"] == "=(D7+D8)*0.2"
-        assert by_cell["D10"]["text"] == "=D7+D8+D9"
+        assert by_cell["D8"]["text"] == "=(D6+D7)*0.2"
+        assert by_cell["D9"]["text"] == "=D6+D7+D8"
 
     def test_discount_percentage_detected_from_percent_string(self):
         spec = ep.build_invoice_spec(
@@ -286,8 +287,8 @@ class TestInvoiceBuilder:
         sheet = eg._normalize_spec(spec)["sheets"][0]
         by_cell = {b["cell"]: b for b in sheet["text_blocks"]}
         # items 4, data 5, subtotal 6, discount 7, tax 8, total 9
-        assert by_cell["D7"]["text"] == "=-D6*0.1"
-        assert by_cell["D8"]["text"] == "=(D6+D7)*0.2"
+        assert by_cell["D6"]["text"] == "=-D5*0.1"
+        assert by_cell["D7"]["text"] == "=(D5+D6)*0.2"
 
     def test_discount_fixed_amount_tax_on_discounted_subtotal(self):
         spec = ep.build_invoice_spec(
@@ -300,10 +301,10 @@ class TestInvoiceBuilder:
         sheet = eg._normalize_spec(spec)["sheets"][0]
         by_cell = {b["cell"]: b for b in sheet["text_blocks"]}
         # items 4, data 5, subtotal 6, discount 7, tax 8, total 9
-        assert by_cell["C7"]["text"] == "Discount"
-        assert by_cell["D7"]["text"] == "=-30"
-        assert by_cell["D8"]["text"] == "=(D6+D7)*0.1"
-        assert by_cell["D9"]["text"] == "=D6+D7+D8"
+        assert by_cell["C6"]["text"] == "Discount"
+        assert by_cell["D6"]["text"] == "=-30"
+        assert by_cell["D7"]["text"] == "=(D5+D6)*0.1"
+        assert by_cell["D8"]["text"] == "=D5+D6+D7"
 
     def test_structured_seller_and_client_blocks(self):
         spec = ep.build_invoice_spec(
@@ -328,20 +329,20 @@ class TestInvoiceBuilder:
         sheet = eg._normalize_spec(spec)["sheets"][0]
         texts = {b["cell"]: b["text"] for b in sheet["text_blocks"]}
         # no meta rows → seller block starts right after the title:
-        # heading 4, bold name 5, then the optional detail lines
-        assert texts["A4"] == "From"
-        assert texts["A5"] == "Acme Corp"
-        assert texts["A6"] == "12 Rue des Fleurs, Casablanca 20250"
-        assert texts["A7"] == "Phone: +212 600 000 000"
-        assert texts["A8"] == "Fax: +212 500 000 000"
-        assert texts["A9"] == "Email: billing@acme.com"
-        # client block with ID line
-        assert texts["A11"] == "Bill To"
-        assert texts["A12"] == "Client SARL"
-        assert texts["A13"] == "ID: ICE-12345"
-        assert texts["A14"] == "45 Ave Hassan II, Rabat 10100"
-        assert texts["A15"] == "Phone: +212 611 111 111"
-        assert texts["A16"] == "Email: ap@client.ma"
+        # heading 3, bold name 4, then the optional detail lines
+        assert texts["A3"] == "From"
+        assert texts["A4"] == "Acme Corp"
+        assert texts["A5"] == "12 Rue des Fleurs, Casablanca 20250"
+        assert texts["A6"] == "Phone: +212 600 000 000"
+        assert texts["A7"] == "Fax: +212 500 000 000"
+        assert texts["A8"] == "Email: billing@acme.com"
+        # client block next to it, with ID line
+        assert texts["B3"] == "Bill To"
+        assert texts["B4"] == "Client SARL"
+        assert texts["B5"] == "ID: ICE-12345"
+        assert texts["B6"] == "45 Ave Hassan II, Rabat 10100"
+        assert texts["B7"] == "Phone: +212 611 111 111"
+        assert texts["B8"] == "Email: ap@client.ma"
 
     def test_notes_terms_section_rendered(self):
         spec = ep.build_invoice_spec(
@@ -352,11 +353,11 @@ class TestInvoiceBuilder:
         )
         sheet = eg._normalize_spec(spec)["sheets"][0]
         texts = {b["cell"]: b["text"] for b in sheet["text_blocks"]}
-        # items 4, data 5, subtotal 6, TOTAL DUE 7 (no tax/discount)
+        # items 3, data 4, subtotal 5, TOTAL DUE 6 (no tax/discount)
         # → notes section starts 2 rows below the total
-        assert texts["A9"] == "Notes / Terms & Conditions"
-        assert texts["A10"] == "Payment due within 30 days."
-        assert texts["A11"] == "Late payments accrue 2% monthly interest."
+        assert texts["A8"] == "Notes / Terms & Conditions"
+        assert texts["A9"] == "Payment due within 30 days."
+        assert texts["A10"] == "Late payments accrue 2% monthly interest."
 
     def test_tax_zero_discount_positive_no_row_collision(self):
         # regression: tax=0 + discount>0 must not stack Discount and
@@ -371,7 +372,7 @@ class TestInvoiceBuilder:
         by_cell = {b["cell"]: b for b in sheet["text_blocks"]}
         disc_row = int(
             next(c for c, b in by_cell.items() if b["text"] == "Discount")[1:]
-        )  # label C7
+        )  # label C6
         total_row = int(
             next(c for c, b in by_cell.items() if b["text"] == "TOTAL DUE")[1:]
         )
@@ -384,6 +385,12 @@ class TestInvoiceBuilder:
 
 
 # ── Budget builder ───────────────────────────────────────────────────
+
+
+def key_numbers(sheet):
+    """Label → formula of the key numbers in rows 3 and 4."""
+    blocks = {block["cell"]: block["text"] for block in sheet["text_blocks"]}
+    return {text: blocks[f"{cell[0]}4"] for cell, text in blocks.items() if cell[1:] == "3"}
 
 
 class TestBudgetBuilder:
@@ -407,18 +414,18 @@ class TestBudgetBuilder:
         errors, _ = eg.validate_workbook_spec(spec)
         assert errors == []
         sheet = eg._normalize_spec(spec)["sheets"][0]
-        income_t, expenses_t, summary_t = sheet["tables"]
-        # Income anchored at 3 with title → data 5-6, total 7
-        assert income_t["start_cell"] == "A3"
+        income_t, expenses_t = sheet["tables"]
+        # Income anchored at 6 with title → data 8-9, total 10
+        assert income_t["start_cell"] == "A6"
         assert income_t["total_row"][0] == "Total Income"
-        # Expenses anchored at 9 → data 11-13, total 14
-        assert expenses_t["start_cell"] == "A9"
-        # Summary anchored at 16 → data 18-21 referencing B7 / B14
-        rows = {r[0]: r[1] for r in summary_t["rows"]}
-        assert rows["Total Income"] == "=B7"
-        assert rows["Total Expenses"] == "=B14"
-        assert rows["Net (Income - Expenses)"] == "=B7-B14"
-        assert '(B7-B14)/B7,"n/a")' in rows["Savings Rate"]
+        # Expenses anchored at 12 → data 14-16, total 17
+        assert expenses_t["start_cell"] == "A12"
+        # Key numbers on top, each below its label, referencing B10 / B17
+        rows = key_numbers(sheet)
+        assert rows["Total Income"] == "=B10"
+        assert rows["Total Expenses"] == "=B17"
+        assert rows["Net (Income - Expenses)"] == "=B10-B17"
+        assert '(B10-B17)/B10,"n/a")' in rows["Savings Rate"]
 
     def test_no_freeze_panes_budget_scrolls_freely(self):
         # budgets are meant to be scrolled — nothing stays pinned
@@ -450,11 +457,11 @@ class TestBudgetBuilder:
         assert pie["type"] == "pie"
         assert pie["title"] == "Monthly Expenses"
         # anchored in column D — next to the A/B table band
-        assert pie["anchor"] == "D3"
-        # one slice per expense row: 1 income line → Income table 3-6,
-        # Expenses anchored at row 8 (title) → data rows 10-12
-        assert pie["categories_range"] == "Budget!A10:A12"
-        assert pie["series"][0]["values_range"] == "Budget!B10:B12"
+        assert pie["anchor"] == "D6"
+        # one slice per expense row: 1 income line → Income table 6-9,
+        # Expenses anchored at row 11 (title) → data rows 13-15
+        assert pie["categories_range"] == "Budget!A13:A15"
+        assert pie["series"][0]["values_range"] == "Budget!B13:B15"
         # real workbook: the pie chart object must exist on the sheet
         out = tmp_path / "budget.xlsx"
         eg._build_xlsx(eg._normalize_spec(spec), out)
@@ -473,7 +480,7 @@ class TestBudgetBuilder:
             dict(expenses=[{"category": "Rent", "amount": 1000}])
         )
         sheet = eg._normalize_spec(spec)["sheets"][0]
-        rows = {r[0]: r[1] for r in sheet["tables"][-1]["rows"]}
+        rows = key_numbers(sheet)
         assert rows["Total Income"] == "=0"
         assert rows["Net (Income - Expenses)"].startswith("=0-")
 

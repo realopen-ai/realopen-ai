@@ -441,8 +441,7 @@ def build_meal_planner_spec(params: dict) -> dict:
             {
                 "cell": "A2",
                 "text": (
-                    "Week of {monday} to {sunday} — type dishes into the "
-                    "grid; coverage counts update automatically."
+                    f"Week of {monday} to {sunday}."
                 ).format(
                     monday=monday.isoformat(),
                     sunday=sunday.isoformat(),
@@ -511,12 +510,7 @@ def build_meal_planner_spec(params: dict) -> dict:
         ],
         "notes": notes
         or (
-            "Type the dish names straight into the Breakfast / Lunch / "
-            "Dinner / Snack cells. Meals Planned counts the filled slots "
-            "of each day; the Total row counts each meal type across the "
-            "week, and a day with all four slots filled turns green. The "
-            "Shopping List sheet works out what to buy from the quantity "
-            "you need minus what you already have at home."
+            "A day with all its meals planned turns green."
         ),
     }
 
@@ -572,8 +566,7 @@ def build_meal_planner_spec(params: dict) -> dict:
             {
                 "cell": "A2",
                 "text": (
-                    "Week of {monday} — To Buy = Quantity − Have at Home, "
-                    "never below 0. Update Have at Home as you shop."
+                    f"Week of {monday}. To buy = quantity − what you have at home."
                 ).format(monday=monday.isoformat()),
                 "italic": True,
                 "font_color": MUTED,
@@ -654,12 +647,8 @@ def build_meal_planner_spec(params: dict) -> dict:
             }
         ],
         "notes": (
-            "Grouped by category. Quantity and Have at Home are numbers "
-            "(0.5 works fine); Unit comes from the dropdown. To Buy = "
-            "MAX(0, Quantity − Have at Home) and stays blank until a "
-            "quantity is entered. Rows with something still to buy are "
-            "amber. Add items on the blank rows — copy the To Buy formula "
-            "down from the row above."
+            "Rows in amber still have to be bought. For a new row, copy the To Buy "
+            "cell from the row above."
         ),
     }
 

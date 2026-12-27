@@ -316,9 +316,7 @@ def build_travel_planner_spec(params: dict) -> dict:
         {
             "cell": "A2",
             "text": (
-                "The countdown and the cost summary are live — edit the "
-                "Itinerary and Bookings sheets and every total here "
-                "recalculates, including the per-traveler share."
+                "Your trip at a glance."
             ),
             "italic": True,
             "font_color": MUTED,
@@ -433,10 +431,7 @@ def build_travel_planner_spec(params: dict) -> dict:
         "text_blocks": blocks,
         "notes": notes
         or (
-            "One trip per workbook. The Itinerary sheet plans the days, "
-            "the Bookings sheet tracks what you paid; the countdown and "
-            "every cost figure here recalculate live. Per-Traveler Share "
-            "divides the total trip cost by the Travelers count."
+            "Fill in the Itinerary and Bookings sheets and this page follows."
         ),
     }
 
@@ -482,9 +477,7 @@ def build_travel_planner_spec(params: dict) -> dict:
             }
         ],
         "notes": (
-            "One row per planned activity — Day is the trip day number, "
-            "Estimated Cost only when you know it. The total row and the "
-            "Trip sheet's activity estimate stay live."
+            "Enter the estimated cost only when you know it."
         ),
     }
 
@@ -625,10 +618,8 @@ def build_travel_planner_spec(params: dict) -> dict:
             },
         ],
         "notes": (
-            "One row per flight/hotel/train/car rental — flip Paid to Yes "
-            "when settled and the Trip sheet's Paid/Outstanding figures "
-            "update. Status colors: Confirmed green, Pending amber, "
-            "Cancelled red. A cancelled booking only counts when it was paid."
+            "Choose Yes under Paid once it is settled. A cancelled booking only "
+            "counts if it was paid."
         ),
     }
 

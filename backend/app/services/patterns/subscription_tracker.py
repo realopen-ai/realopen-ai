@@ -394,11 +394,7 @@ def build_subscription_tracker_spec(params: dict) -> dict:
     }
 
     notes = p["notes"] or (
-        "Template-built subscription tracker — everything is live. Type "
-        "subscriptions into the blank rows and pick a cycle / status "
-        "from the dropdowns: monthly/yearly equivalents recompute per "
-        "row (blank until amount and cycle exist), totals count Active "
-        "subscriptions only, days-to-renewal follow TODAY()."
+        "Only active subscriptions count in the totals."
     )
 
     sheet_spec: Dict[str, Any] = {
@@ -455,8 +451,7 @@ def build_subscription_tracker_spec(params: dict) -> dict:
                 "prompt": "monthly / quarterly / yearly / weekly.",
                 "error_title": "Invalid cycle",
                 "error": (
-                    "Pick one of: monthly, quarterly, yearly, weekly "
-                    "(the equivalent columns key on the exact wording)."
+                    "Choose monthly, quarterly, yearly or weekly."
                 ),
                 "error_style": "stop",
             },
@@ -467,7 +462,7 @@ def build_subscription_tracker_spec(params: dict) -> dict:
                 "prompt_title": "Status",
                 "prompt": "Active counts toward the totals; Cancelled does not.",
                 "error_title": "Invalid status",
-                "error": "Pick Active or Cancelled (the SUMIF totals key on it).",
+                "error": "Choose Active or Cancelled.",
                 "error_style": "stop",
             },
         ],

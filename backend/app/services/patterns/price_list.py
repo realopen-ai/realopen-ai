@@ -332,28 +332,13 @@ def build_price_list_spec(params: dict) -> dict:
 
     sheet_notes = ""
     if p["notes"]:
-        sheet_notes += f"{p['notes']} "
-    if template_mode:
-        sheet_notes += (
-            "Blank pricing template — type products into the empty rows "
-            "and the guarded formulas compute themselves. "
-        )
+        sheet_notes += f"{p['notes']}\n"
     sheet_notes += (
-        "Markup % = (Net Price - Cost) / Cost and Margin % = (Net Price - "
-        "Cost) / Net Price — both guarded, so a missing cost or price shows "
-        '"n/a" instead of an error. '
+        "Markup is the profit compared with the cost, margin the profit compared "
+        f"with the price. Margins under {int(_MARGIN_LOW * 100)}% are amber, negative ones red."
     )
     if vat_rate is not None:
-        sheet_notes += (
-            "Gross Price = Net Price x (1 + VAT rate); the rate lives in B2 — "
-            "edit it and every gross price reprices. "
-        )
-    sheet_notes += (
-        "The total row sums the money columns and averages Markup/Margin "
-        f"(margins under {int(_MARGIN_LOW * 100)}% show amber, negative red). "
-        "Category cells use a dropdown fed by the Categories sheet, whose "
-        "subtotals are live COUNTIF/SUMIF/AVERAGEIF formulas over this table."
-    )
+        sheet_notes += " Change the VAT rate at the top to update the gross prices."
 
     # Dropdown source: derived categories in data mode, the blank
     # scaffold rows in template mode (same sheet, same mechanism).
@@ -501,17 +486,7 @@ def build_price_list_spec(params: dict) -> dict:
             }
         ],
         "notes": (
-            "Every value is a live COUNTIF / SUMIF / AVERAGEIF formula over "
-            "the Pricing sheet — add products or change categories there and "
-            "this summary updates. Column A is the dropdown source for the "
-            + (
-                "Pricing category column: type your category names into the "
-                "blank column-A rows and both the dropdown and the subtotals "
-                "light up (nothing is pre-filled — categories are yours to "
-                "define)."
-                if template_mode
-                else "Pricing category column."
-            )
+            "The categories written here appear in the list on the Pricing sheet."
         ),
     }
     if m >= 2:

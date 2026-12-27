@@ -405,7 +405,8 @@ CASES = [
         },
     ),
 ]
-SETTINGS = {"type", "fill", "operator", "number_format", "error_style", "cell", "start_cell"}
+SETTINGS = {"type", "operator", "number_format", "error_style", "cell", "start_cell"}
+SETTINGS |= {"fill", "edge", "align", "font_color"}
 # Same spelling in French, formats and alignments.
 SAME = {
     "Client",

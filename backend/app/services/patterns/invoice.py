@@ -292,61 +292,29 @@ def build_invoice_spec(params: dict) -> dict:
         },
     ]
     row = 3
-    if inv_number:
-        blocks += [
-            {"cell": f"A{row}", "text": "Invoice #"},
-            {"cell": f"B{row}", "text": inv_number},
-        ]
-        row += 1
-    if inv_date:
-        blocks += [
-            {"cell": f"A{row}", "text": "Date"},
-            {"cell": f"B{row}", "text": inv_date},
-        ]
-        row += 1
-    if due_date:
-        blocks += [
-            {"cell": f"A{row}", "text": "Due Date"},
-            {"cell": f"B{row}", "text": due_date},
-        ]
-        row += 1
 
-    row += 1  # breathing room between the meta and the parties
+    def label(cell: str, text: str) -> dict:
+        return {"cell": cell, "text": text, "font_size": 9, "bold": True, "font_color": "6B7280"}
 
-    if seller_name:
-        blocks.append(
-            {
-                "cell": f"A{row}",
-                "text": "From",
-                "bold": True,
-                "font_size": 12,
-                "font_color": "16304F",
-            }
-        )
-        row += 1
-        blocks.append({"cell": f"A{row}", "text": seller_name, "bold": True})
-        row += 1
-        for ln in seller_lines:
-            blocks.append({"cell": f"A{row}", "text": ln})
-            row += 1
-        row += 1
-    if client_name:
-        blocks.append(
-            {
-                "cell": f"A{row}",
-                "text": "Bill To",
-                "bold": True,
-                "font_size": 12,
-                "font_color": "16304F",
-            }
-        )
-        row += 1
-        blocks.append({"cell": f"A{row}", "text": client_name, "bold": True})
-        row += 1
-        for ln in client_lines:
-            blocks.append({"cell": f"A{row}", "text": ln})
-            row += 1
-        row += 1
+    # Side by side: number and dates, then the two parties.
+    meta = [("Invoice #", inv_number), ("Date", inv_date), ("Due Date", due_date)]
+    meta = [(name, value) for name, value in meta if value]
+    for column, (name, value) in zip("ABD", meta):
+        blocks += [label(f"{column}{row}", name), {"cell": f"{column}{row + 1}", "text": value}]
+    if meta:
+        row += 3
+    parties = [("From", seller_name, seller_lines), ("Bill To", client_name, client_lines)]
+    parties = [party for party in parties if party[1]]
+    for column, (name, party, lines) in zip("AB", parties):
+        blocks += [
+            label(f"{column}{row}", name),
+            {"cell": f"{column}{row + 1}", "text": party, "bold": True, "font_size": 12},
+        ]
+        blocks += [
+            {"cell": f"{column}{row + 2 + index}", "text": line} for index, line in enumerate(lines)
+        ]
+    if parties:
+        row += 3 + max(len(lines) for _name, _party, lines in parties)
 
     items_start = row
     header_row = items_start  # noqa
@@ -385,10 +353,11 @@ def build_invoice_spec(params: dict) -> dict:
             disc_label = "Discount"
             disc_formula = f"=-{_fmt_num(discount)}"
         total_blocks += [
-            {"cell": f"C{disc_row}", "text": disc_label},
+            {"cell": f"C{disc_row}", "text": disc_label, "align": "right"},
             {
                 "cell": f"D{disc_row}",
                 "text": disc_formula,
+                "align": "right",
                 "number_format": money,
             },
         ]
@@ -400,10 +369,11 @@ def build_invoice_spec(params: dict) -> dict:
             else f"D{subtotal_row}"
         )
         total_blocks += [
-            {"cell": f"C{tax_row}", "text": f"Tax ({pct:g}%)"},
+            {"cell": f"C{tax_row}", "text": f"Tax ({pct:g}%)", "align": "right"},
             {
                 "cell": f"D{tax_row}",
                 "text": f"={tax_base}*{_fmt_num(tax_rate)}",
+                "align": "right",
                 "number_format": money,
             },
         ]
@@ -412,18 +382,25 @@ def build_invoice_spec(params: dict) -> dict:
         total_formula += f"+D{disc_row}"
     if tax_row is not None:
         total_formula += f"+D{tax_row}"
+    due_box = {"fill": "16304F", "edge": "16304F"}
     total_blocks += [
         {
             "cell": f"C{total_due_row}",
             "text": "TOTAL DUE",
             "bold": True,
-            "font_size": 12,
+            "font_size": 13,
+            "font_color": "FFFFFF",
+            "align": "right",
+            **due_box,
         },
         {
             "cell": f"D{total_due_row}",
             "text": total_formula,
             "bold": True,
-            "font_size": 12,
+            "font_size": 13,
+            "font_color": "FFFFFF",
+            "align": "right",
+            **due_box,
             "number_format": money,
         },
     ]
@@ -458,7 +435,7 @@ def build_invoice_spec(params: dict) -> dict:
             {
                 "name": "Invoice",
                 "tab_color": "16304F",
-                "column_widths": {"A": 34, "B": 12, "C": 14, "D": 16},
+                "column_widths": {"A": 38, "B": 10, "C": 20, "D": 20},
                 "text_blocks": blocks + total_blocks,
                 "tables": [
                     {

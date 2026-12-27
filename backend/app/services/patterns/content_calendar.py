@@ -374,12 +374,9 @@ def build_content_calendar_spec(params: dict) -> dict:
             {
                 "cell": "A2",
                 "text": (
-                    f"Content plan for {month_name} — pick a Status for each "
-                    "post; the Summary sheet updates automatically."
+                    f"Content plan for {month_name}. Choose a status for each post."
                     if not template_mode
-                    else f"Blank content plan for {month_name} — type your "
-                    "posts into the rows below and pick a Status; the "
-                    "Summary sheet updates automatically."
+                    else f"Content plan for {month_name}. Write your posts below."
                 ),
                 "italic": True,
                 "font_color": MUTED,
@@ -449,13 +446,8 @@ def build_content_calendar_spec(params: dict) -> dict:
         ],
         "notes": notes
         or (
-            "One row per planned post. Status dropdown: Idea / Drafting / "
-            "Scheduled / Published. Published posts turn green, Scheduled "
-            "amber, and any post dated before today that is not yet "
-            "Published turns red (overdue). The Summary sheet counts "
-            "platforms, statuses, this month's posts and the next 7 days "
-            "live — add rows above the last post so every formula keeps "
-            "covering them."
+            "Published posts are green, scheduled ones amber and late ones red. Add "
+            "new rows above the last one so that they are counted."
         ),
     }
 
@@ -489,7 +481,7 @@ def build_content_calendar_spec(params: dict) -> dict:
         },
         {
             "cell": "A2",
-            "text": f"Live counts for {month_name} — they update as the Posts sheet changes.",
+            "text": "Your posts at a glance.",
             "italic": True,
             "font_color": MUTED,
         },
@@ -624,18 +616,7 @@ def build_content_calendar_spec(params: dict) -> dict:
         "column_widths": {"A": 26, "B": 12},
         "text_blocks": summary_blocks,
         "tables": summary_tables,
-        "notes": (
-            "All counts are live formulas over the Posts sheet. Posts by "
-            "Platform / Status use COUNTIF; 'Posts in {month}' uses "
-            "COUNTIFS with the month's date bounds and 'Posts in Next 7 "
-            "Days' counts dates from TODAY() through TODAY()+7."
-            + (
-                " The bar chart reads the platform table."
-                if platforms and posts
-                else " The posts-by-platform chart appears once the plan "
-                "carries posts."
-            )
-        ).format(month=month_name),
+        "notes": "The figures come from the Posts sheet.",
     }
     if charts:
         summary_sheet["charts"] = charts

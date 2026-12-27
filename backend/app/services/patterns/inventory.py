@@ -468,9 +468,7 @@ def build_inventory_spec(params: dict) -> dict:
             {
                 "cell": "A2",
                 "text": (
-                    "Type a name in the first empty row and fill what you "
-                    "know — the ID, values and Dashboard update automatically. "
-                    "See the Instructions tab."
+                    "Write a name in the first empty row and fill in what you know."
                 ),
                 "italic": True,
                 "font_color": MUTED,
@@ -542,8 +540,7 @@ def build_inventory_spec(params: dict) -> dict:
                 "allow_blank": True,
                 "prompt_title": "Category",
                 "prompt": (
-                    "Pick a category. New one? Add it on the Categories "
-                    "tab first — it appears here instantly."
+                    "Choose a category. Add new ones on the Categories sheet."
                 ),
                 "error_title": "Not in the category list",
                 "error": (
@@ -584,8 +581,7 @@ def build_inventory_spec(params: dict) -> dict:
                 ),
                 "error_title": "Invalid status",
                 "error": (
-                    "Pick one of: In Stock, Lent Out, Sold, Lost, Retired "
-                    "(the lending tracker depends on the exact wording)."
+                    "Choose In Stock, Lent Out, Sold, Lost or Retired."
                 ),
                 "error_style": "stop",
             },
@@ -684,13 +680,8 @@ def build_inventory_spec(params: dict) -> dict:
         },
         "notes": notes
         or (
-            "Type in the white cells — Item ID, Total Purchase/Current "
-            "Value and Days Owned are automatic. Qty turns red when it "
-            "drops to its Min Stock level; Warranty Until turns orange "
-            "inside 60 days (red text once expired); the Status cell "
-            "color-codes itself. Add new categories/locations on their "
-            "tabs — the dropdowns here pick them up automatically. Stamp "
-            "Last Updated with today's date whenever you edit a row."
+            "The quantity turns red at the minimum stock level. The warranty turns "
+            "orange in its last 60 days, then red."
         ),
     }
 
@@ -711,7 +702,7 @@ def build_inventory_spec(params: dict) -> dict:
     categories_sheet: Dict[str, Any] = {
         "name": "Categories",
         "tab_color": STEEL,
-        "column_widths": {"A": 26, "B": 10},
+        "column_widths": {"A": 46, "B": 12},
         "text_blocks": [
             {
                 "cell": "A1",
@@ -723,9 +714,8 @@ def build_inventory_spec(params: dict) -> dict:
             {
                 "cell": "A2",
                 "text": (
-                    "One category per row. Add a new row and it appears "
-                    "in the Inventory dropdown instantly — the Items "
-                    "column counts itself."
+                    "One category per row. It then appears in the list on the "
+                    "Inventory sheet."
                 ),
                 "italic": True,
                 "font_color": MUTED,
@@ -741,12 +731,6 @@ def build_inventory_spec(params: dict) -> dict:
             }
         ],
         "protect": {"unlocked_ranges": [f"A{CAT_R0}:A{CAT_RN}"]},
-        "notes": (
-            "Type new categories in column A — the Inventory Category "
-            "dropdown reads this exact range, so new rows appear there "
-            "without any setup. The Items column is a live COUNTIF; it "
-            "only counts Inventory rows whose Category matches."
-        ),
     }
 
     # ═════════════════════════════ Locations sheet ══════════════════
@@ -766,7 +750,7 @@ def build_inventory_spec(params: dict) -> dict:
     locations_sheet: Dict[str, Any] = {
         "name": "Locations",
         "tab_color": STEEL,
-        "column_widths": {"A": 26, "B": 10},
+        "column_widths": {"A": 46, "B": 12},
         "text_blocks": [
             {
                 "cell": "A1",
@@ -778,8 +762,7 @@ def build_inventory_spec(params: dict) -> dict:
             {
                 "cell": "A2",
                 "text": (
-                    "Your storage places, one per row. New rows join the "
-                    "Inventory Location dropdown automatically."
+                    "One place per row. It then appears in the list on the Inventory sheet."
                 ),
                 "italic": True,
                 "font_color": MUTED,
@@ -795,11 +778,6 @@ def build_inventory_spec(params: dict) -> dict:
             }
         ],
         "protect": {"unlocked_ranges": [f"A{LOC_R0}:A{LOC_RN}"]},
-        "notes": (
-            "Type new locations in column A — the Inventory Location "
-            "dropdown reads this exact range. The Items column counts "
-            "Inventory rows placed here."
-        ),
     }
 
     # ═════════════════════════════ Calc sheet (hidden) ═══════════════
@@ -859,25 +837,7 @@ def build_inventory_spec(params: dict) -> dict:
         "text_blocks": [
             {
                 "cell": "A1",
-                "text": "Hidden helpers — rows run 1:1 with the Inventory sheet.",
-                "italic": True,
-                "font_color": MUTED,
-            },
-            {
-                "cell": "A2",
-                "text": (
-                    "C = Top-5 rank key (value + ROW()/1e6 tie-break) · "
-                    "D = recency rank (1 = newest) · E = Lent Out rank"
-                ),
-                "italic": True,
-                "font_color": MUTED,
-            },
-            {
-                "cell": "A3",
-                "text": (
-                    "F/G/H = lending display values · I/J = category/status "
-                    "display sanitizers"
-                ),
+                "text": "Supporting calculations for the other sheets.",
                 "italic": True,
                 "font_color": MUTED,
             },
@@ -898,21 +858,22 @@ def build_inventory_spec(params: dict) -> dict:
                 "rows": helper_rows,
                 "number_formats": {},
                 "zebra": False,
-            }
+            },
+            {
+                # The pie only gets the categories that have items.
+                "start_cell": "L4",
+                "headers": ["Category", "Items"],
+                "rows": [
+                    [
+                        f'=IF(N(Categories!$B{r})>0,Categories!$A{r},"")',
+                        f'=IF(N(Categories!$B{r})>0,Categories!$B{r},"")',
+                    ]
+                    for r in range(CAT_R0, CAT_RN + 1)
+                ],
+                "zebra": False,
+            },
         ],
         "protect": True,
-        "notes": (
-            "Hidden calculation sheet. The helper columns C..J align "
-            "1:1 with Inventory rows 5..54: C ranks items by current "
-            "value (with a ROW()/1e6 tie-break so duplicate values "
-            "still rank deterministically), D ranks recency (1 = "
-            "bottom-most = newest), E ranks Lent Out rows, F/G/H hold "
-            "display-safe lending values, I/J sanitize blank category/"
-            "status cells into em-dashes. The Dashboard tables are "
-            "LARGE/MATCH/INDEX lookups over these helpers. Extend by "
-            "dragging all helper columns down together with the "
-            "Inventory rows. Right-click a tab → Unhide to inspect."
-        ),
     }
 
     # ═════════════════════════════ Dashboard sheet ══════════════════
@@ -952,7 +913,7 @@ def build_inventory_spec(params: dict) -> dict:
         },
         {
             "cell": "A5",
-            "text": "OVERVIEW",
+            "text": "Overview",
             "bold": True,
             "font_size": 12,
             "font_color": GOLD,
@@ -1022,21 +983,21 @@ def build_inventory_spec(params: dict) -> dict:
         },
         {
             "cell": "A16",
-            "text": f"TOP {TOP_N} MOST VALUABLE ITEMS",
+            "text": f"Top {TOP_N} Most Valuable Items",
             "bold": True,
             "font_size": 12,
             "font_color": GOLD,
         },
         {
             "cell": "A24",
-            "text": "RECENTLY ADDED",
+            "text": "Recently Added",
             "bold": True,
             "font_size": 12,
             "font_color": GOLD,
         },
         {
             "cell": "A37",
-            "text": "LENT OUT NOW",
+            "text": "Lent Out Now",
             "bold": True,
             "font_size": 12,
             "font_color": GOLD,
@@ -1193,11 +1154,12 @@ def build_inventory_spec(params: dict) -> dict:
                 "anchor": "F3",
                 "width": 15,
                 "height": 9,
-                "categories_range": f"Categories!$A${CAT_R0}:$A${CAT_RN}",
+                "categories_range": f"Calc!$L$5:$L${4 + MAX_CATEGORY_ROWS}",
+                "label_slices": True,
                 "series": [
                     {
                         "name": "Items",
-                        "values_range": f"Categories!$B${CAT_R0}:$B${CAT_RN}",
+                        "values_range": f"Calc!$M$5:$M${4 + MAX_CATEGORY_ROWS}",
                     }
                 ],
             },
@@ -1220,16 +1182,8 @@ def build_inventory_spec(params: dict) -> dict:
         ],
         "protect": True,
         "notes": (
-            "Every value updates live from the Inventory sheet. Items "
-            "Tracked counts named rows; Unique Item Names de-duplicates "
-            "them. Unrealized Gain / Loss = current value minus purchase "
-            "value of the items that have both. Low Stock counts rows whose Qty "
-            "dropped to their Min Stock; Warranty Expiring counts "
-            "expiries inside the next 60 days. Top 5 ranks by Total "
-            "Current Value (ties broken by row). Recently Added lists "
-            "the newest filled rows — append new items at the bottom of "
-            "the Inventory sheet to keep it accurate. The Lent Out "
-            "tracker follows the Status column."
+            "Sold, lost and retired items are left out of the values. Add new items "
+            "at the bottom of the Inventory sheet to keep Recently Added right."
         ),
     }
 
@@ -1240,11 +1194,6 @@ def build_inventory_spec(params: dict) -> dict:
         "column_widths": {"A": 100},
         "text_blocks": _instructions_blocks(TOP_N),
         "protect": True,
-        "notes": (
-            "This tab is documentation — every cell is locked. The "
-            "Inventory, Dashboard, Categories, Locations and (hidden) "
-            "Calc tabs do the actual work."
-        ),
     }
 
     return {
@@ -1290,8 +1239,7 @@ def _instructions_blocks(top_n: int) -> List[dict]:
         ),
         line(
             "A5",
-            "Pick a Category and a Location from the dropdowns; type the Brand / Model "
-            "if you know it.",
+            "Choose a category and a location; add the brand or model if you know it.",
         ),
         line(
             "A6",
@@ -1299,22 +1247,20 @@ def _instructions_blocks(top_n: int) -> List[dict]:
         ),
         line(
             "A7",
-            "The Item ID (INV-001…), Total Purchase Value, Total Current Value and Days Owned "
-            "fill in automatically.",
+            "The item number, total values and days owned are filled in for you.",
         ),
         line(
             "A8",
-            "50 rows are pre-wired — you never need to set up formulas. "
-            "To go beyond 50: select the last row,",
+            "50 rows are ready. To go further, select the last row and drag it down.",
         ),
         line(
             "A9",
-            "drag-fill it down, then unhide the Calc tab (right-click a tab → Unhide) "
-            "and drag its helper columns C..J",
+            "Then right-click a tab, choose Unhide, open the Calc sheet and drag its "
+            "columns C to J",
         ),
         line(
             "A10",
-            "down the same number of rows so the Dashboard rankings keep working.",
+            "down by the same number of rows.",
         ),
         heading("A12", "2. UPDATES AS THINGS CHANGE"),
         line(
@@ -1323,10 +1269,9 @@ def _instructions_blocks(top_n: int) -> List[dict]:
         ),
         line(
             "A14",
-            "Stamp Last Updated with today's date whenever you edit a row "
-            "(seeded rows carry today's date).",
+            "Write today's date under Last Updated when you change a row.",
         ),
-        line("A15", "Days Owned counts itself from the Purchase Date."),
+        line("A15", "The days owned are counted from the purchase date."),
         heading("A17", "3. LOW STOCK ALERTS"),
         line(
             "A18",
@@ -1338,12 +1283,12 @@ def _instructions_blocks(top_n: int) -> List[dict]:
             "Inventory tab.",
         ),
         line(
-            "A20", "The Dashboard's Low Stock Items counter lights up the same moment."
+            "A20", "The dashboard counts it as low stock."
         ),
         heading("A22", "4. LENDING THINGS OUT"),
         line(
             "A23",
-            "Set the item's Status to Lent Out (dropdown), then fill Lent To and Date Lent.",
+            "Set the item's status to Lent Out, then fill in Lent To and Date Lent.",
         ),
         line(
             "A24",
@@ -1364,7 +1309,7 @@ def _instructions_blocks(top_n: int) -> List[dict]:
         heading("A33", "6. THE DASHBOARD"),
         line(
             "A34",
-            "Every card, chart and list updates live — never type on the Dashboard.",
+            "The dashboard is calculated for you: there is nothing to fill in.",
         ),
         line(
             "A35",
@@ -1377,14 +1322,14 @@ def _instructions_blocks(top_n: int) -> List[dict]:
         heading("A38", "7. CATEGORIES & LOCATIONS"),
         line(
             "A39",
-            "Those tabs hold one name per row. Add a row and the matching Inventory dropdown",
+            "One name per row. A new name appears in the list",
         ),
         line(
             "A40",
-            "picks it up automatically — no setup needed. The Items columns count themselves.",
+            "on the Inventory sheet right away.",
         ),
         heading("A42", "8. PROTECTION"),
-        line("A43", "Formula cells are locked against accidental edits (no password)."),
+        line("A43", "Calculated cells are locked against accidental changes (no password)."),
         line("A44", "Review → Unprotect Sheet removes the lock if you ever need to."),
     ]
 

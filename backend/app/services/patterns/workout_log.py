@@ -343,13 +343,7 @@ def build_workout_log_spec(params: dict) -> dict:
             {
                 "cell": "A2",
                 "text": (
-                    "One row per exercise performed — Volume and the "
-                    "estimated 1RM compute automatically; your best-ever "
-                    "sets are highlighted green."
-                    if not template_mode
-                    else "Blank training log — type your sets, reps and "
-                    "weight into the rows below; Volume and the "
-                    "estimated 1RM compute as you go."
+                    "One row per exercise. Your best sets are green."
                 ),
                 "italic": True,
                 "font_color": MUTED,
@@ -433,22 +427,9 @@ def build_workout_log_spec(params: dict) -> dict:
         ],
         "notes": notes
         or (
-            "Blank training log — log each exercise with its date, sets, "
-            "reps and weight; Volume = Sets × Reps × Weight and the "
-            "estimated 1RM (Epley: Weight × (1 + Reps/30)) compute as "
-            "soon as the numbers are in, and stay blank until then. A "
-            "set whose estimated 1RM ties your best for that exercise "
-            "is highlighted green. On the Summary sheet, type the "
-            "exercises you want to track into the blank rows — their "
-            "totals update live from this sheet."
-            if template_mode
-            else "Log each exercise you perform with its sets, reps and "
-            "weight. Volume = Sets × Reps × Weight; Est. 1RM uses the "
-            "Epley formula Weight × (1 + Reps/30). A set whose estimated "
-            "1RM ties your best for that exercise is highlighted green. "
-            "Entries logged without a date carry today's date. The "
-            "Summary sheet breaks everything down per exercise and plots "
-            "total volume by date."
+            "Volume = sets × reps × weight. The estimated 1RM is the most you could "
+            "lift once (Epley formula)."
+            + ("" if template_mode else " An exercise without a date gets today's date.")
         ),
     }
 
@@ -541,7 +522,7 @@ def build_workout_log_spec(params: dict) -> dict:
         "text_blocks": [
             {
                 "cell": "A1",
-                "text": "Total volume by session date — chart helper",
+                "text": "Supporting calculations for the other sheets.",
                 "italic": True,
                 "font_color": MUTED,
             }
@@ -556,12 +537,6 @@ def build_workout_log_spec(params: dict) -> dict:
                 "zebra": False,
             }
         ],
-        "notes": (
-            "Hidden calculation sheet: one row per distinct session date "
-            "with SUMIF over the Log sheet's Volume column. The Summary "
-            "sheet's volume-by-date chart reads this table. Right-click "
-            "a tab → Unhide to inspect it."
-        ),
     }
 
     # Volume-by-date line chart over the Calc lattice — only when
@@ -613,12 +588,9 @@ def build_workout_log_spec(params: dict) -> dict:
             {
                 "cell": "A2",
                 "text": (
-                    "Per-exercise totals and personal records — everything "
-                    "updates live from the Log sheet."
+                    "Totals and records for each exercise."
                     if not template_mode
-                    else "Type the exercises you want to track in the blank "
-                    "rows below — their totals update live from the Log "
-                    "sheet as you fill it in."
+                    else "Write the exercises you want to follow below."
                 ),
                 "italic": True,
                 "font_color": MUTED,
@@ -663,20 +635,7 @@ def build_workout_log_spec(params: dict) -> dict:
         ],
         "charts": charts,
         "notes": (
-            "Sessions, Total Sets and Total Volume are COUNTIF/SUMIF over "
-            "the Log sheet. Best e1RM is the highest estimated 1RM logged "
-            "for the exercise (the same rows the Log sheet paints green). "
-            "Avg Weight / Set = Σ(sets × weight) ÷ Σsets for the exercise. "
-            "The line chart plots total volume per session date (computed "
-            "on the hidden Calc sheet)."
-            if not template_mode
-            else "Blank per-exercise summary — type an exercise name in "
-            "column A and its row comes alive: Sessions, Total Sets and "
-            "Total Volume are COUNTIF/SUMIF over the Log sheet, Best e1RM "
-            "is the highest estimated 1RM logged for it, and Avg Weight / "
-            "Set = Σ(sets × weight) ÷ Σsets. Rows stay blank (and never "
-            "error) while the Log sheet is still empty. The volume-by-date "
-            "chart appears once you rebuild with logged sessions."
+            "The figures come from the Log sheet."
         ),
     }
 

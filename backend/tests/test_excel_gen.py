@@ -1349,8 +1349,8 @@ class TestConverter:
     def test_print_setup_written_for_viewer(self, amort_file):
         """Every sheet must carry print defaults so the XLSX preview
         (LibreOffice workbook→PDF) paginates like a print preview:
-        landscape A4, fit to one page WIDE (never slice columns), as many
-        pages tall as needed, and repeated header rows via print_title_rows
+        A4, upright when the sheet is narrow, fit to one page WIDE (never slice
+        columns), as many pages tall as needed (one when it nearly fits), and repeated header rows via print_title_rows
         wherever freeze panes anchor below row 1."""
         from openpyxl import load_workbook
 
@@ -1359,10 +1359,11 @@ class TestConverter:
             for ws in wb.worksheets:
                 pr = ws.sheet_properties.pageSetUpPr
                 assert pr is not None and pr.fitToPage is True, ws.title
-                assert ws.page_setup.orientation == "landscape", ws.title
+                upright = {"Inputs": "portrait", "Schedule": "landscape"}
+                assert ws.page_setup.orientation == upright[ws.title], ws.title
                 assert str(ws.page_setup.paperSize) == "9", ws.title  # A4
                 assert int(ws.page_setup.fitToWidth) == 1, ws.title
-                assert int(ws.page_setup.fitToHeight) == 0, ws.title
+                assert int(ws.page_setup.fitToHeight) in (0, 1), ws.title
 
                 freeze = ws.freeze_panes
                 if freeze:
@@ -1405,7 +1406,8 @@ class TestConverter:
             "Balance",
         ]
         # header style
-        assert ws["A2"].fill.start_color.rgb.endswith(excel_gen.NAVY)
+        assert ws["A2"].fill.start_color.rgb.endswith(excel_gen.HEADER_BG)
+        assert ws["A2"].font.color.rgb[:7] == f"00{excel_gen.NAVY}"[:7]
         assert ws["A2"].font.bold is True
         wb.close()
 
@@ -1548,7 +1550,8 @@ class TestConverter:
         from openpyxl import load_workbook
 
         wb = load_workbook(str(tmp_path / "w.xlsx"))
-        assert abs(wb["S"].column_dimensions["A"].width - 40) < 0.01
+        # the asked width, plus the space beside the values
+        assert abs(wb["S"].column_dimensions["A"].width - 41.5) < 0.01
         wb.close()
 
     def test_all_chart_types(self, tmp_path):

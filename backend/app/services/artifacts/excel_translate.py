@@ -43,6 +43,7 @@ _FORMULA_RE = re.compile(r"=|(?:AND|OR|NOT|IF|ISNUMBER)\(")
 _FORMULA_KEYS = {"values_range", "categories_range", "source_range"}
 # Settings, not text the user reads.
 _SKIPPED_KEYS = {"type", "operator", "number_format", "error_style", "start_cell", "cell", "range"}
+_SKIPPED_KEYS |= {"fill", "edge", "align", "font_color", "folded_columns"}
 _SHEET_REF_RE = re.compile(
     r"'(" + "|".join(SHEETS) + r")'!|(?<![\w'.])(" + "|".join(SHEETS) + r")!"
 )
@@ -122,11 +123,8 @@ class _Translator:
                 # Unlike expand(), this also translates "December 2026".
                 parts = [self.month(part or "") for part in match.groups()]
                 return re.sub(r"\\(\d)", lambda ref: parts[int(ref[1]) - 1], pair[self.index])
-        for start, end, pair in NOTES:
-            first = text.find(start)
-            last = text.find(end, first) if first >= 0 else -1
-            if last >= 0:
-                text = text[:first] + pair[self.index] + text[last + len(end) :]
+        for english, pair in NOTES.items():
+            text = text.replace(english, pair[self.index])
         return text
 
     def apply(self, value: Any, key: Optional[str] = None) -> Any:

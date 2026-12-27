@@ -381,20 +381,10 @@ def build_payroll_spec(params: dict) -> dict:
     }
 
     how_to = (
-        f"Gross Pay = Rate x Hours + OT Hours x Rate x the overtime "
-        f"multiplier in B{mult_row} for hourly staff (edit that cell to "
-        "change overtime pay); monthly staff carry their salary as Gross. "
-        "Tax = Gross x Tax Rate — a blank rate (tax not stated) computes 0 "
-        "until you fill it. Net Pay = Gross - Tax - Deductions. Basis "
-        "cells have an Hourly/Monthly dropdown."
+        "Gross = rate × hours, plus overtime. For monthly staff, the rate is the "
+        "gross salary. Net = gross − tax − deductions."
     )
-    if template_mode:
-        how_to = (
-            "Blank payroll template — type employees into the empty rows "
-            "(Basis comes from the dropdown) and Gross / Tax / Net compute "
-            "themselves. " + how_to
-        )
-    sheet_notes = f"{p['notes'][:1000]} " + how_to if p["notes"] else how_to
+    sheet_notes = f"{p['notes'][:1000]}\n" + how_to if p["notes"] else how_to
 
     payroll_sheet: Dict[str, Any] = {
         "name": "Payroll",

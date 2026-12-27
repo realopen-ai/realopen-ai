@@ -470,17 +470,8 @@ def build_kpi_report_spec(params: dict) -> dict:
     ]
 
     sheet_notes = (
-        "Variance = Actual - Target. Variance % = Variance / Target and "
-        "Attainment = Actual / Target for higher-is-better KPIs, or "
-        "Target / Actual for lower-is-better KPIs (costs, churn, "
-        "downtime…) — both guarded, a zero denominator shows '"
-        + STATUS_NA
-        + "'. Status: On Track at 100% attainment or better, Watch from "
-        "90%, otherwise Miss — green / amber / red. Percent KPIs are "
-        "stored as decimals (94% = 0.94). KPIs are grouped by unit so "
-        "each table's number formats match its measures; a KPI missing "
-        "a target or an actual is omitted by design. The Better When "
-        "column shows which direction counts as good for that KPI."
+        "On Track from 100% of the target, Watch from 90%, otherwise Miss. "
+        "The Better When column says whether a higher or a lower figure is good."
     )
     if p["notes"]:
         sheet_notes = f"{p['notes']}\n{sheet_notes}"

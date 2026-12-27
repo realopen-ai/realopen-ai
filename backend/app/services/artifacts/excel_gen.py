@@ -196,9 +196,9 @@ Design system (matches report_gen.py tokens):
   Steel 1B3A5C — series 2
   Gold  C9A227 — accents, series 3
   Ink   2A2F36 — body text
-  Muted 5C6470 — notes/secondary text
-  Zebra F4F6F9 — alternating rows
-  Callout FAF6EA — total-row tint
+  Muted 6B7280 — notes/secondary text
+  Zebra F7F9FC — alternating rows
+  Callout F3F6FA — total-row tint
 """
 
 from __future__ import annotations
@@ -227,7 +227,10 @@ from openpyxl.chart import (
     Series,
 )
 from openpyxl.chart.label import DataLabelList
+from openpyxl.chart.shapes import GraphicalProperties
 from openpyxl.chart.text import RichText
+from openpyxl.drawing.line import LineProperties
+from openpyxl.drawing.text import Font as DrawingFont
 from openpyxl.drawing.text import (
     CharacterProperties,
     Paragraph,
@@ -239,6 +242,7 @@ from openpyxl.formula.translate import Translator
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Protection, Side
 from openpyxl.utils import column_index_from_string, get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.worksheet.page import PageMargins
 from openpyxl.worksheet.properties import PageSetupProperties
 
 from app.config import settings
@@ -282,6 +286,7 @@ from app.services.artifacts.excel_translate import (
     translate_categories,
     translate_template,
 )
+from app.services.artifacts.excel_layout import arrange
 from app.services.artifacts.file_details import set_file_details
 from app.services.artifacts.report_evidence import fit_evidence
 from app.services.artifacts.sources import capture_source, workbook_json
@@ -357,11 +362,13 @@ NAVY = "16304F"
 STEEL = "1B3A5C"
 GOLD = "C9A227"
 INK = "2A2F36"
-MUTED = "5C6470"
-ZEBRA = "F4F6F9"
-CALLOUT_BG = "FAF6EA"
-BORDER_COLOR = "D9DEE7"
-CHART_SERIES_COLORS = [NAVY, GOLD, "5B8DB8", "8A94A3", "C9554B", "3D7A5C"]
+MUTED = "6B7280"
+ZEBRA = "F7F9FC"
+CALLOUT_BG = "F3F6FA"
+BORDER_COLOR = "D7DCE5"
+GRIDLINE = "E3E7EE"
+HEADER_BG = "E8EDF4"
+CHART_SERIES_COLORS = [NAVY, "3A7D9A", GOLD, "5B8C6E", "7C8794", "C86B5A"]
 
 
 # ── Cell / range helpers ──────────────────────────────────────────────
@@ -2151,6 +2158,14 @@ def _normalize_spec(spec: dict) -> dict:
                 if re.match(r"^[A-Za-z]{1,3}$", str(k))
             }
 
+        folded = sheet.get("folded_columns")
+        if isinstance(folded, list):
+            s["folded_columns"] = [
+                c.upper()
+                for c in folded
+                if isinstance(c, str) and re.fullmatch(r"[A-Za-z]{1,3}", c)
+            ]
+
         mc = sheet.get("merged_cells")
         if isinstance(mc, list):
             good = []
@@ -2191,6 +2206,13 @@ def _normalize_spec(spec: dict) -> dict:
                         else None
                     ),
                     "wrap": bool(block.get("wrap", False)),
+                    # Of the templates: key numbers and other filled boxes.
+                    "fill": block["fill"].upper() if valid_hex_color(block.get("fill")) else None,
+                    "edge": block["edge"].upper() if valid_hex_color(block.get("edge")) else None,
+                    "span": int(_clamp(block.get("span"), 1, 12, 1)),
+                    "align": (
+                        block["align"] if block.get("align") in ("left", "center", "right") else None
+                    ),
                     "number_format": (
                         block["number_format"]
                         if valid_number_format(block.get("number_format"))
@@ -2378,6 +2400,10 @@ def _normalize_spec(spec: dict) -> dict:
                 c["categories_range"] = chart["categories_range"]
             if chart.get("show_values") is True:
                 c["show_values"] = True
+            if chart.get("below_previous") is True:
+                c["below_previous"] = True
+            if chart.get("label_slices") is True:
+                c["label_slices"] = True
             if isinstance(chart.get("value_numfmt"), str) and valid_number_format(
                 chart.get("value_numfmt")
             ):
@@ -4375,7 +4401,7 @@ async def _try_pattern_spec(
         notes.append(left_out_warning(missing))
 
     normalized = translate_template(
-        _normalize_spec(spec),
+        arrange(_normalize_spec(spec), pattern),
         pattern,
         language,
         build_params,
@@ -4401,9 +4427,23 @@ def _get_reports_dir() -> Path:
     return directory
 
 
-_THIN = Side(style="thin", color=BORDER_COLOR)
-_ALL_THIN = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
-_TOP_GOLD = Side(style="medium", color=GOLD)
+_FONT = "Calibri"
+_LINE = Side(style="thin", color=GRIDLINE)
+_NAVY_LINE = Side(style="thin", color=NAVY)
+_ROW_BORDER = Border(bottom=_LINE)
+_HEADER_BORDER = Border(bottom=Side(style="medium", color=NAVY))
+_TOTAL_BORDER = Border(top=_NAVY_LINE, bottom=_NAVY_LINE)
+# Between two filled cells next to each other, such as key numbers.
+_GAP = Side(style="thick", color="FFFFFF")
+
+
+def _font(**options) -> Font:
+    """Every cell names its font: without a name, each program picks its own."""
+    return Font(**{"name": _FONT, "size": 11, "color": INK, **options})
+
+
+def _solid(color: str) -> PatternFill:
+    return PatternFill(fill_type="solid", start_color=color, end_color=color)
 
 
 # Widths of a text above or below the tables, in characters.
@@ -4411,6 +4451,11 @@ DEFAULT_COLUMN_WIDTH = 8.43
 MIN_TEXT_WIDTH = 60
 MAX_TEXT_WIDTH = 120
 MAX_FITTED_WIDTH = 45  # characters
+
+
+def _chart_text(color: str) -> RichText:
+    style = CharacterProperties(sz=900, solidFill=color, latin=DrawingFont(typeface=_FONT))
+    return RichText(p=[Paragraph(pPr=ParagraphProperties(defRPr=style), endParaRPr=style)])
 
 
 class _SheetWriter:
@@ -4429,6 +4474,9 @@ class _SheetWriter:
         self.table_end_rows: List[int] = []  # last row incl. total row (filters)
         # column → max content length (for auto width)
         self.col_widths: Dict[int, int] = {}
+        self.table_columns: set = set()
+        self.header_cells: List[Any] = []
+        self.right_to_left = _reads_right_to_left(spec)
 
     # ── low-level writers ──
 
@@ -4470,29 +4518,77 @@ class _SheetWriter:
 
     # ── pieces ──
 
+    def _align(self, side: Optional[str], indent: int = 1, **options) -> Alignment:
+        """Left and right as they are read: an Arabic sheet starts on the right."""
+        if side in ("left", "right") and self.right_to_left:
+            side = "left" if side == "right" else "right"
+        if side not in ("left", "right"):
+            indent = 0
+        return Alignment(vertical="center", horizontal=side, indent=indent, **options)
+
     def write_text_blocks(self) -> None:
         for block in self.spec.get("text_blocks", []):
             row, col = cell_to_indices(block["cell"])
+            text = block["text"]
+            is_text = isinstance(text, str) and not text.startswith("=")
+            is_date = isinstance(text, (_date, _datetime))
+            size = block["font_size"]
+            known_width = self.col_widths.get(col, 0)
+            is_title = is_text and block["bold"] and size >= 14 and not block.get("fill")
+            if is_title and (row, col) == (1, 1):
+                size = max(size, 18)
             self._put_styled(
                 row,
                 col,
-                block["text"],
-                font=Font(
-                    size=block["font_size"],
+                text,
+                font=_font(
+                    size=size,
                     bold=block["bold"],
                     # Slanted Arabic letters are hard to read.
-                    italic=block["italic"] and not is_arabic(block["text"]),
-                    color=block["font_color"] or INK,
+                    italic=block["italic"] and not is_arabic(text),
+                    color=block["font_color"] or (NAVY if is_title else INK),
                 ),
-                align=Alignment(wrap_text=block["wrap"], vertical="center"),
-                number_format=block.get("number_format") or _default_date_format(block["text"]),
+                align=self._align(
+                    block.get("align") or ("left" if is_text or is_date else None),
+                    wrap_text=block["wrap"],
+                    # A number that is too wide would show as "####".
+                    shrink_to_fit=bool(block.get("fill")) and not is_text,
+                ),
+                number_format=block.get("number_format") or _default_date_format(text),
             )
-            if isinstance(block["text"], str) and not block["text"].startswith("="):
+            if block.get("align") and not block.get("fill"):
+                self.ws.row_dimensions[row].height = 18  # as the rows of a table
+            if size >= 12 or block.get("fill"):
+                height = self.ws.row_dimensions[row].height or 0
+                self.ws.row_dimensions[row].height = max(height, round(size * 1.3 + 7))
+            if block.get("line"):  # one row of a list of labels and values
+                self.ws.cell(row=row, column=col).border = _ROW_BORDER
+                self.ws.row_dimensions[row].height = max(18, size * 1.3 + 4)
+            elif row == 2 and is_text:
+                self.ws.row_dimensions[row].height = 28  # not right under the title
+            if block.get("fill"):
+                self._fill_block(row, col, block)
+                self.col_widths[col] = known_width  # not that of its formula
+            elif is_text:
                 self.long_texts.append(self.ws.cell(row=row, column=col))
             if block["wrap"]:
                 span = 6  # merged-ish visual width for wrapped labels
                 for c in range(col, col + span):
                     self._track(row, c, 0)
+
+    def _fill_block(self, row: int, col: int, block: dict) -> None:
+        """A filled box over one or more columns."""
+        last = col + block.get("span", 1) - 1
+        for column in range(col, last + 1):
+            cell = self.ws.cell(row=row, column=column)
+            cell.fill = _solid(block["fill"])
+            cell.border = Border(
+                top=Side(style="medium", color=block["edge"]) if block.get("edge") else None,
+                right=_GAP if column == last and block.get("edge") != block["fill"] else None,
+            )
+            self._track(row, column, 0)
+        if last > col:
+            self.ws.merge_cells(start_row=row, end_row=row, start_column=col, end_column=last)
 
     def write_tables(self) -> None:
         for table in self.spec.get("tables", []):
@@ -4506,48 +4602,46 @@ class _SheetWriter:
 
         # Optional title above the header row
         if table.get("title"):
-            title_font = Font(size=13, bold=True, color=INK)
             self._put_styled(
                 row,
                 start_col,
                 table["title"],
-                font=title_font,
-                align=Alignment(vertical="center"),
+                font=_font(size=13, bold=True, color=NAVY),
+                align=self._align("left"),
             )
             for c in range(start_col + 1, start_col + min(ncols, 4)):
                 self._track(row, c, 0)
+            self.ws.row_dimensions[row].height = 24
             row += 1
 
         header_row = row
         numfmts: Dict[str, str] = table.get("number_formats", {})
-        alignments: Dict[str, str] = table.get("alignments", {}) or {}
+        sides = self._column_sides(table)
+        self.table_columns |= set(range(start_col, start_col + ncols))
         hs = table.get("header_style") or {}
-        h_fill = PatternFill(
-            fill_type="solid",
-            start_color=hs.get("fill", NAVY),
-            end_color=hs.get("fill", NAVY),
-        )
-        h_font = Font(
+        h_font = _font(
             bold=hs.get("bold", True),
             size=hs.get("font_size", 11.0),
-            color=hs.get("font_color", "FFFFFF"),
+            color=hs.get("font_color", NAVY),
         )
         for ci, header in enumerate(headers):
-            col_letter = get_column_letter(start_col + ci)
+            side = sides[ci] or "left"
             self._put_styled(
                 header_row,
                 start_col + ci,
                 header,
                 font=h_font,
-                fill=h_fill,
-                border=_ALL_THIN,
-                align=Alignment(
-                    vertical="center",
+                fill=_solid(hs.get("fill", HEADER_BG)),
+                border=_HEADER_BORDER,
+                # The filter button covers the right end of a header.
+                align=self._align(
+                    side,
+                    indent=3 if table.get("auto_filter") and side == "right" else 1,
                     wrap_text=True,
-                    horizontal=alignments.get(col_letter),
                 ),
-                number_format=numfmts.get(col_letter),
+                number_format=numfmts.get(get_column_letter(start_col + ci)),
             )
+            self.header_cells.append(self.ws.cell(row=header_row, column=start_col + ci))
         row += 1
         first_data_row = row
 
@@ -4566,8 +4660,8 @@ class _SheetWriter:
 
         zebra = table["zebra"]
         borders_on = table["borders"]
-        data_font = Font(color=INK)
-        zebra_fill = PatternFill(fill_type="solid", start_color=ZEBRA, end_color=ZEBRA)
+        data_font = _font()
+        zebra_fill = _solid(ZEBRA)
 
         # The fill-down pattern row = last EXPLICIT row (before the
         # placeholder entries appended above).
@@ -4593,10 +4687,11 @@ class _SheetWriter:
                     value,
                     font=data_font,
                     fill=zebra_fill if is_zebra else None,
-                    border=_ALL_THIN if borders_on else None,
-                    align=Alignment(vertical="center", horizontal=alignments.get(col_letter)),
+                    border=_ROW_BORDER if borders_on else None,
+                    align=self._align(sides[ci]),
                     number_format=nf,
                 )
+            self.ws.row_dimensions[r].height = 18
         last_data_row = first_data_row + len(rows) - 1 if rows else first_data_row - 1
         table_end_row = last_data_row
 
@@ -4606,9 +4701,8 @@ class _SheetWriter:
         total_row = table.get("total_row")
         if total_row:
             r = last_data_row + 1
-            t_font = Font(bold=True, color=INK)
-            t_fill = PatternFill(fill_type="solid", start_color=CALLOUT_BG, end_color=CALLOUT_BG)
-            t_border = Border(left=_THIN, right=_THIN, top=_TOP_GOLD, bottom=_THIN)
+            t_font = _font(bold=True, color=NAVY)
+            t_fill = _solid(CALLOUT_BG)
             for ci, value in enumerate(total_row):
                 col = start_col + ci
                 col_letter = get_column_letter(col)
@@ -4622,10 +4716,11 @@ class _SheetWriter:
                     value,
                     font=t_font,
                     fill=t_fill,
-                    border=t_border,
-                    align=Alignment(vertical="center"),
+                    border=_TOTAL_BORDER,
+                    align=self._align(sides[ci]),
                     number_format=nf,
                 )
+            self.ws.row_dimensions[r].height = 21
             table_end_row = r
 
         self.table_end_rows.append(table_end_row)
@@ -4636,6 +4731,35 @@ class _SheetWriter:
             end_col = get_column_letter(start_col + ncols - 1)
             start_letter = get_column_letter(start_col)
             self.ws.auto_filter.ref = f"{start_letter}{header_row}:{end_col}{end_row}"
+
+    @staticmethod
+    def _column_sides(table: dict) -> List[Optional[str]]:
+        """Numbers end on the right, texts and dates start on the left, each with its header.
+
+        None for formulas that can give either.
+        """
+        start = column_index_from_string(re.match(r"[A-Za-z]+", table["start_cell"])[0])
+        sides: List[Optional[str]] = []
+        for index in range(len(table["headers"])):
+            letter = get_column_letter(start + index)
+            given = (table.get("alignments") or {}).get(letter)
+            style = re.sub(r"\[[^\]]*\]|\"[^\"]*\"", "", table["number_formats"].get(letter, ""))
+            values = [row[index] for row in table["rows"] if row[index] not in (None, "")]
+            if given:
+                sides.append(given)
+            elif re.search(r"[dy]", style, re.IGNORECASE):
+                sides.append("left")
+            elif re.search(r"[0#]", style):
+                sides.append("right")
+            elif any(isinstance(value, str) and value.startswith("=") for value in values):
+                # A name, or a formula that answers with a word.
+                words = {word for value in values for word in re.findall(r'"([^"\d]+)"', str(value))}
+                sides.append("left" if index == 0 or words - {"n/a"} else None)
+            elif values and all(type(value) in (int, float) for value in values):
+                sides.append("right")
+            else:
+                sides.append("left")
+        return sides
 
     def _fill_down_row(
         self,
@@ -4745,7 +4869,8 @@ class _SheetWriter:
         row = max(self.max_row + 2, 1)
         cell = self.ws.cell(row=row, column=1)
         cell.value = f"{'ملاحظات' if is_arabic(notes) else 'Notes'}: {notes}"
-        cell.font = Font(size=10, italic=not is_arabic(notes), color=MUTED)
+        cell.font = _font(size=10, italic=not is_arabic(notes), color=MUTED)
+        cell.alignment = self._align("left")
         self.long_texts.append(cell)
         self._track(row, 1, 0)  # its length must not widen the column
 
@@ -4857,10 +4982,15 @@ class _SheetWriter:
                 series.graphicalProperties.line.solidFill = color
                 series.graphicalProperties.line.width = 28575  # ≈ 2.25pt
                 series.smooth = False  # curves invent values between points
+                series.marker.symbol = "circle"
+                series.marker.size = 5
+                series.marker.graphicalProperties = GraphicalProperties(solidFill=color)
+                series.marker.graphicalProperties.line.solidFill = color
             elif ctype == "pie":
                 self._color_pie_slices(series, r2 - r1 + 1)
             else:
                 series.graphicalProperties.solidFill = color
+                series.graphicalProperties.line.solidFill = color
             if isinstance(chart, BarChart):
                 # Left out, LibreOffice draws negative bars upwards and Excel
                 # may leave them white.
@@ -4890,6 +5020,14 @@ class _SheetWriter:
             chart.dataLabels.showSerName = False
             chart.dataLabels.showLegendKey = False
             chart.dataLabels.showBubbleSize = False
+            if chart_spec.get("label_slices"):
+                # Names beside the slices: a legend also lists the empty rows.
+                chart.dataLabels.showCatName = True
+                chart.dataLabels.separator = "\n"
+                chart.dataLabels.position = "outEnd"
+                chart.dataLabels.numFmt = "0%;;;"  # nothing for an empty slice
+                chart.dataLabels.txPr = _chart_text(INK)
+                chart.legend = None
         elif chart_spec.get("show_values"):
             # Opt-in value labels on non-pie charts (e.g. a gain/loss
             # bar chart reading "+650 / -120" per bar). Same all-OFF
@@ -4911,6 +5049,12 @@ class _SheetWriter:
                 chart.y_axis.numFmt = value_numfmt
         if chart_spec.get("title"):
             chart.title = chart_spec["title"]
+            chart.title.tx.rich.p[0].pPr = ParagraphProperties(
+                defRPr=CharacterProperties(
+                    sz=1200, b=True, solidFill=NAVY, latin=DrawingFont(typeface=_FONT)
+                )
+            )
+            chart.title.overlay = False
         # PieChart has no axes; make sure axes are visible on the others
         # (openpyxl charts otherwise render axis-less in some viewers).
         if not isinstance(chart, PieChart):
@@ -4918,8 +5062,21 @@ class _SheetWriter:
             chart.y_axis.delete = False
             # Under the chart, not across the bars and lines below zero.
             chart.x_axis.tickLblPos = "low"
+            for axis, line in ((chart.x_axis, BORDER_COLOR), (chart.y_axis, GRIDLINE)):
+                axis.txPr = _chart_text(MUTED)
+                axis.spPr = GraphicalProperties(ln=LineProperties(solidFill=line))
+            if chart.y_axis.majorGridlines is not None:
+                chart.y_axis.majorGridlines.spPr = GraphicalProperties(
+                    ln=LineProperties(solidFill=GRIDLINE)
+                )
+            chart.y_axis.crosses = "autoZero"
+            if chart_spec.get("from_zero"):
+                chart.y_axis.scaling.min = 0
             if len(series_specs) == 1 and chart_spec.get("title"):
                 chart.legend = None  # it would only repeat the title
+        if chart.legend is not None:
+            chart.legend.txPr = _chart_text(INK)
+        chart.roundedCorners = False
         self.ws.add_chart(chart, chart_spec["anchor"])
 
     def _color_pie_slices(self, series, count: int) -> None:
@@ -4927,7 +5084,10 @@ class _SheetWriter:
         pts = []
         for i in range(min(count, 20)):
             pt = DataPoint(idx=i)
-            pt.graphicalProperties.solidFill = CHART_SERIES_COLORS[i % len(CHART_SERIES_COLORS)]
+            color = CHART_SERIES_COLORS[i % len(CHART_SERIES_COLORS)]
+            pt.graphicalProperties.solidFill = color
+            pt.graphicalProperties.line.solidFill = "FFFFFF"
+            pt.graphicalProperties.line.width = 12700
             pts.append(pt)
         series.data_points = pts
 
@@ -5071,12 +5231,20 @@ class _SheetWriter:
             self.ws.column_dimensions[letter].width = width
         for letter, width in (spec.get("column_widths") or {}).items():
             try:
-                self.ws.column_dimensions[letter.upper()].width = width
+                # The space beside the values of a table comes on top.
+                extra = 1.5 if column_index_from_string(letter) in self.table_columns else 0
+                self.ws.column_dimensions[letter.upper()].width = width + extra
             except Exception:
                 continue
         self._show_cut_off_texts()
+        self._fit_headers()
         self._wrap_long_texts()
+        self._stack_charts()
+        self._paint_banner()
         self._read_arabic_from_the_right()
+        self._keep_right_padding()
+        self._fold_columns()
+        self.ws.sheet_view.showGridLines = False
 
         if spec.get("freeze_panes"):
             self.ws.freeze_panes = spec["freeze_panes"]
@@ -5099,6 +5267,134 @@ class _SheetWriter:
         if spec.get("tab_color"):
             self.ws.sheet_properties.tabColor = spec["tab_color"]
 
+    def _fit_headers(self) -> None:
+        """Columns as wide as the longest word of a header, rows as high as its lines."""
+        for cell in self.header_cells:
+            padding = 2 + 1.5 * cell.alignment.indent
+            longest = max(map(len, str(cell.value or "").split()), default=0)
+            needed = min(MAX_FITTED_WIDTH, longest * 1.1 + padding)
+            one_line = len(str(cell.value or "")) + 1 + 1.3 * cell.alignment.indent
+            if one_line <= self._width(cell.column) + 3:
+                needed = max(needed, one_line)  # rather than a second line
+            if self._width(cell.column) < needed:
+                self.ws.column_dimensions[cell.column_letter].width = math.ceil(needed * 10) / 10
+        for cell in self.header_cells:
+            padding = 1 + 1.3 * cell.alignment.indent
+            room = max(4.0, self._width(cell.column) - padding)
+            lines, used = 1, 0.0
+            for word in str(cell.value or "").split():
+                length = len(word)
+                if used and used + 1 + length > room:
+                    lines, used = lines + 1, 0.0
+                lines += int(length // room)
+                used += length + (1 if used else 0)
+            row = self.ws.row_dimensions[cell.row]
+            row.height = max(row.height or 0, lines * (cell.font.size or 11) * 1.35 + 9)
+
+    def _stack_charts(self) -> None:
+        """Put a chart right below the one before it, whatever the rows' heights."""
+        charts = self.spec.get("charts") or []
+        for previous, chart in zip(charts, charts[1:]):
+            if not chart.get("below_previous"):
+                continue
+            row, column = cell_to_indices(previous["anchor"])
+            left = previous["height"] / 2.54 * 72 + 12  # points
+            while left > 0:
+                left -= self.ws.row_dimensions[row].height or 15
+                row += 1
+            chart["anchor"] = f"{get_column_letter(column)}{row}"
+
+    def _keep_right_padding(self) -> None:
+        """Keep the space after numbers in LibreOffice, which draws the preview.
+
+        It drops the space of a cell that has the same font as the text before
+        it, so every other column gets a color that differs by an invisible bit.
+        """
+        for row in self.ws.iter_rows():
+            filled = [cell for cell in row if cell.value not in (None, "")]
+            for before, cell in zip(filled, filled[1:]):
+                if not cell.alignment.indent or cell.alignment.horizontal != "right":
+                    continue
+                color = cell.font.color.rgb if cell.font.color else None
+                if copy(before.font) != copy(cell.font) or not isinstance(color, str):
+                    continue
+                font = copy(cell.font)
+                font.color = f"{int(color, 16) ^ 1:08X}"
+                cell.font = font
+
+    def _right_edge(self) -> int:
+        """The last column that holds something, with what the charts cover."""
+        edge = self.max_col
+        for chart in self.spec.get("charts") or []:
+            if not is_valid_cell(chart.get("anchor")):
+                continue
+            _row, column = cell_to_indices(chart["anchor"])
+            left = chart["width"] / 2.54 * 96  # pixels
+            while left > 8:
+                left -= self._width(column) * 7 + 5
+                column += 1
+            edge = max(edge, column - 1)
+        return edge
+
+    def _paint_banner(self) -> None:
+        """A title in the first cell becomes a band over the whole sheet."""
+        blocks = self.spec.get("text_blocks") or []
+        tables = self.spec.get("tables") or []
+        titles = [
+            b["cell"]
+            for b in blocks
+            if re.fullmatch(r"[A-Z]+1", b["cell"]) and b["bold"] and b["font_size"] >= 14
+        ]
+        own = bool(titles)
+        title = self.ws[titles[0] if own else "A1"]
+        of_table = any(t["start_cell"] == "A1" and t.get("title") for t in tables)
+        if not (own or of_table) or title.data_type != "s" or title.fill.fill_type:
+            return
+        for column in range(1, self._right_edge() + 1):
+            cell = self.ws.cell(row=1, column=column)
+            cell.fill = _solid(NAVY)
+            if cell.value is not None:
+                font = copy(cell.font)
+                font.color = "FFFFFF"
+                font.size = max(font.size or 11, 18) if cell.coordinate == title.coordinate else font.size
+                cell.font = font
+        alignment = copy(title.alignment)
+        alignment.vertical = "center"
+        title.alignment = alignment
+        row = self.ws.row_dimensions[1]
+        row.height = min(409.0, max((row.height or 0) + 8, 40))
+
+    def _fold_columns(self) -> None:
+        """Columns without data yet, one click away behind the "+" above the sheet."""
+        for letter in self.spec.get("folded_columns") or []:
+            column = self.ws.column_dimensions[letter]
+            column.outlineLevel = 1
+            column.hidden = True
+
+    def set_up_page(self) -> None:
+        """Upright for a narrow sheet, and one page when little would run over."""
+        edge = max(self._right_edge(), 1)
+        width = sum(
+            self._width(column) * 5.25 + 4
+            for column in range(1, edge + 1)
+            if not self.ws.column_dimensions[get_column_letter(column)].hidden
+        )
+        last = max(self.ws.max_row, 1)
+        height = sum(self.ws.row_dimensions[row].height or 15 for row in range(1, last + 1))
+        for chart in self.spec.get("charts") or []:
+            if is_valid_cell(chart.get("anchor")):
+                row, _column = cell_to_indices(chart["anchor"])
+                above = sum(self.ws.row_dimensions[r].height or 15 for r in range(1, row))
+                height = max(height, above + chart["height"] / 2.54 * 72)
+        setup = self.ws.page_setup
+        page = (770, 523)
+        if width <= 540:
+            setup.orientation, page = "portrait", (page[1], page[0])
+        if height * min(1.0, page[0] / width) <= page[1] * 1.25:
+            setup.fitToHeight = 1
+        self.ws.page_margins = PageMargins(left=0.5, right=0.5, top=0.5, bottom=0.5)
+        self.ws.print_options.horizontalCentered = True
+
     def _show_cut_off_texts(self) -> None:
         """Widen columns whose text is hidden by the filled cell next to it."""
         merged = {cell for area in self.ws.merged_cells.ranges for cell in area.cells}
@@ -5116,7 +5412,7 @@ class _SheetWriter:
                 needed = min(MAX_FITTED_WIDTH, len(cell.value) * per_character + 2)
                 column = self.ws.column_dimensions[cell.column_letter]
                 if column.width < needed:
-                    column.width = round(needed, 1)
+                    column.width = math.ceil(needed * 10) / 10
 
     def _width(self, column: int) -> float:
         dimension = self.ws.column_dimensions.get(get_column_letter(column))
@@ -5176,9 +5472,11 @@ class _SheetWriter:
                     start_column=cell.column,
                     end_column=last,
                 )
-            cell.alignment = Alignment(wrap_text=True, vertical="top")
+            alignment = self._align("left", wrap_text=True)
+            alignment.vertical = "center" if cell.row == 2 else "top"
+            cell.alignment = alignment
             # Merged cells do not grow with their text. Excel allows 409 points.
-            height = min(409.0, lines * size * 1.35 + 3)
+            height = min(409.0, lines * size * 1.35 + (14 if cell.row == 2 else 3))
             row = self.ws.row_dimensions[cell.row]
             row.height = max(row.height or 0, height)
 
@@ -5216,7 +5514,9 @@ def _apply_print_setup(ws) -> None:
         if m:
             anchor_row = int(m.group(1))
             if anchor_row > 1:
-                ws.print_title_rows = f"1:{anchor_row - 1}"
+                # Only the header itself when there is much above it.
+                first = 1 if anchor_row <= 6 else anchor_row - 1
+                ws.print_title_rows = f"{first}:{anchor_row - 1}"
 
 
 def _reads_right_to_left(sheet: dict) -> bool:
@@ -5261,7 +5561,8 @@ def _build_xlsx(spec: dict, output_path: Path) -> None:
         ws.sheet_view.rightToLeft = _reads_right_to_left(sheet_spec)
         writer.apply_sheet_state()  # hidden helper sheets
         writer.apply_protection()  # unlock the user-editable ranges LAST
-        _apply_print_setup(ws)  # print-friendly pagination for the XLSX preview
+        _apply_print_setup(ws)
+        writer.set_up_page()  # print-friendly pagination for the XLSX preview
 
     # Charts LAST, after every sheet exists: a chart may reference a
     # range on ANOTHER sheet (e.g. the portfolio overview's allocation
