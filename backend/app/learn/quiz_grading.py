@@ -34,6 +34,46 @@ def normalized(value):
     return re.sub(r"^(-?\d+),(\d{1,2})$", r"\1.\2", text)  # 0,5
 
 
+def _graded(item):
+    return {
+        "correct": item["correct"],
+        "method": "local_model",
+        "feedback": item.get("feedback", "")[:1000],
+    }
+
+
+def _once(pairs):
+    if len(dict(pairs)) < len(pairs):
+        raise ValueError("a name is given twice")
+    return dict(pairs)
+
+
+def _readable_grades(raw, expected):
+    """The well-formed grades of a reply with a mistake elsewhere → {id: grade}.
+
+    Models that are not held to the schema can break one entry of a long list. That
+    answer needs review, the others were graded.
+    """
+    decoder = json.JSONDecoder(object_pairs_hook=_once)
+    found, seen, at = {}, set(), 0
+    # Only entries of the list: a feedback can quote anything.
+    while start := re.compile(r"[\[,]\s*(?=\{\s*\"id\")").search(raw, at):
+        at = start.end()
+        try:
+            item, at = decoder.raw_decode(raw, at)
+        except ValueError:
+            continue
+        key = item["id"]
+        if not isinstance(key, str) or key not in expected:
+            continue
+        if key in seen:
+            found.pop(key, None)  # two grades for one answer
+        elif type(item.get("correct")) is bool and isinstance(item.get("feedback", ""), str):
+            found[key] = item
+        seen.add(key)
+    return found
+
+
 async def grade(questions, answers):
     results, pending = {}, []
     for question in questions:
@@ -121,7 +161,17 @@ async def grade(questions, answers):
         # fence even when a schema was supplied. Remove only that wrapper;
         # never scrape arbitrary prose or weaken result validation.
         raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip())
-        parsed = json.loads(raw)
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            readable = _readable_grades(raw, {item["id"] for item in pending})
+            logger.warning(
+                "Quiz grading was not valid JSON; read %d of %d grades",
+                len(readable),
+                len(pending),
+            )
+            results.update({key: _graded(item) for key, item in readable.items()})
+            return results
         grades = parsed.get("grades")
         if not isinstance(grades, list) or len(grades) != len(pending):
             logger.warning("Quiz grading returned an invalid result shape/count")
@@ -136,11 +186,7 @@ async def grade(questions, answers):
         ):
             return results
         for item in grades:
-            results[item["id"]] = {
-                "correct": item["correct"],
-                "method": "local_model",
-                "feedback": item.get("feedback", "")[:1000],
-            }
+            results[item["id"]] = _graded(item)
     except Exception:
         logger.warning("Quiz semantic grading unavailable; answers need review", exc_info=True)
     return results
