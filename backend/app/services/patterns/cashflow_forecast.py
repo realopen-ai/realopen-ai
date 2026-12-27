@@ -252,7 +252,7 @@ def coerce_cashflow_forecast_params(params: dict) -> dict:
     income = _coerce_flow_lines(
         params,
         ("monthly_income", "income", "income_sources", "revenue"),
-        ("source", "name", "label"),
+        ("source", "name", "label", "category", "type"),
     )
     expenses = _coerce_flow_lines(
         params,
