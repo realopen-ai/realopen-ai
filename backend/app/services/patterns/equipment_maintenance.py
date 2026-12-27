@@ -436,9 +436,7 @@ def build_equipment_maintenance_spec(params: dict) -> dict:
             {
                 "cell": "A2",
                 "text": (
-                    "Days Until Due and Status update live — Overdue "
-                    "(red) < 0 days, Due Soon (amber) within "
-                    f"{DUE_SOON_WINDOW} days, Scheduled (green) later."
+                    f"Overdue services are red, those due within {DUE_SOON_WINDOW} days are amber."
                 ),
                 "italic": True,
                 "font_color": MUTED,
@@ -513,14 +511,8 @@ def build_equipment_maintenance_spec(params: dict) -> dict:
         "protect": {"unlocked_ranges": unlocked},
         "notes": notes
         or (
-            "Next Due defaults to Last Service + Interval (computed once "
-            "when this file was created — it's an editable input, so "
-            "change it whenever the plan shifts). Days Until Due = Next "
-            "Due − TODAY() and Status (Overdue / Due Soon within "
-            f"{DUE_SOON_WINDOW} days / Scheduled) recalculate every time "
-            "the file opens. Leave Interval or Next Due blank on machines "
-            "you don't schedule yet — their row simply shows no countdown."
-            + (" Total Spend sums the Service Log tab per machine." if has_log else "")
+            "The next service is the last one plus the interval; you can change the date."
+            + (" Total spend comes from the Service Log sheet." if has_log else "")
         ),
     }
 
@@ -560,9 +552,7 @@ def build_equipment_maintenance_spec(params: dict) -> dict:
             {
                 "cell": "A2",
                 "text": (
-                    "One row per past service — the Equipment tab sums "
-                    "Cost per machine and the total row shows overall "
-                    "maintenance spend."
+                    "One row per service."
                 ),
                 "italic": True,
                 "font_color": MUTED,
@@ -595,8 +585,7 @@ def build_equipment_maintenance_spec(params: dict) -> dict:
                 "prompt": "Pick the machine that was serviced.",
                 "error_title": "Not on the Equipment tab",
                 "error": (
-                    "Add the machine on the Equipment tab first — the "
-                    "dropdown picks it up automatically."
+                    "Add the machine on the Equipment sheet first."
                 ),
                 "error_style": "warning",
             },
@@ -605,18 +594,13 @@ def build_equipment_maintenance_spec(params: dict) -> dict:
                 "values": types,
                 "allow_blank": True,
                 "prompt_title": "Service type",
-                "prompt": "Inspection, Repair, Preventive — or the request's own words.",
+                "prompt": "Inspection, Repair, Preventive or your own words.",
                 "error_style": "warning",
             },
         ],
         "protect": {"unlocked_ranges": ["A{r0}:E{rN}".format(r0=log_r0, rN=log_rN)]},
         "notes": (
-            "One row per service with its cost — blank rows are ready "
-            "for the next entries (Cost sums only when filled). The "
-            "Equipment tab's Total Spend column SUMIFs this log per "
-            "machine; the total row here is the overall maintenance "
-            "spend. Equipment names come live from the Equipment tab; "
-            "Type is a dropdown."
+            "The costs are added up for each machine on the Equipment sheet."
         ),
     }
 

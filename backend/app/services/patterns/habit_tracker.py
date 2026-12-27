@@ -340,9 +340,7 @@ def build_habit_tracker_spec(params: dict) -> dict:
             {
                 "cell": "C2",
                 "text": (
-                    "Mark each habit ✓ (done) or x (missed) in its column — "
-                    "scores, streaks and the Dashboard update automatically. "
-                    "See the Instructions tab."
+                    "Mark each habit ✓ (done) or x (missed)."
                 ),
                 "italic": True,
                 "font_color": MUTED,
@@ -436,11 +434,8 @@ def build_habit_tracker_spec(params: dict) -> dict:
         },
         "notes": notes
         or (
-            "Mark habits with ✓ (done) or x (missed); blank leaves a day "
-            "pending. Daily Score counts ✓ across ACTIVE habits, Daily % "
-            "divides by the number of active habits. Today's row is "
-            "highlighted gold. Formula cells are locked — only the mark and "
-            "Notes columns are editable."
+            "An empty cell has not been marked yet. Only active habits count in the "
+            "daily score."
         ),
     }
 
@@ -448,19 +443,7 @@ def build_habit_tracker_spec(params: dict) -> dict:
     calc_blocks: List[dict] = [
         {
             "cell": "A1",
-            "text": "Active flags (1 = habit active) — N1 = number of active habits",
-            "italic": True,
-            "font_color": MUTED,
-        },
-        {
-            "cell": "A2",
-            "text": "P1 = today's row position · P2 = days elapsed in month 1",
-            "italic": True,
-            "font_color": MUTED,
-        },
-        {
-            "cell": "A3",
-            "text": "Streak helpers run 1:1 with Tracker rows; stats tables below",
+            "text": "Supporting calculations for the other sheets.",
             "italic": True,
             "font_color": MUTED,
         },
@@ -583,17 +566,6 @@ def build_habit_tracker_spec(params: dict) -> dict:
             },
         ],
         "protect": True,
-        "notes": (
-            "Hidden calculation sheet. Row 1: active-habit flags aligned "
-            "with the Tracker's habit columns C..L (N1 counts them). P1 = "
-            "today's row position (approximate MATCH — clamps to the last "
-            "row once the file goes stale). P2 = days elapsed in month 1. "
-            "The streak helpers (C..L) run 1:1 with the Tracker's rows: "
-            "each cell counts the consecutive ✓ days ending on its row. "
-            "The stats table holds the per-habit numbers the Habits and "
-            "Dashboard sheets display. Right-click the Calc tab → Unhide "
-            "to inspect or extend them."
-        ),
     }
 
     # ═════════════════════════════ Habits sheet ══════════════════════
@@ -639,8 +611,8 @@ def build_habit_tracker_spec(params: dict) -> dict:
             {
                 "cell": "A2",
                 "text": (
-                    "Edit only Name, Target, Active, Start Date and Color — "
-                    "the streak and completion columns update automatically."
+                    "Fill in the names, targets, start dates and colors. The rest is "
+                    "calculated."
                 ),
                 "italic": True,
                 "font_color": MUTED,
@@ -728,14 +700,8 @@ def build_habit_tracker_spec(params: dict) -> dict:
             "unlocked_ranges": ["A5:A14", "B5:B14", "C5:C14", "D5:D14", "I5:I14"],
         },
         "notes": (
-            "Only the Name, Target, Active, Start Date and Color columns are "
-            "editable — the stats columns are locked live formulas. Current "
-            "Streak = consecutive ✓ days ending today (an unmarked today "
-            "doesn't break it; a marked x or a skipped past day does). Best "
-            "Streak = longest ✓ run in this file. Total Completions counts "
-            "every ✓. Completion Rate = ✓ this month ÷ days elapsed this "
-            "month. Set Active = No for unused rows — daily scores on the "
-            "Tracker only count active habits."
+            "The current streak counts the ✓ days in a row up to today. Choose No "
+            "under Active for habits you don't use."
         ),
     }
 
@@ -772,7 +738,7 @@ def build_habit_tracker_spec(params: dict) -> dict:
         {"cell": "B4", "text": month1_name, "bold": True},
         {
             "cell": "A6",
-            "text": "THIS MONTH",
+            "text": "This Month",
             "bold": True,
             "font_size": 12,
             "font_color": GOLD,
@@ -816,7 +782,7 @@ def build_habit_tracker_spec(params: dict) -> dict:
         },
         {
             "cell": "A16",
-            "text": "HABIT STREAKS",
+            "text": "Habit Streaks",
             "bold": True,
             "font_size": 12,
             "font_color": GOLD,
@@ -918,13 +884,8 @@ def build_habit_tracker_spec(params: dict) -> dict:
         ],
         "protect": True,
         "notes": (
-            "Every value updates live from the Tracker. Overall Completion "
-            "Rate = ✓ marks this month ÷ (days elapsed × active habits). "
-            "Habits Completed counts ✓ marks this month; Perfect Days "
-            "counts days where every active habit was ✓. Best / Needs Most "
-            "Attention rank habits by this month's completion rate "
-            "(inactive habits never win the attention pick). Streaks span "
-            "the whole tracker."
+            "A perfect day has a ✓ for every active habit. The ranking covers this "
+            "month, the streaks cover the whole file."
         ),
     }
 
@@ -935,10 +896,6 @@ def build_habit_tracker_spec(params: dict) -> dict:
         "column_widths": {"A": 100},
         "text_blocks": _instructions_blocks(month1_name, month2_name),
         "protect": True,
-        "notes": (
-            "This tab is documentation — every cell is locked. The Tracker, "
-            "Dashboard, Habits and (hidden) Calc tabs do the actual work."
-        ),
     }
 
     fname_month = _MONTHS[first.month - 1][:3].lower()
@@ -980,14 +937,14 @@ def _instructions_blocks(month1_name: str, month2_name: str) -> List[dict]:
         heading("A3", "1. DAILY TRACKING — the Tracker tab"),
         line("A4", "Find today's row: it is highlighted in gold."),
         line(
-            "A5", "For each habit you completed, pick ✓ from the dropdown (or type ✓)."
+            "A5", "For each habit you completed, choose ✓ from the list."
         ),
         line(
             "A6", "Missed one? Mark it x. Leave a day blank while it is still pending."
         ),
         line(
             "A7",
-            "Daily Score and Daily % fill in automatically — never type into them.",
+            "The daily score and percentage are calculated for you.",
         ),
         line(
             "A8", "Use the Notes column for anything worth remembering about the day."
@@ -996,7 +953,7 @@ def _instructions_blocks(month1_name: str, month2_name: str) -> List[dict]:
         line("A11", "Rename Habit 1..10 to your own habits in the Name column."),
         line(
             "A12",
-            "Set Active = No for rows you don't use — daily scores only count active habits.",
+            "Choose No under Active for the rows you don't use: they are not counted.",
         ),
         line(
             "A13",
@@ -1004,10 +961,10 @@ def _instructions_blocks(month1_name: str, month2_name: str) -> List[dict]:
         ),
         line(
             "A14",
-            "Current Streak, Best Streak, Total Completions and Completion Rate are automatic.",
+            "Streaks, totals and completion rates are calculated for you.",
         ),
         heading("A16", "3. DASHBOARD"),
-        line("A17", "Everything on the Dashboard updates live as you mark days."),
+        line("A17", "The dashboard follows as you mark your days."),
         line("A18", "Watch the streaks grow and the daily completion trend climb."),
         heading("A20", "4. MARKS LEGEND"),
         line("A21", "✓ = done (green)      x = missed (red)      blank = pending"),
@@ -1020,22 +977,19 @@ def _instructions_blocks(month1_name: str, month2_name: str) -> List[dict]:
         line("A26", "Best Streak = your longest ✓ run in this file."),
         heading("A28", "6. ADDING A NEW MONTH"),
         line("A29", f"This file tracks {month1_name} + {month2_name}."),
-        line("A30", "For a fresh month, ask the assistant to generate a new tracker."),
+        line("A30", "To add days, select the last row of the Tracker sheet and drag it down."),
         line(
             "A31",
-            "To extend by hand: select the Tracker's last row, drag-fill down, then",
+            "Then right-click a tab, choose Unhide, open the Calc sheet and drag",
         ),
         line(
             "A32",
-            "unhide the Calc sheet (right-click a tab → Unhide) and drag its helper",
+            "its columns C to L down by the same number of rows.",
         ),
+        heading("A34", "7. PROTECTION"),
+        line("A35", "Calculated cells are locked against accidental changes."),
         line(
-            "A33", "columns C..L down the same number of rows so streaks keep counting."
-        ),
-        heading("A35", "7. PROTECTION"),
-        line("A36", "Formula cells are locked against accidental edits."),
-        line(
-            "A37",
+            "A36",
             "Review → Unprotect Sheet (no password) removes the lock if you need to.",
         ),
     ]

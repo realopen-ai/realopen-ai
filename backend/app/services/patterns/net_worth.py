@@ -303,10 +303,7 @@ def build_net_worth_spec(params: dict) -> dict:
     ]
 
     sheet_notes = p["notes"] or (
-        "Edit any value or category and the totals, net worth and the "
-        "Breakdown rollups recalculate. Net Worth = Total Assets - Total "
-        "Liabilities; the debt-to-asset ratio is liabilities as a share "
-        "of assets. Category dropdowns read the Breakdown sheet's lists."
+        "Net worth = assets − debts. The debt ratio is the part of the assets that is owed."
     )
 
     networth_sheet: Dict[str, Any] = {
@@ -465,9 +462,7 @@ def build_net_worth_spec(params: dict) -> dict:
         "text_blocks": bd_blocks,
         "tables": bd_tables,
         "notes": (
-            "Live rollups: each Total is a SUMIF over the NetWorth sheet's "
-            "category column, so re-categorizing an item there updates "
-            "these tables and the charts. The % column guards a zero total."
+            "The figures come from the NetWorth sheet."
         ),
     }
     if bd_charts:

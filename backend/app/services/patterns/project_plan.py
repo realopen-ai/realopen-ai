@@ -348,14 +348,7 @@ def build_project_plan_spec(params: dict) -> dict:
         {
             "cell": "A2",
             "text": (
-                "Enter each task once — Duration, Days Remaining and the "
-                "Summary update automatically. Pick Status and Milestone "
-                "from the dropdowns; overdue tasks turn red."
-                if not template_mode
-                else "Blank task plan — type your tasks into the rows below; "
-                "Duration, Days Remaining and the Summary update as the "
-                "dates come in. Pick Status and Milestone from the "
-                "dropdowns; overdue tasks turn red."
+                "One row per task. Choose a status and mark the milestones."
             ),
             "italic": True,
             "font_color": MUTED,
@@ -579,18 +572,7 @@ def build_project_plan_spec(params: dict) -> dict:
         )
 
     sheet_notes = notes or (
-        "Blank task plan — one row per task. Duration = End - Start + 1 "
-        "and Days Remaining = End - TODAY() are live and stay blank until "
-        "both dates exist; Progress is a percent of 100. Status colors: "
-        "Completed green, In Progress amber, overdue (past end date, not "
-        "Completed) red. The Summary tallies read 0 until tasks are "
-        "typed in and update live from there."
-        if template_mode
-        else "One row per task. Duration = End - Start + 1 and Days Remaining "
-        "= End - TODAY() are live; Progress is a percent of 100. Status "
-        "colors: Completed green, In Progress amber, overdue (past end "
-        "date, not Completed) red. The Summary tallies and the chart "
-        "update as you edit."
+        "Completed tasks are green, those in progress amber and late ones red."
     )
 
     sheet_spec: Dict[str, Any] = {

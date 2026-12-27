@@ -745,7 +745,6 @@ LABELS: Dict[str, Pair] = {
     "Class Average": ("Moyenne de la classe", "معدل القسم"),
     "Overall % by Student": ("Moyenne par élève", "المعدل حسب التلميذ"),
     "Class Gradebook": ("Carnet de notes", "سجل النقاط"),
-    "Enter scores per assessment (blank = not yet graded). Total Points, the weighted Overall % and letter grades update automatically; category weights live on the Assessments sheet.": ("Entrez les notes de chaque évaluation (vide = pas encore noté). Les totaux, moyennes et mentions se calculent seuls ; les coefficients sont dans la feuille Évaluations.", "أدخل نقاط كل تقييم (فارغ = لم يُصحح بعد). تُحسب المجاميع والمعدلات والتقديرات تلقائيًا، والأوزان في ورقة التقييمات."),
     "Pick one of the weighted categories.": ("Choisissez une catégorie du tableau des coefficients.", "اختر فئة من جدول الأوزان."),
     "Unknown category": ("Catégorie inconnue", "فئة غير معروفة"),
     "Choose a category from the weights table.": ("Choisissez une catégorie du tableau des coefficients.", "اختر فئة من جدول الأوزان."),
@@ -754,7 +753,6 @@ LABELS: Dict[str, Pair] = {
     "Category Weights": ("Coefficients par catégorie", "أوزان الفئات"),
     "Assessments": ("Évaluations", "التقييمات"),
     "Assessments & Category Weights": ("Évaluations et coefficients", "التقييمات والأوزان"),
-    "Hidden helpers — rows run 1:1 with the Gradebook sheet.": ("Calculs masqués, une ligne par élève.", "حسابات مخفية، صف لكل تلميذ."),
     "Last Service": ("Dernier entretien", "آخر صيانة"),
     "Interval (Days)": ("Intervalle (jours)", "الفاصل (أيام)"),
     "Next Due": ("Prochain entretien", "الصيانة القادمة"),
@@ -765,13 +763,9 @@ LABELS: Dict[str, Pair] = {
     "Equipment Maintenance Schedule": ("Plan d’entretien des équipements", "جدول صيانة المعدات"),
     "Equipment": ("Équipements", "المعدات"),
     "Service Log": ("Entretiens", "سجل الصيانة"),
-    "Days Until Due and Status update live — Overdue (red) < 0 days, Due Soon (amber) within 30 days, Scheduled (green) later.": ("Les jours restants et le statut se calculent seuls : en retard (rouge), dans les 30 jours (jaune), plus tard (vert).", "تُحسب الأيام المتبقية والحالة تلقائيًا: متأخر (أحمر)، خلال 30 يومًا (أصفر)، لاحقًا (أخضر)."),
     "Pick the machine that was serviced.": ("Choisissez l’équipement entretenu.", "اختر المعدة التي تمت صيانتها."),
     "Not on the Equipment tab": ("Équipement inconnu", "معدة غير معروفة"),
-    "Add the machine on the Equipment tab first — the dropdown picks it up automatically.": ("Ajoutez d’abord l’équipement dans la feuille Équipements.", "أضف المعدة أولًا في ورقة المعدات."),
     "Service type": ("Type d’entretien", "نوع الصيانة"),
-    "Inspection, Repair, Preventive — or the request's own words.": ("Contrôle, réparation, préventif ou vos propres mots.", "فحص أو إصلاح أو وقائي أو كلماتك الخاصة."),
-    "One row per past service — the Equipment tab sums Cost per machine and the total row shows overall maintenance spend.": ("Une ligne par entretien effectué ; les coûts sont additionnés par équipement.", "صف لكل صيانة تمت، وتُجمع التكاليف لكل معدة."),
     "Allocation": ("Répartition", "التوزيع"),
     "Portfolio Allocation": ("Répartition du portefeuille", "توزيع المحفظة"),
     "Number of Holdings": ("Nombre de positions", "عدد الأصول"),
@@ -807,10 +801,6 @@ LABELS: Dict[str, Pair] = {
     "Average Rating": ("Note moyenne", "متوسط التقييم"),
     "Question Summary": ("Résumé par question", "ملخص الأسئلة"),
     "Total responses": ("Total des réponses", "إجمالي الإجابات"),
-    "One block per question. Responses are the counts from the request; Share % divides by the question total (n/a when nobody answered). The most-chosen option is highlighted.": ("Un tableau par question, avec le nombre de réponses et leur part. La réponse la plus choisie est surlignée.", "جدول لكل سؤال مع عدد الإجابات ونسبتها. تظهر الإجابة الأكثر اختيارًا مميزة."),
-    "Questions 7 and onward — same layout as the Survey tab.": ("Suite des questions, à partir de la septième.", "بقية الأسئلة ابتداءً من السؤال السابع."),
-    "Hidden helpers — rating option scale values, aligned 1:1 with each question's option rows.": ("Calculs masqués : la valeur de chaque réponse notée.", "حسابات مخفية: قيمة كل إجابة في أسئلة التقييم."),
-    "One column per rating question (Qn scale). A value is the option's numeric label when it is a number, else its place on the scale — the best answer has the highest value (Strongly Agree = 5).": ("Une colonne par question notée. La meilleure réponse a la valeur la plus haute (Tout à fait d’accord = 5).", "عمود لكل سؤال تقييم. أفضل إجابة لها أعلى قيمة (موافق بشدة = 5)."),
     # Content calendar and workout log
     "Pipeline status": ("État de la publication", "حالة المنشور"),
     "Idea · Drafting · Scheduled · Published": ("Idée · Brouillon · Programmé · Publié", "فكرة · مسودة · مجدول · منشور"),
@@ -831,8 +821,6 @@ LABELS: Dict[str, Pair] = {
     "Volume": ("Volume soulevé", "الحجم"),
     "Est. 1RM": ("1RM estimé", "1RM التقديري"),
     "Workout Log": ("Carnet d’entraînement", "سجل التمارين"),
-    "Blank training log — type your sets, reps and weight into the rows below; Volume and the estimated 1RM compute as you go.": ("Notez vos séries, répétitions et poids ci-dessous : le volume et le 1RM estimé se calculent seuls.", "سجّل المجموعات والتكرارات والوزن أدناه، ويُحسب الحجم و1RM التقديري تلقائيًا."),
-    "One row per exercise performed — Volume and the estimated 1RM compute automatically; your best-ever sets are highlighted green.": ("Une ligne par exercice : le volume et le 1RM estimé se calculent seuls, vos records sont en vert.", "صف لكل تمرين: يُحسب الحجم و1RM التقديري تلقائيًا وتظهر أرقامك القياسية بالأخضر."),
     "Sessions": ("Séances", "الحصص"),
     "Total Sets": ("Total des séries", "إجمالي المجموعات"),
     "Total Volume": ("Volume total", "إجمالي الحجم"),
@@ -840,9 +828,6 @@ LABELS: Dict[str, Pair] = {
     "Avg Weight / Set": ("Poids moyen par série", "متوسط الوزن لكل مجموعة"),
     "Per-Exercise Summary": ("Résumé par exercice", "ملخص حسب التمرين"),
     "Total Volume by Date": ("Volume total par date", "إجمالي الحجم حسب التاريخ"),
-    "Type the exercises you want to track in the blank rows below — their totals update live from the Log sheet as you fill it in.": ("Écrivez ci-dessous les exercices à suivre : leurs totaux viennent de la feuille Séances.", "اكتب أدناه التمارين التي تريد متابعتها، وتأتي مجاميعها من ورقة التمارين."),
-    "Per-exercise totals and personal records — everything updates live from the Log sheet.": ("Totaux et records par exercice, calculés à partir de la feuille Séances.", "المجاميع والأرقام القياسية لكل تمرين، محسوبة من ورقة التمارين."),
-    "Total volume by session date — chart helper": ("Volume total par date, pour le graphique", "إجمالي الحجم حسب التاريخ، للرسم البياني"),
     # Habit tracker
     "Habit mark": ("Marque", "العلامة"),
     "✓ = done · x = missed · blank = pending": ("✓ = fait · x = manqué · vide = à venir", "✓ = تم · x = لم يتم · فارغ = قيد الانتظار"),
@@ -851,7 +836,6 @@ LABELS: Dict[str, Pair] = {
     "Day": ("Jour", "اليوم"),
     "Daily Score": ("Score du jour", "نتيجة اليوم"),
     "Daily %": ("% du jour", "% اليوم"),
-    "Mark each habit ✓ (done) or x (missed) in its column — scores, streaks and the Dashboard update automatically. See the Instructions tab.": ("Marquez chaque habitude ✓ (fait) ou x (manqué) : tout le reste se calcule seul. Voir la feuille Mode d’emploi.", "ضع ✓ (تم) أو x (لم يتم) لكل عادة، ويُحسب الباقي تلقائيًا. راجع ورقة التعليمات."),
     "Habit": ("Habitude", "العادة"),
     "Current Streak": ("Série en cours", "السلسلة الحالية"),
     "Best Streak": ("Meilleure série", "أفضل سلسلة"),
@@ -859,7 +843,7 @@ LABELS: Dict[str, Pair] = {
     "Completion Rate %": ("Taux de réussite", "نسبة الإنجاز"),
     "Daily Completion %": ("Réussite du jour (%)", "إنجاز اليوم (%)"),
     "Habit Dashboard": ("Tableau de bord des habitudes", "لوحة متابعة العادات"),
-    "THIS MONTH": ("CE MOIS-CI", "هذا الشهر"),
+    "This Month": ("Ce mois-ci", "هذا الشهر"),
     "Overall Completion Rate": ("Taux de réussite global", "نسبة الإنجاز الإجمالية"),
     "Habits Completed": ("Habitudes réalisées", "العادات المنجزة"),
     "Perfect Days": ("Journées parfaites", "أيام كاملة"),
@@ -867,28 +851,21 @@ LABELS: Dict[str, Pair] = {
     "Total Completions (both months)": ("Total réalisé (deux mois)", "إجمالي الإنجازات (شهران)"),
     "Best Performing Habit": ("Habitude la mieux tenue", "أفضل عادة التزامًا"),
     "Needs Most Attention": ("Habitude à renforcer", "عادة تحتاج إلى اهتمام"),
-    "HABIT STREAKS": ("SÉRIES PAR HABITUDE", "سلاسل العادات"),
+    "Habit Streaks": ("Séries par habitude", "سلاسل العادات"),
     "When the habit is meant to happen.": ("Les jours prévus pour cette habitude.", "الأيام المخصصة لهذه العادة."),
     "Yes = counted in the Tracker's daily scores.": ("Oui = comptée dans le score du jour.", "نعم = تُحسب في نتيجة اليوم."),
     "Habit Name": ("Habitude", "العادة"),
     "Total Completions": ("Total réalisé", "إجمالي الإنجازات"),
     "Color": ("Couleur", "اللون"),
-    "Edit only Name, Target, Active, Start Date and Color — the streak and completion columns update automatically.": ("Modifiez seulement le nom, l’objectif, l’activité, la date de début et la couleur : le reste se calcule seul.", "عدّل الاسم والهدف والنشاط وتاريخ البداية واللون فقط، ويُحسب الباقي تلقائيًا."),
-    "This tab is documentation — every cell is locked. The Tracker, Dashboard, Habits and (hidden) Calc tabs do the actual work.": ("Cette feuille est un mode d’emploi ; ses cellules sont verrouillées.", "هذه الورقة دليل استخدام وخلاياها مقفلة."),
     "How to Use Your Habit Tracker": ("Utiliser votre suivi d’habitudes", "كيفية استخدام متابعة العادات"),
     "1. DAILY TRACKING — the Tracker tab": ("1. LE SUIVI DU JOUR (feuille Suivi)", "1. المتابعة اليومية (ورقة المتابعة)"),
     "Find today's row: it is highlighted in gold.": ("Trouvez la ligne du jour : elle est surlignée en jaune.", "ابحث عن صف اليوم: يظهر بالأصفر."),
-    "For each habit you completed, pick ✓ from the dropdown (or type ✓).": ("Pour chaque habitude tenue, choisissez ✓ dans la liste.", "اختر ✓ من القائمة لكل عادة أنجزتها."),
     "Missed one? Mark it x. Leave a day blank while it is still pending.": ("Une habitude manquée ? Mettez x. Laissez vide ce qui reste à faire.", "فاتتك عادة؟ ضع x. اترك الخلية فارغة لما لم يحن وقته."),
-    "Daily Score and Daily % fill in automatically — never type into them.": ("Le score et le pourcentage du jour se calculent seuls : n’y écrivez rien.", "تُحسب نتيجة اليوم ونسبته تلقائيًا: لا تكتب فيهما."),
     "Use the Notes column for anything worth remembering about the day.": ("Notez dans la colonne Notes ce que vous voulez retenir de la journée.", "اكتب في عمود الملاحظات ما تريد تذكره عن يومك."),
     "2. SET UP YOUR HABITS — the Habits tab": ("2. VOS HABITUDES (feuille Habitudes)", "2. إعداد عاداتك (ورقة العادات)"),
     "Rename Habit 1..10 to your own habits in the Name column.": ("Remplacez Habitude 1 à 10 par vos propres habitudes.", "استبدل عادة 1 إلى 10 بعاداتك الخاصة."),
-    "Set Active = No for rows you don't use — daily scores only count active habits.": ("Mettez Non dans la colonne Actif pour les lignes inutilisées : elles ne sont pas comptées.", "اختر لا في عمود نشط للصفوف غير المستعملة فلا تُحسب."),
     "Target and Start Date are for your reference; Color is a free label.": ("L’objectif, la date de début et la couleur sont de simples repères.", "الهدف وتاريخ البداية واللون للتذكير فقط."),
-    "Current Streak, Best Streak, Total Completions and Completion Rate are automatic.": ("Les séries, le total et le taux de réussite se calculent seuls.", "تُحسب السلاسل والإجمالي ونسبة الإنجاز تلقائيًا."),
     "3. DASHBOARD": ("3. LE TABLEAU DE BORD", "3. لوحة المتابعة"),
-    "Everything on the Dashboard updates live as you mark days.": ("Tout se met à jour quand vous marquez vos journées.", "يتحدث كل شيء عند تسجيل أيامك."),
     "Watch the streaks grow and the daily completion trend climb.": ("Suivez vos séries et l’évolution de votre réussite.", "تابع نمو سلاسلك وتطور إنجازك."),
     "4. MARKS LEGEND": ("4. LES MARQUES", "4. معنى العلامات"),
     "✓ = done (green)      x = missed (red)      blank = pending": ("✓ = fait (vert)      x = manqué (rouge)      vide = à venir", "✓ = تم (أخضر)      x = لم يتم (أحمر)      فارغ = قيد الانتظار"),
@@ -897,19 +874,11 @@ LABELS: Dict[str, Pair] = {
     "An unmarked today never breaks a streak; a marked x or a skipped day does.": ("Une journée en cours encore vide ne casse pas la série ; un x ou un jour oublié, si.", "يوم لم يُسجَّل بعد لا يقطع السلسلة، أما x أو يوم فائت فيقطعها."),
     "Best Streak = your longest ✓ run in this file.": ("Meilleure série = la plus longue suite de ✓ du fichier.", "أفضل سلسلة = أطول تتابع ✓ في هذا الملف."),
     "6. ADDING A NEW MONTH": ("6. AJOUTER UN MOIS", "6. إضافة شهر جديد"),
-    "For a fresh month, ask the assistant to generate a new tracker.": ("Pour un nouveau mois, demandez un nouveau suivi à l’assistant.", "لشهر جديد اطلب من المساعد إنشاء ملف جديد."),
-    "To extend by hand: select the Tracker's last row, drag-fill down, then": ("À la main : recopiez vers le bas la dernière ligne du suivi, puis", "يدويًا: اسحب آخر صف في المتابعة إلى الأسفل، ثم"),
-    "unhide the Calc sheet (right-click a tab → Unhide) and drag its helper": ("affichez la feuille Calculs (clic droit sur un onglet) et étirez ses", "أظهر ورقة الحسابات (بالنقر الأيمن على إحدى الأوراق) واسحب"),
-    "columns C..L down the same number of rows so streaks keep counting.": ("colonnes C à L du même nombre de lignes.", "أعمدتها من C إلى L بعدد الصفوف نفسه."),
     "7. PROTECTION": ("7. VERROUILLAGE", "7. الحماية"),
-    "Formula cells are locked against accidental edits.": ("Les cellules calculées sont verrouillées.", "الخلايا المحسوبة مقفلة."),
     "Review → Unprotect Sheet (no password) removes the lock if you need to.": ("Révision → Ôter la protection de la feuille retire le verrou (sans mot de passe).", "يمكن إزالة القفل من مراجعة ← إلغاء حماية الورقة (دون كلمة مرور)."),
     "Total ✓": ("Nombre de ✓", "إجمالي ✓"),
     "✓ This Month": ("✓ ce mois-ci", "✓ هذا الشهر"),
     "Rate (attention mask)": ("Taux des habitudes actives", "نسبة العادات النشطة"),
-    "Active flags (1 = habit active) — N1 = number of active habits": ("Habitudes actives (1 = active), nombre en N1", "العادات النشطة (1 = نشطة) وعددها في N1"),
-    "P1 = today's row position · P2 = days elapsed in month 1": ("P1 = ligne du jour · P2 = jours écoulés du premier mois", "P1 = صف اليوم · P2 = الأيام المنقضية من الشهر الأول"),
-    "Streak helpers run 1:1 with Tracker rows; stats tables below": ("Calcul des séries, une ligne par jour ; totaux en dessous", "حساب السلاسل، صف لكل يوم، والإحصاءات في الأسفل"),
     # Meal planner
     "Meals Planned": ("Repas prévus", "الوجبات المخططة"),
     "Meals Planned per Day": ("Repas prévus par jour", "الوجبات المخططة لكل يوم"),
@@ -979,14 +948,6 @@ LABELS: Dict[str, Pair] = {
     "Task Durations (days)": ("Durée des tâches (jours)", "مدة المهام (أيام)"),
     "Project Deadline": ("Échéance du projet", "الموعد النهائي للمشروع"),
     "Days to Deadline": ("Jours avant l’échéance", "الأيام حتى الموعد النهائي"),
-    "Blank task plan — type your tasks into the rows below; Duration, Days Remaining and the Summary update as the dates come in. Pick Status and Milestone from the dropdowns; overdue tasks turn red.": (
-        "Saisissez vos tâches ci-dessous : durées et résumé sont calculés automatiquement. Les tâches en retard passent en rouge.",
-        "أدخل مهامك أدناه: تُحسب المدد والملخص تلقائيًا. تظهر المهام المتأخرة بالأحمر.",
-    ),
-    "Enter each task once — Duration, Days Remaining and the Summary update automatically. Pick Status and Milestone from the dropdowns; overdue tasks turn red.": (
-        "Saisissez chaque tâche une fois : durées et résumé sont calculés automatiquement. Les tâches en retard passent en rouge.",
-        "أدخل كل مهمة مرة واحدة: تُحسب المدد والملخص تلقائيًا. تظهر المهام المتأخرة بالأحمر.",
-    ),
     "Channel": ("Canal", "القناة"),
     "Quantity": ("Quantité", "الكمية"),
     "Unit Cost": ("Coût unitaire", "تكلفة الوحدة"),
@@ -1019,7 +980,7 @@ LABELS: Dict[str, Pair] = {
     # Timesheet
     "Project": ("Projet", "المشروع"),
     "Total Hours": ("Total des heures", "مجموع الساعات"),
-    "ASSUMPTIONS": ("HYPOTHÈSES", "الافتراضات"),
+    "Assumptions": ("Hypothèses", "الافتراضات"),
     "Hourly Rate": ("Taux horaire", "أجر الساعة"),
     "Overtime Threshold (Hours/Week)": (
         "Seuil des heures supplémentaires (heures/semaine)",
@@ -1029,18 +990,12 @@ LABELS: Dict[str, Pair] = {
         "Majoration des heures supplémentaires",
         "معامل الساعات الإضافية",
     ),
-    "PAY SUMMARY": ("RÉSUMÉ DE LA PAIE", "ملخص الأجر"),
+    "Pay Summary": ("Résumé de la paie", "ملخص الأجر"),
     "Regular Hours": ("Heures normales", "الساعات العادية"),
     "Overtime Hours": ("Heures supplémentaires", "الساعات الإضافية"),
     "Regular Pay": ("Paie des heures normales", "أجر الساعات العادية"),
     "Overtime Pay": ("Paie des heures supplémentaires", "أجر الساعات الإضافية"),
     "Total Pay": ("Paie totale", "مجموع الأجر"),
-    "Enter hours per day — Total Hours, day totals and pay compute automatically. "
-    "Days you didn't work stay blank.": (
-        "Saisissez les heures par jour : les totaux et la paie sont calculés "
-        "automatiquement. Laissez vides les jours non travaillés.",
-        "أدخل ساعات كل يوم: تُحسب المجاميع والأجر تلقائيًا. اترك الأيام التي لم تعمل فيها فارغة.",
-    ),
     # Subscriptions
     "Subscription Tracker": ("Suivi des abonnements", "متابعة الاشتراكات"),
     "Name": ("Nom", "الاسم"),
@@ -1081,20 +1036,11 @@ LABELS: Dict[str, Pair] = {
         "شهري / ربع سنوي / سنوي / أسبوعي.",
     ),
     "Invalid cycle": ("Périodicité non valide", "دورية غير صالحة"),
-    "Pick one of: monthly, quarterly, yearly, weekly (the equivalent columns key on "
-    "the exact wording).": (
-        "Choisissez mensuel, trimestriel, annuel ou hebdo : les équivalents en dépendent.",
-        "اختر شهري أو ربع سنوي أو سنوي أو أسبوعي: تعتمد الحسابات على هذه الكلمات.",
-    ),
     "Active counts toward the totals; Cancelled does not.": (
         "Un abonnement actif compte dans les totaux, un abonnement résilié non.",
         "يُحسب الاشتراك النشط في المجاميع، ولا يُحسب الملغى.",
     ),
     "Invalid status": ("Statut non valide", "حالة غير صالحة"),
-    "Pick Active or Cancelled (the SUMIF totals key on it).": (
-        "Choisissez Actif ou Résilié : les totaux en dépendent.",
-        "اختر نشط أو ملغى: تعتمد المجاميع على هذه الكلمة.",
-    ),
     # Inventory
     "1. ADDING A NEW ITEM — the Inventory tab": (
         "1. AJOUTER UN ARTICLE (feuille Inventaire)",
@@ -1105,37 +1051,13 @@ LABELS: Dict[str, Pair] = {
     "4. LENDING THINGS OUT": ("4. PRÊTER UN ARTICLE", "4. إعارة الأغراض"),
     "5. WARRANTY WATCH": ("5. SUIVI DES GARANTIES", "5. متابعة الضمان"),
     "6. THE DASHBOARD": ("6. LE TABLEAU DE BORD", "6. لوحة المتابعة"),
-    "50 rows are pre-wired — you never need to set up formulas. To go beyond 50: select the last row,": (
-        "50 lignes sont prêtes, sans formule à écrire. Pour aller plus loin : sélectionnez la dernière ligne,",
-        "يوجد 50 صفًا جاهزًا دون كتابة أي صيغة. لتجاوزها: حدد الصف الأخير،",
-    ),
-    "drag-fill it down, then unhide the Calc tab (right-click a tab → Unhide) and drag its helper columns C..J": (
-        "recopiez-la vers le bas, affichez la feuille Calculs (clic droit sur un onglet) et étirez ses colonnes C à J",
-        "واسحبه إلى الأسفل، ثم أظهر ورقة الحسابات (بالنقر الأيمن على إحدى الأوراق) واسحب أعمدتها من C إلى J",
-    ),
-    "down the same number of rows so the Dashboard rankings keep working.": (
-        "du même nombre de lignes pour que les classements restent justes.",
-        "بعدد الصفوف نفسه لتبقى الترتيبات صحيحة.",
-    ),
     "Brand / Model": ("Marque / Modèle", "العلامة / الطراز"),
-    "C = Top-5 rank key (value + ROW()/1e6 tie-break) · D = recency rank (1 = newest) · E = Lent Out rank": (
-        "Classement par valeur, par date d’ajout et par prêt",
-        "الترتيب حسب القيمة وتاريخ الإضافة والإعارة",
-    ),
-    "F/G/H = lending display values · I/J = category/status display sanitizers": (
-        "Valeurs affichées pour les prêts, les catégories et les statuts",
-        "القيم المعروضة للإعارة والفئات والحالات",
-    ),
     "Condition": ("État", "حالة الغرض"),
     "Current Value": ("Valeur actuelle", "القيمة الحالية"),
     "Date Lent": ("Date du prêt", "تاريخ الإعارة"),
     "Lent Date": ("Date du prêt", "تاريخ الإعارة"),
     "Days Out": ("Jours de prêt", "أيام الإعارة"),
     "Days Owned": ("Jours depuis l’achat", "أيام الملكية"),
-    "Days Owned counts itself from the Purchase Date.": (
-        "Les jours depuis l’achat se calculent seuls.",
-        "تُحسب أيام الملكية تلقائيًا من تاريخ الشراء.",
-    ),
     "Enter Quantity, Purchase Date and Purchase Price — everything else is optional.": (
         "Indiquez la quantité, la date et le prix d’achat ; le reste est facultatif.",
         "أدخل الكمية وتاريخ الشراء وسعره، والباقي اختياري.",
@@ -1144,10 +1066,6 @@ LABELS: Dict[str, Pair] = {
         "Indiquez la date de fin de garantie des articles couverts.",
         "أدخل تاريخ انتهاء الضمان للأغراض المشمولة به.",
     ),
-    "Every card, chart and list updates live — never type on the Dashboard.": (
-        "Tout se met à jour seul : n’écrivez rien dans le tableau de bord.",
-        "يتحدث كل شيء تلقائيًا: لا تكتب شيئًا في لوحة المتابعة.",
-    ),
     "Give an item a Min Stock Level (e.g. keep at least 2 spare phone chargers).": (
         "Donnez un stock minimum à un article (par exemple 2 chargeurs).",
         "حدد حدًا أدنى لغرض ما (مثل شاحنين احتياطيين).",
@@ -1155,10 +1073,6 @@ LABELS: Dict[str, Pair] = {
     "Go to the first empty row and type the item's name in the Item Name column.": (
         "Écrivez le nom de l’article sur la première ligne vide.",
         "اكتب اسم الغرض في أول صف فارغ.",
-    ),
-    "Hidden helpers — rows run 1:1 with the Inventory sheet.": (
-        "Calculs masqués : une ligne par ligne de l’inventaire.",
-        "حسابات مخفية: صف مقابل كل صف في المخزون.",
     ),
     "How to Use Your Inventory Tracker": (
         "Utiliser votre inventaire",
@@ -1175,7 +1089,7 @@ LABELS: Dict[str, Pair] = {
     "Items Tracked": ("Articles suivis", "الأغراض المسجلة"),
     "Items by Category": ("Articles par catégorie", "الأغراض حسب الفئة"),
     "Items by Location": ("Articles par emplacement", "الأغراض حسب المكان"),
-    "LENT OUT NOW": ("PRÊTÉS EN CE MOMENT", "معارة حاليًا"),
+    "Lent Out Now": ("Prêtés en ce moment", "معارة حاليًا"),
     "Last Updated": ("Mise à jour", "آخر تحديث"),
     "Lent Rank": ("Rang de prêt", "ترتيب الإعارة"),
     "Lent To": ("Prêté à", "معار إلى"),
@@ -1188,26 +1102,9 @@ LABELS: Dict[str, Pair] = {
     ),
     "Not in the category list": ("Catégorie inconnue", "فئة غير معروفة"),
     "Not in the location list": ("Emplacement inconnu", "مكان غير معروف"),
-    "OVERVIEW": ("VUE D’ENSEMBLE", "نظرة عامة"),
-    "One category per row. Add a new row and it appears in the Inventory dropdown instantly — the Items column counts itself.": (
-        "Une catégorie par ligne. Elle apparaît aussitôt dans la liste de l’inventaire.",
-        "فئة في كل صف، وتظهر فورًا في قائمة المخزون.",
-    ),
-    "Your storage places, one per row. New rows join the Inventory Location dropdown automatically.": (
-        "Un emplacement par ligne. Il apparaît aussitôt dans la liste de l’inventaire.",
-        "مكان في كل صف، ويظهر فورًا في قائمة المخزون.",
-    ),
-    "Pick a Category and a Location from the dropdowns; type the Brand / Model if you know it.": (
-        "Choisissez une catégorie et un emplacement ; ajoutez la marque si vous la connaissez.",
-        "اختر الفئة والمكان، واكتب العلامة أو الطراز إن عرفته.",
-    ),
     "Pick a category from the list, or add it on the Categories tab.": (
         "Choisissez une catégorie de la liste ou ajoutez-la dans la feuille Catégories.",
         "اختر فئة من القائمة أو أضفها في ورقة الفئات.",
-    ),
-    "Pick a category. New one? Add it on the Categories tab first — it appears here instantly.": (
-        "Choisissez une catégorie. Pour en créer une, ajoutez-la d’abord dans la feuille Catégories.",
-        "اختر فئة. لإنشاء فئة جديدة أضفها أولًا في ورقة الفئات.",
     ),
     "Pick a location from the list, or add it on the Locations tab.": (
         "Choisissez un emplacement de la liste ou ajoutez-le dans la feuille Emplacements.",
@@ -1217,35 +1114,15 @@ LABELS: Dict[str, Pair] = {
         "L’endroit où se trouve l’article. Ajoutez les nouveaux dans la feuille Emplacements.",
         "مكان وجود الغرض. أضف الأماكن الجديدة في ورقة الأماكن.",
     ),
-    "Pick one of: In Stock, Lent Out, Sold, Lost, Retired (the lending tracker depends on the exact wording).": (
-        "Choisissez En stock, Prêté, Vendu, Perdu ou Retiré.",
-        "اختر متوفر أو معار أو مباع أو مفقود أو مستبعد.",
-    ),
     "Purchase Date": ("Date d’achat", "تاريخ الشراء"),
     "Purchase Price": ("Prix d’achat", "سعر الشراء"),
-    "RECENTLY ADDED": ("AJOUTS RÉCENTS", "أضيفت مؤخرًا"),
+    "Recently Added": ("Ajouts récents", "أضيفت مؤخرًا"),
     "Rank": ("Rang", "الترتيب"),
     "Recency": ("Ajout récent", "الأحدث"),
     "Serial Number": ("Numéro de série", "الرقم التسلسلي"),
-    "Set the item's Status to Lent Out (dropdown), then fill Lent To and Date Lent.": (
-        "Choisissez le statut Prêté, puis indiquez à qui et à quelle date.",
-        "اختر الحالة «معار» ثم اكتب اسم المستعير والتاريخ.",
-    ),
-    "Stamp Last Updated with today's date whenever you edit a row (seeded rows carry today's date).": (
-        "Indiquez la date du jour dans Mise à jour quand vous modifiez une ligne.",
-        "اكتب تاريخ اليوم في «آخر تحديث» عند تعديل صف.",
-    ),
     "The Dashboard counts expiries in the next 60 days.": (
         "Le tableau de bord compte les garanties qui expirent dans les 60 jours.",
         "تعرض لوحة المتابعة عدد الضمانات المنتهية خلال 60 يومًا.",
-    ),
-    "The Dashboard's Low Stock Items counter lights up the same moment.": (
-        "Le tableau de bord signale aussitôt le stock bas.",
-        "تنبهك لوحة المتابعة فورًا إلى المخزون المنخفض.",
-    ),
-    "The Item ID (INV-001…), Total Purchase Value, Total Current Value and Days Owned fill in automatically.": (
-        "Le numéro (INV-001…), les valeurs totales et les jours depuis l’achat se remplissent seuls.",
-        "يُملأ الرقم (INV-001…) والقيم الإجمالية وأيام الملكية تلقائيًا.",
     ),
     "The Status cell turns gold, the Dashboard counts it, and the Lent Out Now list shows": (
         "Le statut passe en jaune et le tableau de bord indique",
@@ -1259,27 +1136,19 @@ LABELS: Dict[str, Pair] = {
         "La date passe en orange 60 jours avant la fin, puis en rouge.",
         "يظهر التاريخ بالبرتقالي قبل 60 يومًا من انتهائه ثم بالأحمر.",
     ),
-    "This tab is documentation — every cell is locked. The Inventory, Dashboard, Categories, Locations and (hidden) Calc tabs do the actual work.": (
-        "Cette feuille est un mode d’emploi ; ses cellules sont verrouillées.",
-        "هذه الورقة دليل استخدام وخلاياها مقفلة.",
-    ),
     "Today": ("Aujourd’hui", "اليوم"),
     "Top 5 and the values skip Sold, Lost and Retired items; the pie breaks items down by": (
-        "Le top 5 et les valeurs ignorent les articles vendus, perdus ou retirés. Les graphiques montrent les articles",
+        "Les articles vendus, perdus ou retirés sont ignorés. Graphiques : articles",
         "لا يشمل ترتيب الأعلى قيمة والمجاميع ما بيع أو فُقد أو استُبعد. تعرض الرسوم الأغراض",
     ),
     "category and the bar chart by location; Recently Added lists your newest rows.": (
         "par catégorie et par emplacement ; les ajouts récents sont vos dernières lignes.",
         "حسب الفئة والمكان، وتعرض الإضافات الأخيرة أحدث الصفوف.",
     ),
-    "TOP 5 MOST VALUABLE ITEMS": ("LES 5 ARTICLES LES PLUS CHERS", "أغلى 5 أغراض"),
+    "Top 5 Most Valuable Items": ("Les 5 articles les plus chers", "أغلى 5 أغراض"),
     "Top Value": ("Valeur la plus haute", "أعلى قيمة"),
     "Total Current Value": ("Valeur actuelle totale", "إجمالي القيمة الحالية"),
     "Total Purchase Value": ("Valeur d’achat totale", "إجمالي قيمة الشراء"),
-    "Type a name in the first empty row and fill what you know — the ID, values and Dashboard update automatically. See the Instructions tab.": (
-        "Écrivez un nom sur la première ligne vide et complétez ce que vous savez. Voir la feuille Mode d’emploi.",
-        "اكتب اسمًا في أول صف فارغ وأكمل ما تعرفه. راجع ورقة التعليمات.",
-    ),
     "Unique Item Names": ("Noms différents", "الأسماء المختلفة"),
     "Units In Stock": ("Unités en stock", "الوحدات المتوفرة"),
     "Unrealized Gain / Loss": (
@@ -1351,18 +1220,6 @@ LABELS: Dict[str, Pair] = {
     "Total Deposits Paid": ("Total des acomptes", "مجموع العربون المدفوع"),
     "Total Balance Due": ("Total restant à payer", "مجموع المبلغ المتبقي"),
     "Done": ("Fait", "منجزة"),
-    "Mark tasks done with the Yes/No dropdown — % Complete recalculates. Days Until Due is live; negative (red) means the due date has passed.": (
-        "Indiquez Oui quand une tâche est faite. Un nombre de jours négatif (rouge) signale une échéance dépassée.",
-        "اختر «نعم» عند إنجاز المهمة. العدد السالب (بالأحمر) يعني أن الموعد قد فات.",
-    ),
-    "Pick Yes/No/Pending from the RSVP dropdown — colors and the tallies below the table update automatically. Plus Ones counts extra people for confirmed guests.": (
-        "Choisissez Oui, Non ou En attente : les couleurs et le résumé se mettent à jour. Les personnes en plus comptent pour les invités confirmés.",
-        "اختر نعم أو لا أو قيد الانتظار: تتحدث الألوان والملخص تلقائيًا. يُحسب المرافقون للمدعوين المؤكدين.",
-    ),
-    "The countdown, RSVP tallies, vendor costs and task progress below are live — they update as you edit the Guests, Vendors and Tasks sheets.": (
-        "Ces chiffres se mettent à jour quand vous modifiez les feuilles Invités, Prestataires et Tâches.",
-        "تتحدث هذه الأرقام عند تعديل أوراق المدعوين ومقدمي الخدمات والمهام.",
-    ),
     # Shift schedule
     "Staff": ("Personnel", "الموظفون"),
     "Staff Member": ("Employé(e)", "الموظف"),
@@ -1372,29 +1229,9 @@ LABELS: Dict[str, Pair] = {
     "Code": ("Code", "الرمز"),
     "Label": ("Libellé", "الوصف"),
     "Not in the code list": ("Code inconnu", "رمز غير معروف"),
-    "Add the code on the Codes tab first — the dropdown picks it up automatically.": (
-        "Ajoutez d’abord le code dans la feuille Codes.",
-        "أضف الرمز أولًا في ورقة الرموز.",
-    ),
     "Pick a code from the Codes tab (blank = not scheduled).": (
         "Choisissez un code de la feuille Codes (vide = non prévu).",
         "اختر رمزًا من ورقة الرموز (فارغ = غير مجدول).",
-    ),
-    "Pick shift codes on the grid (dropdown) — Weekly Hours and the day totals update from the Codes tab.": (
-        "Choisissez les codes dans la grille : les heures et les totaux se calculent seuls.",
-        "اختر الرموز في الجدول: تُحسب الساعات والمجاميع تلقائيًا.",
-    ),
-    "Hidden calculation sheet — per-day code→hours translations.": (
-        "Feuille de calcul masquée : heures par jour.",
-        "ورقة حساب مخفية: الساعات لكل يوم.",
-    ),
-    "The code → label → hours reference. The Rota dropdowns and the weekly-hours math read this tab live — edit hours here and the rota recalculates.": (
-        "Codes, libellés et heures du planning. Modifiez les heures ici et le planning est recalculé.",
-        "رموز الجدول وأوصافها وساعاتها. عدّل الساعات هنا ليُحسب الجدول من جديد.",
-    ),
-    "Rows run 1:1 with the Rota: each day cell looks its code up in Codes (column 3 = hours); column J sums the week and feeds the Rota's Weekly Hours column.": (
-        "Une ligne par personne du planning : heures de chaque jour, puis total de la semaine.",
-        "صف لكل موظف في الجدول: ساعات كل يوم ثم مجموع الأسبوع.",
     ),
     # Leave tracker
     "Department": ("Service", "القسم"),
@@ -1409,29 +1246,11 @@ LABELS: Dict[str, Pair] = {
     "Utilization": ("Utilisation", "نسبة الاستخدام"),
     "Duration (Days)": ("Durée (jours)", "المدة (أيام)"),
     "Leave type": ("Type de congé", "نوع الإجازة"),
-    "Edit Entitlement and Carried Over, and log bookings on the Leave Log tab — Booked, "
-    "Taken, Planned, Remaining and Utilization update automatically.": (
-        "Modifiez les droits et les jours reportés, et ajoutez les congés dans la feuille Congés.",
-        "عدّل الرصيد السنوي والأيام المرحّلة، وأضف الإجازات في ورقة الإجازات.",
-    ),
-    "One row per booking — Duration and the Balances tab fill themselves in. Status: Taken "
-    "(already happened), Planned or Cancelled (uses no days).": (
-        "Une ligne par congé. Statut : Pris (déjà passé), Prévu ou Annulé (ne compte pas).",
-        "صف لكل إجازة. الحالة: مستهلكة (انتهت) أو مخططة أو ملغاة (لا تُحسب).",
-    ),
     "Pick the person taking the leave.": (
         "Choisissez la personne en congé.",
         "اختر الشخص صاحب الإجازة.",
     ),
     "Not on the Balances tab": ("Absent de la feuille Soldes", "غير موجود في ورقة الأرصدة"),
-    "Add the employee on the Balances tab first — the dropdown picks them up automatically.": (
-        "Ajoutez d’abord la personne dans la feuille Soldes.",
-        "أضف الموظف أولًا في ورقة الأرصدة.",
-    ),
-    "Vacation, Sick, Unpaid — or the request's own words.": (
-        "Congés payés, maladie, sans solde ou les types de la demande.",
-        "إجازة سنوية أو مرضية أو بدون راتب، أو الأنواع المذكورة في الطلب.",
-    ),
     "Pick Taken, Planned or Cancelled.": (
         "Choisissez Pris, Prévu ou Annulé.",
         "اختر مستهلكة أو مخططة أو ملغاة.",
@@ -1459,15 +1278,6 @@ LABELS: Dict[str, Pair] = {
     "Pick one of the members listed on the Summary sheet.": (
         "Choisissez un membre de la feuille Résumé.",
         "اختر عضوًا من ورقة الملخص.",
-    ),
-    "Add or edit shared costs below — pick the payer from the dropdown. The Summary sheet "
-    "recalculates who owes whom instantly.": (
-        "Ajoutez les dépenses communes et choisissez qui a payé : la feuille Résumé calcule qui doit combien à qui.",
-        "أضف المصاريف المشتركة واختر من دفع: تحسب ورقة الملخص من عليه لمن وكم.",
-    ),
-    "Hidden helpers — rows run 1:1 with the Expenses sheet.": (
-        "Calculs masqués : une ligne par ligne de la feuille Dépenses.",
-        "حسابات مخفية: صف مقابل كل صف في ورقة المصاريف.",
     ),
     # KPI report
     "KPI Scorecard": ("Tableau de bord des indicateurs", "لوحة مؤشرات الأداء"),
@@ -1613,17 +1423,9 @@ LABELS: Dict[str, Pair] = {
         "شخصي = دفعته أنت، الشركة = دفعته الشركة مباشرة.",
     ),
     "Invalid payer": ("Payeur non valide", "دافع غير صالح"),
-    "Pick Personal or Company (the totals key on it).": (
-        "Choisissez Personnel ou Entreprise (les totaux en dépendent).",
-        "اختر شخصي أو الشركة (تعتمد المجاميع على ذلك).",
-    ),
     "Yes = reimbursable / client-billable expense.": (
         "Oui = dépense remboursable ou refacturable au client.",
         "نعم = مصروف قابل للتعويض أو يُحمَّل على العميل.",
-    ),
-    "Pick Yes or No (the reimbursement math keys on it).": (
-        "Choisissez Oui ou Non (le remboursement en dépend).",
-        "اختر نعم أو لا (يعتمد حساب التعويض على ذلك).",
     ),
     "Do you have the receipt for this expense?": (
         "Avez-vous le justificatif de cette dépense ?",
@@ -1713,10 +1515,6 @@ LABELS: Dict[str, Pair] = {
         "دخول = يضيف نقدًا هذا الشهر، خروج = يخصمه.",
     ),
     "Invalid direction": ("Sens non valide", "اتجاه غير صالح"),
-    "Use in or out (the forecast SUMIFS keys on it).": (
-        "Utilisez entrée ou sortie (les prévisions en dépendent).",
-        "استخدم دخول أو خروج (تعتمد التوقعات على ذلك).",
-    ),
     "Monthly Income (repeats every month)": (
         "Revenus mensuels (répétés chaque mois)",
         "الدخل الشهري (يتكرر كل شهر)",
@@ -1758,6 +1556,126 @@ LABELS: Dict[str, Pair] = {
     "Asset Mix": ("Composition des actifs", "توزيع الأصول"),
     "Cost vs Price by Category": ("Coût et prix par catégorie", "التكلفة والسعر حسب الفئة"),
     "Forecast Summary": ("Résumé des prévisions", "ملخص التوقعات"),
+    "Choose in or out.": (
+        "Choisissez entrée ou sortie.",
+        "اختر دخول أو خروج.",
+    ),
+    "Choose Personal or Company.": (
+        "Choisissez Personnel ou Entreprise.",
+        "اختر شخصي أو الشركة.",
+    ),
+    "Choose Yes or No.": (
+        "Choisissez Oui ou Non.",
+        "اختر نعم أو لا.",
+    ),
+    "Choose monthly, quarterly, yearly or weekly.": (
+        "Choisissez mensuel, trimestriel, annuel ou hebdo.",
+        "اختر شهري أو ربع سنوي أو سنوي أو أسبوعي.",
+    ),
+    "Choose Active or Cancelled.": (
+        "Choisissez Actif ou Résilié.",
+        "اختر نشط أو ملغى.",
+    ),
+    "Choose In Stock, Lent Out, Sold, Lost or Retired.": (
+        "Choisissez En stock, Prêté, Vendu, Perdu ou Retiré.",
+        "اختر متوفر أو معار أو مباع أو مفقود أو مستبعد.",
+    ),
+    "Overdue services are red, those due within 30 days are amber.": (
+        "Les entretiens en retard sont en rouge, ceux des 30 prochains jours en orange.",
+        "الصيانة المتأخرة بالأحمر، والمستحقة خلال 30 يومًا بالبرتقالي.",
+    ),
+    "For each habit you completed, choose ✓ from the list.": (
+        "Pour chaque habitude tenue, choisissez ✓ dans la liste.",
+        "لكل عادة أنجزتها اختر ✓ من القائمة.",
+    ),
+    "The daily score and percentage are calculated for you.": (
+        "Le score et le pourcentage du jour se calculent seuls.",
+        "تُحسب نتيجة اليوم ونسبته تلقائيًا.",
+    ),
+    "Choose No under Active for the rows you don't use: they are not counted.": (
+        "Choisissez Non dans la colonne Actif pour les lignes inutilisées : elles ne sont pas comptées.",
+        "اختر لا في عمود النشاط للصفوف غير المستعملة حتى لا تُحسب.",
+    ),
+    "Streaks, totals and completion rates are calculated for you.": (
+        "Les séries, les totaux et les taux de réussite se calculent seuls.",
+        "تُحسب السلاسل والمجاميع ونسب الإنجاز تلقائيًا.",
+    ),
+    "The dashboard follows as you mark your days.": (
+        "Le tableau de bord suit quand vous marquez vos journées.",
+        "تتحدث لوحة المتابعة عندما تسجّل أيامك.",
+    ),
+    "To add days, select the last row of the Tracker sheet and drag it down.": (
+        "Pour ajouter des jours, sélectionnez la dernière ligne de la feuille Suivi et étirez-la vers le bas.",
+        "لإضافة أيام، حدد آخر صف في ورقة المتابعة واسحبه إلى الأسفل.",
+    ),
+    "Then right-click a tab, choose Unhide, open the Calc sheet and drag": (
+        "Puis clic droit sur un onglet, Afficher, feuille Calculs : étirez",
+        "ثم انقر بالزر الأيمن على تبويب واختر إظهار وافتح ورقة الحسابات واسحب",
+    ),
+    "its columns C to L down by the same number of rows.": (
+        "ses colonnes C à L du même nombre de lignes.",
+        "أعمدتها من C إلى L بالعدد نفسه من الصفوف.",
+    ),
+    "Calculated cells are locked against accidental changes.": (
+        "Les cellules calculées sont verrouillées contre les erreurs.",
+        "الخلايا المحسوبة مقفلة لتجنب التغيير بالخطأ.",
+    ),
+    "Choose a category. Add new ones on the Categories sheet.": (
+        "Choisissez une catégorie. Ajoutez les nouvelles dans la feuille Catégories.",
+        "اختر فئة. أضف الفئات الجديدة في ورقة الفئات.",
+    ),
+    "50 rows are ready. To go further, select the last row and drag it down.": (
+        "50 lignes sont prêtes. Pour aller plus loin, sélectionnez la dernière ligne et étirez-la vers le bas.",
+        "50 صفًا جاهزة. لإضافة المزيد حدد آخر صف واسحبه إلى الأسفل.",
+    ),
+    "Then right-click a tab, choose Unhide, open the Calc sheet and drag its columns C to J": (
+        "Puis clic droit sur un onglet, Afficher, feuille Calculs : étirez ses colonnes C à J",
+        "ثم انقر بالزر الأيمن على تبويب واختر إظهار وافتح ورقة الحسابات واسحب أعمدتها من C إلى J",
+    ),
+    "down by the same number of rows.": (
+        "du même nombre de lignes.",
+        "بالعدد نفسه من الصفوف.",
+    ),
+    "Choose a category and a location; add the brand or model if you know it.": (
+        "Choisissez une catégorie et un emplacement ; ajoutez la marque ou le modèle si vous le connaissez.",
+        "اختر فئة ومكانًا، وأضف العلامة أو الطراز إن كنت تعرفه.",
+    ),
+    "The item number, total values and days owned are filled in for you.": (
+        "Le numéro, les valeurs totales et les jours depuis l’achat se remplissent seuls.",
+        "يُملأ الرقم والقيم الإجمالية ومدة الملكية تلقائيًا.",
+    ),
+    "Write today's date under Last Updated when you change a row.": (
+        "Indiquez la date du jour dans Mise à jour quand vous modifiez une ligne.",
+        "اكتب تاريخ اليوم في آخر تحديث عند تعديل صف.",
+    ),
+    "The days owned are counted from the purchase date.": (
+        "Les jours sont comptés depuis la date d’achat.",
+        "تُحسب مدة الملكية من تاريخ الشراء.",
+    ),
+    "The dashboard counts it as low stock.": (
+        "Le tableau de bord le compte en stock bas.",
+        "تحسبه لوحة المتابعة ضمن المخزون المنخفض.",
+    ),
+    "Set the item's status to Lent Out, then fill in Lent To and Date Lent.": (
+        "Choisissez le statut Prêté, puis indiquez à qui et à quelle date.",
+        "اختر الحالة معار ثم اكتب لمن ومتى.",
+    ),
+    "The dashboard is calculated for you: there is nothing to fill in.": (
+        "Le tableau de bord se calcule seul : il n’y a rien à remplir.",
+        "تُحسب لوحة المتابعة تلقائيًا ولا تحتاج إلى ملء.",
+    ),
+    "One name per row. A new name appears in the list": (
+        "Un nom par ligne. Un nouveau nom apparaît aussitôt dans la liste",
+        "اسم في كل صف. يظهر الاسم الجديد مباشرة في قائمة",
+    ),
+    "on the Inventory sheet right away.": (
+        "de la feuille Inventaire.",
+        "ورقة المخزون.",
+    ),
+    "Calculated cells are locked against accidental changes (no password).": (
+        "Les cellules calculées sont verrouillées contre les erreurs (sans mot de passe).",
+        "الخلايا المحسوبة مقفلة لتجنب التغيير بالخطأ (دون كلمة مرور).",
+    ),
 }
 
 # Labels with a variable part, as regular expressions over the whole text.
@@ -1809,29 +1727,12 @@ VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
     (r"(.+) — Summary", (r"\1 — Résumé", r"\1 — الملخص")),
     (r"(.+) — Continued", (r"\1 — Suite", r"\1 — تتمة")),
     (
-        r"Row 2 \((\S+)\) mirrors the category weights from the Assessments sheet; .+",
-        (
-            r"Ligne 2 (\1) : coefficients de la feuille Évaluations. En dessous : notes ramenées à 1 et moyennes par catégorie.",
-            r"الصف 2 (\1): أوزان ورقة التقييمات. في الأسفل: النقاط من 1 ومعدلات الفئات.",
-        ),
+        r"Content plan for (.+)\. Write your posts below\.",
+        (r"Plan de \1. Écrivez vos publications ci-dessous.", r"خطة \1. اكتب منشوراتك أدناه."),
     ),
     (
-        r"Blank content plan for (.+) — type your posts into the rows below .+",
-        (
-            r"Plan de \1 : écrivez vos publications ci-dessous et choisissez leur état, le résumé se calcule seul.",
-            r"خطة \1: اكتب منشوراتك أدناه واختر حالتها، ويُحسب الملخص تلقائيًا.",
-        ),
-    ),
-    (
-        r"Content plan for (.+) — pick a Status for each post; .+",
-        (
-            r"Plan de \1 : choisissez l’état de chaque publication, le résumé se calcule seul.",
-            r"خطة \1: اختر حالة كل منشور، ويُحسب الملخص تلقائيًا.",
-        ),
-    ),
-    (
-        r"Live counts for (.+) — they update as the Posts sheet changes\.",
-        (r"Chiffres de \1, calculés à partir de vos publications.", r"أرقام \1 محسوبة من منشوراتك."),
+        r"Content plan for (.+)\. Choose a status for each post\.",
+        (r"Plan de \1. Choisissez l’état de chaque publication.", r"خطة \1. اختر حالة كل منشور."),
     ),
     (r"Posts in (\w+ \d{4})", (r"Publications de \1", r"منشورات \1")),
     (r"Habit (\d+)", (r"Habitude \1", r"عادة \1")),
@@ -1842,18 +1743,12 @@ VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
         r"This file tracks (.+) \+ (.+)\.",
         (r"Ce fichier couvre \1 et \2.", r"يغطي هذا الملف \1 و\2."),
     ),
+    (r"Week of (\S+) to (\S+)\.", (r"Semaine du \1 au \2.", r"الأسبوع من \1 إلى \2.")),
     (
-        r"Week of (\S+) to (\S+) — type dishes into the grid; coverage counts update automatically\.",
+        r"Week of (\S+)\. To buy = quantity − what you have at home\.",
         (
-            r"Semaine du \1 au \2 : écrivez vos plats dans la grille, les totaux se calculent seuls.",
-            r"الأسبوع من \1 إلى \2: اكتب الأطباق في الجدول وتُحسب المجاميع تلقائيًا.",
-        ),
-    ),
-    (
-        r"Week of (\S+) — To Buy = Quantity − Have at Home, never below 0\. Update Have at Home as you shop\.",
-        (
-            r"Semaine du \1. À acheter = quantité − déjà à la maison. Mettez à jour ce que vous avez après vos courses.",
-            r"أسبوع \1. للشراء = الكمية − المتوفر في المنزل. حدّث المتوفر بعد التسوق.",
+            r"Semaine du \1. À acheter = quantité − ce que vous avez à la maison.",
+            r"أسبوع \1. للشراء = الكمية − المتوفر في المنزل.",
         ),
     ),
     (r"Inventory Tracker — Dashboard", (r"Inventaire — Tableau de bord", r"المخزون — لوحة المتابعة")),
@@ -1924,735 +1819,385 @@ VARIABLE_LABELS: Tuple[Tuple[str, Pair], ...] = (
     (r"(.+) Expenses", (r"Dépenses — \1", r"المصاريف — \1")),
 )
 
-# Explanations under the tables, found by their first and last words.
-NOTES: Tuple[Tuple[str, str, Pair], ...] = (
-    (
-        "Reference sheet: one row per assessment",
-        "flow into every Overall %.",
-        (
-            "Une ligne par évaluation (note maximale : 100 si elle n’est pas indiquée). Le tableau des coefficients donne le poids de chaque catégorie ; leur total fait 100 %. Changer un coefficient met à jour toutes les moyennes.",
-            "صف لكل تقييم (النقطة القصوى 100 إذا لم تُحدد). يعطي جدول الأوزان وزن كل فئة ومجموعها 100%. تغيير وزن يحدّث كل المعدلات.",
-        ),
-    ),
-    (
-        "Hidden calculation sheet. Per-assessment normalized scores",
-        "Unhide to inspect.",
-        (
-            "Feuille de calcul masquée : les notes y sont ramenées à la même échelle, puis leur moyenne est calculée par catégorie.",
-            "ورقة حساب مخفية: تُحوَّل النقاط إلى سلم واحد ثم يُحسب معدل كل فئة.",
-        ),
-    ),
-    (
-        "Scores: one column per assessment",
-        "uses guarded AVERAGEs.",
-        (
-            "Une colonne par évaluation ; une cellule vide n’est pas comptée. La moyenne tient compte du coefficient de chaque catégorie. Mentions : A dès 90 %, B dès 80 %, C dès 70 %, D dès 60 %, sinon F.",
-            "عمود لكل تقييم، والخلية الفارغة لا تُحسب. يراعي المعدل وزن كل فئة. التقديرات: A من 90%، B من 80%، C من 70%، D من 60%، وإلا F.",
-        ),
-    ),
-    (
-        "One row per service with its cost",
-        "Type is a dropdown.",
-        (
-            "Une ligne par entretien avec son coût. Les dépenses de chaque équipement sont additionnées dans la feuille Équipements. L’équipement et le type se choisissent dans une liste.",
-            "صف لكل صيانة مع تكلفتها. تُجمع مصاريف كل معدة في ورقة المعدات. تُختار المعدة والنوع من قائمة.",
-        ),
-    ),
-    (
-        "Next Due defaults to Last Service + Interval",
-        "Service Log tab per machine.",
-        (
-            "Le prochain entretien est le dernier plus l’intervalle ; vous pouvez changer cette date. Les jours restants et le statut sont recalculés à chaque ouverture. Sans date, aucun compte à rebours n’est affiché. Les dépenses viennent de la feuille Entretiens.",
-            "الصيانة القادمة هي آخر صيانة زائد الفاصل، ويمكنك تغيير هذا التاريخ. تُحسب الأيام المتبقية والحالة عند كل فتح. دون تاريخ لا يظهر أي عد تنازلي. تأتي المصاريف من ورقة سجل الصيانة.",
-        ),
-    ),
-    (
-        "Next Due defaults to Last Service + Interval",
-        "simply shows no countdown.",
-        (
-            "Le prochain entretien est le dernier plus l’intervalle ; vous pouvez changer cette date. Les jours restants et le statut sont recalculés à chaque ouverture. Sans date, aucun compte à rebours n’est affiché.",
-            "الصيانة القادمة هي آخر صيانة زائد الفاصل، ويمكنك تغيير هذا التاريخ. تُحسب الأيام المتبقية والحالة عند كل فتح. دون تاريخ لا يظهر أي عد تنازلي.",
-        ),
-    ),
-    (
-        "Invested = Quantity x Avg. Cost",
-        "most recent trade price.",
-        (
-            "Investi = quantité × coût moyen. Valeur actuelle = quantité × prix actuel. Rendement = gain ou perte ÷ montant investi. Modifiez une quantité, un coût ou un prix et tout est recalculé. Les positions et le coût moyen viennent de vos opérations ; le prix actuel est celui de la dernière opération.",
-            "المستثمر = الكمية × متوسط التكلفة. القيمة الحالية = الكمية × السعر الحالي. العائد = الربح أو الخسارة ÷ المبلغ المستثمر. عدّل كمية أو تكلفة أو سعرًا ليُعاد الحساب. تُحسب الأصول ومتوسط التكلفة من عملياتك، والسعر الحالي هو سعر آخر عملية.",
-        ),
-    ),
-    (
-        "Invested = Quantity x Avg. Cost",
-        "every column recalculates.",
-        (
-            "Investi = quantité × coût moyen. Valeur actuelle = quantité × prix actuel. Rendement = gain ou perte ÷ montant investi. Modifiez une quantité, un coût ou un prix et tout est recalculé.",
-            "المستثمر = الكمية × متوسط التكلفة. القيمة الحالية = الكمية × السعر الحالي. العائد = الربح أو الخسارة ÷ المبلغ المستثمر. عدّل كمية أو تكلفة أو سعرًا ليُعاد الحساب.",
-        ),
-    ),
-    (
-        "Counts and returns are live formulas over the Holdings sheet",
-        "absolute gain/loss.",
-        (
-            "Les chiffres viennent de la feuille Positions. Le graphique montre le gain ou la perte de chaque position.",
-            "تأتي الأرقام من ورقة الأصول. يعرض الرسم ربح أو خسارة كل أصل.",
-        ),
-    ),
-    (
-        "All metrics reference the Holdings sheet",
-        "this overview updates.",
-        (
-            "Tous les chiffres viennent de la feuille Positions : modifiez-y une quantité, un coût ou un prix et cette page suit.",
-            "تأتي كل الأرقام من ورقة الأصول: عدّل فيها كمية أو تكلفة أو سعرًا لتتحدث هذه الصفحة.",
-        ),
-    ),
-    (
-        "Cash Flow is signed from the investor's wallet",
-        "sells - buys.",
-        (
-            "Un achat est une sortie d’argent (négatif), une vente une entrée (positif). Flux net = ventes − achats.",
-            "الشراء خروج للمال (سالب) والبيع دخول (موجب). صافي التدفق = المبيعات − المشتريات.",
-        ),
-    ),
-    (
-        "Tabulation of the survey's response counts.",
-        "rating scale helpers.",
-        (
-            "Les totaux et les parts se calculent seuls. La feuille Résumé donne le nombre de répondants et la note moyenne de chaque question.",
-            "تُحسب المجاميع والنسب تلقائيًا. تعطي ورقة الملخص عدد المشاركين ومتوسط التقييم لكل سؤال.",
-        ),
-    ),
-    (
-        "Continuation of the Survey sheet",
-        "references stay live.",
-        (
-            "Suite de la feuille Sondage, à partir de la septième question.",
-            "تتمة ورقة الاستبيان ابتداءً من السؤال السابع.",
-        ),
-    ),
-    (
-        "Respondents reference each question's Total row",
-        "by total responses.",
-        (
-            "Les répondants viennent de la feuille Sondage. Seules les questions notées ont une moyenne. Le graphique montre la question qui a reçu le plus de réponses.",
-            "يأتي عدد المشاركين من ورقة الاستبيان. أسئلة التقييم فقط لها متوسط. يعرض الرسم السؤال الأكثر إجابات.",
-        ),
-    ),
-    (
-        "Hidden calculation sheet. Each column holds one rating",
-        "Unhide to inspect.",
-        (
-            "Feuille de calcul masquée : la valeur de chaque réponse notée, pour calculer les moyennes.",
-            "ورقة حساب مخفية: قيمة كل إجابة في أسئلة التقييم لحساب المتوسط.",
-        ),
-    ),
-    (
-        "One row per planned post.",
-        "keeps covering them.",
-        (
-            "Une ligne par publication. Les publications en ligne sont en vert, les programmées en jaune et celles en retard en rouge. Ajoutez vos lignes au-dessus de la dernière pour qu’elles soient comptées.",
-            "صف لكل منشور. المنشور بالأخضر والمجدول بالأصفر والمتأخر بالأحمر. أضف الصفوف فوق الصف الأخير لتُحسب.",
-        ),
-    ),
-    (
-        "All counts are live formulas over the Posts sheet.",
-        "once the plan carries posts.",
-        (
-            "Les chiffres viennent de la feuille Publications : par plateforme, par état, pour le mois et pour les 7 prochains jours.",
-            "تأتي الأرقام من ورقة المنشورات: حسب المنصة والحالة، وللشهر وللأيام السبعة القادمة.",
-        ),
-    ),
-    (
-        "All counts are live formulas over the Posts sheet.",
-        "reads the platform table.",
-        (
-            "Les chiffres viennent de la feuille Publications : par plateforme, par état, pour le mois et pour les 7 prochains jours.",
-            "تأتي الأرقام من ورقة المنشورات: حسب المنصة والحالة، وللشهر وللأيام السبعة القادمة.",
-        ),
-    ),
-    (
-        "Blank training log — log each exercise",
-        "update live from this sheet.",
-        (
-            "Volume = séries × répétitions × poids. Le 1RM estimé suit la formule d’Epley : poids × (1 + répétitions/30). Vos meilleures séries sont en vert. Dans la feuille Résumé, écrivez les exercices à suivre.",
-            "الحجم = المجموعات × التكرارات × الوزن. يُحسب 1RM التقديري بصيغة Epley: الوزن × (1 + التكرارات/30). تظهر أفضل مجموعاتك بالأخضر. اكتب التمارين التي تريد متابعتها في ورقة الملخص.",
-        ),
-    ),
-    (
-        "Log each exercise you perform",
-        "plots total volume by date.",
-        (
-            "Volume = séries × répétitions × poids. Le 1RM estimé suit la formule d’Epley : poids × (1 + répétitions/30). Vos meilleures séries sont en vert. Un exercice sans date reçoit celle du jour.",
-            "الحجم = المجموعات × التكرارات × الوزن. يُحسب 1RM التقديري بصيغة Epley: الوزن × (1 + التكرارات/30). تظهر أفضل مجموعاتك بالأخضر، والتمرين دون تاريخ يأخذ تاريخ اليوم.",
-        ),
-    ),
-    (
-        "Blank per-exercise summary",
-        "rebuild with logged sessions.",
-        (
-            "Écrivez un exercice dans la première colonne : ses séances, séries, volume et record sont calculés à partir de la feuille Séances. Les lignes restent vides tant que rien n’est noté.",
-            "اكتب تمرينًا في العمود الأول لتُحسب حصصه ومجموعاته وحجمه ورقمه القياسي من ورقة التمارين. تبقى الصفوف فارغة ما لم تسجل شيئًا.",
-        ),
-    ),
-    (
-        "Sessions, Total Sets and Total Volume are",
-        "on the hidden Calc sheet).",
-        (
-            "Séances, séries et volume sont additionnés à partir de la feuille Séances. Le poids moyen par série tient compte du nombre de séries. Le graphique montre le volume total de chaque date.",
-            "تُجمع الحصص والمجموعات والحجم من ورقة التمارين. يراعي متوسط الوزن عدد المجموعات. يعرض الرسم إجمالي الحجم لكل تاريخ.",
-        ),
-    ),
-    (
-        "Hidden calculation sheet: one row per distinct session date",
-        "Unhide to inspect it.",
-        (
-            "Feuille de calcul masquée : elle additionne le volume de chaque date pour le graphique.",
-            "ورقة حساب مخفية تجمع الحجم لكل تاريخ من أجل الرسم البياني.",
-        ),
-    ),
-    (
-        "Mark habits with ✓ (done)",
-        "columns are editable.",
-        (
-            "Marquez vos habitudes avec ✓ (fait) ou x (manqué) ; une cellule vide reste à venir. Le score du jour compte les ✓ des habitudes actives et le pourcentage les divise par leur nombre. La ligne du jour est en jaune. Seules les marques et les notes sont modifiables.",
-            "سجّل عاداتك بعلامة ✓ (تم) أو x (لم يتم)، والخلية الفارغة قيد الانتظار. تحسب نتيجة اليوم علامات ✓ للعادات النشطة وتقسمها النسبة على عددها. يظهر صف اليوم بالأصفر. يمكن تعديل العلامات والملاحظات فقط.",
-        ),
-    ),
-    (
-        "Every value updates live from the Tracker.",
-        "Streaks span the whole tracker.",
-        (
-            "Tous les chiffres viennent de la feuille Suivi. Taux global = ✓ du mois ÷ (jours écoulés × habitudes actives). Une journée parfaite compte un ✓ pour chaque habitude active. Le classement se fonde sur le mois en cours, les séries sur tout le fichier.",
-            "تأتي كل الأرقام من ورقة المتابعة. النسبة الإجمالية = ✓ هذا الشهر ÷ (الأيام المنقضية × العادات النشطة). اليوم الكامل فيه ✓ لكل عادة نشطة. يعتمد الترتيب على الشهر الحالي والسلاسل على الملف كله.",
-        ),
-    ),
-    (
-        "Only the Name, Target, Active, Start Date and Color columns",
-        "only count active habits.",
-        (
-            "Seuls le nom, l’objectif, l’activité, la date de début et la couleur sont modifiables. Série en cours : jours ✓ de suite jusqu’à aujourd’hui. Meilleure série : la plus longue du fichier. Taux de réussite = ✓ du mois ÷ jours écoulés. Mettez Non aux lignes inutilisées pour qu’elles ne comptent pas.",
-            "يمكن تعديل الاسم والهدف والنشاط وتاريخ البداية واللون فقط. السلسلة الحالية: أيام ✓ متتالية حتى اليوم. أفضل سلسلة: الأطول في الملف. نسبة الإنجاز = ✓ هذا الشهر ÷ الأيام المنقضية. اختر لا للصفوف غير المستعملة حتى لا تُحسب.",
-        ),
-    ),
-    (
-        "Hidden calculation sheet. Row 1: active-habit flags",
-        "Unhide to inspect or extend them.",
-        (
-            "Feuille de calcul masquée : elle prépare les séries et les totaux affichés dans les autres feuilles. Si vous ajoutez des jours au suivi, étendez aussi ses colonnes C à L.",
-            "ورقة حساب مخفية تُعد السلاسل والمجاميع المعروضة في الأوراق الأخرى. إذا أضفت أيامًا إلى المتابعة فمدّد أعمدتها من C إلى L أيضًا.",
-        ),
-    ),
-    (
-        "Type the dish names straight into",
-        "what you already have at home.",
-        (
-            "Écrivez vos plats directement dans la grille. Les repas prévus sont comptés par jour et par type de repas, et une journée complète passe en vert. La liste de courses calcule ce qu’il reste à acheter.",
-            "اكتب أطباقك مباشرة في الجدول. تُحسب الوجبات المخططة لكل يوم ولكل نوع، ويظهر اليوم المكتمل بالأخضر. تحسب قائمة التسوق ما بقي للشراء.",
-        ),
-    ),
-    (
-        "Grouped by category. Quantity and Have at Home",
-        "from the row above.",
-        (
-            "Les articles sont regroupés par catégorie. À acheter = quantité − déjà à la maison, et reste vide sans quantité. Les lignes en jaune sont encore à acheter. Ajoutez vos articles sur les lignes vides et recopiez la formule de la ligne du dessus.",
-            "الأغراض مجمّعة حسب الفئة. للشراء = الكمية − المتوفر في المنزل، ويبقى فارغًا دون كمية. الصفوف الصفراء ما زالت للشراء. أضف أغراضك في الصفوف الفارغة وانسخ الصيغة من الصف الذي فوقها.",
-        ),
-    ),
-    (
-        "Every value updates live from the Inventory sheet.",
-        "follows the Status column.",
-        (
-            "Tous les chiffres viennent de la feuille Inventaire. Plus-value = valeur actuelle - valeur d’achat. Stock bas : articles arrivés à leur stock minimum. Garanties : celles qui expirent dans les 60 jours. Ajoutez les nouveaux articles en bas de l’inventaire pour garder la liste des ajouts récents exacte.",
-            "تأتي كل الأرقام من ورقة المخزون. الربح غير المحقق = القيمة الحالية - قيمة الشراء. المخزون المنخفض: أغراض بلغت حدها الأدنى. الضمانات: ما ينتهي خلال 60 يومًا. أضف الأغراض الجديدة أسفل المخزون لتبقى قائمة الإضافات الأخيرة صحيحة.",
-        ),
-    ),
-    (
-        "Hidden calculation sheet. The helper columns C..J",
-        "Unhide to inspect.",
-        (
-            "Feuille de calcul masquée : elle prépare les classements et les listes du tableau de bord. Si vous ajoutez des lignes à l’inventaire, étendez aussi ses colonnes.",
-            "ورقة حساب مخفية تُعد الترتيبات والقوائم للوحة المتابعة. إذا أضفت صفوفًا إلى المخزون فمدّد أعمدتها أيضًا.",
-        ),
-    ),
-    (
-        "Type in the white cells",
-        "whenever you edit a row.",
-        (
-            "Remplissez les cellules blanches : le numéro, les valeurs totales et l’ancienneté sont automatiques. La quantité passe en rouge au stock minimum et la garantie en orange à moins de 60 jours. Ajoutez catégories et emplacements dans leurs feuilles. Indiquez la date du jour dans Mise à jour après une modification.",
-            "املأ الخلايا البيضاء: الرقم والقيم الإجمالية ومدة الملكية تلقائية. تظهر الكمية بالأحمر عند الحد الأدنى والضمان بالبرتقالي قبل 60 يومًا من انتهائه. أضف الفئات والأماكن في ورقتيهما. اكتب تاريخ اليوم في آخر تحديث عند تعديل صف.",
-        ),
-    ),
-    (
-        "Type new categories in column A",
-        "whose Category matches.",
-        (
-            "Ajoutez vos catégories dans la première colonne : elles apparaissent aussitôt dans la liste de l’inventaire. Le nombre d’articles se calcule seul.",
-            "أضف فئاتك في العمود الأول فتظهر فورًا في قائمة المخزون. يُحسب عدد الأغراض تلقائيًا.",
-        ),
-    ),
-    (
-        "Type new locations in column A",
-        "placed here.",
-        (
-            "Ajoutez vos emplacements dans la première colonne : ils apparaissent aussitôt dans la liste de l’inventaire. Le nombre d’articles se calcule seul.",
-            "أضف أماكنك في العمود الأول فتظهر فورًا في قائمة المخزون. يُحسب عدد الأغراض تلقائيًا.",
-        ),
-    ),
-    (
-        "One event per workbook.",
-        "figures recalculate live.",
-        (
-            "Un événement par fichier. Les feuilles Invités, Prestataires et Tâches sont à remplir (des lignes vides sont prêtes) ; le compte à rebours et les chiffres de cette page se mettent à jour.",
-            "مناسبة واحدة لكل ملف. املأ أوراق المدعوين ومقدمي الخدمات والمهام (توجد صفوف فارغة جاهزة)، وتتحدث أرقام هذه الصفحة والعد التنازلي تلقائيًا.",
-        ),
-    ),
-    (
-        "Balance Due = Cost - Deposit Paid",
-        "against the event budget.",
-        (
-            "Reste à payer = coût - acompte versé. Un prestataire annulé ne doit plus être payé et seul son acompte compte dans le coût total. Le budget et le graphique comparent les totaux au budget de l’événement.",
-            "المتبقي = التكلفة - العربون المدفوع. مقدم الخدمة الملغى لا يستحق شيئًا آخر، ويُحسب عربونه فقط في التكلفة الإجمالية. تقارن الميزانية والرسم البياني المجاميع بميزانية المناسبة.",
-        ),
-    ),
-    (
-        "Pick a shift code for each staff member and day",
-        "Off days tint amber.",
-        (
-            "Choisissez un code pour chaque personne et chaque jour ; la liste vient de la feuille Codes. Les heures de la semaine se calculent seules et la dernière ligne donne le total par jour. Un jour vide compte 0 heure. Au-delà de 40 heures, la semaine passe en orange, au-delà de 48 en rouge.",
-            "اختر رمزًا لكل موظف ولكل يوم؛ تأتي القائمة من ورقة الرموز. تُحسب ساعات الأسبوع تلقائيًا ويعرض الصف الأخير مجموع كل يوم. اليوم الفارغ يُحسب 0 ساعة. يظهر الأسبوع بالبرتقالي فوق 40 ساعة وبالأحمر فوق 48.",
-        ),
-    ),
-    (
-        "One row per shift code.",
-        "(via the hidden Calc sheet).",
-        (
-            "Une ligne par code. Le code apparaît dans les listes du planning ; les heures sont celles comptées pour ce code. Modifiez-les ici et tous les totaux sont recalculés.",
-            "صف لكل رمز. يظهر الرمز في قوائم الجدول، والساعات هي ما يُحسب لهذا الرمز. عدّلها هنا لتُحسب كل المجاميع من جديد.",
-        ),
-    ),
-    (
-        "Hidden calculation sheet. Day columns C..I",
-        "Unhide to inspect.",
-        (
-            "Feuille de calcul masquée : elle remplace chaque code par ses heures et additionne la semaine de chaque personne.",
-            "ورقة حساب مخفية: تحوّل كل رمز إلى ساعاته وتجمع أسبوع كل موظف.",
-        ),
-    ),
-    (
-        "Type people into the Employee column",
-        "amber when five days or fewer are left.",
-        (
-            "Saisissez les personnes dans la colonne Employé(e) : les calculs se remplissent seuls. Les droits et les jours reportés sont à saisir. Restant = droits + reportés - réservés. Ajoutez les congés dans la feuille Congés. Le restant passe en rouge en cas de dépassement et en orange à partir de cinq jours.",
-            "أدخل الأشخاص في عمود الموظف: تُملأ الحسابات تلقائيًا. الرصيد السنوي والأيام المرحّلة قابلة للتعديل. المتبقي = الرصيد + المرحّلة - المحجوزة. أضف الإجازات في ورقة الإجازات. يظهر المتبقي بالأحمر عند تجاوز الرصيد وبالبرتقالي عند بقاء خمسة أيام أو أقل.",
-        ),
-    ),
-    (
-        "Duration = End − Start + 1 (inclusive calendar days) and stays blank",
-        "Taken vs Planned per employee.",
-        (
-            "Durée = fin - début + 1, en jours calendaires, premier et dernier jours compris. Un congé annulé compte 0 jour. Les noms viennent de la feuille Soldes, le type et le statut des listes déroulantes.",
-            "المدة = النهاية - البداية + 1 بالأيام التقويمية، مع احتساب اليوم الأول والأخير. الإجازة الملغاة تُحسب 0. تأتي الأسماء من ورقة الأرصدة، والنوع والحالة من القوائم المنسدلة.",
-        ),
-    ),
-    (
-        "One row per shared cost.",
-        "live balances on the Summary sheet.",
-        (
-            "Une ligne par dépense commune. Le payeur se choisit dans la liste des membres de la feuille Résumé. La colonne Parts indique les parts inégales de la demande, sinon « égal ». Les soldes sont recalculés dans la feuille Résumé.",
-            "صف لكل مصروف مشترك. يُختار الدافع من قائمة الأعضاء في ورقة الملخص. يبين عمود الحصص الحصص غير المتساوية المذكورة في الطلب. تُحسب الأرصدة في ورقة الملخص.",
-        ),
-    ),
-    (
-        "Paid = SUMIF over the expenses by payer.",
-        "The Total row proves the balances sum to zero.",
-        (
-            "Payé = total des dépenses réglées par la personne. Part due = sa part du total. Solde = payé - part due : positif, elle doit recevoir de l’argent ; négatif, elle en doit. Le total des soldes est toujours zéro.",
-            "المدفوع = مجموع ما دفعه الشخص. الحصة المستحقة = نصيبه من المجموع. الرصيد = المدفوع - الحصة: الموجب يعني أن له مالًا، والسالب يعني أن عليه مالًا. مجموع الأرصدة دائمًا صفر.",
-        ),
-    ),
-    (
-        "Settlement suggestions: the fewest",
-        "after editing expenses.",
-        (
-            "Remboursements proposés : le moins de virements possible pour tout solder. Ils sont calculés à la création du fichier ; vérifiez-les après une modification des dépenses.",
-            "التسويات المقترحة: أقل عدد من التحويلات لتسوية الجميع. حُسبت عند إنشاء الملف، فراجعها بعد تعديل المصاريف.",
-        ),
-    ),
-    (
-        "Hidden calculation sheet for the unequal split.",
-        "Unhide to inspect.",
-        (
-            "Feuille de calcul masquée pour les parts inégales. Modifiez une part et tous les soldes sont recalculés.",
-            "ورقة حساب مخفية للحصص غير المتساوية. عدّل حصة لتُحسب كل الأرصدة من جديد.",
-        ),
-    ),
-    (
-        "The countdown and the cost summary",
-        "including the per-traveler share.",
-        (
-            "Le compte à rebours et les coûts sont calculés automatiquement à partir des feuilles Itinéraire et Réservations.",
-            "يُحسب العد التنازلي والتكاليف تلقائيًا من ورقتي البرنامج والحجوزات.",
-        ),
-    ),
-    (
-        "One trip per workbook.",
-        "by the Travelers count.",
-        (
-            "Un classeur par voyage. La feuille Itinéraire organise les journées et la feuille Réservations suit les paiements. La part par voyageur est le coût total divisé par le nombre de voyageurs.",
-            "ملف واحد لكل رحلة. تنظم ورقة البرنامج الأيام وتتابع ورقة الحجوزات المدفوعات. حصة كل مسافر هي التكلفة الإجمالية مقسومة على عدد المسافرين.",
-        ),
-    ),
-    (
-        "One row per planned activity",
-        "activity estimate stay live.",
-        (
-            "Une ligne par activité. Le jour est le numéro du jour de voyage. Indiquez le coût estimé seulement si vous le connaissez : les totaux sont mis à jour.",
-            "سطر لكل نشاط. اليوم هو رقم يوم الرحلة. أدخل التكلفة التقديرية فقط إذا كنت تعرفها، وتُحدَّث المجاميع تلقائيًا.",
-        ),
-    ),
-    (
-        "One row per flight/hotel",
-        "only counts when it was paid.",
-        (
-            "Une ligne par vol, hôtel, train ou location de voiture. Passez Payé à Oui après le règlement : les montants de la feuille Voyage sont mis à jour. Confirmé est en vert, En attente en jaune, Annulé en rouge. Une réservation annulée ne compte que si elle a été payée.",
-            "سطر لكل رحلة طيران أو فندق أو قطار أو سيارة. غيّر مدفوع إلى نعم بعد الدفع لتُحدَّث المبالغ في ورقة الرحلة. المؤكد بالأخضر وقيد الانتظار بالأصفر والملغى بالأحمر. لا يُحسب الحجز الملغى إلا إذا دُفع.",
-        ),
-    ),
-    (
-        "Variance = Actual - Target.",
-        "counts as good for that KPI.",
-        (
-            "Écart = réel - objectif. L’atteinte compare le réel à l’objectif, ou l’inverse quand une valeur basse est meilleure (coûts, délais). Statut : atteint à partir de 100 %, à surveiller à partir de 90 %, sinon non atteint. Les indicateurs sont regroupés par unité.",
-            "الفرق = الفعلي - الهدف. تقارن نسبة التحقيق الفعلي بالهدف، أو العكس عندما تكون القيمة الأقل أفضل (التكاليف، المدد). الحالة: محقق من 100%، تحت المراقبة من 90%، وإلا غير محقق. المؤشرات مجمعة حسب الوحدة.",
-        ),
-    ),
-    (
-        "Blank pipeline template",
-        "pick a stage for every deal.",
-        (
-            "Saisissez vos affaires dans les lignes vides et choisissez une étape pour chacune : une affaire sans étape n’est comptée dans aucune ligne du résumé.",
-            "أدخل صفقاتك في الصفوف الفارغة واختر مرحلة لكل صفقة: الصفقة بدون مرحلة لا تُحسب في الملخص.",
-        ),
-    ),
-    (
-        "Weighted Value = Value x Probability",
-        "stages red.",
-        (
-            "Valeur pondérée = valeur × probabilité, ou la valeur seule sans probabilité. Une affaire gagnée compte en entier, une affaire perdue compte 0. Les jours restants négatifs et les clôtures dépassées sont en rouge. La liste des étapes se modifie dans la feuille Étapes.",
-            "القيمة المرجحة = القيمة × الاحتمال، أو القيمة وحدها دون احتمال. الصفقة الرابحة تُحسب كاملة والخاسرة تُحسب 0. تظهر الأيام السالبة ومواعيد الإغلاق الفائتة بالأحمر. يمكن تعديل قائمة المراحل في ورقة المراحل.",
-        ),
-    ),
-    (
-        "Deal counts are COUNTIF",
-        "(live TODAY() comparison).",
-        (
-            "Les nombres et les montants sont calculés à partir de la feuille Affaires, selon les étapes de la colonne A. La valeur des affaires en cours exclut les affaires gagnées et perdues. Ajoutez une ligne ici pour ajouter une étape à la liste déroulante.",
-            "تُحسب الأعداد والمبالغ من ورقة الصفقات حسب المراحل في العمود A. لا تشمل قيمة الصفقات المفتوحة الصفقات الرابحة والخاسرة. أضف صفًا هنا لإضافة مرحلة إلى القائمة المنسدلة.",
-        ),
-    ),
-    (
-        "Blank tracker template",
-        "until invoices are logged).",
-        (
-            "Saisissez vos factures dans les lignes vides : le reste dû, les jours de retard et le statut sont calculés à partir de la date en B2. La feuille Résumé présente les retards par tranche.",
-            "أدخل فواتيرك في الصفوف الفارغة: يُحسب المبلغ المتبقي وأيام التأخير والحالة حسب التاريخ في B2. تعرض ورقة الملخص المبالغ حسب مدة التأخير.",
-        ),
-    ),
-    (
-        "Outstanding = Amount - Paid.",
-        "and per-customer rollups.",
-        (
-            "Reste dû = montant - payé. Les jours de retard et le statut sont calculés à partir de la date en B2 : remplacez-la pour figer une date. La feuille Résumé présente les retards par tranche et par client.",
-            "المبلغ المتبقي = المبلغ - المدفوع. تُحسب أيام التأخير والحالة حسب التاريخ في B2: غيّره لتثبيت تاريخ معيّن. تعرض ورقة الملخص المبالغ حسب مدة التأخير وحسب العميل.",
-        ),
-    ),
-    (
-        "Aging buckets count",
-        "on the Receivables sheet.",
-        (
-            "Les tranches regroupent le reste dû de la feuille Créances selon les jours de retard. Elles restent à 0 tant qu’aucune facture n’est saisie.",
-            "تجمع الفترات المبالغ المتبقية في ورقة المستحقات حسب أيام التأخير، وتبقى 0 حتى تُسجَّل الفواتير.",
-        ),
-    ),
-    (
-        "Aging buckets count",
-        "when the tracker changes.",
-        (
-            "Les tranches regroupent le reste dû de la feuille Créances selon les jours de retard. Tout est mis à jour avec cette feuille.",
-            "تجمع الفترات المبالغ المتبقية في ورقة المستحقات حسب أيام التأخير، ويُحدَّث كل شيء مع تلك الورقة.",
-        ),
-    ),
-    (
-        "Blank task plan — one row",
-        "update live from there.",
-        (
-            "Une ligne par tâche. Durée = fin - début + 1. Terminé est en vert, en cours en orange et en retard en rouge.",
-            "صف لكل مهمة. المدة = النهاية - البداية + 1. المكتمل بالأخضر، وقيد التنفيذ بالبرتقالي، والمتأخر بالأحمر.",
-        ),
-    ),
-    (
-        "One row per task.",
-        "update as you edit.",
-        (
-            "Une ligne par tâche. Durée = fin - début + 1. Terminé est en vert, en cours en orange et en retard en rouge.",
-            "صف لكل مهمة. المدة = النهاية - البداية + 1. المكتمل بالأخضر، وقيد التنفيذ بالبرتقالي، والمتأخر بالأحمر.",
-        ),
-    ),
-    (
-        "Blank sales-log template",
-        "inside the logged range.",
-        (
-            "Saisissez vos ventes dans les lignes vides. Chiffre d’affaires = quantité x prix unitaire. Le bénéfice et la marge apparaissent dès qu’un coût unitaire est saisi ; un bénéfice négatif est en rouge.",
-            "أدخل مبيعاتك في الصفوف الفارغة. الإيرادات = الكمية x سعر الوحدة. يظهر الربح والهامش عند إدخال تكلفة الوحدة، ويظهر الربح السالب بالأحمر.",
-        ),
-    ),
-    (
-        "Revenue = Quantity x Unit Price.",
-        "inside the logged range.",
-        (
-            "Chiffre d’affaires = quantité x prix unitaire. Le bénéfice et la marge apparaissent dès qu’un coût unitaire est saisi ; un bénéfice négatif est en rouge.",
-            "الإيرادات = الكمية x سعر الوحدة. يظهر الربح والهامش عند إدخال تكلفة الوحدة، ويظهر الربح السالب بالأحمر.",
-        ),
-    ),
-    (
-        "Blank-template mode: the topline",
-        "charts are generated.",
-        (
-            "Les totaux restent à 0 tant qu’aucune vente n’est saisie. Écrivez les noms des produits dans le tableau pour voir leur chiffre d’affaires.",
-            "تبقى المجاميع 0 حتى تُسجَّل المبيعات. اكتب أسماء المنتجات في الجدول لعرض إيراداتها.",
-        ),
-    ),
-    (
-        "Every breakdown is a live SUMIF",
-        "only the categorized sales.",
-        (
-            "Les tableaux et graphiques suivent les lignes de la feuille Ventes. Une vente sans canal ou sans date n’est pas comptée dans le tableau correspondant.",
-            "تتبع الجداول والرسوم صفوف ورقة المبيعات. لا تُحسب المبيعات بلا قناة أو بلا تاريخ في الجدول المقابل.",
-        ),
-    ),
-    (
-        "Blank payroll template",
-        "Hourly/Monthly dropdown.",
-        (
-            "Saisissez les employés dans les lignes vides. Salaire brut = taux x heures + heures supplémentaires x taux x majoration. Pour un salaire mensuel, le taux est le salaire brut. Impôt = brut x taux d’impôt. Net = brut - impôt - retenues.",
-            "أدخل الموظفين في الصفوف الفارغة. الأجر الإجمالي = الأجر x الساعات + الساعات الإضافية x الأجر x المعامل. للراتب الشهري، الأجر هو الراتب الإجمالي. الضريبة = الإجمالي x نسبة الضريبة. الصافي = الإجمالي - الضريبة - الاقتطاعات.",
-        ),
-    ),
-    (
-        "Gross Pay = Rate x Hours",
-        "Hourly/Monthly dropdown.",
-        (
-            "Salaire brut = taux x heures + heures supplémentaires x taux x majoration. Pour un salaire mensuel, le taux est le salaire brut. Impôt = brut x taux d’impôt. Net = brut - impôt - retenues.",
-            "الأجر الإجمالي = الأجر x الساعات + الساعات الإضافية x الأجر x المعامل. للراتب الشهري، الأجر هو الراتب الإجمالي. الضريبة = الإجمالي x نسبة الضريبة. الصافي = الإجمالي - الضريبة - الاقتطاعات.",
-        ),
-    ),
-    (
-        "Type the hours you worked",
-        "over 12 red.",
-        (
-            "Saisissez les heures de chaque jour (vide = jour non travaillé). Les totaux et "
-            "le graphique sont mis à jour. Avec un taux horaire, vous pouvez modifier les "
-            "hypothèses : taux, seuil des heures supplémentaires (40 heures par semaine par "
-            "défaut) et majoration (1,5 par défaut). Les jours de plus de 8 heures sont en "
-            "orange, ceux de plus de 12 heures en rouge.",
-            "أدخل ساعات كل يوم (فارغ = يوم بلا عمل). تُحدَّث المجاميع والرسم البياني تلقائيًا. "
-            "عند وجود أجر للساعة يمكنك تعديل الافتراضات: الأجر، وحد الساعات الإضافية "
-            "(40 ساعة في الأسبوع افتراضيًا)، والمعامل (1.5 افتراضيًا). تظهر الأيام التي "
-            "تتجاوز 8 ساعات بالبرتقالي، والتي تتجاوز 12 ساعة بالأحمر.",
-        ),
-    ),
-    (
-        "Template-built subscription tracker",
-        "follow TODAY().",
-        (
-            "Saisissez vos abonnements dans les lignes vides, puis choisissez la périodicité "
-            "et le statut dans les listes. Les équivalents, les totaux des abonnements actifs "
-            "et les jours restants sont calculés automatiquement.",
-            "أدخل اشتراكاتك في الصفوف الفارغة، ثم اختر الدورية والحالة من القوائم. تُحسب "
-            "المبالغ المعادلة ومجاميع الاشتراكات النشطة والأيام المتبقية تلقائيًا.",
-        ),
-    ),
-    (
-        "Template-built budget",
-        "to plan scenarios.",
-        (
-            "Les totaux et le résumé sont des formules. Modifiez un montant pour "
-            "tester un scénario.",
-            "المجاميع والملخص صيغ تُحسب تلقائيًا. غيّر أي مبلغ لتجربة سيناريو آخر.",
-        ),
-    ),
-    (
-        "Edit B2 (loan)",
-        "previous balance - principal.",
-        (
-            "Modifiez B2 (prêt), B3 (taux) ou B4 (durée) et tout est recalculé : "
-            "mensualité = -PMT(taux/12, durée, prêt), intérêts = solde précédent x "
-            "taux/12, capital = mensualité - intérêts, solde = solde précédent - capital.",
-            "غيّر B2 (القرض) أو B3 (المعدل) أو B4 (المدة) ليُعاد حساب كل شيء: "
-            "القسط = -PMT(المعدل/12, المدة, القرض)، الفائدة = الرصيد السابق x المعدل/12، "
-            "أصل القرض = القسط - الفائدة، الرصيد = الرصيد السابق - أصل القرض.",
-        ),
-    ),
-    (
-        "All values reference the Amortization",
-        "this summary updates.",
-        (
-            "Toutes les valeurs viennent de la feuille Amortissement : modifiez-y les "
-            "données et ce résumé est mis à jour.",
-            "كل القيم مأخوذة من ورقة السداد: غيّر البيانات هناك ليُحدَّث هذا الملخص.",
-        ),
-    ),
-    (
-        "Edit B2 (target)",
-        "land at month end.",
-        (
-            "Modifiez B2 (objectif), B3 (épargne actuelle), B4 (versement mensuel), B5 "
-            "(rendement annuel) ou B6 (date de début) et toute la projection est "
-            "recalculée : solde initial = solde final précédent, intérêts = solde "
-            "initial x rendement annuel / 12, solde final = solde initial + versement + "
-            "intérêts. Les versements sont supposés faits en fin de mois.",
-            "غيّر B2 (الهدف) أو B3 (المدخرات الحالية) أو B4 (الإيداع الشهري) أو B5 "
-            "(العائد السنوي) أو B6 (تاريخ البداية) ليُعاد حساب التوقع كاملًا: الرصيد "
-            "الافتتاحي = الرصيد الختامي السابق، الفائدة = الرصيد الافتتاحي x العائد "
-            "السنوي / 12، الرصيد الختامي = الرصيد الافتتاحي + الإيداع + الفائدة. "
-            "يُفترض أن الإيداع يتم في نهاية الشهر.",
-        ),
-    ),
-    (
-        "Template-built expense report",
-        "red when you owe it.",
-        (
-            "Remplissez les lignes (date, catégorie, description, montant) et choisissez "
-            "Payé par, Remboursable et Justificatif dans les listes : les totaux et le "
-            "résumé sont recalculés. À rembourser = payé personnellement ET remboursable. "
-            "La case Net dû est verte quand l’entreprise vous doit de l’argent et rouge "
-            "quand vous lui en devez.",
-            "املأ الأسطر (التاريخ والفئة والوصف والمبلغ) واختر الدافع وقابلية التعويض "
-            "والإيصال من القوائم ليُعاد حساب المجاميع والملخص. يستحق التعويض ما دُفع "
-            "شخصيًا وكان قابلًا للتعويض. تظهر خانة الصافي بالأخضر عندما تدين لك الشركة "
-            "وبالأحمر عندما تدين لها.",
-        ),
-    ),
-    (
-        "Blank pricing template",
-        "compute themselves.",
-        (
-            "Modèle vide : saisissez vos produits et les formules se calculent.",
-            "نموذج فارغ: أدخل منتجاتك وستُحسب الصيغ تلقائيًا.",
-        ),
-    ),
-    (
-        "Markup % =",
-        "instead of an error.",
-        (
-            "Taux de marge = (prix HT - coût) / coût et taux de marque = (prix HT - coût) "
-            '/ prix HT ; un coût ou un prix manquant affiche "n/a".',
-            "نسبة الزيادة = (السعر الصافي - التكلفة) / التكلفة، وهامش الربح = (السعر "
-            'الصافي - التكلفة) / السعر الصافي؛ إذا غاب أحدهما يظهر "n/a".',
-        ),
-    ),
-    (
-        "Gross Price = Net Price",
-        "gross price reprices.",
-        (
-            "Prix TTC = prix HT x (1 + taux de TVA) ; modifiez le taux en B2 et tous les "
-            "prix TTC changent.",
-            "السعر شامل الضريبة = السعر الصافي x (1 + معدل الضريبة)؛ غيّر المعدل في B2 "
-            "لتتغير كل الأسعار.",
-        ),
-    ),
-    (
-        "The total row sums",
-        "formulas over this table.",
-        (
-            "La ligne de total additionne les montants et fait la moyenne des taux (moins "
-            "de 20 % en orange, négatif en rouge). Les catégories viennent de la feuille "
-            "Catégories, qui calcule un sous-total pour chacune.",
-            "يجمع سطر المجموع المبالغ ويحسب متوسط النسب (أقل من 20% بالبرتقالي والسالب "
-            "بالأحمر). تأتي الفئات من ورقة الفئات التي تحسب مجموعًا لكل فئة.",
-        ),
-    ),
-    (
-        "Every value is a live COUNTIF",
-        "are yours to define).",
-        (
-            "Les valeurs sont calculées à partir de la feuille Tarifs. Saisissez vos "
-            "catégories dans la colonne A : elles alimentent la liste déroulante de la "
-            "feuille Tarifs et les sous-totaux.",
-            "تُحسب القيم من ورقة الأسعار. أدخل فئاتك في العمود A لتظهر في القائمة "
-            "المنسدلة بورقة الأسعار وفي المجاميع.",
-        ),
-    ),
-    (
-        "Every value is a live COUNTIF",
-        "Pricing category column.",
-        (
-            "Les valeurs sont calculées à partir de la feuille Tarifs. La colonne A "
-            "alimente la liste déroulante des catégories de la feuille Tarifs.",
-            "تُحسب القيم من ورقة الأسعار. يغذي العمود A قائمة الفئات المنسدلة في ورقة الأسعار.",
-        ),
-    ),
-    (
-        "Live rollups:",
-        "guards a zero total.",
-        (
-            "Chaque total est calculé à partir de la feuille Patrimoine : changez la "
-            "catégorie d’un élément et ces tableaux et graphiques sont mis à jour.",
-            "يُحسب كل مجموع من ورقة صافي الثروة: غيّر فئة أي بند لتُحدَّث هذه الجداول والرسوم.",
-        ),
-    ),
-    (
-        "Edit any value or category",
-        "the Breakdown sheet's lists.",
-        (
-            "Modifiez une valeur ou une catégorie et les totaux, le patrimoine net et la "
-            "feuille Répartition sont recalculés. Patrimoine net = total des actifs - "
-            "total des dettes ; le taux d’endettement est la part des dettes dans les "
-            "actifs. Les listes de catégories viennent de la feuille Répartition.",
-            "غيّر أي قيمة أو فئة ليُعاد حساب المجاميع وصافي الثروة وورقة التوزيع. صافي "
-            "الثروة = مجموع الأصول - مجموع الديون، ونسبة الديون هي حصة الديون من الأصول. "
-            "تأتي قوائم الفئات من ورقة التوزيع.",
-        ),
-    ),
-    (
-        "Edit B2 (fixed costs)",
-        "below the variable cost.",
-        (
-            "Modifiez B2 (coûts fixes), B3 (prix), B4 (coût variable) ou B5 (bénéfice "
-            "visé) et tous les résultats sont recalculés. Seuil de rentabilité = coûts "
-            "fixes / (prix - coût variable), à arrondir à l’unité supérieure. Le bénéfice "
-            "devient vert quand le chiffre d’affaires couvre les coûts. Les cases "
-            "affichent n/a si le prix ne dépasse pas le coût variable.",
-            "غيّر B2 (التكاليف الثابتة) أو B3 (السعر) أو B4 (التكلفة المتغيرة) أو B5 "
-            "(الربح المستهدف) ليُعاد حساب كل النتائج. نقطة التعادل = التكاليف الثابتة / "
-            "(السعر - التكلفة المتغيرة)، وتُقرَّب إلى الوحدة الأعلى. يظهر الربح بالأخضر "
-            "عندما تغطي الإيرادات التكاليف. تظهر n/a إذا لم يتجاوز السعر التكلفة "
-            "المتغيرة.",
-        ),
-    ),
-    (
-        "All values reference the Forecast",
-        "this summary updates.",
-        (
-            "Toutes les valeurs viennent de la feuille Prévisions : modifiez-y les données "
-            "et ce résumé est mis à jour.",
-            "كل القيم مأخوذة من ورقة التوقعات: غيّر البيانات هناك ليُحدَّث هذا الملخص.",
-        ),
-    ),
-    (
-        "Template-built forecast",
-        "previous closing balance.",
-        (
-            "Modifiez B3 (solde initial), B4 (mois de début) ou B5 (durée) et tout le "
-            "tableau est recalculé. Les revenus et dépenses se répètent chaque mois, les "
-            "éléments ponctuels comptent pour leur mois et leur sens, et chaque solde "
-            "initial reprend le solde final précédent.",
-            "غيّر B3 (الرصيد الافتتاحي) أو B4 (شهر البداية) أو B5 (المدة) ليُعاد حساب "
-            "الجدول كاملًا. يتكرر الدخل والمصاريف كل شهر، وتُحسب البنود الإضافية في شهرها "
-            "وحسب اتجاهها، ويساوي كل رصيد افتتاحي الرصيد الختامي السابق.",
-        ),
-    ),
-)
+# Explanations under the tables. One note can hold several of them.
+NOTES: Dict[str, Pair] = {
+    "Change the loan, the rate or the term and the schedule follows. Interest is charged each month on what is still owed.": (
+        "Modifiez le prêt, le taux ou la durée et l’échéancier suit. Les intérêts sont calculés chaque mois sur le solde restant.",
+        "غيّر القرض أو المعدل أو المدة ليتغير الجدول. تُحسب الفائدة كل شهر على الرصيد المتبقي.",
+    ),
+    "The figures come from the Amortization sheet.": (
+        "Les chiffres viennent de la feuille Amortissement.",
+        "تأتي الأرقام من ورقة السداد.",
+    ),
+    "Change the costs, the price or the target profit and the results follow. Round the break-even units up. n/a means that the price does not cover the variable cost.": (
+        "Modifiez les coûts, le prix ou le bénéfice visé et les résultats suivent. Arrondissez le seuil à l’unité supérieure. n/a signifie que le prix ne couvre pas le coût variable.",
+        "غيّر التكاليف أو السعر أو الربح المستهدف لتتغير النتائج. قرّب نقطة التعادل إلى الوحدة الأعلى. تعني n/a أن السعر لا يغطي التكلفة المتغيرة.",
+    ),
+    "Change the opening balance, the start month or the number of months and the forecast follows. Regular items repeat every month, one-off items count once.": (
+        "Modifiez le solde initial, le mois de début ou le nombre de mois et les prévisions suivent. Les éléments réguliers se répètent chaque mois, les éléments ponctuels comptent une fois.",
+        "غيّر الرصيد الافتتاحي أو شهر البداية أو عدد الأشهر لتتغير التوقعات. تتكرر البنود المنتظمة كل شهر، وتُحسب البنود الإضافية مرة واحدة.",
+    ),
+    "The figures come from the Forecast sheet.": (
+        "Les chiffres viennent de la feuille Prévisions.",
+        "تأتي الأرقام من ورقة التوقعات.",
+    ),
+    "Your posts at a glance.": (
+        "Vos publications en un coup d’œil.",
+        "منشوراتك في لمحة.",
+    ),
+    "Published posts are green, scheduled ones amber and late ones red. Add new rows above the last one so that they are counted.": (
+        "Les publications en ligne sont en vert, les programmées en jaune et celles en retard en rouge. Ajoutez vos lignes au-dessus de la dernière pour qu’elles soient comptées.",
+        "المنشور بالأخضر والمجدول بالأصفر والمتأخر بالأحمر. أضف الصفوف فوق الصف الأخير لتُحسب.",
+    ),
+    "The figures come from the Posts sheet.": (
+        "Les chiffres viennent de la feuille Publications.",
+        "تأتي الأرقام من ورقة المنشورات.",
+    ),
+    "Choose a stage for every deal so that it is counted. Won deals count in full, lost deals as 0. Overdue dates are red.": (
+        "Choisissez une étape pour chaque affaire afin qu’elle soit comptée. Une affaire gagnée compte en entier, une affaire perdue compte 0. Les dates dépassées sont en rouge.",
+        "اختر مرحلة لكل صفقة حتى تُحسب. الصفقة الرابحة تُحسب كاملة والخاسرة تُحسب 0. تظهر المواعيد الفائتة بالأحمر.",
+    ),
+    "The open pipeline value leaves out won and lost deals. Add a row here to add a stage to the list.": (
+        "La valeur des affaires en cours exclut les affaires gagnées et perdues. Ajoutez une ligne ici pour ajouter une étape à la liste.",
+        "لا تشمل قيمة الصفقات المفتوحة الصفقات الرابحة والخاسرة. أضف صفًا هنا لإضافة مرحلة إلى القائمة.",
+    ),
+    "The costs are added up for each machine on the Equipment sheet.": (
+        "Les coûts sont additionnés pour chaque équipement dans la feuille Équipements.",
+        "تُجمع التكاليف لكل معدة في ورقة المعدات.",
+    ),
+    "The next service is the last one plus the interval; you can change the date.": (
+        "Le prochain entretien est le dernier plus l’intervalle ; vous pouvez changer la date.",
+        "الصيانة القادمة هي آخر صيانة زائد الفاصل، ويمكنك تغيير التاريخ.",
+    ),
+    "Total spend comes from the Service Log sheet.": (
+        "Les dépenses viennent de la feuille Entretiens.",
+        "تأتي المصاريف من ورقة سجل الصيانة.",
+    ),
+    "One row per service.": (
+        "Une ligne par entretien.",
+        "صف لكل صيانة.",
+    ),
+    "Add the machine on the Equipment sheet first.": (
+        "Ajoutez d’abord l’équipement dans la feuille Équipements.",
+        "أضف المعدة أولًا في ورقة المعدات.",
+    ),
+    "Inspection, Repair, Preventive or your own words.": (
+        "Contrôle, réparation, préventif ou vos propres mots.",
+        "فحص أو إصلاح أو وقائي أو كلماتك الخاصة.",
+    ),
+    "Your event at a glance.": (
+        "Votre événement en un coup d’œil.",
+        "مناسبتك في لمحة.",
+    ),
+    "Fill in the Guests, Vendors and Tasks sheets and this page follows.": (
+        "Remplissez les feuilles Invités, Prestataires et Tâches et cette page suit.",
+        "املأ أوراق المدعوين ومقدمي الخدمات والمهام لتتحدث هذه الصفحة.",
+    ),
+    "Choose Yes, No or Pending for each guest. Plus ones count once the guest has confirmed.": (
+        "Choisissez Oui, Non ou En attente pour chaque invité. Les personnes en plus comptent dès que l’invité a confirmé.",
+        "اختر نعم أو لا أو قيد الانتظار لكل مدعو. يُحسب المرافقون بعد تأكيد المدعو.",
+    ),
+    "Balance due = cost − deposit. For a cancelled vendor, only the deposit counts.": (
+        "Reste à payer = coût − acompte. Pour un prestataire annulé, seul l’acompte compte.",
+        "المتبقي = التكلفة − العربون. إذا أُلغي مقدم الخدمة يُحسب العربون فقط.",
+    ),
+    "Choose Yes when a task is done. Days in red are past the due date.": (
+        "Choisissez Oui quand une tâche est faite. Les jours en rouge signalent une échéance dépassée.",
+        "اختر نعم عند إنجاز المهمة. الأيام الحمراء تعني أن الموعد فات.",
+    ),
+    "An expense is paid back when you paid it yourself and it is billable. Net due is green when the company owes you and red when you owe it.": (
+        "Une dépense est remboursée si vous l’avez payée vous-même et si elle est remboursable. Le net dû est vert quand l’entreprise vous doit de l’argent, rouge quand vous lui en devez.",
+        "يُعوَّض المصروف إذا دفعته بنفسك وكان قابلًا للتعويض. يظهر الصافي بالأخضر عندما تدين لك الشركة وبالأحمر عندما تدين لها.",
+    ),
+    "The suggested payments settle everyone up; check them again if you change an expense.": (
+        "Les virements proposés soldent tous les comptes ; vérifiez-les si vous changez une dépense.",
+        "التحويلات المقترحة تسوّي كل الحسابات، فراجعها إذا غيّرت مصروفًا.",
+    ),
+    "Everyone is settled up.": (
+        "Tous les comptes sont soldés.",
+        "كل الحسابات مسوّاة.",
+    ),
+    "Shares are equal unless the Shares column says otherwise.": (
+        "Les parts sont égales, sauf indication dans la colonne Parts.",
+        "الحصص متساوية ما لم يذكر عمود الحصص غير ذلك.",
+    ),
+    "Add the shared costs and choose who paid.": (
+        "Ajoutez les dépenses communes et choisissez qui a payé.",
+        "أضف المصاريف المشتركة واختر من دفع.",
+    ),
+    "A positive balance means that the person gets money back, a negative one that they owe.": (
+        "Un solde positif : la personne doit recevoir de l’argent. Négatif : elle en doit.",
+        "الرصيد الموجب يعني أن للشخص مالًا، والسالب يعني أن عليه مالًا.",
+    ),
+    "To change unequal shares, right-click a tab, choose Unhide and open the Calc sheet.": (
+        "Pour changer des parts inégales, faites un clic droit sur un onglet, choisissez Afficher et ouvrez la feuille Calculs.",
+        "لتغيير الحصص غير المتساوية، انقر بالزر الأيمن على تبويب واختر إظهار وافتح ورقة الحسابات.",
+    ),
+    "Supporting calculations for the other sheets.": (
+        "Calculs utilisés par les autres feuilles.",
+        "حسابات تستعملها الأوراق الأخرى.",
+    ),
+    "Enter the scores. Leave a cell empty when it is not graded yet.": (
+        "Entrez les notes. Laissez vide ce qui n’est pas encore noté.",
+        "أدخل النقاط واترك الخلية فارغة إذا لم تُقيَّم بعد.",
+    ),
+    "The overall grade uses the weights on the Assessments sheet. A from 90%, B from 80%, C from 70%, D from 60%, otherwise F.": (
+        "La moyenne utilise les coefficients de la feuille Évaluations. A dès 90 %, B dès 80 %, C dès 70 %, D dès 60 %, sinon F.",
+        "يعتمد المعدل على الأوزان في ورقة التقييمات. A من 90%، B من 80%، C من 70%، D من 60%، وإلا F.",
+    ),
+    "Change a weight and every grade follows. The weights must add up to 100%.": (
+        "Changez un coefficient et toutes les moyennes suivent. Le total des coefficients doit faire 100 %.",
+        "غيّر وزنًا لتتغير كل المعدلات. يجب أن يكون مجموع الأوزان 100%.",
+    ),
+    "Mark each habit ✓ (done) or x (missed).": (
+        "Marquez chaque habitude ✓ (fait) ou x (manqué).",
+        "سجّل كل عادة بعلامة ✓ (تم) أو x (لم يتم).",
+    ),
+    "An empty cell has not been marked yet. Only active habits count in the daily score.": (
+        "Une cellule vide n’est pas encore marquée. Seules les habitudes actives comptent dans le score du jour.",
+        "الخلية الفارغة لم تُسجَّل بعد. تُحسب العادات النشطة فقط في نتيجة اليوم.",
+    ),
+    "A perfect day has a ✓ for every active habit. The ranking covers this month, the streaks cover the whole file.": (
+        "Une journée parfaite a un ✓ pour chaque habitude active. Le classement porte sur le mois en cours, les séries sur tout le fichier.",
+        "اليوم الكامل فيه ✓ لكل عادة نشطة. يخص الترتيب الشهر الحالي والسلاسل الملف كله.",
+    ),
+    "Fill in the names, targets, start dates and colors. The rest is calculated.": (
+        "Remplissez les noms, objectifs, dates de début et couleurs. Le reste est calculé.",
+        "املأ الأسماء والأهداف وتواريخ البداية والألوان، والباقي يُحسب.",
+    ),
+    "The current streak counts the ✓ days in a row up to today. Choose No under Active for habits you don't use.": (
+        "La série en cours compte les jours ✓ de suite jusqu’à aujourd’hui. Choisissez Non dans la colonne Actif pour les habitudes inutilisées.",
+        "تحسب السلسلة الحالية أيام ✓ المتتالية حتى اليوم. اختر لا في عمود النشاط للعادات غير المستعملة.",
+    ),
+    "Write a name in the first empty row and fill in what you know.": (
+        "Écrivez un nom sur la première ligne vide et complétez ce que vous savez.",
+        "اكتب اسمًا في أول صف فارغ واملأ ما تعرفه.",
+    ),
+    "The quantity turns red at the minimum stock level. The warranty turns orange in its last 60 days, then red.": (
+        "La quantité passe en rouge au stock minimum. La garantie passe en orange dans ses 60 derniers jours, puis en rouge.",
+        "تظهر الكمية بالأحمر عند الحد الأدنى. يظهر الضمان بالبرتقالي في آخر 60 يومًا ثم بالأحمر.",
+    ),
+    "One category per row. It then appears in the list on the Inventory sheet.": (
+        "Une catégorie par ligne. Elle apparaît ensuite dans la liste de la feuille Inventaire.",
+        "فئة في كل صف، ثم تظهر في قائمة ورقة المخزون.",
+    ),
+    "One place per row. It then appears in the list on the Inventory sheet.": (
+        "Un emplacement par ligne. Il apparaît ensuite dans la liste de la feuille Inventaire.",
+        "مكان في كل صف، ثم يظهر في قائمة ورقة المخزون.",
+    ),
+    "Sold, lost and retired items are left out of the values. Add new items at the bottom of the Inventory sheet to keep Recently Added right.": (
+        "Les articles vendus, perdus ou retirés ne comptent pas dans les valeurs. Ajoutez les nouveaux articles en bas de la feuille Inventaire pour que les ajouts récents restent justes.",
+        "لا تدخل الأغراض المباعة أو المفقودة أو المستبعدة في القيم. أضف الأغراض الجديدة أسفل ورقة المخزون لتبقى الإضافات الأخيرة صحيحة.",
+    ),
+    "On Track from 100% of the target, Watch from 90%, otherwise Miss. The Better When column says whether a higher or a lower figure is good.": (
+        "Atteint à partir de 100 % de l’objectif, à surveiller à partir de 90 %, sinon non atteint. La colonne Mieux si indique si une valeur haute ou basse est meilleure.",
+        "محقق من 100% من الهدف، وتحت المراقبة من 90%، وإلا غير محقق. يبين عمود «الأفضل» هل القيمة الأعلى أم الأقل هي الأفضل.",
+    ),
+    "Enter the entitlement and the days carried over. The rest is calculated.": (
+        "Indiquez les droits et les jours reportés. Le reste est calculé.",
+        "أدخل الرصيد السنوي والأيام المرحّلة، والباقي يُحسب.",
+    ),
+    "Add the leave on the Leave Log sheet. The remaining days turn amber at five or fewer and red below zero.": (
+        "Ajoutez les congés dans la feuille Congés. Les jours restants passent en orange à partir de cinq et en rouge sous zéro.",
+        "أضف الإجازات في ورقة الإجازات. تظهر الأيام المتبقية بالبرتقالي عند خمسة أو أقل وبالأحمر تحت الصفر.",
+    ),
+    "One row per leave. A cancelled leave uses no days.": (
+        "Une ligne par congé. Un congé annulé ne compte pas.",
+        "صف لكل إجازة. الإجازة الملغاة لا تُحسب.",
+    ),
+    "The duration counts calendar days, first and last day included.": (
+        "La durée compte les jours calendaires, premier et dernier jours compris.",
+        "تُحسب المدة بالأيام التقويمية مع اليوم الأول والأخير.",
+    ),
+    "Add the employee on the Balances sheet first.": (
+        "Ajoutez d’abord la personne dans la feuille Soldes.",
+        "أضف الموظف أولًا في ورقة الأرصدة.",
+    ),
+    "Vacation, Sick, Unpaid or your own words.": (
+        "Congés payés, maladie, sans solde ou vos propres mots.",
+        "سنوية أو مرضية أو بدون أجر أو كلماتك الخاصة.",
+    ),
+    "A day with all its meals planned turns green.": (
+        "Une journée dont tous les repas sont prévus passe en vert.",
+        "يظهر اليوم الذي خُطط لكل وجباته بالأخضر.",
+    ),
+    "Rows in amber still have to be bought. For a new row, copy the To Buy cell from the row above.": (
+        "Les lignes en jaune sont encore à acheter. Pour une nouvelle ligne, recopiez la cellule À acheter de la ligne du dessus.",
+        "الصفوف الصفراء ما زالت للشراء. عند إضافة صف انسخ خلية للشراء من الصف الذي فوقه.",
+    ),
+    "Net worth = assets − debts. The debt ratio is the part of the assets that is owed.": (
+        "Patrimoine net = actifs − dettes. Le taux d’endettement est la part des dettes dans les actifs.",
+        "صافي الثروة = الأصول − الديون. نسبة الديون هي حصة الديون من الأصول.",
+    ),
+    "The figures come from the NetWorth sheet.": (
+        "Les chiffres viennent de la feuille Patrimoine.",
+        "تأتي الأرقام من ورقة صافي الثروة.",
+    ),
+    "Gross = rate × hours, plus overtime. For monthly staff, the rate is the gross salary. Net = gross − tax − deductions.": (
+        "Brut = taux × heures, plus les heures supplémentaires. Pour un salaire mensuel, le taux est le salaire brut. Net = brut − impôt − retenues.",
+        "الإجمالي = الأجر × الساعات، زائد الساعات الإضافية. للراتب الشهري، الأجر هو الراتب الإجمالي. الصافي = الإجمالي − الضريبة − الاقتطاعات.",
+    ),
+    "Change a quantity, a cost or a price and the rest follows.": (
+        "Modifiez une quantité, un coût ou un prix et le reste suit.",
+        "غيّر كمية أو تكلفة أو سعرًا ليتغير الباقي.",
+    ),
+    "The average cost comes from your transactions; the current price is the last one you traded at.": (
+        "Le coût moyen vient de vos opérations ; le prix actuel est celui de la dernière.",
+        "يأتي متوسط التكلفة من عملياتك، والسعر الحالي هو سعر آخر عملية.",
+    ),
+    "The figures come from the Holdings sheet.": (
+        "Les chiffres viennent de la feuille Positions.",
+        "تأتي الأرقام من ورقة الأصول.",
+    ),
+    "Buying takes money out, selling brings it in.": (
+        "Un achat est une sortie d’argent, une vente une entrée.",
+        "الشراء خروج للمال والبيع دخول.",
+    ),
+    "Markup is the profit compared with the cost, margin the profit compared with the price. Margins under 20% are amber, negative ones red.": (
+        "Le taux de marge compare le bénéfice au coût, le taux de marque le compare au prix. Sous 20 %, le taux de marque est en orange ; négatif, il est en rouge.",
+        "تقارن نسبة الزيادة الربح بالتكلفة، ويقارنه هامش الربح بالسعر. يظهر الهامش بالبرتقالي تحت 20% وبالأحمر إذا كان سالبًا.",
+    ),
+    "Change the VAT rate at the top to update the gross prices.": (
+        "Changez le taux de TVA en haut pour mettre à jour les prix TTC.",
+        "غيّر معدل الضريبة في الأعلى لتحديث الأسعار شاملة الضريبة.",
+    ),
+    "The categories written here appear in the list on the Pricing sheet.": (
+        "Les catégories écrites ici apparaissent dans la liste de la feuille Tarifs.",
+        "تظهر الفئات المكتوبة هنا في قائمة ورقة الأسعار.",
+    ),
+    "One row per task. Choose a status and mark the milestones.": (
+        "Une ligne par tâche. Choisissez un statut et indiquez les jalons.",
+        "صف لكل مهمة. اختر الحالة وحدد المراحل الرئيسية.",
+    ),
+    "Completed tasks are green, those in progress amber and late ones red.": (
+        "Les tâches terminées sont en vert, celles en cours en orange et celles en retard en rouge.",
+        "المهام المكتملة بالأخضر، وقيد التنفيذ بالبرتقالي، والمتأخرة بالأحمر.",
+    ),
+    "Outstanding = amount − paid. The days overdue are counted up to the date at the top; change it to see another day.": (
+        "Reste dû = montant − payé. Les jours de retard sont comptés jusqu’à la date en haut ; changez-la pour voir un autre jour.",
+        "المتبقي = المبلغ − المدفوع. تُحسب أيام التأخير حتى التاريخ في الأعلى، وغيّره لعرض يوم آخر.",
+    ),
+    "The figures come from the Receivables sheet.": (
+        "Les chiffres viennent de la feuille Créances.",
+        "تأتي الأرقام من ورقة المستحقات.",
+    ),
+    "Write your product names in the table to see their sales. The figures stay at 0 until sales are entered on the Sales sheet.": (
+        "Écrivez vos produits dans le tableau pour voir leurs ventes. Les chiffres restent à 0 tant que la feuille Ventes est vide.",
+        "اكتب منتجاتك في الجدول لعرض مبيعاتها. تبقى الأرقام 0 ما دامت ورقة المبيعات فارغة.",
+    ),
+    "Profit and margin appear once a unit cost is filled in. A loss is red.": (
+        "Le bénéfice et la marge apparaissent dès qu’un coût unitaire est saisi. Une perte est en rouge.",
+        "يظهر الربح والهامش عند إدخال تكلفة الوحدة. تظهر الخسارة بالأحمر.",
+    ),
+    "A sale without a channel or a date is not counted in the matching table.": (
+        "Une vente sans canal ou sans date n’est pas comptée dans le tableau correspondant.",
+        "لا تُحسب المبيعات بلا قناة أو بلا تاريخ في الجدول المقابل.",
+    ),
+    "Change any amount and the totals follow.": (
+        "Modifiez un montant et les totaux suivent.",
+        "غيّر أي مبلغ لتتغير المجاميع.",
+    ),
+    "Change the goal, the savings, the deposit, the return or the start date and the projection follows. Deposits are made at the end of each month.": (
+        "Modifiez l’objectif, l’épargne, le versement, le rendement ou la date de début et la projection suit. Les versements se font en fin de mois.",
+        "غيّر الهدف أو المدخرات أو الإيداع أو العائد أو تاريخ البداية ليتغير التوقع. يتم الإيداع في نهاية كل شهر.",
+    ),
+    "Choose a shift code for each person and day.": (
+        "Choisissez un code pour chaque personne et chaque jour.",
+        "اختر رمزًا لكل موظف ولكل يوم.",
+    ),
+    "An empty day counts as 0 hours. Weeks over 40 hours are amber, over 48 red.": (
+        "Un jour vide compte 0 heure. Les semaines de plus de 40 heures sont en orange, de plus de 48 en rouge.",
+        "اليوم الفارغ يُحسب 0 ساعة. يظهر الأسبوع بالبرتقالي فوق 40 ساعة وبالأحمر فوق 48.",
+    ),
+    "Change the hours here and the rota follows.": (
+        "Modifiez les heures ici et le planning suit.",
+        "عدّل الساعات هنا ليتغير الجدول.",
+    ),
+    "The codes written here appear in the list on the Rota sheet.": (
+        "Les codes écrits ici apparaissent dans la liste du planning.",
+        "تظهر الرموز المكتوبة هنا في قائمة جدول المناوبات.",
+    ),
+    "Add the code on the Codes sheet first.": (
+        "Ajoutez d’abord le code dans la feuille Codes.",
+        "أضف الرمز أولًا في ورقة الرموز.",
+    ),
+    "Only active subscriptions count in the totals.": (
+        "Seuls les abonnements actifs comptent dans les totaux.",
+        "تُحسب الاشتراكات النشطة فقط في المجاميع.",
+    ),
+    "One table per question. The most chosen answer is highlighted.": (
+        "Un tableau par question. La réponse la plus choisie est surlignée.",
+        "جدول لكل سؤال. الإجابة الأكثر اختيارًا مميزة.",
+    ),
+    "The Summary sheet shows the number of answers and the average rating of each question.": (
+        "La feuille Résumé donne le nombre de réponses et la note moyenne de chaque question.",
+        "تعطي ورقة الملخص عدد الإجابات ومتوسط التقييم لكل سؤال.",
+    ),
+    "Questions 7 and up.": (
+        "À partir de la question 7.",
+        "ابتداءً من السؤال 7.",
+    ),
+    "Continued from the Survey sheet.": (
+        "Suite de la feuille Sondage.",
+        "تتمة ورقة الاستبيان.",
+    ),
+    "Only rating questions have an average. The chart shows the question with the most answers.": (
+        "Seules les questions notées ont une moyenne. Le graphique montre la question qui a reçu le plus de réponses.",
+        "أسئلة التقييم فقط لها متوسط. يعرض الرسم السؤال الأكثر إجابات.",
+    ),
+    "Enter the hours for each day. Leave days off empty.": (
+        "Saisissez les heures de chaque jour. Laissez vides les jours non travaillés.",
+        "أدخل ساعات كل يوم واترك أيام الراحة فارغة.",
+    ),
+    "Days over 8 hours are amber, over 12 red.": (
+        "Les jours de plus de 8 heures sont en orange, de plus de 12 en rouge.",
+        "تظهر الأيام بالبرتقالي فوق 8 ساعات وبالأحمر فوق 12.",
+    ),
+    "Your trip at a glance.": (
+        "Votre voyage en un coup d’œil.",
+        "رحلتك في لمحة.",
+    ),
+    "Fill in the Itinerary and Bookings sheets and this page follows.": (
+        "Remplissez les feuilles Itinéraire et Réservations et cette page suit.",
+        "املأ ورقتي البرنامج والحجوزات لتتحدث هذه الصفحة.",
+    ),
+    "Enter the estimated cost only when you know it.": (
+        "Indiquez le coût estimé seulement si vous le connaissez.",
+        "أدخل التكلفة التقديرية فقط إذا كنت تعرفها.",
+    ),
+    "Choose Yes under Paid once it is settled. A cancelled booking only counts if it was paid.": (
+        "Choisissez Oui dans la colonne Payé après le règlement. Une réservation annulée ne compte que si elle a été payée.",
+        "اختر نعم في عمود مدفوع بعد الدفع. لا يُحسب الحجز الملغى إلا إذا دُفع.",
+    ),
+    "One row per exercise. Your best sets are green.": (
+        "Une ligne par exercice. Vos meilleures séries sont en vert.",
+        "صف لكل تمرين. تظهر أفضل مجموعاتك بالأخضر.",
+    ),
+    "Volume = sets × reps × weight. The estimated 1RM is the most you could lift once (Epley formula).": (
+        "Volume = séries × répétitions × poids. Le 1RM estimé est le poids maximal que vous pourriez soulever une fois (formule d’Epley).",
+        "الحجم = المجموعات × التكرارات × الوزن. 1RM التقديري هو أقصى وزن يمكنك رفعه مرة واحدة (صيغة Epley).",
+    ),
+    "An exercise without a date gets today's date.": (
+        "Un exercice sans date reçoit celle du jour.",
+        "التمرين دون تاريخ يأخذ تاريخ اليوم.",
+    ),
+    "Totals and records for each exercise.": (
+        "Totaux et records de chaque exercice.",
+        "مجاميع وأرقام قياسية لكل تمرين.",
+    ),
+    "Write the exercises you want to follow below.": (
+        "Écrivez ci-dessous les exercices à suivre.",
+        "اكتب أدناه التمارين التي تريد متابعتها.",
+    ),
+    "The figures come from the Log sheet.": (
+        "Les chiffres viennent de la feuille Séances.",
+        "تأتي الأرقام من ورقة التمارين.",
+    ),
+    "Columns without data are folded: click + above the columns to open them.": (
+        "Les colonnes sans données sont repliées : cliquez sur + au-dessus des colonnes pour les ouvrir.",
+        "الأعمدة الفارغة مطوية: اضغط على + فوق الأعمدة لإظهارها.",
+    ),
+}
 
 FILENAMES: Dict[str, str] = {  # French only: Arabic keeps the English file names.
     "class_gradebook.xlsx": "carnet_de_notes.xlsx",

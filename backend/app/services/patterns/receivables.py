@@ -350,26 +350,9 @@ def build_receivables_spec(params: dict) -> dict:
         ],
         "conditional_formats": [status_cf],
         "notes": (
-            (f"{p['notes']} " if p["notes"] else "")
-            + (
-                "Blank tracker template — type invoices into the empty "
-                "rows and every column computes itself. "
-                if template_mode
-                else ""
-            )
-            + "Outstanding = Amount - Paid. Days Overdue = days past the due "
-            "date as of the anchor cell B2 (live =TODAY() unless the request "
-            "pinned an as-of date — overwrite B2 to freeze a date). Status: "
-            "Paid when the paid amount covers the invoice, Partial when "
-            "something was paid, Overdue when the due date passed with "
-            "nothing paid, Current otherwise; all three stay blank until "
-            "the row carries a customer and an amount. The Summary sheet "
-            "carries the aging buckets"
-            + (
-                " (zeros until invoices are logged)."
-                if template_mode
-                else " and per-customer rollups."
-            )
+            (f"{p['notes']}\n" if p["notes"] else "")
+            + "Outstanding = amount − paid. The days overdue are counted up to the "
+            "date at the top; change it to see another day."
         ),
     }
 
@@ -514,17 +497,7 @@ def build_receivables_spec(params: dict) -> dict:
         ],
         "tables": summary_tables,
         "notes": (
-            "Aging buckets count and sum the Outstanding column of the "
-            "Receivables sheet by Days Overdue (Current = not past due as "
-            "of Receivables!B2). "
-            + (
-                "Template mode: every bucket legitimately reads 0 until "
-                "invoices are logged on the Receivables sheet."
-                if template_mode
-                else "The per-customer rollup uses COUNTIF/SUMIF "
-                "over the same table — everything updates when the tracker "
-                "changes."
-            )
+            "The figures come from the Receivables sheet."
         ),
     }
     if charts:

@@ -372,13 +372,9 @@ def build_break_even_spec(params: dict) -> dict:
     ]
 
     sheet_notes = p["notes"] or (
-        "Edit B2 (fixed costs), B3 (price), B4 (variable cost) or B5 "
-        "(target profit) and every result recalculates. Break-even units "
-        "= fixed costs / (price - variable cost) — round up to the next "
-        "whole unit in practice. The sensitivity table steps unit volumes "
-        "around the break-even point; profit turns green once revenue "
-        "covers total costs. Guards show n/a if price falls to or below "
-        "the variable cost."
+        "Change the costs, the price or the target profit and the results follow. "
+        "Round the break-even units up. n/a means that the price does not cover the "
+        "variable cost."
     )
 
     sheet: Dict[str, Any] = {

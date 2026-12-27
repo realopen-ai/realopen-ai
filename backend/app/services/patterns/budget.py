@@ -1,9 +1,8 @@
 """
 Budget pattern — income & expense plan / planner.
 
-Deterministic: totals are SUM() over the exact data rows; the summary
-references the two total-row cells; savings rate is a live TEXT()
-formula. A pie chart visualizing the expense mix floats NEXT TO the
+Deterministic: totals are SUM() over the exact data rows; the key
+numbers at the top reference the two total-row cells. A pie chart visualizing the expense mix floats NEXT TO the
 tables (anchored in column D). No freeze panes on purpose — the user
 scrolls the budget freely; nothing stays pinned.
 """
@@ -18,6 +17,7 @@ from app.services.patterns.utils import (
     _currency_fmt,
     _pick,
     file_stem,
+    key_number,
     to_amount,
 )
 
@@ -109,8 +109,7 @@ def build_budget_spec(params: dict) -> dict:
         notes.strip()[:1000]
         if isinstance(notes, str) and notes.strip()
         else (
-            "Template-built budget — totals and the summary are live formulas. "
-            "Edit any amount to plan scenarios."
+            "Change any amount and the totals follow."
         )
     )
 
@@ -128,7 +127,7 @@ def build_budget_spec(params: dict) -> dict:
     expense_total_cell = "0"
     exp_first_data: Optional[int] = None
     exp_last_data: Optional[int] = None
-    row = 3
+    row = 6  # below the title and the key numbers
     if income:
         first = row + 2
         last = first + len(income) - 1
@@ -174,31 +173,19 @@ def build_budget_spec(params: dict) -> dict:
         )
         row += 2
 
-    tables.append(
-        {
-            "start_cell": f"A{row}",
-            "title": "Summary",
-            "headers": ["Item", "Value"],
-            "rows": [
-                ["Total Income", f"={income_total_cell}"],
-                ["Total Expenses", f"={expense_total_cell}"],
-                [
-                    "Net (Income - Expenses)",
-                    f"={income_total_cell}-{expense_total_cell}",
-                ],
-                [
-                    "Savings Rate",
-                    (
-                        f"=IF({income_total_cell}>0,"
-                        f"({income_total_cell}-{expense_total_cell})/"
-                        f'{income_total_cell},"n/a")'
-                    ),
-                ],
-            ],
-            "number_formats": {"B": money},
-            "row_number_formats": {3: "0.0%"},
-        }
-    )
+    net = f"{income_total_cell}-{expense_total_cell}"
+    blocks += [
+        *key_number("A3", "Total Income", f"={income_total_cell}", money),
+        *key_number("B3", "Total Expenses", f"={expense_total_cell}", money),
+        *key_number("D3", "Net (Income - Expenses)", f"={net}", money, span=2),
+        *key_number(
+            "F3",
+            "Savings Rate",
+            f'=IF({income_total_cell}>0,({net})/{income_total_cell},"n/a")',
+            "0.0%",
+            span=2,
+        ),
+    ]
 
     # Pie chart of the expense mix, floating NEXT TO the tables
     # (column D, clear of the A/B table band). One slice per expense
@@ -209,8 +196,8 @@ def build_budget_spec(params: dict) -> dict:
             {
                 "type": "pie",
                 "title": f"{period} Expenses",
-                "anchor": "D3",
-                "width": 12,
+                "anchor": "D6",
+                "width": 10.8,
                 "height": 9,
                 "categories_range": f"Budget!A{exp_first_data}:A{exp_last_data}",
                 "series": [
@@ -225,7 +212,7 @@ def build_budget_spec(params: dict) -> dict:
     sheet_spec: Dict[str, Any] = {
         "name": "Budget",
         "tab_color": "16304F",
-        "column_widths": {"A": 30, "B": 16},
+        "column_widths": {"A": 30, "B": 20, "C": 3, "D": 14, "E": 14, "F": 14, "G": 14},
         "text_blocks": blocks,
         "tables": tables,
         "notes": sheet_notes,

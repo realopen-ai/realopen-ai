@@ -475,12 +475,9 @@ def build_cashflow_forecast_spec(params: dict) -> dict:
     )
 
     notes = p["notes"] or (
-        "Template-built forecast — everything is live. Edit B3 (opening "
-        "balance), B4 (start month) or B5 (horizon) and the whole grid "
-        "recalculates: months come from EDATE(B4, n), income/expenses "
-        "repeat every month from their tables, one-off items match by "
-        "their month date + direction, opening balance chains from the "
-        "previous closing balance."
+        "Change the opening balance, the start month or the number of months and the "
+        "forecast follows. Regular items repeat every month, one-off items count "
+        "once."
     )
 
     sheet_spec: Dict[str, Any] = {
@@ -557,7 +554,7 @@ def build_cashflow_forecast_spec(params: dict) -> dict:
                 "prompt_title": "Direction",
                 "prompt": "in = adds cash this month, out = removes it.",
                 "error_title": "Invalid direction",
-                "error": "Use in or out (the forecast SUMIFS keys on it).",
+                "error": "Choose in or out.",
                 "error_style": "stop",
             }
         ]
@@ -600,8 +597,7 @@ def build_cashflow_forecast_spec(params: dict) -> dict:
             }
         ],
         "notes": (
-            "All values reference the Forecast sheet — change the inputs "
-            "or the recurring lines there and this summary updates."
+            "The figures come from the Forecast sheet."
         ),
     }
 

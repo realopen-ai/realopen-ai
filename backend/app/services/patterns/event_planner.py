@@ -349,9 +349,7 @@ def build_event_planner_spec(params: dict) -> dict:
         {
             "cell": "A2",
             "text": (
-                "The countdown, RSVP tallies, vendor costs and task "
-                "progress below are live — they update as you edit the "
-                "Guests, Vendors and Tasks sheets."
+                "Your event at a glance."
             ),
             "italic": True,
             "font_color": MUTED,
@@ -442,9 +440,7 @@ def build_event_planner_spec(params: dict) -> dict:
         "text_blocks": blocks,
         "notes": notes
         or (
-            "One event per workbook. The Guests/Vendors/Tasks sheets hold "
-            "the editable lists (blank rows are ready for new entries); "
-            "this page's countdown and status figures recalculate live."
+            "Fill in the Guests, Vendors and Tasks sheets and this page follows."
         ),
     }
 
@@ -538,9 +534,8 @@ def build_event_planner_spec(params: dict) -> dict:
             }
         ],
         "notes": (
-            "Pick Yes/No/Pending from the RSVP dropdown — colors and the "
-            "tallies below the table update automatically. Plus Ones "
-            "counts extra people for confirmed guests."
+            "Choose Yes, No or Pending for each guest. Plus ones count once the guest"
+            " has confirmed."
         ),
     }
 
@@ -687,10 +682,7 @@ def build_event_planner_spec(params: dict) -> dict:
             },
         ],
         "notes": (
-            "Balance Due = Cost - Deposit Paid (live; blank rows are "
-            "ready for new vendors). A cancelled vendor owes nothing more "
-            "and only its deposit counts in the total cost. The Budget block and the pie chart "
-            "track the totals against the event budget."
+            "Balance due = cost − deposit. For a cancelled vendor, only the deposit counts."
         ),
     }
 
@@ -825,9 +817,7 @@ def build_event_planner_spec(params: dict) -> dict:
             },
         ],
         "notes": (
-            "Mark tasks done with the Yes/No dropdown — % Complete "
-            "recalculates. Days Until Due is live; negative (red) means "
-            "the due date has passed."
+            "Choose Yes when a task is done. Days in red are past the due date."
         ),
     }
 

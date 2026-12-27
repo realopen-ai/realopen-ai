@@ -1010,7 +1010,7 @@ class TestExpenseSplitEqual:
         ]
         # the build-time-computed exception is disclosed on the sheet
         blocks = {b["cell"]: b for b in self.norm["sheets"][1]["text_blocks"]}
-        assert "Computed at build time" in blocks["A11"]["text"]
+        assert "check them again" in blocks["A11"]["text"]
 
     def test_chart_and_cf(self):
         sm = self.norm["sheets"][1]
@@ -1242,7 +1242,7 @@ class TestExpenseSplitCoercion:
         assert len(sm["tables"]) == 1  # no settlement table needed
         blocks = {b["cell"]: b for b in sm["text_blocks"]}
         # SM_RN=6, SM_TOT=7, SET_NOTE=SM_TOT+2=9
-        assert "All settled up" in blocks["A9"]["text"]
+        assert "Everyone is settled up" in blocks["A9"]["text"]
 
     def test_missing_required_raise(self):
         with pytest.raises(ValueError):

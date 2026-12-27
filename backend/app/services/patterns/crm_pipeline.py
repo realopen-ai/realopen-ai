@@ -371,24 +371,9 @@ def build_crm_pipeline_spec(params: dict) -> dict:
             )
 
     log_notes = (
-        "Weighted Value = Value x Probability when a probability is "
-        f"given, otherwise the plain Value. {won} deals count in full and {lost} "
-        "deals as 0 — type a probability into "
-        "column E and the weighted value recalculates. Days to Close = "
-        "Expected Close - today (negative = overdue; overdue dates and "
-        f"negative day counts turn red; {won} and {lost} deals have none). Stage is chosen from the "
-        "dropdown whose options live on the Stages sheet — edit or "
-        f"extend the list there and the dropdown grows with it. {won} "
-        f"stages turn green and {lost} stages red."
+        "Choose a stage for every deal so that it is counted. Won deals count in "
+        "full, lost deals as 0. Overdue dates are red."
     )
-    if template_mode:
-        log_notes = (
-            "Blank pipeline template — type deals into the empty rows "
-            "(Stage comes from the dropdown) and Weighted Value / Days to "
-            "Close compute themselves. Deals without a stage are not "
-            "counted in any stage bucket of the Stages summary, so pick a "
-            "stage for every deal. " + log_notes
-        )
     if p["notes"]:
         log_notes = f"{p['notes']}\n{log_notes}"
 
@@ -603,24 +588,8 @@ def build_crm_pipeline_spec(params: dict) -> dict:
             }
         ],
         "notes": (
-            "Deal counts are COUNTIF and values are SUMIF over the "
-            "Pipeline sheet's exact logged rows, keyed on the stage "
-            "labels in column A — rename a stage here (or on a deal "
-            "row) and the summary follows. "
-            + (
-                "Template mode: the stage rows legitimately read 0 until "
-                "deals are logged on the Pipeline sheet (pick a stage from "
-                "the dropdown there). "
-                if template_mode
-                else "Deals without a stated stage sit in the Unassigned "
-                "bucket so the totals always cover every deal. "
-            )
-            + f"Open Pipeline Value leaves out {won} and {lost} deals. "
-            "The stage labels in column A are also the "
-            "dropdown list used by the Pipeline sheet's Stage column: "
-            "add a row here and the dropdown grows with it. Overdue "
-            "counts open deals whose expected close date is already in the "
-            "past (live TODAY() comparison)."
+            "The open pipeline value leaves out won and lost deals. Add a row here to"
+            " add a stage to the list."
         ),
     }
     if not template_mode:

@@ -515,8 +515,7 @@ def build_shift_schedule_spec(params: dict) -> dict:
             {
                 "cell": "A2",
                 "text": (
-                    "Pick shift codes on the grid (dropdown) — Weekly "
-                    "Hours and the day totals update from the Codes tab."
+                    "Choose a shift code for each person and day."
                 ),
                 "italic": True,
                 "font_color": MUTED,
@@ -562,8 +561,7 @@ def build_shift_schedule_spec(params: dict) -> dict:
                 "prompt": "Pick a code from the Codes tab (blank = not scheduled).",
                 "error_title": "Not in the code list",
                 "error": (
-                    "Add the code on the Codes tab first — the dropdown "
-                    "picks it up automatically."
+                    "Add the code on the Codes sheet first."
                 ),
                 "error_style": "warning",
             }
@@ -641,15 +639,7 @@ def build_shift_schedule_spec(params: dict) -> dict:
         },
         "notes": notes
         or (
-            "Pick a shift code for each staff member and day — the "
-            "dropdown list comes live from the Codes tab. Weekly Hours "
-            "translates each code into hours on the hidden Calc sheet "
-            "(VLOOKUP against Codes) and sums the week; the total row "
-            "shows scheduled hours per day and the whole week. Add or "
-            "edit codes on the Codes tab (Code / Label / Hours) — "
-            "dropdowns and every hour count update automatically. A "
-            "blank day counts as 0 hours. Weeks over 40 hours highlight "
-            "amber, over 48 red; Off days tint amber."
+            "An empty day counts as 0 hours. Weeks over 40 hours are amber, over 48 red."
         ),
     }
 
@@ -672,9 +662,7 @@ def build_shift_schedule_spec(params: dict) -> dict:
             {
                 "cell": "A2",
                 "text": (
-                    "The code → label → hours reference. The Rota "
-                    "dropdowns and the weekly-hours math read this tab "
-                    "live — edit hours here and the rota recalculates."
+                    "Change the hours here and the rota follows."
                 ),
                 "italic": True,
                 "font_color": MUTED,
@@ -693,10 +681,7 @@ def build_shift_schedule_spec(params: dict) -> dict:
             "unlocked_ranges": ["A{r0}:C{rN}".format(r0=codes_r0, rN=codes_rN)]
         },
         "notes": (
-            "One row per shift code. Code is what appears in the Rota "
-            "grid dropdowns; Hours is what the weekly totals count for "
-            "that code. Changing Hours here recalculates every staff "
-            "member's weekly hours (via the hidden Calc sheet)."
+            "The codes written here appear in the list on the Rota sheet."
         ),
     }
 
@@ -733,17 +718,7 @@ def build_shift_schedule_spec(params: dict) -> dict:
         "text_blocks": [
             {
                 "cell": "A1",
-                "text": "Hidden calculation sheet — per-day code→hours translations.",
-                "italic": True,
-                "font_color": MUTED,
-            },
-            {
-                "cell": "A2",
-                "text": (
-                    "Rows run 1:1 with the Rota: each day cell looks its "
-                    "code up in Codes (column 3 = hours); column J sums "
-                    "the week and feeds the Rota's Weekly Hours column."
-                ),
+                "text": "Supporting calculations for the other sheets.",
                 "italic": True,
                 "font_color": MUTED,
             },
@@ -765,14 +740,6 @@ def build_shift_schedule_spec(params: dict) -> dict:
             }
         ],
         "protect": True,
-        "notes": (
-            "Hidden calculation sheet. Day columns C..I run 1:1 with the "
-            "Rota's rows and translate each shift code into hours "
-            "(VLOOKUP against the Codes tab, third column). Column J sums "
-            "each staff member's week; the Rota's Weekly Hours column and "
-            "its total row reference these cells. Right-click a tab → "
-            "Unhide to inspect."
-        ),
     }
 
     return {

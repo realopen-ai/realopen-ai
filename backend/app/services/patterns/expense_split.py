@@ -393,9 +393,7 @@ def build_expense_split_spec(params: dict) -> dict:
             {
                 "cell": "A2",
                 "text": (
-                    "Add or edit shared costs below — pick the payer from "
-                    "the dropdown. The Summary sheet recalculates who owes "
-                    "whom instantly."
+                    "Add the shared costs and choose who paid."
                 ),
                 "italic": True,
                 "font_color": MUTED,
@@ -429,10 +427,7 @@ def build_expense_split_spec(params: dict) -> dict:
         ],
         "notes": notes
         or (
-            "One row per shared cost. Paid By is a dropdown fed by the "
-            "Summary sheet's member list. The Shares note records unequal "
-            "weights from the request ('equal' otherwise). Amounts flow "
-            "into the live balances on the Summary sheet."
+            "Shares are equal unless the Shares column says otherwise."
         ),
     }
 
@@ -514,15 +509,12 @@ def build_expense_split_spec(params: dict) -> dict:
             }
         )
         settle_note = (
-            "Settlement suggestions: the fewest greedy transfers to zero "
-            "everyone out (largest debtor pays the largest creditor). "
-            "Computed at build time — the balances above are live "
-            "formulas, so re-check these rows after editing expenses."
+            "The suggested payments settle everyone up; check them again if you "
+            "change an expense."
         )
     else:
         settle_note = (
-            "All settled up — nobody owes anybody anything (balances are "
-            "within half a cent of zero)."
+            "Everyone is settled up."
         )
     summary_blocks.append(
         {
@@ -585,19 +577,14 @@ def build_expense_split_spec(params: dict) -> dict:
             }
         ],
         "notes": (
-            "Paid = SUMIF over the expenses by payer. Share Owed = "
+            "A positive balance means that the person gets money back, "
+            "a negative one that they owe."
             + (
-                "SUMPRODUCT of the amounts and the member's share "
-                "fractions (hidden Calc sheet — unequal shares stated in "
-                "the request; edit a weight there and everything "
-                "renormalizes)."
+                " To change unequal shares, right-click a tab, choose Unhide "
+                "and open the Calc sheet."
                 if has_weights
-                else "total / members (equal split — the request stated "
-                "no unequal shares)."
+                else ""
             )
-            + " Balance = Paid − Share Owed: positive means the member is "
-            "owed money, negative means they owe. The Total row proves "
-            "the balances sum to zero. " + settle_note
         ),
     }
 
@@ -635,21 +622,7 @@ def build_expense_split_spec(params: dict) -> dict:
                 {
                     "cell": "A1",
                     "text": (
-                        "Hidden helpers — rows run 1:1 with the Expenses " "sheet."
-                    ),
-                    "italic": True,
-                    "font_color": MUTED,
-                },
-                {
-                    "cell": "A2",
-                    "text": (
-                        f"{w_member_cols[0]}..{w_last_member} = raw "
-                        f"per-member weights per expense (1 = equal); "
-                        f"{w_total_col} = row total. "
-                        f"{s_member_cols[0]}..{s_member_cols[-1]} = "
-                        "renormalized share fractions (weight / row "
-                        "total) the Summary's Share Owed multiplies the "
-                        "amounts by."
+                        "Supporting calculations for the other sheets."
                     ),
                     "italic": True,
                     "font_color": MUTED,
@@ -671,14 +644,6 @@ def build_expense_split_spec(params: dict) -> dict:
                     "number_formats": {c: "#,##0.###" for c in s_member_cols},
                 },
             ],
-            "notes": (
-                "Hidden calculation sheet for the unequal split. The raw "
-                "weight matrix holds the per-member weights the request "
-                "stated (equal expenses carry 1 for everyone); edit a "
-                "weight and the share fractions, every member's Share "
-                "Owed and the balances recompute. Right-click a tab → "
-                "Unhide to inspect."
-            ),
         }
         sheets.append(calc_sheet)
 

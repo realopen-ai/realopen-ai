@@ -509,7 +509,7 @@ class TestInventoryBuilder:
         inv_sheet = {s["name"]: s for s in norm["sheets"]}["Inventory"]
         assert inv_sheet["notes"] == "my note"
         # default hint when no notes given
-        assert sheet["notes"].startswith("Type in the white cells")
+        assert sheet["notes"].startswith("The quantity turns red")
 
     def test_plain_money_format_without_currency(self):
         spec = inv.build_inventory_spec({"items": ITEMS})
@@ -706,8 +706,8 @@ class TestInventoryBuilder:
         charts = {c["title"]: c for c in sheet["charts"]}
         pie = charts["Items by Category"]
         assert pie["type"] == "pie"
-        assert pie["categories_range"] == "Categories!$A$5:$A$24"
-        assert pie["series"][0]["values_range"] == "Categories!$B$5:$B$24"
+        assert pie["categories_range"] == "Calc!$L$5:$L$24"
+        assert pie["series"][0]["values_range"] == "Calc!$M$5:$M$24"
         bar = charts["Items by Location"]
         assert bar["type"] == "bar"
         assert bar["show_values"] is True

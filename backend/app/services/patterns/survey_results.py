@@ -352,7 +352,9 @@ def build_survey_results_spec(params: dict) -> dict:
     last_rows: List[int] = []
     total_rows: List[int] = []
     r = 4
-    for q in questions:
+    for index, q in enumerate(questions):
+        if index == QUESTIONS_PER_SHEET:
+            r = 4  # the next sheet starts at the top again
         first = r + 2  # title r, header r+1, first option row r+2
         last = first + len(q["options"]) - 1
         total = last + 1
@@ -369,9 +371,7 @@ def build_survey_results_spec(params: dict) -> dict:
         title_color=NAVY,
         font_size=14,
         hint=(
-            "One block per question. Responses are the counts from the "
-            "request; Share % divides by the question total (n/a when "
-            "nobody answered). The most-chosen option is highlighted."
+            "One table per question. The most chosen answer is highlighted."
         ),
         tab_color=NAVY,
         questions=questions[:QUESTIONS_PER_SHEET],
@@ -381,11 +381,8 @@ def build_survey_results_spec(params: dict) -> dict:
         total_rows=total_rows[:QUESTIONS_PER_SHEET],
         notes=notes
         or (
-            "Tabulation of the survey's response counts. Each block totals "
-            "with live SUM formulas; Share % is guarded against zero "
-            "totals. See the Summary sheet for respondents per question "
-            "and average ratings, and the Calc sheet (hidden) for the "
-            "rating scale helpers."
+            "The Summary sheet shows the number of answers and the average rating of "
+            "each question."
         ),
     )
     sheets: List[dict] = [survey_sheet]
@@ -397,7 +394,7 @@ def build_survey_results_spec(params: dict) -> dict:
                 title_text=f"{survey_name} — Continued",
                 title_color=STEEL,
                 font_size=12,
-                hint="Questions 7 and onward — same layout as the Survey tab.",
+                hint="Questions 7 and up.",
                 tab_color=STEEL,
                 questions=rest,
                 first_qnum=QUESTIONS_PER_SHEET + 1,
@@ -405,8 +402,7 @@ def build_survey_results_spec(params: dict) -> dict:
                 last_rows=last_rows[QUESTIONS_PER_SHEET:],
                 total_rows=total_rows[QUESTIONS_PER_SHEET:],
                 notes=(
-                    "Continuation of the Survey sheet (blocks 7+). Shares, "
-                    "totals and the Summary references stay live."
+                    "Continued from the Survey sheet."
                 ),
             )
         )
@@ -431,19 +427,7 @@ def build_survey_results_spec(params: dict) -> dict:
                 {
                     "cell": "A1",
                     "text": (
-                        "Hidden helpers — rating option scale values, "
-                        "aligned 1:1 with each question's option rows."
-                    ),
-                    "italic": True,
-                    "font_color": MUTED,
-                },
-                {
-                    "cell": "A2",
-                    "text": (
-                        "One column per rating question (Qn scale). A "
-                        "value is the option's numeric label when it is a "
-                        "number, else its place on the scale — the best "
-                        "answer has the highest value (Strongly Agree = 5)."
+                        "Supporting calculations for the other sheets."
                     ),
                     "italic": True,
                     "font_color": MUTED,
@@ -459,14 +443,6 @@ def build_survey_results_spec(params: dict) -> dict:
                     },
                 }
             ],
-            "notes": (
-                "Hidden calculation sheet. Each column holds one rating "
-                "question's option scale values at exactly the rows that "
-                "question's options occupy on its Survey sheet, so the "
-                "Summary's Average Rating is a live "
-                "SUMPRODUCT(scale, counts)/total. Right-click a tab → "
-                "Unhide to inspect."
-            ),
         }
 
     # ── Summary sheet ────────────────────────────────────────────────
@@ -550,11 +526,8 @@ def build_survey_results_spec(params: dict) -> dict:
         ],
         "charts": [summary_chart],
         "notes": (
-            "Respondents reference each question's Total row on the Survey "
-            "sheet (live). Average Rating is SUMPRODUCT(scale, counts) / "
-            "total using the hidden Calc sheet's scale columns — only "
-            "rating questions have one. The chart shows the top question "
-            "by total responses."
+            "Only rating questions have an average. The chart shows the question with"
+            " the most answers."
         ),
     }
 

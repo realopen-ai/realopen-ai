@@ -387,13 +387,8 @@ def build_savings_goal_spec(params: dict) -> dict:
     ]
 
     sheet_notes = p["notes"] or (
-        "Edit B2 (target), B3 (current savings), B4 (monthly deposit), B5 "
-        "(annual return) or B6 (start date) and the whole projection "
-        "recalculates: opening = previous closing (first month = current "
-        "savings), interest = opening x annual return / 12, closing = "
-        "opening + deposit + interest. Months to Goal counts the first "
-        "projected month whose closing balance reaches the target; the "
-        "interest assumes deposits land at month end."
+        "Change the goal, the savings, the deposit, the return or the start date and "
+        "the projection follows. Deposits are made at the end of each month."
     )
 
     sheet: Dict[str, Any] = {

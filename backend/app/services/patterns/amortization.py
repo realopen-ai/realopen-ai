@@ -236,9 +236,8 @@ def build_amortization_spec(params: dict) -> dict:
             }
         ],
         "notes": (
-            "Edit B2 (loan), B3 (rate) or B4 (term) and everything recalculates: "
-            "payment = -PMT(rate/12, term, loan), interest = previous balance x "
-            "rate/12, principal = payment - interest, balance = previous balance - principal."
+            "Change the loan, the rate or the term and the schedule follows. Interest"
+            " is charged each month on what is still owed."
         ),
     }
 
@@ -267,8 +266,7 @@ def build_amortization_spec(params: dict) -> dict:
             }
         ],
         "notes": (
-            "All values reference the Amortization sheet — change the inputs "
-            "there and this summary updates."
+            "The figures come from the Amortization sheet."
         ),
     }
 

@@ -118,15 +118,15 @@ class TestSalesTrackerBuilder:
         # layout geometry, computed independently in the test
         self.first, self.last = 4, 7  # log data rows (header row 3)
         self.total = 8
-        self.prod_title, self.prod_hdr = 9, 10
-        self.prod_first, self.prod_last = 11, 13  # 3 products
-        self.prod_total = 14
-        self.ch_title, self.ch_hdr = 16, 17
-        self.ch_first, self.ch_last = 18, 19  # 2 channels
-        self.ch_total = 20
-        self.mo_title, self.mo_hdr = 22, 23
-        self.mo_first, self.mo_last = 24, 25  # 2 months
-        self.mo_total = 26
+        self.prod_title, self.prod_hdr = 6, 7
+        self.prod_first, self.prod_last = 8, 10  # 3 products
+        self.prod_total = 11
+        self.ch_title, self.ch_hdr = 13, 14
+        self.ch_first, self.ch_last = 15, 16  # 2 channels
+        self.ch_total = 17
+        self.mo_title, self.mo_hdr = 19, 20
+        self.mo_first, self.mo_last = 21, 22  # 2 months
+        self.mo_total = 23
 
     def test_spec_validates_clean(self):
         errors, warnings = eg.validate_workbook_spec(self.spec)
@@ -134,9 +134,9 @@ class TestSalesTrackerBuilder:
         assert not [w for w in warnings if "above the table" in w]
 
     def test_sheet_names_and_tabs(self):
-        assert [s["name"] for s in self.norm["sheets"]] == ["Sales", "Analysis"]
-        assert self.norm["sheets"][0]["tab_color"] == "16304F"  # navy primary
-        assert self.norm["sheets"][1]["tab_color"] == "1B3A5C"  # steel
+        assert [s["name"] for s in self.norm["sheets"]] == ["Analysis", "Sales"]
+        assert self.norm["sheets"][1]["tab_color"] == "16304F"  # navy primary
+        assert self.norm["sheets"][0]["tab_color"] == "1B3A5C"  # steel
 
     def test_log_geometry_and_formula_lattice(self):
         sales = _sheet(self.norm, "Sales")
@@ -178,37 +178,37 @@ class TestSalesTrackerBuilder:
         assert _sheet(self.norm, "Sales")["text_blocks"][0]["text"] == (
             "Sales Log — Q1 2026"
         )
-        assert blocks["B3"]["text"] == "=COUNTA(Sales!$B$4:$B$7)"
+        assert blocks["A4"]["text"] == "=COUNTA(Sales!$B$4:$B$7)"
         assert blocks["B4"]["text"] == "=SUM(Sales!$E$4:$E$7)"
-        assert blocks["B5"]["text"] == "=SUM(Sales!$H$4:$H$7)"
-        assert blocks["B6"]["text"] == "=SUM(Sales!$I$4:$I$7)"
-        assert blocks["B7"]["text"] == "=IF($B$3=0,0,$B$5/$B$3)"  # guarded AOV
+        assert blocks["C4"]["text"] == "=SUM(Sales!$H$4:$H$7)"
+        assert blocks["E4"]["text"] == "=SUM(Sales!$I$4:$I$7)"
+        assert blocks["D4"]["text"] == "=IF($A$4=0,0,$C$4/$A$4)"  # guarded AOV
 
         prod, chan, month = ana["tables"]
-        # product breakdown: title 9, header 10, data 11..13, total 14
-        assert prod["start_cell"] == "A9"
+        # product breakdown: title 6, header 7, data 8..10, total 11
+        assert prod["start_cell"] == "A6"
         assert prod["title"] == "Revenue by Product"
         assert prod["rows"][0][0] == "Widget"
-        assert prod["rows"][0][1] == ("=SUMIF(Sales!$B$4:$B$7,$A11,Sales!$E$4:$E$7)")
-        assert prod["rows"][0][2] == ("=SUMIF(Sales!$B$4:$B$7,$A11,Sales!$H$4:$H$7)")
-        assert prod["rows"][0][3] == ("=SUMIF(Sales!$B$4:$B$7,$A11,Sales!$I$4:$I$7)")
-        assert prod["rows"][0][4] == "=IF($C$14=0,0,C11/$C$14)"
-        assert prod["rows"][2][1] == ("=SUMIF(Sales!$B$4:$B$7,$A13,Sales!$E$4:$E$7)")
+        assert prod["rows"][0][1] == ("=SUMIF(Sales!$B$4:$B$7,$A8,Sales!$E$4:$E$7)")
+        assert prod["rows"][0][2] == ("=SUMIF(Sales!$B$4:$B$7,$A8,Sales!$H$4:$H$7)")
+        assert prod["rows"][0][3] == ("=SUMIF(Sales!$B$4:$B$7,$A8,Sales!$I$4:$I$7)")
+        assert prod["rows"][0][4] == "=IF($C$11=0,0,C8/$C$11)"
+        assert prod["rows"][2][1] == ("=SUMIF(Sales!$B$4:$B$7,$A10,Sales!$E$4:$E$7)")
         assert prod["total_row"] == [
             "Total",
-            "=SUM(B11:B13)",
-            "=SUM(C11:C13)",
-            "=SUM(D11:D13)",
-            "=SUM(E11:E13)",
+            "=SUM(B8:B10)",
+            "=SUM(C8:C10)",
+            "=SUM(D8:D10)",
+            "=SUM(E8:E10)",
         ]
         # channel breakdown: criteria range pins to log column C
-        assert chan["start_cell"] == "A16"
+        assert chan["start_cell"] == "A13"
         assert chan["title"] == "Revenue by Channel"
-        assert chan["rows"][0][1] == ("=SUMIF(Sales!$C$4:$C$7,$A18,Sales!$E$4:$E$7)")
-        assert chan["rows"][1][2] == ("=SUMIF(Sales!$C$4:$C$7,$A19,Sales!$H$4:$H$7)")
-        assert chan["total_row"][2] == "=SUM(C18:C19)"
+        assert chan["rows"][0][1] == ("=SUMIF(Sales!$C$4:$C$7,$A15,Sales!$E$4:$E$7)")
+        assert chan["rows"][1][2] == ("=SUMIF(Sales!$C$4:$C$7,$A16,Sales!$H$4:$H$7)")
+        assert chan["total_row"][2] == "=SUM(C15:C16)"
         # month breakdown: SUMIF on date ranges [month start, next start)
-        assert month["start_cell"] == "A22"
+        assert month["start_cell"] == "A19"
         assert month["title"] == "Revenue by Month"
         assert month["rows"][0][0] == "Jan 2026"
         assert month["rows"][0][1] == (
@@ -219,20 +219,20 @@ class TestSalesTrackerBuilder:
             '=SUMIF(Sales!$A$4:$A$7,">="&DATE(2026,2,1),Sales!$H$4:$H$7)'
             '-SUMIF(Sales!$A$4:$A$7,">="&DATE(2026,3,1),Sales!$H$4:$H$7)'
         )
-        assert month["rows"][1][3] == "=IF($B$26=0,0,B25/$B$26)"
-        assert month["total_row"][1] == "=SUM(B24:B25)"
+        assert month["rows"][1][3] == "=IF($B$23=0,0,B22/$B$23)"
+        assert month["total_row"][1] == "=SUM(B21:B22)"
 
     def test_charts_pin_to_analysis_rows(self):
         ana = _sheet(self.norm, "Analysis")
         product_chart, month_chart = ana["charts"]
         assert product_chart["type"] == "bar"
         assert product_chart["title"] == "Revenue by Product"
-        assert product_chart["categories_range"] == "Analysis!$A$11:$A$13"
-        assert product_chart["series"][0]["values_range"] == ("Analysis!$C$11:$C$13")
+        assert product_chart["categories_range"] == "Analysis!$A$8:$A$10"
+        assert product_chart["series"][0]["values_range"] == ("Analysis!$C$8:$C$10")
         assert product_chart["value_numfmt"] == '"$"#,##0.00'
         assert month_chart["type"] == "bar"
-        assert month_chart["categories_range"] == "Analysis!$A$24:$A$25"
-        assert month_chart["series"][0]["values_range"] == "Analysis!$B$24:$B$25"
+        assert month_chart["categories_range"] == "Analysis!$A$21:$A$22"
+        assert month_chart["series"][0]["values_range"] == "Analysis!$B$21:$B$22"
 
     def test_independent_math_sumif_simulation(self):
         """Simulate in Python exactly what the emitted SUMIF lattice
@@ -318,7 +318,7 @@ class TestSalesTrackerBuilder:
         out = tmp_path / "sales_tracker.xlsx"
         eg._build_xlsx(self.norm, out)
         wb = load_workbook(out)
-        assert wb.sheetnames == ["Sales", "Analysis"]
+        assert wb.sheetnames == ["Analysis", "Sales"]
         sales = wb["Sales"]
         assert sales.freeze_panes == "A4"
         assert sales.auto_filter.ref == "A3:J8"
@@ -336,10 +336,10 @@ class TestSalesTrackerBuilder:
         # negative-profit conditional format exists
         assert len(list(sales.conditional_formatting)) == 1
         ana = wb["Analysis"]
-        assert ana["B5"].value == "=SUM(Sales!$H$4:$H$7)"
-        assert ana["B11"].value == "=SUMIF(Sales!$B$4:$B$7,$A11,Sales!$E$4:$E$7)"
-        assert ana["C11"].value == "=SUMIF(Sales!$B$4:$B$7,$A11,Sales!$H$4:$H$7)"
-        assert ana["B24"].value == (
+        assert ana["C4"].value == "=SUM(Sales!$H$4:$H$7)"
+        assert ana["B8"].value == "=SUMIF(Sales!$B$4:$B$7,$A8,Sales!$E$4:$E$7)"
+        assert ana["C8"].value == "=SUMIF(Sales!$B$4:$B$7,$A8,Sales!$H$4:$H$7)"
+        assert ana["B21"].value == (
             '=SUMIF(Sales!$A$4:$A$7,">="&DATE(2026,1,1),Sales!$H$4:$H$7)'
             '-SUMIF(Sales!$A$4:$A$7,">="&DATE(2026,2,1),Sales!$H$4:$H$7)'
         )
@@ -411,32 +411,32 @@ class TestSalesTrackerBuilder:
         # Analysis sheet: topline zeros + guarded product scaffold, no charts
         ana = _sheet(norm, "Analysis")
         blocks = {b["cell"]: b["text"] for b in ana["text_blocks"]}
-        assert blocks["B3"] == "=COUNTA(Sales!$B$4:$B$11)"
+        assert blocks["A4"] == "=COUNTA(Sales!$B$4:$B$11)"
         assert blocks["B4"] == "=SUM(Sales!$E$4:$E$11)"
-        assert blocks["B5"] == "=SUM(Sales!$H$4:$H$11)"
-        assert blocks["B6"] == "=IF($B$3=0,0,$B$5/$B$3)"
-        assert "Total Profit" not in blocks  # no costs anywhere
+        assert blocks["C4"] == "=SUM(Sales!$H$4:$H$11)"
+        assert blocks["D4"] == "=IF($A$4=0,0,$C$4/$A$4)"
+        assert "Total Profit" not in blocks.values()  # no costs anywhere
         assert len(ana["tables"]) == 1
         prod = ana["tables"][0]
-        assert prod["start_cell"] == "A8"  # title 8, header 9
+        assert prod["start_cell"] == "A6"  # title 6, header 7
         assert prod["title"] == "Revenue by Product"
-        assert len(prod["rows"]) == 6  # blank label scaffold rows 10..15
+        assert len(prod["rows"]) == 6  # blank label scaffold rows 8..13
         assert all(r[0] is None for r in prod["rows"])
         assert prod["rows"][0][1] == (
-            '=IF($A10="","",SUMIF(Sales!$B$4:$B$11,$A10,Sales!$E$4:$E$11))'
+            '=IF($A8="","",SUMIF(Sales!$B$4:$B$11,$A8,Sales!$E$4:$E$11))'
         )
         assert prod["rows"][0][2] == (
-            '=IF($A10="","",SUMIF(Sales!$B$4:$B$11,$A10,Sales!$H$4:$H$11))'
+            '=IF($A8="","",SUMIF(Sales!$B$4:$B$11,$A8,Sales!$H$4:$H$11))'
         )
-        assert prod["rows"][5][3] == ('=IF($A15="","",IF($C$16=0,0,C15/$C$16))')
-        assert prod["total_row"][1] == "=SUM(B10:B15)"
+        assert prod["rows"][5][3] == ('=IF($A13="","",IF($C$14=0,0,C13/$C$14))')
+        assert prod["total_row"][1] == "=SUM(B8:B13)"
         assert "charts" not in ana
 
         # the workbook still round-trips through openpyxl
         out = tmp_path / "sales_blank.xlsx"
         eg._build_xlsx(norm, out)
         wb = load_workbook(out)
-        assert wb.sheetnames == ["Sales", "Analysis"]
+        assert wb.sheetnames == ["Sales", "Analysis"]  # the log to fill in comes first
         ws = wb["Sales"]
         assert ws["A4"].value is None
         assert ws["H4"].value == '=IF(OR($E4="",$F4=""),"",$E4*$F4)'
@@ -447,14 +447,14 @@ class TestSalesTrackerBuilder:
         assert ws.auto_filter.ref == "A3:J12"
         assert len(ws._charts) == 0
         ana_ws = wb["Analysis"]
-        assert ana_ws["B3"].value == "=COUNTA(Sales!$B$4:$B$11)"
-        assert ana_ws["B10"].value == (
-            '=IF($A10="","",SUMIF(Sales!$B$4:$B$11,$A10,Sales!$E$4:$E$11))'
+        assert ana_ws["A4"].value == "=COUNTA(Sales!$B$4:$B$11)"
+        assert ana_ws["B8"].value == (
+            '=IF($A8="","",SUMIF(Sales!$B$4:$B$11,$A8,Sales!$E$4:$E$11))'
         )
-        assert ana_ws["C10"].value == (
-            '=IF($A10="","",SUMIF(Sales!$B$4:$B$11,$A10,Sales!$H$4:$H$11))'
+        assert ana_ws["C8"].value == (
+            '=IF($A8="","",SUMIF(Sales!$B$4:$B$11,$A8,Sales!$H$4:$H$11))'
         )
-        assert ana_ws["B16"].value == "=SUM(B10:B15)"
+        assert ana_ws["B14"].value == "=SUM(B8:B13)"
         assert len(ana_ws._charts) == 0
 
     def test_heal_never_fires_on_blank_template(self):
@@ -566,7 +566,7 @@ class TestSalesTrackerRouting:
             "sales tracker: log these sales and analyze revenue by product"
         )
         assert result["pattern"] == "sales_tracker"
-        assert result["sheet_names"] == ["Sales", "Analysis"]
+        assert result["sheet_names"] == ["Analysis", "Sales"]
         assert result["table_count"] == 4  # log + product + channel + month
         assert result["chart_count"] == 2
         assert result["formula_count"] > 40

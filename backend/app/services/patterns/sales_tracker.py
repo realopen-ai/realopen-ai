@@ -44,6 +44,7 @@ from app.services.patterns.utils import (
     QTY_FMT,
     _currency_fmt,
     _pick,
+    key_number,
     next_month,
     to_iso_date,
     to_number,
@@ -312,19 +313,8 @@ def build_sales_tracker_spec(params: dict) -> dict:
             )
 
     log_notes = (
-        "Revenue = Quantity x Unit Price. Profit = Revenue - Quantity x "
-        "Unit Cost and Margin = Profit / Revenue — both stay blank until a "
-        "Unit Cost is typed in column G, so sales without a cost never show "
-        "a fake profit (type one in and the row lights up). Rows with "
-        "negative profit are highlighted red. The Analysis sheet "
-        "recalculates every breakdown automatically as rows are edited or "
-        "added inside the logged range."
+        "Profit and margin appear once a unit cost is filled in. A loss is red."
     )
-    if template_mode:
-        log_notes = (
-            "Blank sales-log template — type sales into the empty rows and "
-            "Revenue / Profit / Margin compute themselves. " + log_notes
-        )
     if p["notes"]:
         log_notes = f"{p['notes']}\n{log_notes}"
 
@@ -337,12 +327,12 @@ def build_sales_tracker_spec(params: dict) -> dict:
             "B": 24,
             "C": 15,
             "D": 20,
-            "E": 10,
-            "F": 12,
-            "G": 12,
-            "H": 14,
+            "E": 13,
+            "F": 15,
+            "G": 15,
+            "H": 15,
             "I": 14,
-            "J": 10,
+            "J": 14,
         },
         "text_blocks": [
             {"cell": "A1", "text": title, "bold": True, "font_size": 14},
@@ -405,50 +395,32 @@ def build_sales_tracker_spec(params: dict) -> dict:
         "notes": log_notes,
     }
 
+    if not template_mode:
+        # Kept for later, but five empty columns say nothing.
+        folded = [
+            letter
+            for letter, field in (("C", "channel"), ("D", "customer"))
+            if not any(s[field] for s in sales)
+        ]
+        if not has_cost:
+            folded += ["G", "I", "J"]
+        if folded:
+            sales_sheet["folded_columns"] = folded
+            sales_sheet["notes"] += (
+                " Columns without data are folded: click + above the columns to open them."
+            )
+
     # ── Analysis sheet ─────────────────────────────────────────────────
     blocks: List[dict] = [
         {"cell": "A1", "text": "Sales Analysis", "bold": True, "font_size": 14},
-        {"cell": "A3", "text": "Sales Logged"},
-        {
-            "cell": "B3",
-            "text": f"=COUNTA(Sales!$B${first}:$B${last})",
-            "number_format": _INT_FMT,
-        },
-        {"cell": "A4", "text": "Units Sold"},
-        {
-            "cell": "B4",
-            "text": f"=SUM(Sales!$E${first}:$E${last})",
-            "number_format": QTY_FMT,
-        },
-        {"cell": "A5", "text": "Total Revenue"},
-        {
-            "cell": "B5",
-            "text": f"=SUM(Sales!$H${first}:$H${last})",
-            "number_format": money,
-            "bold": True,
-        },
+        *key_number("A3", "Sales Logged", f"=COUNTA(Sales!$B${first}:$B${last})", _INT_FMT),
+        *key_number("B3", "Units Sold", f"=SUM(Sales!$E${first}:$E${last})", QTY_FMT),
+        *key_number("C3", "Total Revenue", f"=SUM(Sales!$H${first}:$H${last})", money),
+        *key_number("D3", "Average Order Value", "=IF($A$4=0,0,$C$4/$A$4)", money),
     ]
-    row = 6
     if has_cost:
-        blocks += [
-            {"cell": "A6", "text": "Total Profit"},
-            {
-                "cell": "B6",
-                "text": f"=SUM(Sales!$I${first}:$I${last})",
-                "number_format": money,
-                "bold": True,
-            },
-        ]
-        row = 7
-    blocks += [
-        {"cell": f"A{row}", "text": "Average Order Value"},
-        {
-            "cell": f"B{row}",
-            "text": "=IF($B$3=0,0,$B$5/$B$3)",
-            "number_format": money,
-        },
-    ]
-    topline_end = row
+        blocks += key_number("E3", "Total Profit", f"=SUM(Sales!$I${first}:$I${last})", money)
+    topline_end = 4
 
     if template_mode:
         # ── Template-mode Analysis ──────────────────────────────────
@@ -480,7 +452,7 @@ def build_sales_tracker_spec(params: dict) -> dict:
         analysis_sheet: Dict[str, Any] = {
             "name": "Analysis",
             "tab_color": "1B3A5C",
-            "column_widths": {"A": 24, "B": 12, "C": 15, "D": 15, "E": 15},
+            "column_widths": {"A": 24, "B": 16, "C": 20, "D": 22, "E": 20},
             "text_blocks": blocks,
             "tables": [
                 {
@@ -507,14 +479,8 @@ def build_sales_tracker_spec(params: dict) -> dict:
                 }
             ],
             "notes": (
-                "Blank-template mode: the topline stats read 0 until sales "
-                "are logged on the Sales sheet. Type product names into the "
-                "blank rows of Revenue by Product and the live SUMIFs "
-                "aggregate every matching logged sale (units, revenue, "
-                "share). Log sales with a Unit Cost filled in and profit "
-                "columns appear on the Sales sheet; re-run with your sales "
-                "listed and the full channel / month breakdowns and charts "
-                "are generated."
+                "Write your product names in the table to see their sales. The "
+                "figures stay at 0 until sales are entered on the Sales sheet."
             ),
         }
         return {
@@ -589,14 +555,19 @@ def build_sales_tracker_spec(params: dict) -> dict:
     )
     tables.append(product_table)
 
-    chart_anchor_row = 3
+    # One narrow empty column between the tables and the charts, which are three wide.
+    chart_column = "G" if has_cost else "F"
+    chart_widths = {"E": 20, "F": 3, "G": 26.3, "H": 26.3, "I": 26.3}
+    if not has_cost:
+        chart_widths = {"E": 3, "F": 26.3, "G": 26.3, "H": 26.3}
+    chart_anchor_row = 6
     charts.append(
         {
             "type": "bar",
             "title": "Revenue by Product",
-            "anchor": f"G{chart_anchor_row}",
-            "width": 16,
-            "height": 9,
+            "anchor": f"{chart_column}{chart_anchor_row}",
+            "width": 15,
+            "height": 8,
             "categories_range": f"Analysis!$A${prod_first}:$A${prod_last}",
             "series": [
                 {
@@ -670,9 +641,10 @@ def build_sales_tracker_spec(params: dict) -> dict:
             {
                 "type": "bar",
                 "title": "Revenue by Month",
-                "anchor": "G22",
-                "width": 16,
-                "height": 9,
+                "anchor": f"{chart_column}22",
+                "below_previous": True,
+                "width": 15,
+                "height": 8,
                 "categories_range": f"Analysis!$A${first_r}:$A${last_r}",
                 "series": [
                     {
@@ -685,19 +657,13 @@ def build_sales_tracker_spec(params: dict) -> dict:
         )
 
     analysis_notes = (
-        "Every breakdown is a live SUMIF over the Sales sheet's exact "
-        "logged rows — edit, add or remove sales inside that range and "
-        "these tables and charts update. Share of Revenue is each row's "
-        "share of that table's total. Sales without a channel (or "
-        "without a date) are not counted in the channel (or month) "
-        "breakdown; their totals therefore cover only the categorized "
-        "sales."
+        "A sale without a channel or a date is not counted in the matching table."
     )
 
     analysis_sheet: Dict[str, Any] = {
         "name": "Analysis",
         "tab_color": "1B3A5C",
-        "column_widths": {"A": 24, "B": 12, "C": 15, "D": 15, "E": 15},
+        "column_widths": {"A": 24, "B": 16, "C": 20, "D": 22, **chart_widths},
         "text_blocks": blocks,
         "tables": tables,
         "notes": analysis_notes,
@@ -707,7 +673,8 @@ def build_sales_tracker_spec(params: dict) -> dict:
 
     return {
         "filename": "sales_tracker.xlsx",
-        "sheets": [sales_sheet, analysis_sheet],
+        # The figures first, the list behind them second.
+        "sheets": [analysis_sheet, sales_sheet],
     }
 
 

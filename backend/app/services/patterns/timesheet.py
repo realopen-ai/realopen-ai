@@ -323,8 +323,7 @@ def build_timesheet_spec(params: dict) -> dict:
         {
             "cell": "A2",
             "text": (
-                "Enter hours per day — Total Hours, day totals and pay "
-                "compute automatically. Days you didn't work stay blank."
+                "Enter the hours for each day. Leave days off empty."
             ),
             "italic": True,
             "font_color": MUTED,
@@ -336,7 +335,7 @@ def build_timesheet_spec(params: dict) -> dict:
             [
                 {
                     "cell": "A4",
-                    "text": "ASSUMPTIONS",
+                    "text": "Assumptions",
                     "bold": True,
                     "font_size": 12,
                     "font_color": GOLD,
@@ -411,7 +410,7 @@ def build_timesheet_spec(params: dict) -> dict:
             [
                 {
                     "cell": "A{r}".format(r=pay_top),
-                    "text": "PAY SUMMARY",
+                    "text": "Pay Summary",
                     "bold": True,
                     "font_size": 12,
                     "font_color": GOLD,
@@ -525,18 +524,7 @@ def build_timesheet_spec(params: dict) -> dict:
         "protect": {"unlocked_ranges": ["A{r0}:H{rN}".format(r0=first, rN=last)]},
         "notes": notes
         or (
-            "Type the hours you worked per day (blank = day not worked) — "
-            "blank rows are ready for more projects; row totals stay "
-            "blank until a row has hours. Row totals, the day totals in "
-            "the Total row, the grand total and the chart all update. "
-            "With an hourly rate, the ASSUMPTIONS cells are editable: "
-            "change the rate, the overtime threshold (default 40 "
-            "hours/week) or the multiplier (default 1.5 = "
-            "time-and-a-half) and the PAY SUMMARY recomputes — Regular "
-            "Hours = MIN(total, threshold), Overtime Hours = MAX(0, "
-            "total − regular), Overtime Pay = rate × multiplier × "
-            "overtime hours. Days over 8 hours highlight amber, over 12 "
-            "red."
+            "Days over 8 hours are amber, over 12 red."
         ),
     }
 

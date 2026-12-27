@@ -361,9 +361,8 @@ def build_leave_tracker_spec(params: dict) -> dict:
             {
                 "cell": "A2",
                 "text": (
-                    "Edit Entitlement and Carried Over, and log bookings on "
-                    "the Leave Log tab — Booked, Taken, Planned, Remaining "
-                    "and Utilization update automatically."
+                    "Enter the entitlement and the days carried over. The rest is "
+                    "calculated."
                 ),
                 "italic": True,
                 "font_color": MUTED,
@@ -466,18 +465,8 @@ def build_leave_tracker_spec(params: dict) -> dict:
         "protect": {"unlocked_ranges": ["A{r0}:D{rN}".format(r0=bal_r0, rN=bal_rN)]},
         "notes": notes
         or (
-            "Type people into the Employee column (blank rows are ready) "
-            "— their formulas fill in as you type. Entitlement and Carried "
-            "Over are the editable inputs (leave a blank Entitlement "
-            "until you know it — it counts as 0). Booked sums every "
-            "Leave Log row for the employee; Taken and Planned split it "
-            "by status; Remaining = Entitlement + Carried − Booked; "
-            "Utilization = Booked ÷ (Entitlement + Carried), guarded "
-            "against a zero denominator. Add bookings on the Leave Log "
-            "tab — pick the employee, type and status from the dropdowns; "
-            "Duration = End − Start + 1 (inclusive) and fills itself in. "
-            "Remaining turns red when someone is over-allocated and "
-            "amber when five days or fewer are left."
+            "Add the leave on the Leave Log sheet. The remaining days turn amber at "
+            "five or fewer and red below zero."
         ),
     }
 
@@ -517,9 +506,7 @@ def build_leave_tracker_spec(params: dict) -> dict:
             {
                 "cell": "A2",
                 "text": (
-                    "One row per booking — Duration and the Balances tab "
-                    "fill themselves in. Status: Taken (already happened), "
-                    "Planned or Cancelled (uses no days)."
+                    "One row per leave. A cancelled leave uses no days."
                 ),
                 "italic": True,
                 "font_color": MUTED,
@@ -568,8 +555,7 @@ def build_leave_tracker_spec(params: dict) -> dict:
                 "prompt": "Pick the person taking the leave.",
                 "error_title": "Not on the Balances tab",
                 "error": (
-                    "Add the employee on the Balances tab first — the "
-                    "dropdown picks them up automatically."
+                    "Add the employee on the Balances sheet first."
                 ),
                 "error_style": "warning",
             },
@@ -578,7 +564,7 @@ def build_leave_tracker_spec(params: dict) -> dict:
                 "values": types,
                 "allow_blank": True,
                 "prompt_title": "Leave type",
-                "prompt": "Vacation, Sick, Unpaid — or the request's own words.",
+                "prompt": "Vacation, Sick, Unpaid or your own words.",
                 "error_style": "warning",
             },
             {
@@ -633,12 +619,7 @@ def build_leave_tracker_spec(params: dict) -> dict:
             ]
         },
         "notes": (
-            "Duration = End − Start + 1 (inclusive calendar days) and "
-            "stays blank while Start or End is missing, so empty rows "
-            "never inflate the totals. A cancelled booking counts 0 days. Employee names come live from the "
-            "Balances tab; Type and Status are dropdowns. The total row "
-            "sums all booked days; the Balances tab splits them into "
-            "Taken vs Planned per employee."
+            "The duration counts calendar days, first and last day included."
         ),
     }
 

@@ -551,8 +551,8 @@ class TestPortfolioBuilder:
         assert chart["series"][0]["values_range"] == "Holdings!H4:H6"
 
     def test_notes_default(self):
-        assert "Invested = Quantity" in self.sheets["Holdings"]["notes"]
-        assert "this overview updates" in self.sheets["Overview"]["notes"]
+        assert "the rest follows" in self.sheets["Holdings"]["notes"]
+        assert "come from the Holdings sheet" in self.sheets["Overview"]["notes"]
         # no transaction history → the "computed from transactions" note
         # must NOT appear
         assert "transaction" not in self.sheets["Holdings"]["notes"]
@@ -672,8 +672,8 @@ class TestPortfolioBuilderTransactions:
 
     def test_holdings_note_mentions_computed_positions(self):
         notes = self.sheets["Holdings"]["notes"]
-        assert "average-cost method" in notes
-        assert "most recent trade price" in notes
+        assert "average cost comes from your transactions" in notes
+        assert "the last one you traded at" in notes
 
     def test_transactions_sheet_layout(self):
         assert "Transactions" in self.sheets
@@ -720,7 +720,7 @@ class TestPortfolioBuilderTransactions:
         assert "Transactions" in sheets
         assert len(sheets["Transactions"]["tables"][0]["rows"]) == 4
         # no "computed from transactions" note (holdings were explicit)
-        assert "average-cost method" not in sheets["Holdings"]["notes"]
+        assert "average cost" not in sheets["Holdings"]["notes"]
 
     def test_built_workbook_transactions(self, tmp_path):
         out = tmp_path / "portfolio_txn.xlsx"

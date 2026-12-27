@@ -328,6 +328,19 @@ def fmt_num(x: float) -> str:
 _fmt_num = fmt_num
 
 
+def key_number(
+    cell: str, label: str, value: Any, number_format: Optional[str] = None, span: int = 1
+) -> list:
+    """The text blocks of a large figure with its label above it, two rows high."""
+    column, row = re.fullmatch(r"([A-Z]+)(\d+)", cell).groups()
+    box = {"fill": "F3F6FA", "span": span, "align": "left"}
+    figure = {"cell": f"{column}{int(row) + 1}", "text": value, "bold": True, "font_size": 16}
+    return [
+        {"cell": cell, "text": label, "font_size": 9, "font_color": "6B7280", "edge": "C9A227", **box},
+        {**figure, "font_color": "16304F", "number_format": number_format, **box},
+    ]
+
+
 def next_month(year: int, month: int) -> Tuple[int, int]:
     return (year + 1, 1) if month == 12 else (year, month + 1)
 

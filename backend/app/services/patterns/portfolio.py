@@ -384,16 +384,12 @@ def build_portfolio_spec(params: dict) -> dict:
         )
 
     holdings_notes = (
-        "Invested = Quantity x Avg. Cost, Current Value = Quantity x Current "
-        "Price, Gain/Loss = Current Value - Invested, Return = Gain/Loss / "
-        "Invested, Allocation = holding's share of the total current value. "
-        "Edit any quantity, cost or price and every column recalculates."
+        "Change a quantity, a cost or a price and the rest follows."
     )
     if computed_from_transactions:
         holdings_notes += (
-            " Positions and average cost were computed from the transaction "
-            "history using the average-cost method; the current price "
-            "defaults to each symbol's most recent trade price."
+            " The average cost comes from your transactions; the current price is the"
+            " last one you traded at."
         )
 
     holdings_sheet: Dict[str, Any] = {
@@ -534,8 +530,7 @@ def build_portfolio_spec(params: dict) -> dict:
     ]
 
     overview_notes = p["notes"] or (
-        "All metrics reference the Holdings sheet — change a quantity, cost "
-        "or price there and this overview updates."
+        "The figures come from the Holdings sheet."
     )
 
     overview_sheet: Dict[str, Any] = {
@@ -628,9 +623,7 @@ def build_portfolio_spec(params: dict) -> dict:
             }
         ],
         "notes": (
-            "Counts and returns are live formulas over the Holdings sheet's "
-            "Return % column; the bar chart shows each holding's absolute "
-            "gain/loss."
+            "The figures come from the Holdings sheet."
         ),
     }
 
@@ -710,9 +703,7 @@ def build_portfolio_spec(params: dict) -> dict:
                 }
             ],
             "notes": (
-                "Cash Flow is signed from the investor's wallet: buys are "
-                "cash out (negative), sells are cash in (positive). Net Cash "
-                "Flow = sells - buys."
+                "Buying takes money out, selling brings it in."
             ),
         }
         sheets.append(transactions_sheet)

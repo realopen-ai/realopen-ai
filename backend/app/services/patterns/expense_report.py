@@ -410,13 +410,8 @@ def build_expense_report_spec(params: dict) -> dict:
     }
 
     notes = p["notes"] or (
-        "Template-built expense report — everything is live. Fill the "
-        "log rows (date, category, description, amount) and toggle Paid "
-        "By / Billable / Receipt with the dropdowns: the category totals "
-        "+ reimbursement summary recompute — reimbursable = paid "
-        "personally AND billable; the company claws back non-billable "
-        "company-paid rows; the Net Due cell turns green when the "
-        "company owes you and red when you owe it."
+        "An expense is paid back when you paid it yourself and it is billable. Net "
+        "due is green when the company owes you and red when you owe it."
     )
 
     charts: List[dict] = []
@@ -461,7 +456,7 @@ def build_expense_report_spec(params: dict) -> dict:
                 "prompt_title": "Paid by",
                 "prompt": "Personal = you paid, Company = paid directly.",
                 "error_title": "Invalid payer",
-                "error": "Pick Personal or Company (the totals key on it).",
+                "error": "Choose Personal or Company.",
                 "error_style": "stop",
             },
             {
@@ -471,7 +466,7 @@ def build_expense_report_spec(params: dict) -> dict:
                 "prompt_title": "Billable",
                 "prompt": "Yes = reimbursable / client-billable expense.",
                 "error_title": "Invalid value",
-                "error": "Pick Yes or No (the reimbursement math keys on it).",
+                "error": "Choose Yes or No.",
                 "error_style": "stop",
             },
             {

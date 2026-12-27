@@ -422,10 +422,7 @@ def build_gradebook_spec(params: dict) -> dict:
             {
                 "cell": "A2",
                 "text": (
-                    "Enter scores per assessment (blank = not yet graded). "
-                    "Total Points, the weighted Overall % and letter grades "
-                    "update automatically; category weights live on the "
-                    "Assessments sheet."
+                    "Enter the scores. Leave a cell empty when it is not graded yet."
                 ),
                 "italic": True,
                 "font_color": MUTED,
@@ -522,12 +519,8 @@ def build_gradebook_spec(params: dict) -> dict:
         ],
         "notes": notes
         or (
-            "Scores: one column per assessment, blank cell = not yet graded "
-            "(category averages skip blanks). Total Points sums the row's "
-            f"scores; Overall % weights each category average by its weight "
-            f"({weight_note} — see the Assessments sheet). Grades: A >= 90%, "
-            "B >= 80%, C >= 70%, D >= 60%, else F. The class average row "
-            "uses guarded AVERAGEs."
+            "The overall grade uses the weights on the Assessments sheet. A from 90%,"
+            " B from 80%, C from 70%, D from 60%, otherwise F."
         ),
     }
 
@@ -595,11 +588,7 @@ def build_gradebook_spec(params: dict) -> dict:
             }
         ],
         "notes": (
-            "Reference sheet: one row per assessment (max score defaults to "
-            "100 when the request stated none). The Category Weights table "
-            f"holds the per-category weight ({weight_note}); the Total row "
-            "proves they sum to 100%. The Assessments count column is a "
-            "live COUNTIF. Weight changes flow into every Overall %."
+            "Change a weight and every grade follows. The weights must add up to 100%."
         ),
     }
 
@@ -656,20 +645,7 @@ def build_gradebook_spec(params: dict) -> dict:
         "text_blocks": [
             {
                 "cell": "A1",
-                "text": ("Hidden helpers — rows run 1:1 with the Gradebook sheet."),
-                "italic": True,
-                "font_color": MUTED,
-            },
-            {
-                "cell": "A2",
-                "text": (
-                    f"Row 2 ({calc_k0}2:{calc_k1}2) mirrors the category "
-                    "weights from the Assessments sheet; columns "
-                    f"{helper_cols[0]}..{helper_cols[-1]} hold each "
-                    "assessment's score/max (blank when unscored); columns "
-                    f"{calc_k0}..{calc_k1} the per-category averages "
-                    "(AVERAGE skips blanks)."
-                ),
+                "text": ("Supporting calculations for the other sheets."),
                 "italic": True,
                 "font_color": MUTED,
             },
@@ -691,17 +667,6 @@ def build_gradebook_spec(params: dict) -> dict:
                 "number_formats": {c: PCT_FMT for c in cat_cols},
             },
         ],
-        "notes": (
-            "Hidden calculation sheet. Per-assessment normalized scores "
-            "(score / max, blank when unscored) are grouped by category so "
-            "each category's columns are contiguous; the category columns "
-            "average them (AVERAGE over a range skips blanks). Row 2 "
-            "mirrors the weights live. The Gradebook's Overall % is a "
-            "SUMPRODUCT of the category averages and the mirrored weights, "
-            "renormalized over the categories that have scores. Extend by "
-            "dragging the helper columns down together with the students. "
-            "Right-click a tab → Unhide to inspect."
-        ),
     }
 
     return {
