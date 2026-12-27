@@ -21,6 +21,7 @@ import httpx
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.agent.announced_steps import ends_with_a_step
 from app.agent.claimed_files import claimed_file_tool, not_made_notice
 from app.agent.base import ToolCall, ToolType, get_tool_registry
 from app.agent.protocol import (
@@ -1646,6 +1647,7 @@ async def run_agent_stream(
     pending_tool = None
     pending_tool_retried = False
     file_claim_checked = False
+    step_checked = False
     turn_start = len(messages)
     execution_state = ExecutionState()
     repair_plans = {}
@@ -2341,6 +2343,27 @@ async def run_agent_stream(
                 )
                 yield _sse_event("message", {"message": {"role": "assistant", "content": "\n\n"}})
                 continue
+
+        if (
+            not tool_calls
+            and not step_checked
+            and selected_tools
+            and exhausted_tool is None
+            and ends_with_a_step(full_response)
+        ):
+            step_checked = True
+            messages.extend(
+                [
+                    {"role": "assistant", "content": full_response},
+                    {
+                        "role": "user",
+                        "content": format_prompt("agent_step_not_done"),
+                        "metadata": {"agent_context": True, "trusted": True},
+                    },
+                ]
+            )
+            yield _sse_event("message", {"message": {"role": "assistant", "content": "\n\n"}})
+            continue
 
         if not tool_calls:
             observe("finish", "completed", "model returned no executable tool calls")
