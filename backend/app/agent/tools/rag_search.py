@@ -236,7 +236,11 @@ class RagSearchTool(BaseTool):
         if attachment_ids == []:
             formatted = "No uploaded documents were available to search for this turn."
         elif exact_text and not sources:
-            formatted = "No exact match found in the extracted text of the selected attachments."
+            formatted = (
+                "No exact match found in the extracted text of the selected attachments. The "
+                "document can say it in other words: unless the user asked for exactly this "
+                "text, call rag_search again with query alone before answering."
+            )
         if attachment_ids != [] and (tables := _files_with_rows(sources)):
             formatted += (
                 f"\nNOTE: only some rows of {', '.join(tables)} are shown here. For a list, count, "

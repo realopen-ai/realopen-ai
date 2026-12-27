@@ -242,6 +242,7 @@ async def test_temporary_exact_search_stays_with_selected_attachment(monkeypatch
     )
     assert missing.success
     assert "No exact match" in missing.output
+    assert "query alone" in missing.output
     assert missing.tool_call.rag_sources == []
 
     found = await tool.execute(
