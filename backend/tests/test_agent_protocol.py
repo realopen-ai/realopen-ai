@@ -2180,3 +2180,18 @@ async def test_no_second_set_is_saved_for_missing_items(agent, monkeypatch, requ
     await run([{"role": "user", "content": request_text}])
     assert len(agent.executed) == saves
     assert ("already saved, with fewer" in str(captured[-1]["messages"])) is (saves == 1)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("follows", [True, False])
+async def test_an_announced_step_is_asked_for_once(agent, monkeypatch, follows):
+    step = [{"content": "I'll search for the due date in the documents.", "done": True}]
+    replies = [step, [{"tool_calls": [call({"input": "x"})], "done": True}]]
+    replies.append([{"content": "It is 3 April.", "done": True}])
+    captured = script(monkeypatch, replies if follows else [step, step])
+    events = await run()
+    assert len(captured) == (3 if follows else 2)
+    assert "nothing was done" in str(captured[1]["messages"])
+    assert ("It is 3 April." in str(events)) is follows
+    assert bool(agent.executed) is follows
+    assert not any(event["event"] == "error" for event in events)
