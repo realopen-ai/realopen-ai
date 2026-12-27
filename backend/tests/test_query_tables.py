@@ -146,3 +146,26 @@ async def test_the_tables_of_a_scan_in_a_temporary_chat_can_be_asked(monkeypatch
     assert await document_tables.pages_of(source) == [(2, chat.attachments[0].page_texts[0][1])]
     (table,) = await document_tables.tables_of(source)
     assert (table.pages, table.rows) == ((2, 2), [["Lamp", 40.0], ["Chair", 85.0]])
+
+
+@pytest.mark.asyncio
+async def test_a_query_that_finds_nothing_shows_the_values(ask):
+    sheet = _source("masarif.csv", "النوع,المبلغ\nنقل,10\nإيجار,500\nنقل,30")
+    for what in ("sum(المبلغ)", "count(*)", "المبلغ"):
+        result = await ask([sheet], sql=f"select {what} from masarif where النوع = 'النقل'")
+        assert "Values of النوع in t1: نقل, إيجار" in result.output
+    found = await ask([sheet], sql="select sum(المبلغ) from masarif where النوع = 'نقل'")
+    assert "| 40 |" in found.output and "Values of" not in found.output
+
+
+@pytest.mark.asyncio
+async def test_long_lists_of_values_are_not_shown(ask):
+    result = await ask([_source()], sql="select price from t1 where product = 'x' and kind = 'y'")
+    assert "Values of kind in t1: big, small" in result.output
+    assert "Values of product" not in result.output
+
+
+@pytest.mark.asyncio
+async def test_a_table_without_the_answer_points_to_the_text(ask):
+    assert "rag_search" in (await ask([_source()])).output
+    assert "rag_search" in (await ask([_source()], sql="select office from t1")).output

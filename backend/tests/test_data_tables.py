@@ -238,3 +238,16 @@ def test_a_title_that_two_tables_share_stands_for_none():
 def test_arabic_names_work_with_and_without_their_article(sql):
     text = "النوع,المبلغ\nنقل,10\nإيجار,500\nنقل,30"
     assert _ask(text, sql, "a.csv") == [(40,)]
+
+
+@pytest.mark.parametrize("name", ["masarif", "Masarif", '"masarif.md"', "expenses"])
+def test_the_file_name_stands_for_its_only_table(name):
+    text = "## Expenses\n\n| Kind | Cost |\n| --- | --- |\n| Bus | 10 |\n| Food | 5 |"
+    assert _ask(text, f"select sum(cost) from {name}", "masarif.md") == [(15,)]
+
+
+def test_the_file_name_stands_for_none_of_two_tables():
+    text = "| A | B |\n| --- | --- |\n| x | 1 |\n\ntext\n\n| C | D |\n| --- | --- |\n| y | 2 |"
+    assert len(tables_in([(1, text)], "two.md")) == 2
+    with pytest.raises(ValueError, match="no such table"):
+        _ask(text, "select * from two", "two.md")

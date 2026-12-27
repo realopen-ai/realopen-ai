@@ -11,7 +11,7 @@ import uuid
 from typing import List, Optional
 
 from app.agent.base import BaseTool, ToolCall, ToolResult, ToolType
-from app.services.documents.data_tables import Answer, DataTable, fold, query
+from app.services.documents.data_tables import Answer, DataTable, bare, fold, query
 from app.services.documents.document_tables import (
     Source,
     readable_sources,
@@ -22,6 +22,7 @@ _MAX_TABLES = 12
 _MAX_COLUMNS = 30
 _MAX_DOCUMENTS = 30
 _MAX_CELL = 80
+_MAX_KNOWN_VALUES = 20
 
 
 def _cell(value) -> str:
@@ -65,18 +66,43 @@ def describe(source: Source, tables: List[DataTable]) -> str:
         parts += [f"Note: {note}" for note in table.notes[:5]]
     if len(tables) > _MAX_TABLES:
         parts.append(f"\n{len(tables) - _MAX_TABLES} more tables are not shown.")
+    parts.append(
+        "\nIf these columns do not answer the question, search the text of all documents "
+        "with rag_search."
+    )
     return "\n".join(parts)
 
 
-def _result(source: Source, tables: List[DataTable], answer: Answer) -> str:
+def _known_values(tables: List[DataTable], sql: str) -> List[str]:
+    """What the text columns of a query hold, for a query that found nothing."""
+    asked = bare(sql)
+    lines = []
+    for table in tables:
+        for index, column in enumerate(table.columns):
+            if column.kind != "text" or bare(column.name) not in asked:
+                continue
+            values = list(dict.fromkeys(_cell(row[index]) for row in table.rows if row[index]))
+            if values and len(values) <= _MAX_KNOWN_VALUES:
+                lines.append(f"Values of {column.name} in {table.name}: {', '.join(values)}")
+    if lines:
+        lines.append("If the query spelled a value in another way, ask again with these words.")
+    return lines
+
+
+def _result(source: Source, tables: List[DataTable], answer: Answer, sql: str) -> str:
     used = [table for table in tables if table.name in answer.tables]
     where = ", ".join(f"{table.name} ({_place(table)})" for table in used)
     parts = [
         f"Result from {source.filename}, {where or 'no table'}:",
         _markdown(answer.columns, answer.rows) if answer.rows else "No rows match.",
     ]
+    # A sum of no rows is empty, a count of them 0.
+    if not any(value for row in answer.rows for value in row):
+        parts += _known_values(used, sql)
     if len(answer.rows) > 1 and not answer.more:
-        parts.append("Do not add up these rows yourself: a further total needs its own query.")
+        parts.append(
+            "Do not add up, count or average these rows yourself: that needs its own query."
+        )
     if answer.more:
         parts.append(
             f"Only the first {len(answer.rows)} rows are shown. "
@@ -178,7 +204,7 @@ class QueryTablesTool(BaseTool):
             answer = await asyncio.to_thread(query, tables, sql)
         except ValueError as error:
             return done(f"The query failed: {error}\n\n{describe(source, tables)}", False)
-        return done(_result(source, tables, answer))
+        return done(_result(source, tables, answer, sql))
 
     @staticmethod
     def _choose(sources: List[Source], wanted: Optional[str]) -> Optional[Source]:

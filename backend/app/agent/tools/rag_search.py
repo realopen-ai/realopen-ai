@@ -36,6 +36,7 @@ from app.agent.tools.config_base import (
     ToolConfigDefinition,
 )
 from app.db.session import async_session_factory
+from app.services.documents.document_tables import SHEETS
 from app.services.retrieval import rag as rag_service
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,21 @@ def _log(msg: str, *args) -> None:
     except (TypeError, ValueError):
         formatted = f"{msg} {args}"
     print(f"[rag_tool] {formatted}", flush=True)
+
+
+def _files_with_rows(sources) -> List[str]:
+    """The files whose rows are among the excerpts, when the table tool can read them all."""
+    from app.agent.tools import config_store
+
+    if (config_store.get_tool_config("query_tables") or {}).get("enabled") is False:
+        return []
+    return list(
+        dict.fromkeys(
+            source.document_filename
+            for source in sources
+            if source.document_filename.lower().rsplit(".", 1)[-1] in SHEETS
+        )
+    )
 
 
 class RagSearchTool(BaseTool):
@@ -221,6 +237,11 @@ class RagSearchTool(BaseTool):
             formatted = "No uploaded documents were available to search for this turn."
         elif exact_text and not sources:
             formatted = "No exact match found in the extracted text of the selected attachments."
+        if attachment_ids != [] and (tables := _files_with_rows(sources)):
+            formatted += (
+                f"\nNOTE: only some rows of {', '.join(tables)} are shown here. For a list, count, "
+                "total or average of its rows, call query_tables: it reads every row."
+            )
         source_dicts = [rag_service.retrieved_source_to_dict(s) for s in sources]
 
         tool_call.status = "completed"

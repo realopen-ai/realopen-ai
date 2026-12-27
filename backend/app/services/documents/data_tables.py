@@ -61,6 +61,7 @@ class DataTable:
     columns: List[Column]
     rows: List[list]
     notes: List[str] = field(default_factory=list)
+    file: str = ""
 
 
 @dataclass
@@ -370,6 +371,7 @@ def tables_in(pages: Iterable[Tuple[int, str]], filename: str) -> List[DataTable
         table = _table(raw, f"t{len(tables) + 1}")
         if table is None:
             continue
+        table.file = filename
         count += len(table.rows)
         if count > MAX_ROWS:
             raise ValueError(f"The tables hold more than {MAX_ROWS:,} rows.")
@@ -430,16 +432,19 @@ def _open(tables: List[DataTable]) -> sqlite3.Connection:
 
 
 def _other_names(tables: List[DataTable]) -> Dict[str, DataTable]:
-    """The titles of the tables, which a query often uses instead of "t1"."""
+    """The titles of the tables and the file name, which a query often uses instead of "t1"."""
     found: Dict[str, List[DataTable]] = {}
     for table in tables:
-        for name in {table.title.replace('"', ""), _identifier(table.title, "table", set())}:
+        stem = table.file.rsplit(".", 1)[0]
+        labels = [label for label in (table.title, stem, table.file) if label]
+        names = {label.replace('"', "") for label in labels}
+        for name in names | {_identifier(label, "table", set()) for label in labels}:
             if name and len(name) <= 60 and not name.casefold().startswith("sqlite_"):
                 found.setdefault(name, []).append(table)
     return {name: same[0] for name, same in found.items() if len(same) == 1}
 
 
-def _bare(name: str) -> str:
+def bare(name: str) -> str:
     """A column name without what a query often changes: spaces, marks and the Arabic article."""
     return re.sub(r"^ال(?=\w{2})", "", re.sub(r"[\W_]+", " ", fold(name)).strip())
 
@@ -453,12 +458,12 @@ def _with_known_names(sql: str, tables: List[DataTable]) -> str:
     for table in tables:
         for column in table.columns:
             for name in (column.label, column.name):
-                known.setdefault(_bare(name), set()).add(column.name)
+                known.setdefault(bare(name), set()).add(column.name)
 
     def replace(match: re.Match) -> str:
         if match[0].startswith("'"):
             return match[0]  # a text, not a name
-        names = known.get(_bare(match[0]), set())
+        names = known.get(bare(match[0]), set())
         return f'"{next(iter(names))}"' if len(names) == 1 else match[0]
 
     return re.sub(
