@@ -209,3 +209,18 @@ def test_the_date_of_the_document_is_kept_apart_from_others(names, added):
     found, questions = _read(INVOICE, names, answer)
     assert ("Date of the document" in questions[0]) is added
     assert list(found.values) == names and found.notes == []
+
+
+@pytest.mark.parametrize("name", ["Due date", "due_date", "Date d'échéance", "تاريخ الاستحقاق"])
+@pytest.mark.parametrize("given", ["432,00 DH", "432,00"])
+def test_an_amount_is_not_a_date(name, given):
+    page = "Facture 2025-118 du 6 mai 2025\nNet à payer 432,00 DH"
+    found, _ = _read([(1, page)], [name], {name: [given]})
+    assert found.values[name] == []
+    assert "not a date" in " ".join(found.notes)
+
+
+@pytest.mark.parametrize("given", ["6 mai 2025", "06/05/2025", "2025", "30 jours"])
+def test_dates_and_delays_stay(given):
+    found, _ = _read([(1, f"Échéance : {given}")], ["Due date"], {"Due date": [given]})
+    assert [value.text for value in found.values["Due date"]] == [given]

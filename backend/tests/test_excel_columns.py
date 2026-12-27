@@ -226,3 +226,43 @@ def test_a_currency_column_decides_whether_amounts_add_up(tmp_path, currencies, 
     headers = ["Invoice", "Total", "Currency", "Lamps"]
     sheet = _workbook_with(headers, rows, True, tmp_path)
     assert sheet["B4"].value == money and sheet["D4"].value == "=SUM(D2:D3)"
+
+
+def _normalized(headers, rows, formats, **sheet):
+    table = {"start_cell": "A1", "headers": headers, "rows": rows, "number_formats": formats}
+    spec = {"sheets": [{"name": "S", "tables": [table], **sheet}]}
+    return excel_gen._normalize_spec(spec)["sheets"][0]
+
+
+def test_dates_are_not_shown_as_numbers():
+    rows = [["2025-03-04", 5], ["2025-02-12", 6]]
+    table = _normalized(["Date", "Total"], rows, {"A": "#,##0.00", "B": "0.00"})["tables"][0]
+    assert table["cell_number_formats"] == {"0:0": "yyyy-mm-dd", "1:0": "yyyy-mm-dd"}
+    assert table["number_formats"]["B"] == "0.00"
+    kept = _normalized(["Month", "Total"], rows, {"A": "mmm yyyy"})["tables"][0]
+    assert kept["cell_number_formats"] == {}
+
+
+@pytest.mark.parametrize("number_format", ["#,##0", "#,"])
+def test_invoice_numbers_have_no_thousands_separator(number_format):
+    for header, rows in (("Invoice Number", [[5512], [5513]]), ("Doc", [["F-0098"], [5512]])):
+        assert _normalized([header], rows, {"A": number_format})["tables"][0]["number_formats"] == {}
+    kept = _normalized(["Number of units"], [[5512]], {"A": number_format})["tables"][0]
+    assert kept["number_formats"] == {"A": number_format}
+
+
+def test_a_dropdown_with_the_values_of_another_column_is_left_out():
+    rows = [["a.txt", "Paid"], ["b.txt", "Open"]]
+    lists = [
+        {"range": "A2:A3", "values": ["Paid", "Open"]},
+        {"range": "B2:B3", "values": ["paid", "Open", "Late"]},
+        {"range": "C2:C3", "values": ["x"]},
+    ]
+    sheet = _normalized(["File", "State"], rows, {}, data_validation=lists)
+    assert [entry["range"] for entry in sheet["data_validation"]] == ["B2:B3", "C2:C3"]
+
+
+@pytest.mark.parametrize("header", ["Due date", "Date", "تاريخ", "Échéance"])
+def test_dates_have_no_total(header):
+    assert not can_be_summed(header, [432.0])
+    assert can_be_summed("Paid to date", [432.0])

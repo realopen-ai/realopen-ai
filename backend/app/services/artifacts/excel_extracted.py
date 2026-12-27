@@ -9,9 +9,15 @@ import re
 from collections import Counter
 from typing import Any, List, NamedTuple, Optional
 
+from openpyxl.utils.cell import coordinate_to_tuple
+
 from app.services.artifacts.excel_columns import CURRENCY_RE, amount_value
+from app.services.artifacts.excel_dates import readings, stated_days
 from app.services.documents.data_tables import fold
 from app.services.documents.fields import EMPTY_CELLS
+
+
+_RATE_RE = re.compile(r"exchange rate|conversion rate|taux de (?:change|conversion)|سعر الصرف")
 
 
 class _Table(NamedTuple):
@@ -111,6 +117,9 @@ def _number(cell: Any) -> Optional[float]:
 def _same(cell: Any, value: str) -> bool:
     if cell in (None, "") or not value:
         return False
+    # "6 May 2025" is "6 mai 2025".
+    if readings(cell) & readings(value):
+        return True
     number = _number(value)
     return _key(cell) == _key(value) or (number is not None and _number(cell) == number)
 
@@ -119,6 +128,7 @@ def keep_extracted(spec: dict, sources: str) -> List[str]:
     """Correct the rows of a workbook in place → the values that were taken out."""
     tables = _tables(sources)
     stated = _key(sources) if tables else ""
+    days = stated_days(sources) if tables else set()
     removed: List[str] = []
     for sheet in (spec.get("sheets") or []) if tables else []:
         for made in sheet.get("tables") or []:
@@ -137,7 +147,9 @@ def keep_extracted(spec: dict, sources: str) -> List[str]:
                         value, cell = source[field], row[at] if at < len(row) else None
                         if not value:
                             # A date that the model works out itself stands nowhere.
-                            if re.search(r"\d", str(cell or "")) and _key(cell) in stated:
+                            if re.search(r"\d", str(cell or "")) and (
+                                _key(cell) in stated or readings(cell) & days
+                            ):
                                 removed.append(f"{headers[at]} of {source[0]}")
                                 row[at] = None
                         elif cell in (None, ""):
@@ -155,6 +167,66 @@ def keep_extracted(spec: dict, sources: str) -> List[str]:
                     sheet.pop("notes", None)
                 break
     return removed
+
+
+def drop_invented_rates(spec: dict, sources: str) -> bool:
+    """Take out the tables of exchange rates that a model adds to the extracted values.
+
+    *sources* holds the request too, which can give a rate.
+    """
+    if not _tables(sources):
+        return False
+    stated = {float(number.replace(",", ".")) for number in re.findall(r"\d+(?:[.,]\d+)?", sources)}
+    dropped = False
+    for sheet in spec.get("sheets") or []:
+        made = sheet.get("tables") or []
+        kept = [table for table in made if not _has_other_rate(table, stated)]
+        if kept and len(kept) < len(made):
+            sheet["tables"] = kept
+            dropped = True
+            gone = [table for table in made if table not in kept]
+            formulas = sheet.get("formulas")
+            if isinstance(formulas, dict):
+                sheet["formulas"] = {
+                    cell: formula
+                    for cell, formula in formulas.items()
+                    if not any(_is_under(cell, table) for table in gone)
+                }
+            elif isinstance(formulas, list):
+                sheet["formulas"] = [
+                    entry
+                    for entry in formulas
+                    if not any(_is_under(_cell(entry), table) for table in gone)
+                ]
+    return dropped
+
+
+def _cell(entry: Any) -> Any:
+    if isinstance(entry, dict):
+        return entry.get("cell")
+    return entry[0] if isinstance(entry, list) and entry else None
+
+
+def _is_under(cell: Any, table: dict) -> bool:
+    """Whether a cell is in or below a table."""
+    try:
+        first, column = coordinate_to_tuple(str(table.get("start_cell") or "A1"))
+        row, at = coordinate_to_tuple(str(cell))
+    except ValueError:
+        return False
+    return row >= first and column <= at < column + len(table.get("headers") or [])
+
+
+def _has_other_rate(table: dict, stated: set) -> bool:
+    for at, header in enumerate(table.get("headers") or []):
+        if not _RATE_RE.search(fold(str(header))):
+            continue
+        for row in table.get("rows") or []:
+            cell = row[at] if isinstance(row, list) and at < len(row) else None
+            number = _number(cell)
+            if number is not None and number not in stated | {1.0}:
+                return True
+    return False
 
 
 def read_together(evidence: Any) -> bool:
