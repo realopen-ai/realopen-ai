@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   highlightCode,
+  highlightCacheSize,
+  MAX_CACHED_CHARACTERS,
   MAX_HIGHLIGHT_BYTES,
   type HighlightNode,
 } from "../src/lib/syntaxHighlighter.ts";
@@ -222,4 +224,15 @@ test("wide tables scroll inside every rendered Markdown text", () => {
   );
   assert.match(markdown, /table: MarkdownTable/);
   assert.match(css, /\.prose \.markdown-table \{[^}]*overflow-x: auto/);
+});
+
+test("the cache of highlighted code stays within its size", async () => {
+  for (let i = 0; i < 12; i++)
+    await highlightCode({
+      code: `# ${i}\n${"x".repeat(80_000)}`,
+      language: "python",
+    });
+  const { entries, characters } = highlightCacheSize();
+  assert.ok(characters <= MAX_CACHED_CHARACTERS, String(characters));
+  assert.ok(entries >= 5);
 });
