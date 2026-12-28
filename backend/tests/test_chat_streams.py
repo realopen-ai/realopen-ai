@@ -174,3 +174,42 @@ async def test_an_answer_that_does_not_stop_cannot_hold_up_closing(monkeypatch):
     assert not stream.done
     release.set()
     await stream.task
+
+
+@pytest.mark.asyncio
+async def test_heartbeats_fill_the_silence_without_interrupting_the_source(monkeypatch):
+    monkeypatch.setattr(chat_streams, "HEARTBEAT_SECONDS", 0.01)
+
+    async def source():
+        async with asyncio.timeout(5):  # only works when one task reads it all
+            yield "one"
+            await asyncio.sleep(0.05)
+            yield "two"
+
+    chunks = [chunk async for chunk in chat_streams.with_heartbeats(source())]
+    assert [c for c in chunks if c != ": keep-alive\n\n"] == ["one", "two"]
+    assert ": keep-alive\n\n" in chunks
+
+
+@pytest.mark.asyncio
+async def test_heartbeats_pass_on_errors_and_close_the_source():
+    closed = asyncio.Event()
+
+    async def waiting():
+        try:
+            yield "one"
+            await asyncio.Event().wait()
+        finally:
+            closed.set()
+
+    async def failing():
+        yield "one"
+        raise RuntimeError("broken")
+
+    relay = chat_streams.with_heartbeats(waiting())
+    assert await anext(relay) == "one"
+    await relay.aclose()
+    assert closed.is_set()
+
+    with pytest.raises(RuntimeError, match="broken"):
+        [chunk async for chunk in chat_streams.with_heartbeats(failing())]
