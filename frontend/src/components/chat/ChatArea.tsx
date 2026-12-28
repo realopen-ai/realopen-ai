@@ -242,25 +242,44 @@ export function ChatArea({
   const followRef = useRef(true);
   const scrollRootRef = useRef<HTMLDivElement>(null);
   // Only the list: scrollIntoView also moved the page, and cut off the header on phones.
-  const scrollToEnd = useCallback((behavior?: ScrollBehavior) => {
+  const scrollToEnd = useCallback((behavior?: ScrollBehavior | "follow") => {
     const list = scrollRootRef.current?.querySelector(
       "[data-radix-scroll-area-viewport]",
     );
-    list?.scrollTo({ top: list.scrollHeight, behavior });
+    if (!list) return;
+    // A fast answer outruns the animation: catch up at once when far behind.
+    const far =
+      list.scrollHeight - list.scrollTop - list.clientHeight >
+      list.clientHeight / 2;
+    list.scrollTo({
+      top: list.scrollHeight,
+      behavior: behavior !== "follow" ? behavior : far ? "auto" : "smooth",
+    });
   }, []);
   const userMessageCount = messages.filter((m) => m.role === "user").length;
   useEffect(() => {
     followRef.current = true;
   }, [effectiveConvId, userMessageCount]);
 
+  const followTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   useEffect(() => {
-    if (!followRef.current) return;
+    // One at a time: starting over with every word would never scroll.
+    if (!followRef.current || followTimer.current !== undefined) return;
     // wait 100ms to allow the new message to render before scrolling
-    const timeout = setTimeout(() => {
-      scrollToEnd("smooth");
+    followTimer.current = setTimeout(() => {
+      followTimer.current = undefined;
+      if (followRef.current) scrollToEnd("follow");
     }, 100);
-    return () => clearTimeout(timeout);
-  }, [messages, messages.length, messages[messages.length - 1]?.content]);
+  }, [messages]);
+  useEffect(
+    () => () => {
+      clearTimeout(followTimer.current);
+      followTimer.current = undefined;
+    },
+    [],
+  );
 
   // A copy that was hidden until now opens on the latest message.
   useEffect(() => {

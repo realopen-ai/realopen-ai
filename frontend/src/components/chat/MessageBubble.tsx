@@ -46,6 +46,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { markdownCodeComponents } from "@/components/chat/MarkdownCodeBlock";
 import { isChatStreaming } from "@/lib/conversationActivity";
+import { usePacedText } from "@/lib/redrawPace";
 import { elapsedMilliseconds } from "@/lib/timing";
 import { toolAccessDetails } from "@/lib/toolAccessDetails";
 import { toolOutputDetails } from "@/lib/toolOutputDetails";
@@ -391,6 +392,22 @@ function ThinkingBlockView({ block }: { block: MessageBlock }) {
   );
 }
 
+// ─── Markdown ────────────────────────────────────────────────────────
+
+const REMARK_PLUGINS = [remarkGfm];
+
+/** Reading Markdown is slow for long texts: only do it when the text changes. */
+const MarkdownText = memo(function MarkdownText({ text }: { text: string }) {
+  return (
+    <ReactMarkdown
+      remarkPlugins={REMARK_PLUGINS}
+      components={markdownCodeComponents}
+    >
+      {text}
+    </ReactMarkdown>
+  );
+});
+
 // ─── Text Block ──────────────────────────────────────────────────────
 
 function TextBlockView({
@@ -400,6 +417,7 @@ function TextBlockView({
   block: MessageBlock;
   isStreaming: boolean;
 }) {
+  const text = usePacedText(block.content ?? "", isStreaming);
   return (
     <div
       dir={textDirection(block.content)}
@@ -409,12 +427,7 @@ function TextBlockView({
       )}
       style={{ fontSize: "var(--app-font-size)" }}
     >
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        components={markdownCodeComponents}
-      >
-        {block.content || (isStreaming ? "" : "...")}
-      </ReactMarkdown>
+      <MarkdownText text={text || (isStreaming ? "" : "...")} />
     </div>
   );
 }
@@ -2664,12 +2677,7 @@ export const MessageBubble = memo(function MessageBubble({
           )}
           style={{ fontSize: "var(--app-font-size)" }}
         >
-          <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            components={markdownCodeComponents}
-          >
-            {message.content}
-          </ReactMarkdown>
+          <MarkdownText text={message.content} />
         </div>
       )}
 

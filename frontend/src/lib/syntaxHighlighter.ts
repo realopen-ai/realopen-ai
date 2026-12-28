@@ -18,7 +18,9 @@ export interface HighlightResult {
 
 let starryNightPromise: ReturnType<typeof createHighlighter> | undefined;
 const cache = new Map<string, HighlightResult | null>();
-const MAX_CACHE_ENTRIES = 100;
+/** Characters of code: the colors take several times as much memory. */
+export const MAX_CACHED_CHARACTERS = 500_000;
+let cachedCharacters = 0;
 
 async function loadHighlighter() {
   // The grammars are a third of the app: load them when code is first shown.
@@ -35,10 +37,21 @@ function highlighter() {
 }
 
 function remember(key: string, result: HighlightResult | null) {
-  if (cache.size >= MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
+  if (!cache.has(key)) cachedCharacters += key.length;
   cache.set(key, result);
+  for (const oldest of cache.keys()) {
+    if (cachedCharacters <= MAX_CACHED_CHARACTERS) break;
+    cache.delete(oldest);
+    cachedCharacters -= oldest.length;
+  }
   return result;
 }
+
+/** What the cache holds, for the tests. */
+export const highlightCacheSize = () => ({
+  entries: cache.size,
+  characters: cachedCharacters,
+});
 
 export async function highlightCode({
   code,
