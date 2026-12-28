@@ -45,6 +45,7 @@ import {
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { markdownCodeComponents } from "@/components/chat/MarkdownCodeBlock";
+import { isChatStreaming } from "@/lib/conversationActivity";
 import { elapsedMilliseconds } from "@/lib/timing";
 import { toolAccessDetails } from "@/lib/toolAccessDetails";
 import { toolOutputDetails } from "@/lib/toolOutputDetails";
@@ -2185,12 +2186,15 @@ export const MessageBubble = memo(function MessageBubble({
   const [versionError, setVersionError] = useState(false);
   const [retryError, setRetryError] = useState("");
   const chatBusy = useChatStore(
-    (state) => state.isStreaming || state.isChangingBranch,
+    (state) =>
+      state.isChangingBranch ||
+      isChatStreaming(state.conversations, conversationId),
   );
   const handleRegenerate = useCallback(async () => {
+    const { conversations, isChangingBranch } = useChatStore.getState();
     if (
-      useChatStore.getState().isStreaming ||
-      useChatStore.getState().isChangingBranch ||
+      isChatStreaming(conversations, conversationId) ||
+      isChangingBranch ||
       changingVersion
     )
       return;

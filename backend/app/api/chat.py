@@ -65,7 +65,7 @@ from app.services.chat.conversations import update_message_standalone
 from app.services.chat.conversations import DEFAULT_TITLE
 from app.services.memory.extractor import maybe_run_memory_extraction
 from app.services.chat.titles import maybe_generate_and_save_title
-from app.services.chat.streams import get_stream, start_stream, stop_stream
+from app.services.chat.streams import get_stream, start_stream, stop_stream, with_heartbeats
 from app.services.memory.conversation import maybe_summarize_conversation
 from app.services.agent_runtime.activity import activity_events
 from app.services.memory.background import (
@@ -977,7 +977,7 @@ async def _chat_stream(
 
     if not _conv_id:
         return StreamingResponse(
-            temporary_source() if session else generate(),
+            with_heartbeats(temporary_source() if session else generate()),
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache",
@@ -1541,7 +1541,7 @@ async def chat_stream_multipart(
 
     if not _conv_id:
         return StreamingResponse(
-            generate(),
+            with_heartbeats(generate()),
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache",

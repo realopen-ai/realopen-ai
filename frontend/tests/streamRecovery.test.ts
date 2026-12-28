@@ -2,8 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "./helpers/viteCompat.ts";
 import { installFetch, sseResponse } from "./helpers/fetchMock.ts";
-const { streamChat, streamChatWithFiles, resumeChatStream, stopActiveStream } =
-  await import("../src/api/stream.ts");
+const {
+  streamChat,
+  streamChatWithFiles,
+  resumeChatStream,
+  stopActiveStream,
+  hasActiveStream,
+} = await import("../src/api/stream.ts");
 
 const frame = (id: number, event: unknown) =>
   `id: ${id}\ndata: ${JSON.stringify(event)}\n\n`;
@@ -226,16 +231,64 @@ test("unrecoverable disconnect reports an error rather than claiming completion"
 
 test("user stop during reconnect cancels retries without a false error", async () => {
   const received = recorder();
-  const mock = installFetch(() => sseResponse([]));
+  const mock = installFetch((url) =>
+    url.endsWith("/stop")
+      ? new Response("{}", { status: 404 })
+      : sseResponse([]),
+  );
   try {
     const running = streamChat([], "coder", received.callbacks, {
       conversationId: "stop",
     });
     await tick();
-    await stopActiveStream();
+    await stopActiveStream("stop");
     await running;
-    assert.equal(mock.calls.length, 1);
+    assert.equal(mock.calls.length, 2); // the message and the stop
     assert.deepEqual(received.errors, []);
+    assert.equal(received.done, 1);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("stopping one chat leaves the answers of the others alone", async () => {
+  const answering = recorder();
+  const mock = installFetch((url) =>
+    url.endsWith("/stop")
+      ? new Response("{}", { status: 404 })
+      : sseResponse([]),
+  );
+  try {
+    const running = streamChat([], "coder", answering.callbacks, {
+      conversationId: "busy",
+    });
+    await tick();
+    assert.equal(hasActiveStream("busy"), true);
+    await stopActiveStream("other");
+    await stopActiveStream(null);
+    await tick();
+    assert.equal(answering.done, 0);
+    await stopActiveStream("busy");
+    await running;
+    assert.equal(answering.done, 1);
+    assert.equal(hasActiveStream("busy"), false);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("user stop ends an answer that was resumed after a reload", async () => {
+  const received = recorder();
+  const mock = installFetch((url) =>
+    url.endsWith("/stop")
+      ? new Response("{}", { status: 404 })
+      : sseResponse([]),
+  );
+  try {
+    const running = resumeChatStream("resumed", () => received.callbacks);
+    await tick();
+    await stopActiveStream("resumed");
+    assert.equal(await running, true);
     assert.equal(received.done, 1);
   } finally {
     mock.restore();

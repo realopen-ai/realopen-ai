@@ -31,6 +31,7 @@ import type { RetrievedSourceDTO } from "@/api/documentsClient";
 import { persistedToolCallDetails } from "@/store/toolCallPersistence";
 import type { Sandbox } from "@/store/sandboxStore";
 import { epochMilliseconds } from "@/lib/timing";
+import { isConversationStreaming } from "@/lib/conversationActivity";
 
 // ─── Types ───────────────────────────────────────────────────────
 
@@ -272,7 +273,6 @@ interface ChatState {
   profileName: string;
   profileLabel: string;
   modelsError: string | null;
-  isStreaming: boolean;
   isChangingBranch: boolean;
   isLoadingConversations: boolean;
   /** False until the server has answered once: an empty list is only a guess. */
@@ -331,6 +331,8 @@ interface ChatState {
     messageId: string,
     streaming: boolean,
   ) => void;
+  /** End the unfinished answers of a chat whose connection is lost. */
+  failStreamingMessages: (conversationId: string, error: string) => void;
   setAgentActivity: (
     conversationId: string,
     messageId: string,
@@ -589,7 +591,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
   profileName: "",
   profileLabel: "",
   modelsError: null,
-  isStreaming: false,
   isChangingBranch: false,
   isLoadingConversations: false,
   conversationsLoaded: false,
@@ -729,7 +730,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       conversation.saving ||
       get().isChangingBranch ||
       !conversation.messages.length ||
-      conversation.messages.some((m) => m.isStreaming)
+      isConversationStreaming(conversation)
     )
       return;
     set((s) => ({
@@ -862,7 +863,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     );
     if (
       !conversation ||
-      state.isStreaming ||
+      isConversationStreaming(conversation) ||
       state.isChangingBranch ||
       conversation.saving
     )
@@ -926,7 +927,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     );
     if (
       !conversation ||
-      state.isStreaming ||
+      isConversationStreaming(conversation) ||
       state.isChangingBranch ||
       conversation.saving
     )
@@ -1431,7 +1432,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   setStreaming: (conversationId, messageId, streaming) => {
     set((s) => ({
-      isStreaming: streaming,
       conversations: s.conversations.map((c) =>
         c.id === conversationId
           ? {
@@ -1451,6 +1451,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
           : c,
       ),
     }));
+  },
+
+  failStreamingMessages: (conversationId, error) => {
+    const conversation = get().conversations.find(
+      (c) => c.id === conversationId,
+    );
+    for (const { id, isStreaming } of conversation?.messages ?? []) {
+      if (!isStreaming) continue;
+      get().appendErrorBlock(conversationId, id, error);
+      get().setStreaming(conversationId, id, false);
+    }
   },
 
   setAgentActivity: (conversationId, messageId, activity, active) => {

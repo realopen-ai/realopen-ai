@@ -129,6 +129,41 @@ def get_stream(conversation_id: str) -> ActiveChatStream | None:
     return stream
 
 
+async def with_heartbeats(source: AsyncIterator[str]) -> AsyncIterator[str]:
+    """Relay an unbuffered stream, with a sign of life while it is silent.
+
+    One task reads the whole source, which a timeout must not interrupt. Closing
+    this stream cancels it, so the source still notices that the reader left.
+    """
+    chunks: asyncio.Queue[str | None] = asyncio.Queue()
+
+    async def pump() -> None:
+        try:
+            async for chunk in source:
+                chunks.put_nowait(chunk)
+        finally:
+            try:
+                await source.aclose()
+            finally:
+                chunks.put_nowait(None)
+
+    task = asyncio.create_task(pump())
+    try:
+        while True:
+            try:
+                chunk = await asyncio.wait_for(chunks.get(), HEARTBEAT_SECONDS)
+            except TimeoutError:
+                yield ": keep-alive\n\n"
+                continue
+            if chunk is None:
+                break
+            yield chunk
+        await task
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
 async def stop_stream(conversation_id: str) -> bool:
     stream = _active.get(conversation_id)
     if not stream or stream.done or not stream.task:

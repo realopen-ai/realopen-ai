@@ -91,31 +91,59 @@ async function refusal(response: Response): Promise<Error> {
   );
 }
 
-const activeControllers = new Set<AbortController>();
+/** Open answers by chat: several chats can answer at the same time. */
+const activeControllers = new Map<string, Set<AbortController>>();
 const temporaryControllers = new Map<string, AbortController>();
+
+function track(
+  conversationId: string | undefined,
+  controller: AbortController,
+) {
+  if (!conversationId) return;
+  const controllers = activeControllers.get(conversationId) ?? new Set();
+  activeControllers.set(conversationId, controllers.add(controller));
+}
+
+function untrack(
+  conversationId: string | undefined,
+  controller: AbortController,
+) {
+  if (!conversationId) return;
+  const controllers = activeControllers.get(conversationId);
+  controllers?.delete(controller);
+  if (!controllers?.size) activeControllers.delete(conversationId);
+}
+
+/** Whether this page is already receiving the answer of a chat. */
+export function hasActiveStream(conversationId: string): boolean {
+  return (
+    activeControllers.has(conversationId) ||
+    temporaryControllers.has(conversationId)
+  );
+}
 
 /** Stop user-visible text generation without treating it as a timeout. */
 export async function stopActiveStream(
   conversationId?: string | null,
 ): Promise<void> {
-  if (conversationId) {
-    const temporary = temporaryControllers.get(conversationId);
-    if (temporary) {
-      temporary.abort("user_stop");
-      return;
-    }
-    try {
-      const response = await fetch(
-        `/api/chat/stream/${encodeURIComponent(conversationId)}/stop`,
-        { method: "POST", keepalive: true },
-      );
-      if (response.ok) return;
-    } catch {
-      // Fall back to closing the local transport below.
-    }
+  if (!conversationId) return;
+  const temporary = temporaryControllers.get(conversationId);
+  if (temporary) {
+    temporary.abort("user_stop");
+    return;
   }
-  for (const controller of activeControllers) controller.abort("user_stop");
-  activeControllers.clear();
+  try {
+    const response = await fetch(
+      `/api/chat/stream/${encodeURIComponent(conversationId)}/stop`,
+      { method: "POST", keepalive: true },
+    );
+    if (response.ok) return;
+  } catch {
+    // Fall back to closing the local transport below.
+  }
+  // Only this chat: the others keep answering.
+  for (const controller of activeControllers.get(conversationId) ?? [])
+    controller.abort("user_stop");
 }
 
 /**
@@ -143,7 +171,7 @@ export async function streamChat(
   const controller = new AbortController();
   const temporaryId = options?.temporary ? options.conversationId : undefined;
   if (temporaryId) temporaryControllers.set(temporaryId, controller);
-  else activeControllers.add(controller);
+  else track(options?.conversationId, controller);
   // An active task may legitimately run for hours. Only dead transports time out.
   // Idle timeout: abort if no data received for this long
   let idleTimeoutId = setTimeout(
@@ -237,7 +265,7 @@ export async function streamChat(
     }
   } finally {
     clearTimeout(idleTimeoutId);
-    activeControllers.delete(controller);
+    if (!temporaryId) untrack(options?.conversationId, controller);
     if (temporaryId && temporaryControllers.get(temporaryId) === controller) {
       temporaryControllers.delete(temporaryId);
     }
@@ -270,7 +298,7 @@ export async function streamChatWithFiles(
   const controller = new AbortController();
   const temporaryId = options?.temporary ? options.conversationId : undefined;
   if (temporaryId) temporaryControllers.set(temporaryId, controller);
-  else activeControllers.add(controller);
+  else track(options?.conversationId, controller);
   let idleTimeoutId = setTimeout(
     () => controller.abort(),
     STREAM_IDLE_TIMEOUT_MS,
@@ -375,7 +403,7 @@ export async function streamChatWithFiles(
     }
   } finally {
     clearTimeout(idleTimeoutId);
-    activeControllers.delete(controller);
+    if (!temporaryId) untrack(options?.conversationId, controller);
     if (temporaryId && temporaryControllers.get(temporaryId) === controller)
       temporaryControllers.delete(temporaryId);
   }
@@ -582,7 +610,7 @@ async function reconnectChatStream(
   onConnected: () => StreamCallbacks | null | Promise<StreamCallbacks | null>,
 ): Promise<boolean> {
   const controller = new AbortController();
-  activeControllers.add(controller);
+  track(conversationId, controller);
   let idleTimeoutId = setTimeout(
     () => controller.abort(),
     STREAM_IDLE_TIMEOUT_MS,
@@ -594,6 +622,7 @@ async function reconnectChatStream(
       STREAM_IDLE_TIMEOUT_MS,
     );
   };
+  let callbacks: StreamCallbacks | null = null;
   try {
     const response = await fetch(
       `/api/chat/stream/${encodeURIComponent(conversationId)}/events`,
@@ -601,7 +630,7 @@ async function reconnectChatStream(
     );
     if (response.status === 404) return false;
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const callbacks = await onConnected();
+    callbacks = await onConnected();
     if (callbacks === null) {
       await response.body?.cancel();
       return true;
@@ -616,11 +645,15 @@ async function reconnectChatStream(
     );
     return true;
   } catch (error) {
-    if (controller.signal.reason === "user_stop") return true;
+    if (controller.signal.reason === "user_stop") {
+      callbacks?.onInterrupted?.();
+      callbacks?.onDone();
+      return true;
+    }
     throw error;
   } finally {
     clearTimeout(idleTimeoutId);
-    activeControllers.delete(controller);
+    untrack(conversationId, controller);
   }
 }
 

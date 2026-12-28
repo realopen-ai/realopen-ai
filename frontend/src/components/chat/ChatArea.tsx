@@ -30,9 +30,14 @@ import {
   streamChatWithFiles,
   streamChatDemo,
   resumeChatStream,
+  hasActiveStream,
   stopActiveStream,
   type StreamCallbacks,
 } from "@/api/stream";
+import {
+  isChatStreaming,
+  isConversationStreaming,
+} from "@/lib/conversationActivity";
 import type { RetrievedSourceDTO } from "@/api/documentsClient";
 import { Button } from "@/components/ui/button";
 import { LoadError } from "@/components/ui/LoadError";
@@ -74,7 +79,6 @@ export function ChatArea({
   const urlConvId = notebookMode ? notebookConversationId : routeConvId;
   const chatRoot = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
-  const isStreaming = useChatStore((s) => s.isStreaming);
   const setRightPanelOpen = useUIStore((s) => s.setRightPanelOpen);
   const setRightPanelTab = useUIStore((s) => s.setRightPanelTab);
   const addTerminalLine = useSandboxStore((s) => s.addTerminalLine);
@@ -106,6 +110,7 @@ export function ChatArea({
       : undefined,
   );
   const messages = conv?.messages ?? [];
+  const isStreaming = !!conv && isConversationStreaming(conv);
   useEffect(() => {
     function discardTemporaryChats(event: PageTransitionEvent) {
       if (event.persisted) return;
@@ -760,7 +765,12 @@ export function ChatArea({
 
       // Determine which conversation to use
       let convId = effectiveConvId;
-      if (store.isStreaming || store.isChangingBranch || conv?.saving) return;
+      if (
+        isChatStreaming(store.conversations, convId) ||
+        store.isChangingBranch ||
+        conv?.saving
+      )
+        return;
       const isFromHomePage = !urlConvId && !pendingConvId;
 
       if (convId && artifactDraft?.conversationId === convId) {
@@ -1040,7 +1050,9 @@ export function ChatArea({
         .getState()
         .conversations.some((c) => c.id === urlConvId && c.temporary) ||
       hydratedConvId !== urlConvId ||
-      resumedConversationsRef.current.has(urlConvId)
+      resumedConversationsRef.current.has(urlConvId) ||
+      // Still attached: the user only went to another chat and back.
+      hasActiveStream(urlConvId)
     ) {
       return;
     }
@@ -1118,8 +1130,15 @@ export function ChatArea({
           void useChatStore.getState().loadMessages(urlConvId);
         }
       })
-      .catch((error) => {
+      .catch(async (error) => {
         log("Failed to resume stream for %s: %s", urlConvId, String(error));
+        resumedConversationsRef.current.delete(urlConvId);
+        // The server knows best how the answer ended. When it cannot tell,
+        // end the answer here, or the chat would stay blocked.
+        await useChatStore.getState().loadMessages(urlConvId);
+        useChatStore
+          .getState()
+          .failStreamingMessages(urlConvId, t("errors.answerLost"));
       });
   }, [urlConvId, hydratedConvId, buildStreamCallbacks]);
 
@@ -1235,7 +1254,7 @@ export function ChatArea({
                 conv.saving ||
                 voiceState !== "inactive" ||
                 !messages.length ||
-                messages.some((m) => m.isStreaming)
+                isStreaming
               }
               onClick={() => void saveTemporary()}
             >

@@ -434,6 +434,7 @@
   "crash.reload": "Recharger l’application",
   "crash.details": "Détails de l’erreur",
   "crash.message": "Ce message n’a pas pu être affiché.",
+  "errors.answerLost": "La connexion à cette réponse a été perdue. Rechargez la page pour voir ce qui a été enregistré.",
   "errors.offline": "RealOpen-AI ne répond pas. Vérifiez que l’application est lancée, puis réessayez.",
   "errors.notFound": "Cet élément n’est plus disponible.",
   "errors.unexpected": "Une erreur s’est produite. Veuillez réessayer.",
