@@ -18,6 +18,7 @@ import { installFetch, jsonResponse } from "./helpers/fetchMock.ts";
 const { dtoToMessage, useChatStore } =
   await import("../src/store/chatStore.ts");
 import type { MessageDTO } from "../src/api/client.ts";
+import { isChatStreaming } from "../src/lib/conversationActivity.ts";
 
 // ── Fixtures ────────────────────────────────────────────────────────────
 
@@ -888,15 +889,42 @@ test("setGenerationDuration() accumulates across agent rounds", () => {
   assert.equal(activeMessages()[0].generationDuration, 5);
 });
 
-test("setStreaming(false) stamps completedAt and clears the global flag", () => {
+test("setStreaming(false) stamps completedAt and leaves the other chats alone", () => {
   const messageId = seededAssistant();
-  useChatStore.setState({ isStreaming: true });
-  useChatStore.getState().setStreaming("c1", messageId, false);
+  const store = useChatStore.getState();
+  const other = conversation("c2", { messages: [] });
+  useChatStore.setState((s) => ({
+    conversations: [...s.conversations, other],
+  }));
+  const otherId = store.addMessage("c2", { role: "assistant", content: "" });
+  store.setStreaming("c1", messageId, true);
+  store.setStreaming("c2", otherId, true);
+  store.setStreaming("c1", messageId, false);
 
   const message = activeMessages()[0];
   assert.equal(message.isStreaming, false);
   assert.ok(message.completedAt !== undefined);
-  assert.equal(useChatStore.getState().isStreaming, false);
+  const { conversations } = useChatStore.getState();
+  assert.equal(isChatStreaming(conversations, "c1"), false);
+  assert.equal(isChatStreaming(conversations, "c2"), true);
+  assert.equal(isChatStreaming(conversations, null), false);
+});
+
+test("a lost answer is ended, so that the chat can be used again", () => {
+  const messageId = seededAssistant();
+  const store = useChatStore.getState();
+  store.appendTextToken("c1", messageId, "partial");
+  store.setStreaming("c1", messageId, true);
+  store.failStreamingMessages("c1", "lost");
+  const message = activeMessages()[0];
+  assert.equal(message.isStreaming, false);
+  assert.equal(message.completionStatus, "error");
+  assert.deepEqual(
+    message.blocks?.map((b) => b.content),
+    ["partial", "lost"],
+  );
+  store.failStreamingMessages("c1", "again");
+  assert.equal(activeMessages()[0].blocks?.length, 2);
 });
 
 test("addDigestProgress() dedupes identical re-delivered events", () => {
@@ -1404,11 +1432,13 @@ test("streaming chats cannot be edited or switched", async () => {
       { temporary: false, isStreaming: true },
     ]) {
       reset({
-        isStreaming: !!flags.isStreaming,
         conversations: [
           conversation("c1", { temporary: flags.temporary, messages: [] }),
         ],
       });
+      const store = useChatStore.getState();
+      const id = store.addMessage("c1", { role: "assistant", content: "" });
+      store.setStreaming("c1", id, flags.isStreaming);
       await assert.rejects(() =>
         useChatStore.getState().editUserMessage("c1", "user", "edited"),
       );

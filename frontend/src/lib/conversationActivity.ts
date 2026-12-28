@@ -6,3 +6,12 @@ export function isConversationStreaming(
 ): boolean {
   return conversation.messages.some((message) => message.isStreaming);
 }
+
+/** Whether one chat is answering. The others may answer at the same time. */
+export function isChatStreaming(
+  conversations: Pick<Conversation, "id" | "messages">[],
+  id: string | null | undefined,
+): boolean {
+  const conversation = conversations.find((c) => c.id === id);
+  return !!conversation && isConversationStreaming(conversation);
+}
