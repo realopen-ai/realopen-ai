@@ -10,6 +10,8 @@ import "./helpers/viteCompat.ts";
 };
 const { errorText } = await import("../src/lib/errorText.ts");
 const { useSettingsStore } = await import("../src/store/settingsStore.ts");
+const { loadLanguage } = await import("../src/i18n/index.ts");
+await Promise.all([loadLanguage("fr"), loadLanguage("ar")]);
 
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");

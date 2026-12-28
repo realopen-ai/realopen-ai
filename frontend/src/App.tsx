@@ -3,13 +3,17 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeManager } from "@/components/settings/ThemeManager";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { SetupWizard } from "@/components/setup/SetupWizard";
 import { fetchSetupStatus } from "@/api/setupClient";
 import { ResponseCompletionToasts } from "@/components/ui/ResponseCompletionToasts";
 import { LoadError } from "@/components/ui/LoadError";
 import { useLeaveGuard } from "@/lib/leaveGuard";
 import { ignoreStrayFiles } from "@/lib/useFileDrop";
+import { lazyPage } from "@/components/ui/LazyPage";
 import { useT } from "@/store/settingsStore";
+
+const SetupWizard = lazyPage(() =>
+  import("@/components/setup/SetupWizard").then((m) => m.SetupWizard),
+);
 
 export default function App() {
   const t = useT();

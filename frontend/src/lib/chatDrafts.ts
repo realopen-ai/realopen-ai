@@ -42,9 +42,15 @@ export class ChatDrafts<Attachment = unknown> {
   /** Conversations with kept files, and the attachments if all are kept. */
   private kept = new Map<string, Attachment[] | null>();
   private files?: DraftFiles<Attachment>;
+  /** Frees what an attachment holds once its draft is thrown away. */
+  private release?: (attachment: Attachment) => void;
 
-  constructor(files?: DraftFiles<Attachment>) {
+  constructor(
+    files?: DraftFiles<Attachment>,
+    release?: (attachment: Attachment) => void,
+  ) {
     this.files = files;
+    this.release = release;
     this.loadText();
     this.restored = this.writing = this.loadFiles();
   }
@@ -106,7 +112,10 @@ export class ChatDrafts<Attachment = unknown> {
 
   delete(key: string): void {
     const remove = () => {
-      if (!this.drafts.delete(key)) return;
+      const draft = this.drafts.get(key);
+      if (!draft) return;
+      this.drafts.delete(key);
+      if (this.release) draft.attachments.forEach(this.release);
       this.store();
       this.storeFiles(key);
     };
@@ -175,4 +184,7 @@ export class ChatDrafts<Attachment = unknown> {
   }
 }
 
-export const chatDrafts = new ChatDrafts<AttachedFile>(new BrowserDraftFiles());
+export const chatDrafts = new ChatDrafts<AttachedFile>(
+  new BrowserDraftFiles(),
+  ({ previewUrl }) => previewUrl && URL.revokeObjectURL(previewUrl),
+);

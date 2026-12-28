@@ -1,7 +1,14 @@
+import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-import { translations, type Language } from "@/i18n";
+import {
+  loadLanguage,
+  onLanguageLoaded,
+  textsOf,
+  translate,
+  type Language,
+} from "@/i18n";
 import type { SpeechLanguage } from "@/lib/speechLanguages";
 
 export type { Language } from "@/i18n";
@@ -135,6 +142,8 @@ export const useSettingsStore = create<SettingsState>()(
   ),
 );
 
+useSettingsStore.subscribe(({ language }) => void loadLanguage(language));
+
 /** Language code sent with speech, or "auto" to let the model detect it. */
 export function spokenLanguage(
   choice: SpeechLanguage = useSettingsStore.getState().speechLanguage,
@@ -162,13 +171,9 @@ export function t(
   key: string,
   params?: Record<string, string | number>,
 ): string {
-  const lang = useSettingsStore.getState().language as Language;
-  // Cast to access the translations table with a string key — unknown keys
-  // fall through to the key itself (same behavior as before).
-  const table = translations[lang] as Record<string, string> | undefined;
-  const template =
-    table?.[key] ?? (translations.en as Record<string, string>)[key] ?? key;
-  return interpolate(template, params);
+  // Unknown keys fall through to the key itself.
+  const texts = textsOf(useSettingsStore.getState().language);
+  return interpolate(translate(texts, key), params);
 }
 
 /** Text the server sends in English, in the language of the interface. */
@@ -183,11 +188,9 @@ export function useDirection(): "ltr" | "rtl" {
 }
 
 export function useT() {
-  const language = useSettingsStore((s) => s.language) as Language;
-  return (key: string, params?: Record<string, string | number>) => {
-    const table = translations[language] as Record<string, string> | undefined;
-    const template =
-      table?.[key] ?? (translations.en as Record<string, string>)[key] ?? key;
-    return interpolate(template, params);
-  };
+  const language = useSettingsStore((s) => s.language);
+  const current = () => textsOf(language);
+  const texts = useSyncExternalStore(onLanguageLoaded, current, current);
+  return (key: string, params?: Record<string, string | number>) =>
+    interpolate(translate(texts, key), params);
 }

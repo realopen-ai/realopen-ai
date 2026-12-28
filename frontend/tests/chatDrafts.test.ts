@@ -169,3 +169,15 @@ test("files that cannot be kept are reported as unsafe", async () => {
   // An older set of files would be wrong after a reload.
   assert.equal(disk.size, 0);
 });
+
+test("deleting a draft frees its files, once", async () => {
+  stored.clear();
+  const freed: string[] = [];
+  const drafts = new ChatDrafts<string>(undefined, (file) => freed.push(file));
+  await drafts.restored;
+  drafts.set("a", { input: "", attachments: ["one", "two"] });
+  drafts.set("b", { input: "", attachments: ["three"] });
+  drafts.delete("a");
+  await drafts.restored;
+  assert.deepEqual(freed, ["one", "two"]);
+});
