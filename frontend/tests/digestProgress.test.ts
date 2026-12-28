@@ -10,6 +10,8 @@ import "./helpers/viteCompat.ts";
 const { digestText, progressByFile } =
   await import("../src/lib/digestProgress.ts");
 const { useSettingsStore } = await import("../src/store/settingsStore.ts");
+const { loadLanguage } = await import("../src/i18n/index.ts");
+await Promise.all([loadLanguage("fr"), loadLanguage("ar")]);
 
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");

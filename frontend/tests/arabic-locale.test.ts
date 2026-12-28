@@ -14,7 +14,7 @@ test("Arabic is selectable and switches the document to RTL", () => {
   assert.equal(locale["settings.language.ar"], "العربية");
   const english = JSON.parse(read("../src/i18n/locales/en.json"));
   assert.deepEqual(Object.keys(locale).sort(), Object.keys(english).sort());
-  assert.match(i18n, /translations = \{ en, fr, ar \}/);
+  assert.match(i18n, /ar: \(\) => import\("\.\/locales\/ar\.json"\)/);
   assert.match(settings, /value: "ar"/);
   assert.match(theme, /language === "ar" \? "rtl" : "ltr"/);
 });

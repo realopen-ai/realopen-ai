@@ -30,6 +30,8 @@ g.window = {
 
 const { accentColorMap, fontSizeOptions, t, useT, useSettingsStore } =
   await import("../src/store/settingsStore.ts");
+const { loadLanguage } = await import("../src/i18n/index.ts");
+await Promise.all([loadLanguage("fr"), loadLanguage("ar")]);
 
 test("fresh store starts from the documented defaults", () => {
   const s = useSettingsStore.getState();

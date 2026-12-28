@@ -9,12 +9,14 @@ import "./helpers/viteCompat.ts";
 const { conversationMarkdown, exportFilename } =
   await import("../src/lib/conversationExport.ts");
 const { useSettingsStore } = await import("../src/store/settingsStore.ts");
+const { loadLanguage } = await import("../src/i18n/index.ts");
 type Messages = Parameters<typeof conversationMarkdown>[1];
 
 const base = { isStreaming: false, createdAt: Date.UTC(2026, 11, 24, 12) };
 
-test("an exported chat has the words of both sides and nothing internal", () => {
+test("an exported chat has the words of both sides and nothing internal", async () => {
   useSettingsStore.setState({ language: "fr" });
+  await loadLanguage("fr");
   const text = conversationMarkdown("Mon\nplan", [
     { ...base, id: "0", role: "system", content: "Hidden rules" },
     {

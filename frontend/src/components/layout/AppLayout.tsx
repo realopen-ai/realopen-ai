@@ -1,6 +1,4 @@
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
-import { AutomationsPage } from "@/components/automations/AutomationsPage";
-import { ProjectsPage } from "@/components/projects/ProjectsPage";
 import { loadAutomationNotifications } from "@/lib/automationNotifications";
 import { sideTabRouteKey } from "@/lib/rightPanelTabs";
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
@@ -14,19 +12,15 @@ import {
 import { Sidebar, MobileMenuButton } from "@/components/layout/Sidebar";
 import { RightPanel, RightPanelToggle } from "@/components/layout/RightPanel";
 import { ChatArea } from "@/components/chat/ChatArea";
-import { BrainPage } from "@/components/brain/BrainPage";
-import { WorkspacePage } from "@/components/workspace/WorkspacePage";
-import { StudioPage } from "@/components/studio/StudioPage";
-import { LearnPage } from "@/components/learn/LearnPage";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { FileExplorer } from "@/components/file-explorer/FileExplorer";
 import { connectModelManagerEvents } from "@/store/modelManagerStore";
+import { lazyPage } from "@/components/ui/LazyPage";
 import { useUIStore } from "@/store/uiStore";
 import { useSandboxStore } from "@/store/sandboxStore";
 import { useChatStore } from "@/store/chatStore";
 import { useT } from "@/store/settingsStore";
 import { useLocation, useParams } from "react-router-dom";
-import { NotebookWorkspace } from "@/components/learn/NotebookWorkspace";
 import { useNotebookStore } from "@/store/notebookStore";
 import {
   isBrainRoute,
@@ -47,6 +41,32 @@ import { LensImagePreview } from "@/components/workspace/LensImagePreview";
 import { LensImageResults } from "@/components/workspace/LensImageResults";
 import { ImageViewer } from "@/components/chat/ImageViewer";
 import { CitationPreviewDialog } from "@/components/learn/CitationPreview";
+
+const AutomationsPage = lazyPage(() =>
+  import("@/components/automations/AutomationsPage").then(
+    (m) => m.AutomationsPage,
+  ),
+);
+const ProjectsPage = lazyPage(() =>
+  import("@/components/projects/ProjectsPage").then((m) => m.ProjectsPage),
+);
+const BrainPage = lazyPage(() =>
+  import("@/components/brain/BrainPage").then((m) => m.BrainPage),
+);
+const WorkspacePage = lazyPage(() =>
+  import("@/components/workspace/WorkspacePage").then((m) => m.WorkspacePage),
+);
+const StudioPage = lazyPage(() =>
+  import("@/components/studio/StudioPage").then((m) => m.StudioPage),
+);
+const LearnPage = lazyPage(() =>
+  import("@/components/learn/LearnPage").then((m) => m.LearnPage),
+);
+const NotebookWorkspace = lazyPage(() =>
+  import("@/components/learn/NotebookWorkspace").then(
+    (m) => m.NotebookWorkspace,
+  ),
+);
 
 const TerminalPane = lazy(() =>
   import("@/components/terminal/TerminalPane").then((m) => ({
