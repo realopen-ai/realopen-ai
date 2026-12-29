@@ -106,6 +106,8 @@ jobs:
         run: python3 scripts/test-linux-sandbox.py
       - name: Open to the network and close again
         run: bash scripts/test-linux-network.sh
+      - name: Ask for a password in the tunnel
+        run: bash scripts/test-linux-tunnel.sh
       - name: Back up and restore
         run: bash scripts/test-linux-backup.sh
       - name: Show logs

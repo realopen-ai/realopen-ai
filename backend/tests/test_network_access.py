@@ -18,6 +18,9 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("network_access", ROOT / "scripts/network_access.py")
 host = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(host)
+spec = importlib.util.spec_from_file_location("tunnel", ROOT / "scripts/tunnel.py")
+tunnel = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tunnel)
 ENV = "APP_NAME=RealOpen-AI\nNGROK_AUTHTOKEN=a-secret\n"
 
 
@@ -27,6 +30,73 @@ def test_nothing_is_published_to_the_network_by_default():
             for port in service.get("ports", []):
                 assert re.match(r"(127\.0\.0\.1|\$\{APP_BIND:-127\.0\.0\.1\}):", port), port
     assert "\nAPP_BIND=127.0.0.1\n" in (ROOT / ".env.example").read_text()
+
+
+def test_the_tunnel_only_reaches_the_port_with_the_password():
+    services = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
+    assert services["ngrok"]["command"].split()[:2] == ["http", "nginx:8081"]
+    assert not any(port.endswith(":8081") for port in services["nginx"]["ports"])
+    assert "./data/tunnel:/etc/nginx/tunnel:ro" in services["nginx"]["volumes"]
+
+
+def test_the_tunnel_cookie_is_new_each_time(tmp_path):
+    kept = []
+    for _ in range(2):
+        tunnel.write_sign_in(tmp_path, "$6$salt$hash")
+        kept.append({path.name: path.read_text() for path in tmp_path.iterdir()})
+        assert kept[-1]["users"] == "realopen:$6$salt$hash\n"
+    assert kept[0]["cookie.map"] != kept[1]["cookie.map"]
+    with pytest.raises(ValueError):
+        tunnel.write_sign_in(tmp_path, "")
+
+
+def test_the_tunnel_password_is_long_and_typed_twice(monkeypatch):
+    answers = iter(["short", "long enough 1", "long enough 2", "long enough 3", "long enough 3"])
+    monkeypatch.setattr(tunnel.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(tunnel.getpass, "getpass", lambda _: next(answers))
+    assert tunnel.ask_password() == "long enough 3"
+    monkeypatch.setattr(tunnel.sys.stdin, "isatty", lambda: False, raising=False)
+    assert tunnel.ask_password() is None
+
+
+def test_the_tunnel_opens_only_after_nginx_knows_the_password(tmp_path, monkeypatch, capsys):
+    (tmp_path / ".env").write_text("NGROK_AUTHTOKEN=a-secret\n")
+    steps = []
+
+    def compose(root, *args, **options):
+        steps.append("reload" if "reload" in args else "hash" if "mkpasswd" in args else args[0])
+        assert "chosen by me" not in args
+        if "mkpasswd" in args:
+            assert options["input"] == "chosen by me"
+        if args[0] == "up" and args[-1] == "ngrok":
+            assert (root / "data/tunnel/users").exists()
+        out = {"ps": "nginx\n", "hash": "$6$salt$hash\n", "logs": "url=https://a.ngrok-free.app\n"}
+        return subprocess.CompletedProcess(args, 0, out.get(steps[-1], ""), "")
+
+    monkeypatch.setattr(tunnel, "compose", compose)
+    monkeypatch.setattr(tunnel, "ask_password", lambda: "chosen by me")
+    assert tunnel.on(tmp_path) == 0
+    assert steps == ["ps", "rm", "up", "hash", "reload", "up", "logs"]
+    shown = capsys.readouterr().out
+    assert "  Address:   https://a.ngrok-free.app" in shown.splitlines()
+    assert "chosen by me" not in shown
+
+
+def test_no_tunnel_without_a_token_or_a_running_app(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("NGROK_AUTHTOKEN", raising=False)
+    calls = []
+
+    def compose(root, *args, **options):
+        calls.append(args[0])
+        return subprocess.CompletedProcess(args, 0, "postgres\n", "")
+
+    monkeypatch.setattr(tunnel, "compose", compose)
+    (tmp_path / ".env").write_text("NGROK_AUTHTOKEN=\n")
+    assert tunnel.on(tmp_path) == 1 and not calls
+    (tmp_path / ".env").write_text("NGROK_AUTHTOKEN=a-secret\n")
+    assert tunnel.on(tmp_path) == 1 and calls == ["ps"]
+    assert "make up" in capsys.readouterr().err
+    assert not (tmp_path / "data").exists()
 
 
 class Docker:

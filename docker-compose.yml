@@ -161,6 +161,8 @@ services:
         condition: service_healthy
     volumes:
       - ./data/cache/nginx:/var/cache/nginx
+      # The password for the tunnel, written by scripts/tunnel.py.
+      - ./data/tunnel:/etc/nginx/tunnel:ro
     restart: unless-stopped
     mem_limit: 128m
     cpus: 0.5
@@ -180,7 +182,8 @@ services:
       - tunnel
     environment:
       - NGROK_AUTHTOKEN=${NGROK_AUTHTOKEN:-}
-    command: http nginx:80
+    # Not port 80, which asks for no password.
+    command: http nginx:8081 --log=stdout
     depends_on:
       - nginx
     restart: unless-stopped

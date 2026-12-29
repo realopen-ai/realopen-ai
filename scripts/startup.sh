@@ -93,11 +93,17 @@ host_runtime_is_outdated() {
         -type f \( -name '*.py' -o -name '*.yml' -o -name '*.lock' \) -newer "$1" -print 2>/dev/null | head -n 1)" ]]
 }
 
+host_runtime_is_alive() {
+    local pid
+    pid="$(cat "$1" 2>/dev/null)" || return 1
+    # The number may belong to another program by now. Without -ww, Linux cuts long lines.
+    [[ "$pid" =~ ^[0-9]+$ && "$(ps -ww -p "$pid" -o command= 2>/dev/null)" == *host-runtime-server.py* ]]
+}
+
 stop_host_runtime() {
+    host_runtime_is_alive "$1" || return 1
     local pid
     pid="$(cat "$1")"
-    # The number may belong to another program by now. Without -ww, Linux cuts long lines.
-    [[ "$pid" =~ ^[0-9]+$ && "$(ps -ww -p "$pid" -o command= 2>/dev/null)" == *host-runtime-server.py* ]] || return 1
     kill "$pid" 2>/dev/null || return 1
     for _ in {1..60}; do
         kill -0 "$pid" 2>/dev/null || return 0
@@ -130,6 +136,17 @@ sys.exit(1)
 PY
     }
 
+    # Ends early when the process has ended.
+    wait_for_host_runtime() {
+        local tries
+        for ((tries = 0; tries < $1; tries++)); do
+            host_runtime_is_running && return 0
+            sleep 0.5
+            host_runtime_is_alive "$pid_file" || return 1
+        done
+        return 1
+    }
+
     if host_runtime_is_running; then
         if ! host_runtime_is_outdated "$pid_file"; then
             ok "Host runtime is running"
@@ -138,6 +155,21 @@ PY
         info "Restarting the host runtime after an update..."
         if ! stop_host_runtime "$pid_file"; then
             warn "The host runtime still runs the version from before the update. Stop it, then try again."
+            return 0
+        fi
+    elif host_runtime_is_alive "$pid_file"; then
+        # A second one could not use the port, and its number would replace the
+        # number of the first, which nothing could stop any more.
+        if ! host_runtime_is_outdated "$pid_file"; then
+            info "The host runtime is still starting..."
+            if wait_for_host_runtime 120; then
+                ok "Host runtime is running"
+                return 0
+            fi
+        fi
+        info "Restarting the host runtime, which does not answer..."
+        if host_runtime_is_alive "$pid_file" && ! stop_host_runtime "$pid_file"; then
+            warn "The host runtime neither answers nor stops. End the process $(cat "$pid_file"), then try again."
             return 0
         fi
     fi
@@ -153,13 +185,15 @@ PY
             > "${log_file}" 2>&1 &
         echo $! > "${pid_file}"
     )
-    for _ in {1..20}; do
-        if host_runtime_is_running; then
-            ok "Host runtime is running"
-            return 0
-        fi
-        sleep 0.5
-    done
+    if wait_for_host_runtime 20; then
+        ok "Host runtime is running"
+        return 0
+    fi
+    if host_runtime_is_alive "$pid_file"; then
+        # A slow computer needs longer; the app works without it meanwhile.
+        info "The host runtime is still starting. Voice and coding sandboxes follow once it is ready."
+        return 0
+    fi
     warn "Host runtime did not start. Run 'make voice-install', then 'make'. See ${log_file}"
 }
 
