@@ -35,6 +35,19 @@ updates:
       - dependency-name: huggingface-hub
         versions: [">=1.0"]
 
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      services:
+        patterns: ["*"]
+    # A new major version cannot read the data of the one before.
+    ignore:
+      - dependency-name: pgvector/pgvector
+      - dependency-name: valkey/valkey
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: docker
     directory: /backend
     schedule:

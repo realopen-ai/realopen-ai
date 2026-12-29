@@ -31,11 +31,13 @@ make monitor-down
 | VictoriaMetrics | http://localhost:8428 |
 | Node Exporter | http://localhost:9100 |
 
+Sign in to Grafana as `admin` with the `GRAFANA_ADMIN_PASSWORD` of `.env`. It is read at the first start only, and Grafana asks for a new one when it is still `admin`.
+
 The scrape interval is **15 seconds**. VictoriaMetrics collects backend `/metrics`, Node Exporter metrics, and its own metrics. Grafana queries VictoriaMetrics over the Compose network. Retention is configured to **30 days**.
 
 ## Persistence and caveats
 
-Metrics and Grafana state use named volumes `vm-data` and `grafana-data`. Removing those volumes removes stored telemetry and dashboard state.
+Metrics and Grafana state are kept in `data/monitoring/`. Removing that folder removes stored telemetry and dashboard state.
 
 Node Exporter mounts host `/proc`, `/sys`, and the root filesystem read-only. Under Docker Desktop, metrics can reflect the Docker Linux VM rather than the physical macOS/Windows host.
 
