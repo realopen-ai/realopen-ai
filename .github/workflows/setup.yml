@@ -94,6 +94,14 @@ jobs:
           curl -fsS http://localhost/ | grep -q '<div id="root"'
           docker exec realopen-backend curl -fsS http://host.docker.internal:8766/health
           test -w data/sandboxes
+      - name: Keep the files of other services away from the app
+        run: |
+          sudo test -e data/postgres/docker/PG_VERSION
+          for folder in postgres valkey native tunnel; do
+            test -z "$(docker exec realopen-backend ls -A "/app/data/$folder")"
+          done
+          docker exec realopen-backend sh -c 'touch /app/data/written && rm /app/data/written'
+          test "$(grep -c '^SEARXNG_SECRET=.' .env)" = 1
       - name: Create, use and delete a coding sandbox
         run: python3 scripts/test-linux-sandbox.py
       - name: Open to the network and close again
