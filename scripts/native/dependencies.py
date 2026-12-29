@@ -22,6 +22,22 @@ from .output import log
 
 
 ATTEMPTS = 4
+# The versions that were tested. SearXNG and Degoog: the same as in
+# docker-compose.yml, so change them together.
+SOURCES = {
+    "searxng": (
+        "https://github.com/searxng/searxng.git",
+        "1ebea4a073ec6011bae25c042d97308278184c83",  # 2026.11.20
+    ),
+    "degoog": (
+        "https://github.com/degoog-org/degoog.git",
+        "a4ff7aa24f4830c177960769b70063ea4bcc43a7",  # 1.3.0
+    ),
+    "pgvector": (
+        "https://github.com/pgvector/pgvector.git",
+        "5ffa949c3f286ec8fe3b37ec4c17dd24d2522afc",  # 1.0.0
+    ),
+}
 
 
 def pause(attempt, problem):
@@ -450,15 +466,24 @@ class Installer:
         )
         return hashlib.sha256("\n".join(parts).encode()).hexdigest()
 
-    def clone(self, name, url):
+    def clone(self, name):
+        """An installation keeps the version it has; a new one gets the tested one."""
+        url, commit = SOURCES[name]
         directory = self.cfg.runtime / "sources" / name
         if not directory.exists():
-            directory.parent.mkdir(parents=True, exist_ok=True)
+            partial = directory.with_name(f"{name}.partial")
+            shutil.rmtree(partial, ignore_errors=True)
+            partial.mkdir(parents=True)
+            git = [self.cfg.tool("git"), "-C", partial]
+            run([*git, "init", "--quiet"], self.cfg)
+            run([*git, "remote", "add", "origin", url], self.cfg)
             run(
-                [self.cfg.tool("git"), "clone", "--depth", "1", url, directory],
+                [*git, "fetch", "--depth", "1", "origin", commit],
                 self.cfg,
                 attempts=ATTEMPTS,
             )
+            run([*git, "-c", "advice.detachedHead=false", "checkout", commit], self.cfg)
+            partial.rename(directory)
         if not (directory / ".git").exists():
             raise RuntimeError(
                 f"Refusing to overwrite an existing non-checkout: {directory}"
@@ -476,7 +501,7 @@ class Installer:
     def search(self):
         cfg = self.cfg
         if cfg.managed["SEARXNG_BASE_URL"]:
-            source = self.clone("searxng", "https://github.com/searxng/searxng.git")
+            source = self.clone("searxng")
             target = cfg.envs / "searxng"
             python = target / (
                 "Scripts/python.exe" if os.name == "nt" else "bin/python"
@@ -518,7 +543,7 @@ class Installer:
                 run([pybabel, "compile", "-d", "searx/translations"], cfg, source)
                 (target / ".ready").touch()
         if cfg.managed["DEGOOG_BASE_URL"]:
-            source = self.clone("degoog", "https://github.com/degoog-org/degoog.git")
+            source = self.clone("degoog")
             requirement = (
                 json.loads((source / "package.json").read_text())
                 .get("engines", {})
@@ -563,7 +588,7 @@ class Installer:
         )
         if (shared / "extension/vector.control").exists():
             return
-        source = self.clone("pgvector", "https://github.com/pgvector/pgvector.git")
+        source = self.clone("pgvector")
         env = {**cfg.env, "PG_CONFIG": config}
         if os.name == "nt":
             env["PGROOT"] = str(Path(config).parent.parent)

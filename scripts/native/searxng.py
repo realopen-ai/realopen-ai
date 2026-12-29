@@ -11,10 +11,10 @@ import tarfile
 import threading
 import time
 
-from .dependencies import ATTEMPTS, download, run
+from .dependencies import ATTEMPTS, SOURCES, download, run
 from .output import log
 
-COMMIT = "1ebea4a073ec6011bae25c042d97308278184c83"
+COMMIT = SOURCES["searxng"][1]
 VERSION = f"2026.11.20+{COMMIT[:9]}"
 SOURCE = f"https://codeload.github.com/searxng/searxng/tar.gz/{COMMIT}"
 SERVER = "granian==2.8.8"

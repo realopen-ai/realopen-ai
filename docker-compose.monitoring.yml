@@ -6,7 +6,7 @@
 services:
   # Victoria Metrics (Prometheus-compatible)
   victoria-metrics:
-    image: victoriametrics/victoria-metrics:latest
+    image: victoriametrics/victoria-metrics:v1.159.0
     container_name: realopen-victoriametrics
     volumes:
       - ./monitoring/victoria-metrics/prometheus.yml:/etc/vm/prometheus.yml:ro
@@ -27,12 +27,11 @@ services:
 
   # Grafana
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.4.1
     user: "${REALOPEN_UID:-1000}:${REALOPEN_GID:-1000}"
     container_name: realopen-grafana
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
-      - GF_AUTH_ANONYMOUS_ENABLED=true
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./data/monitoring/grafana:/var/lib/grafana
@@ -48,7 +47,7 @@ services:
 
   # Node Exporter (host metrics)
   node-exporter:
-    image: prom/node-exporter:latest
+    image: prom/node-exporter:v1.13.1
     container_name: realopen-node-exporter
     volumes:
       - /proc:/host/proc:ro

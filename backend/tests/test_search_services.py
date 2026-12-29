@@ -242,6 +242,26 @@ async def test_monitor_reconciles_latest_toggle_without_reloading_preferences(
     assert search_services._wake is None
 
 
+def test_the_versions_are_named_once_in_compose(monkeypatch):
+    services = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
+    runtime, calls = fake_runtime(monkeypatch, {})
+    runtime.prepare()
+    assert [c[-1] for c in calls] == [services[name]["image"] for name in host.SERVICES]
+
+
+def test_docker_and_the_other_versions_search_with_the_same_searxng():
+    image = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["searxng"]["image"]
+    sources = (ROOT / "scripts/native/dependencies.py").read_text()
+    assert f'"{image.rpartition("-")[2]}' in sources
+
+
+def test_no_service_changes_its_version_by_itself():
+    for path in ROOT.glob("docker-compose*.yml"):
+        for name, service in yaml.safe_load(path.read_text())["services"].items():
+            image = service.get("image", "built:here")
+            assert ":" in image and not image.endswith(":latest"), name
+
+
 def test_compose_never_autostarts_search_services():
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
     for name in ["searxng", "degoog"]:

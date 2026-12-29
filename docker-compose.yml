@@ -50,8 +50,9 @@ services:
 
   # Bundled search services: the host runtime reconciles saved provider choices.
   # Profiles prevent Compose startup from running unselected services.
+  # scripts/search_runtime.py downloads the versions named here.
   searxng:
-    image: docker.io/searxng/searxng:latest
+    image: docker.io/searxng/searxng:2026.11.20-1ebea4a07
     container_name: realopen-searxng
     profiles: [search]
     ports:
@@ -73,7 +74,7 @@ services:
   # Degoog (also available through the manual "degoog" profile)
   # Open localhost:4444 and install web engines using the setup wizard.
   degoog:
-    image: ghcr.io/degoog-org/degoog:latest
+    image: ghcr.io/degoog-org/degoog:1.3.0
     container_name: realopen-degoog
     profiles: [search, degoog]
     volumes:

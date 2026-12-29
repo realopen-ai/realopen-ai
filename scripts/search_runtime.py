@@ -4,20 +4,23 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import subprocess
 import threading
 
 ROOT = Path(__file__).resolve().parent.parent
-SERVICES = {
-    "searxng": "docker.io/searxng/searxng:latest",
-    "degoog": "ghcr.io/degoog-org/degoog:latest",
-}
+SERVICES = ("searxng", "degoog")
 
 
 class SearchRuntime:
     def __init__(self, root: Path = ROOT):
         self.root = root.resolve()
         self.lock = threading.Lock()
+
+    def _image(self, provider: str) -> str:
+        """The version that docker-compose.yml names, so that there is only one."""
+        compose = (self.root / "docker-compose.yml").read_text(encoding="utf-8")
+        return re.search(rf"^  {provider}:\n    image: (\S+)$", compose, re.MULTILINE)[1]
 
     def _run(self, args: list[str], timeout: int = 90):
         return subprocess.run(
@@ -68,7 +71,7 @@ class SearchRuntime:
             )
             if not container or not container["State"].get("Running") or policy != "no":
                 # Pulls belong to explicit setup/startup preparation, never inference.
-                self._run(["image", "inspect", SERVICES[provider]])
+                self._run(["image", "inspect", self._image(provider)])
                 self._compose(
                     "up", "-d", "--no-deps", "--no-build", "--pull", "never", provider
                 )
@@ -119,7 +122,8 @@ class SearchRuntime:
 
     def prepare(self):
         """Cache both images without creating or starting either container."""
-        for provider, image in SERVICES.items():
+        for provider in SERVICES:
+            image = self._image(provider)
             try:
                 self._run(["image", "inspect", image])
             except subprocess.CalledProcessError:
