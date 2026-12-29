@@ -18,6 +18,9 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("network_access", ROOT / "scripts/network_access.py")
 host = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(host)
+spec = importlib.util.spec_from_file_location("tunnel", ROOT / "scripts/tunnel.py")
+tunnel = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tunnel)
 ENV = "APP_NAME=RealOpen-AI\nNGROK_AUTHTOKEN=a-secret\n"
 
 
@@ -27,6 +30,39 @@ def test_nothing_is_published_to_the_network_by_default():
             for port in service.get("ports", []):
                 assert re.match(r"(127\.0\.0\.1|\$\{APP_BIND:-127\.0\.0\.1\}):", port), port
     assert "\nAPP_BIND=127.0.0.1\n" in (ROOT / ".env.example").read_text()
+
+
+def test_the_tunnel_only_reaches_the_port_with_the_password():
+    services = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
+    assert services["ngrok"]["command"].split()[:2] == ["http", "nginx:8081"]
+    assert not any(port.endswith(":8081") for port in services["nginx"]["ports"])
+    assert "./data/tunnel:/etc/nginx/tunnel:ro" in services["nginx"]["volumes"]
+
+
+def test_the_tunnel_password_is_new_each_time_and_only_kept_hashed(tmp_path):
+    first = tunnel.write_password(tmp_path / "tunnel")
+    kept = {path.name: path.read_text() for path in (tmp_path / "tunnel").iterdir()}
+    assert set(kept) == {"users", "cookie.map", "cookie.token"}
+    assert not any(first in text for text in kept.values())
+    assert first != tunnel.write_password(tmp_path / "tunnel")
+    assert all((tmp_path / "tunnel" / name).read_text() != text for name, text in kept.items())
+
+
+def test_no_tunnel_without_a_token_or_a_running_app(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("NGROK_AUTHTOKEN", raising=False)
+    calls = []
+
+    def compose(root, *args, **options):
+        calls.append(args[0])
+        return subprocess.CompletedProcess(args, 0, "postgres\n", "")
+
+    monkeypatch.setattr(tunnel, "compose", compose)
+    (tmp_path / ".env").write_text("NGROK_AUTHTOKEN=\n")
+    assert tunnel.on(tmp_path) == 1 and not calls
+    (tmp_path / ".env").write_text("NGROK_AUTHTOKEN=a-secret\n")
+    assert tunnel.on(tmp_path) == 1 and calls == ["ps"]
+    assert "make up" in capsys.readouterr().err
+    assert not (tmp_path / "data").exists()
 
 
 class Docker:

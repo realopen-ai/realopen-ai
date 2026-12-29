@@ -202,7 +202,7 @@ main() {
     fi
     python3 "${PROJECT_ROOT}/scripts/migrate-storage.py" --check
     # Docker on Linux creates missing folders as root, and the host runtime cannot write there.
-    mkdir -p "${PROJECT_ROOT}"/data/{huggingface,models,sandboxes,uploads,state,cache}
+    mkdir -p "${PROJECT_ROOT}"/data/{huggingface,models,sandboxes,uploads,state,cache,tunnel}
     mkdir -p "${PROJECT_ROOT}/data/monitoring/grafana" "${PROJECT_ROOT}/data/monitoring/victoria-metrics"
     create_env_file
     start_ollama

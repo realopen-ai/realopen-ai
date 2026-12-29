@@ -83,7 +83,7 @@ network-off:
 .PHONY: down
 down:
 	@bash scripts/startup.sh stop
-	@$(COMPOSE_DEV) --profile search down 2>/dev/null || $(COMPOSE) --profile search down
+	@$(COMPOSE_DEV) --profile search --profile tunnel down 2>/dev/null || $(COMPOSE) --profile search --profile tunnel down
 
 # ── Stop monitoring stack only ──
 .PHONY: down-mon
@@ -98,8 +98,8 @@ re: down all
 .PHONY: clean
 clean:
 	@echo "Removing all containers, volumes, and images..."
-	@$(COMPOSE) --profile search down -v --rmi local 2>/dev/null || true
-	@$(COMPOSE_DEV) --profile search down -v --rmi local 2>/dev/null || true
+	@$(COMPOSE) --profile search --profile tunnel down -v --rmi local 2>/dev/null || true
+	@$(COMPOSE_DEV) --profile search --profile tunnel down -v --rmi local 2>/dev/null || true
 
 # ── Monitoring stack ──
 .PHONY: monitor
@@ -119,10 +119,12 @@ monitor-down:
 	@$(COMPOSE_MON) down
 
 # ── Ngrok tunnel ──
-.PHONY: tunnel
+.PHONY: tunnel tunnel-off
 tunnel:
-	@$(COMPOSE) --profile tunnel up -d ngrok
-	@echo "Check tunnel URL: docker logs realopen-ngrok 2>&1 | grep https"
+	@python3 scripts/tunnel.py on
+
+tunnel-off:
+	@python3 scripts/tunnel.py off
 
 # ── View logs ──
 .PHONY: logs
