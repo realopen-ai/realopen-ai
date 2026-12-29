@@ -78,7 +78,8 @@ def test_the_tunnel_opens_only_after_nginx_knows_the_password(tmp_path, monkeypa
     assert tunnel.on(tmp_path) == 0
     assert steps == ["ps", "rm", "up", "hash", "reload", "up", "logs"]
     shown = capsys.readouterr().out
-    assert "https://a.ngrok-free.app" in shown and "chosen by me" not in shown
+    assert "  Address:   https://a.ngrok-free.app" in shown.splitlines()
+    assert "chosen by me" not in shown
 
 
 def test_no_tunnel_without_a_token_or_a_running_app(tmp_path, monkeypatch, capsys):
