@@ -39,13 +39,46 @@ def test_the_tunnel_only_reaches_the_port_with_the_password():
     assert "./data/tunnel:/etc/nginx/tunnel:ro" in services["nginx"]["volumes"]
 
 
-def test_the_tunnel_password_is_new_each_time_and_only_kept_hashed(tmp_path):
-    first = tunnel.write_password(tmp_path / "tunnel")
-    kept = {path.name: path.read_text() for path in (tmp_path / "tunnel").iterdir()}
-    assert set(kept) == {"users", "cookie.map", "cookie.token"}
-    assert not any(first in text for text in kept.values())
-    assert first != tunnel.write_password(tmp_path / "tunnel")
-    assert all((tmp_path / "tunnel" / name).read_text() != text for name, text in kept.items())
+def test_the_tunnel_cookie_is_new_each_time(tmp_path):
+    kept = []
+    for _ in range(2):
+        tunnel.write_sign_in(tmp_path, "$6$salt$hash")
+        kept.append({path.name: path.read_text() for path in tmp_path.iterdir()})
+        assert kept[-1]["users"] == "realopen:$6$salt$hash\n"
+    assert kept[0]["cookie.map"] != kept[1]["cookie.map"]
+    with pytest.raises(ValueError):
+        tunnel.write_sign_in(tmp_path, "")
+
+
+def test_the_tunnel_password_is_long_and_typed_twice(monkeypatch):
+    answers = iter(["short", "long enough 1", "long enough 2", "long enough 3", "long enough 3"])
+    monkeypatch.setattr(tunnel.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(tunnel.getpass, "getpass", lambda _: next(answers))
+    assert tunnel.ask_password() == "long enough 3"
+    monkeypatch.setattr(tunnel.sys.stdin, "isatty", lambda: False, raising=False)
+    assert tunnel.ask_password() is None
+
+
+def test_the_tunnel_opens_only_after_nginx_knows_the_password(tmp_path, monkeypatch, capsys):
+    (tmp_path / ".env").write_text("NGROK_AUTHTOKEN=a-secret\n")
+    steps = []
+
+    def compose(root, *args, **options):
+        steps.append("reload" if "reload" in args else "hash" if "mkpasswd" in args else args[0])
+        assert "chosen by me" not in args
+        if "mkpasswd" in args:
+            assert options["input"] == "chosen by me"
+        if args[0] == "up" and args[-1] == "ngrok":
+            assert (root / "data/tunnel/users").exists()
+        out = {"ps": "nginx\n", "hash": "$6$salt$hash\n", "logs": "url=https://a.ngrok-free.app\n"}
+        return subprocess.CompletedProcess(args, 0, out.get(steps[-1], ""), "")
+
+    monkeypatch.setattr(tunnel, "compose", compose)
+    monkeypatch.setattr(tunnel, "ask_password", lambda: "chosen by me")
+    assert tunnel.on(tmp_path) == 0
+    assert steps == ["ps", "rm", "up", "hash", "reload", "up", "logs"]
+    shown = capsys.readouterr().out
+    assert "https://a.ngrok-free.app" in shown and "chosen by me" not in shown
 
 
 def test_no_tunnel_without_a_token_or_a_running_app(tmp_path, monkeypatch, capsys):

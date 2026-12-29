@@ -155,7 +155,7 @@ There is no sign-in: everyone on that network can read your chats and files and 
 
 ### Use it away from home
 
-`make tunnel` opens the production version (`make up`) to the internet through [ngrok](https://ngrok.com). Put your ngrok token into `NGROK_AUTHTOKEN` in `.env` first. It prints the address, a user name and a new password each time; whoever has them can use the whole app, so share them with nobody. `make tunnel-off` or `make down` closes it. Another tunnel or proxy that you start yourself asks for no password: point it to port 8081 of the `nginx` container, or give it a sign-in of its own.
+`make tunnel` opens the production version (`make up`) to the internet through [ngrok](https://ngrok.com). Put your ngrok token into `NGROK_AUTHTOKEN` in `.env` first. It asks you for a password, then prints the address and the user name. Whoever has these can use the whole app, so share them with nobody. `make tunnel-off` or `make down` closes it. Another tunnel or proxy that you start yourself asks for no password: point it to port 8081 of the `nginx` container, or give it a sign-in of its own.
 
 ### Web search providers
 

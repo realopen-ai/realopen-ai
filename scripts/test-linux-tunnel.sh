@@ -25,11 +25,12 @@ reload
 expect 200 "this computer needs no password" 80 /
 expect 403 "no password was made yet" 8081 / -u realopen:x
 
-password=$(python3 -c '
+password=$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')
+printf %s "$password" | docker exec -i "$container" mkpasswd -m sha512 | python3 -c '
 import pathlib, sys
 sys.path.insert(0, "scripts")
 import tunnel
-print(tunnel.write_password(pathlib.Path(sys.argv[1])))' "$folder")
+tunnel.write_sign_in(pathlib.Path(sys.argv[1]), sys.stdin.read().strip())' "$folder"
 reload
 cookie=$(sed -n 's/^default \(.*\);$/\1/p' "$folder/cookie.token")
 expect 200 "this computer still needs none" 80 /
