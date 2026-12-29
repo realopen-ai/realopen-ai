@@ -262,6 +262,33 @@ def test_no_service_changes_its_version_by_itself():
             assert ":" in image and not image.endswith(":latest"), name
 
 
+def test_every_installation_has_its_own_search_key(tmp_path):
+    script = (ROOT / "scripts/startup.sh").read_text().rpartition('main "$@"')[0]
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/startup.sh").write_text(script)
+    env = tmp_path / ".env"
+    env.write_text("APP_NAME=RealOpen-AI")  # no line break at the end
+    call = f'source "{tmp_path}/scripts/startup.sh"; create_search_key'
+    for _ in range(2):
+        subprocess.run(["bash", "-c", call], check=True)
+        lines = env.read_text().splitlines()
+        assert lines[0] == "APP_NAME=RealOpen-AI" and len(lines) == 2
+        name, _, key = lines[1].partition("=")
+        assert name == "SEARXNG_SECRET" and len(key) == 64
+
+
+def test_the_app_does_not_see_the_files_of_other_services():
+    services = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
+    services |= yaml.safe_load((ROOT / "docker-compose.monitoring.yml").read_text())["services"]
+    hidden = {entry.partition(":")[0] for entry in services["backend"]["tmpfs"]}
+    for name in ("postgres", "redis", "victoria-metrics", "grafana"):
+        for volume in services[name]["volumes"]:
+            source = volume.split(":")[0]
+            if source.startswith("./data/"):
+                assert f"/app/data/{source.split('/')[2]}" in hidden
+    assert {"/app/data/native", "/app/data/tunnel"} <= hidden
+
+
 def test_compose_never_autostarts_search_services():
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
     for name in ["searxng", "degoog"]:

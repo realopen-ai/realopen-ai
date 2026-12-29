@@ -49,6 +49,15 @@ create_env_file() {
     ok "Created .env from .env.example${profile:+ (profile: $profile)}"
 }
 
+# SearXNG signs with it. Every installation has its own.
+create_search_key() {
+    local env_file="${PROJECT_ROOT}/.env"
+    grep -qE '^SEARXNG_SECRET=.+' "$env_file" && return 0
+    # The file may end without a line break.
+    [[ -z "$(tail -c 1 "$env_file")" ]] || echo >> "$env_file"
+    echo "SEARXNG_SECRET=$(python3 -c 'import secrets; print(secrets.token_hex(32))')" >> "$env_file"
+}
+
 # Start Ollama Service
 start_ollama() {
     if curl -s http://localhost:11434/api/version &> /dev/null; then
@@ -203,8 +212,10 @@ main() {
     python3 "${PROJECT_ROOT}/scripts/migrate-storage.py" --check
     # Docker on Linux creates missing folders as root, and the host runtime cannot write there.
     mkdir -p "${PROJECT_ROOT}"/data/{huggingface,models,sandboxes,uploads,state,cache}
+    mkdir -p "${PROJECT_ROOT}"/data/{postgres,valkey,native,searxng,tunnel}
     mkdir -p "${PROJECT_ROOT}/data/monitoring/grafana" "${PROJECT_ROOT}/data/monitoring/victoria-metrics"
     create_env_file
+    create_search_key
     start_ollama
     prepare_search_images
     ensure_sandbox_image
