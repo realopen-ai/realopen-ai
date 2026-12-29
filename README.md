@@ -153,6 +153,10 @@ The app opens only on the computer it runs on. To allow every device on your net
 
 There is no sign-in: everyone on that network can read your chats and files and use the app, so open it only on a network you trust. Browsers allow the microphone only on `localhost` or over HTTPS, so voice input does not work on other devices. If Docker Engine runs inside WSL without Docker Desktop, Windows also has to forward the port to WSL.
 
+### Use it away from home
+
+`make tunnel` opens the production version (`make up`) to the internet through [ngrok](https://ngrok.com). Put your ngrok token into `NGROK_AUTHTOKEN` in `.env` first. It asks you for a password, then prints the address and the user name. Whoever has these can use the whole app, so share them with nobody. `make tunnel-off` or `make down` closes it. Another tunnel or proxy that you start yourself asks for no password: point it to port 8081 of the `nginx` container, or give it a sign-in of its own.
+
 ### Web search providers
 
 Setup recommends SearXNG, but you can choose any combination of providers or disable all for offline use. Change your choices later in **Brain → Tools → Web Search**. Preferences are saved in PostgreSQL; enabled providers search in parallel.
@@ -224,6 +228,7 @@ Model roles include `default` (general chat), `default_coder`, `default_utility`
 | `make setup` | First-time hardware and model setup |
 | `make up` | Production environment |
 | `make network` / `make network-on` / `make network-off` | Show, open or close access from your network |
+| `make tunnel` / `make tunnel-off` | Open the production version to the internet with a password / close it |
 | `make down` / `make re` | Stop services and the host runtime / restart development |
 | `make logs` / `make logs-backend` | Follow application logs |
 | `make health` | Check service health |
@@ -240,7 +245,7 @@ Model roles include `default` (general chat), `default_coder`, `default_utility`
 | `make benchmark` | Benchmark the agent against a local model |
 | `make coverage` | Backend coverage report with an 80% minimum |
 
-**Destructive:** `make clean` removes Compose containers, Compose-managed volumes, and locally built images. Files under `data/` are kept, but run `make backup` first. `make tunnel` enables optional Ngrok access and requires separate configuration; do not expose the app casually.
+**Destructive:** `make clean` removes Compose containers, Compose-managed volumes, and locally built images. Files under `data/` are kept, but run `make backup` first.
 
 ## Development and tests
 
