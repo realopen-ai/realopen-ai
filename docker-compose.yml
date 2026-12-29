@@ -55,6 +55,9 @@ services:
     image: docker.io/searxng/searxng:2026.11.20-1ebea4a07
     container_name: realopen-searxng
     profiles: [search]
+    environment:
+      # Made by scripts/startup.sh, in place of the key in the settings file.
+      - SEARXNG_SECRET=${SEARXNG_SECRET:-realopen-searxng-secret-change-me}
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
@@ -116,6 +119,15 @@ services:
       - ./data:/app/data
       - ./data/cache/apt:/var/cache/apt
       - ./data/cache/apt-lists:/var/lib/apt/lists
+    # Empty folders in place of what belongs to other services: the files of the
+    # databases, the passwords of the native version and of the tunnel.
+    tmpfs:
+      - /app/data/postgres:size=1m,mode=0700
+      - /app/data/valkey:size=1m,mode=0700
+      - /app/data/native:size=1m,mode=0700
+      - /app/data/monitoring:size=1m,mode=0700
+      - /app/data/searxng:size=1m,mode=0700
+      - /app/data/tunnel:size=1m,mode=0700
     restart: unless-stopped
     mem_limit: 4g
     cpus: 4.0
