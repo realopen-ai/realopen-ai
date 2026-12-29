@@ -52,6 +52,10 @@ updates:
     directory: /backend
     schedule:
       interval: weekly
+    # A new Python needs the speech and document libraries tested with it.
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: docker
     directory: /frontend
     schedule:
