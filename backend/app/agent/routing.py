@@ -265,6 +265,22 @@ def enabled_tools(registry, configs, *, notebook=False):
     }
 
 
+def _tool_tags(name, configs):
+    tags = configs.get(name, {}).get("tags", default_tags(name)) or []
+    if isinstance(tags, str):
+        tags = tags.split(",")
+    return [str(tag).strip().casefold() for tag in tags if str(tag).strip()]
+
+
+def customized_tools(names, configs):
+    """Tools whose keywords were changed by the user."""
+    return {
+        name
+        for name in names
+        if set(_tool_tags(name, configs)) != {tag.casefold() for tag in default_tags(name)}
+    }
+
+
 def select_tools(query, registry, configs, *, limit=4):
     """Rank request tools without spending their budget on always-load tools.
 
@@ -276,19 +292,10 @@ def select_tools(query, registry, configs, *, limit=4):
     if unmarked != query:
         query = f"{query}\n{unmarked}"
     available = enabled_tools(registry, configs)
-    tags_by_name = {}
-    customized_tools = set()
-    for name in available:
-        tags = configs.get(name, {}).get("tags", default_tags(name)) or []
-        if isinstance(tags, str):
-            tags = tags.split(",")
-        tags_by_name[name] = [
-            str(tag).strip().casefold() for tag in tags if str(tag).strip()
-        ]
-        if set(tags_by_name[name]) != {tag.casefold() for tag in default_tags(name)}:
-            customized_tools.add(name)
-        else:
-            tags_by_name[name].extend(_TRANSLATED_KEYWORDS.get(name, ()))
+    tags_by_name = {name: _tool_tags(name, configs) for name in available}
+    changed_by_user = customized_tools(available, configs)
+    for name in available.keys() - changed_by_user:
+        tags_by_name[name].extend(_TRANSLATED_KEYWORDS.get(name, ()))
     frequencies = Counter(tag for tags in tags_by_name.values() for tag in set(tags))
     vocabulary = {
         name: set(
@@ -319,7 +326,7 @@ def select_tools(query, registry, configs, *, limit=4):
         explicit = bool(
             re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", query, re.I)
         ) or matches(tool.get_display_name(), query)
-        customized = name in customized_tools
+        customized = name in changed_by_user
         requested_format = (
             not customized
             and any(matches(fmt, query) for fmt in tool.output_formats)

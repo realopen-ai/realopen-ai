@@ -1,0 +1,182 @@
+"""Chooses the tools to offer by what a message means, not by the words in it.
+
+Each tool has example requests (tool_examples). The embedding model, which also
+finds documents and memories, turns them and the message into vectors, and the
+tools with the closest examples are offered. This works in the languages of that
+model, without a list of keywords for each.
+
+Everything that can go wrong leads back to the keywords of ``routing``: ``choose``
+then returns None. Links, names of tools and the user's own keywords keep their
+exact rules there.
+"""
+
+import asyncio
+import hashlib
+import logging
+from pathlib import Path
+
+import numpy as np
+
+from app.agent import routing
+from app.agent.tool_examples import EXAMPLES, NO_TOOL
+from app.config import settings
+from app.services.retrieval import embeddings
+
+logger = logging.getLogger(__name__)
+
+# Measured with EmbeddingGemma. A tool counts by its closest examples; it may be a
+# little further away than small talk, but not much further than the best tool.
+_CLOSEST = 3
+_BEHIND_SMALL_TALK = 0.04
+_BEHIND_BEST = 0.15
+# Loading the model takes about a second. Longer than this, the keywords decide.
+_TIMEOUT_SECONDS = 4.0
+_BATCH = 32
+# A long message is mostly pasted text; what is asked stands at its start or end.
+_MAX_WORDS, _MAX_CHARACTERS = 80, 1200
+# "Yes, do it" says nothing without the message before.
+_SHORT_CHARACTERS = 25
+
+_names = [None] * len(NO_TOOL) + [name for name, texts in EXAMPLES.items() for _ in texts]
+_texts = [*NO_TOOL, *(text for texts in EXAMPLES.values() for text in texts)]
+_ready: tuple[str, np.ndarray] | None = None
+_task: asyncio.Task | None = None
+
+
+def _unit(vectors) -> np.ndarray:
+    matrix = np.asarray(vectors, dtype=np.float32)
+    return matrix / np.maximum(np.linalg.norm(matrix, axis=1, keepdims=True), 1e-9)
+
+
+def _file(model: str) -> Path:
+    key = hashlib.sha256("\n".join([model, *_texts]).encode()).hexdigest()[:24]
+    return settings.get_data_dir() / "cache" / "tool-examples" / f"{key}.npy"
+
+
+def _load(path: Path) -> np.ndarray | None:
+    try:
+        saved = np.load(path, allow_pickle=False)
+    except (OSError, ValueError, EOFError):
+        return None
+    return _unit(saved) if saved.ndim == 2 and len(saved) == len(_texts) else None
+
+
+def _save(path: Path, matrix: np.ndarray) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(".partial")
+    with partial.open("wb") as file:
+        np.save(file, matrix.astype(np.float16))
+    partial.replace(path)
+    for other in path.parent.glob("*.npy"):
+        if other != path:
+            other.unlink(missing_ok=True)
+
+
+async def _prepare(model: str) -> None:
+    global _ready
+    try:
+        path = _file(model)
+        matrix = await asyncio.to_thread(_load, path)
+        if matrix is None:
+            vectors = []
+            for start in range(0, len(_texts), _BATCH):
+                part = await embeddings.embed_questions(_texts[start : start + _BATCH])
+                if part is None:
+                    return  # tried again with a later message
+                vectors += part
+            matrix = _unit(vectors)
+            try:
+                await asyncio.to_thread(_save, path, matrix)
+            except OSError as error:
+                logger.warning("Tool examples could not be saved: %s", error)
+        _ready = (model, matrix)
+    except Exception:
+        logger.exception("Tool examples could not be prepared")
+
+
+def _examples(model: str) -> np.ndarray | None:
+    """The vectors of the examples, or None while they are made in the background."""
+    global _task
+    if _ready and _ready[0] == model:
+        return _ready[1]
+    if _task is None or _task.done():
+        _task = asyncio.create_task(_prepare(model))
+    return None
+
+
+def parts(message: str) -> list[str]:
+    """The message, and its halves: each may ask for another tool."""
+    if len(message) > _MAX_CHARACTERS:
+        half = _MAX_CHARACTERS // 2
+        message = f"{message[:half]} {message[-half:]}"
+    words = message.split()
+    if len(words) > _MAX_WORDS:
+        words = words[: _MAX_WORDS // 2] + words[-_MAX_WORDS // 2 :]
+    if len(words) < 8:
+        return [" ".join(words)]
+    middle = len(words) // 2
+    # Both halves hold the words in the middle, which may belong to either.
+    return [" ".join(words), " ".join(words[: middle + 1]), " ".join(words[middle - 1 :])]
+
+
+def _closest(vector: np.ndarray, examples: np.ndarray, names: set[str]) -> list[str]:
+    """Tools for one text, best first."""
+    near: dict[str | None, list[float]] = {}
+    for name, value in zip(_names, examples @ vector):
+        if name is None or name in names:
+            near.setdefault(name, []).append(float(value))
+    scores = {
+        name: sum(sorted(values)[-_CLOSEST:]) / min(len(values), _CLOSEST)
+        for name, values in near.items()
+    }
+    small_talk = scores.pop(None)
+    if not scores:
+        return []
+    least = max(small_talk - _BEHIND_SMALL_TALK, max(scores.values()) - _BEHIND_BEST)
+    return sorted((n for n, s in scores.items() if s >= least), key=lambda n: -scores[n])
+
+
+async def _pick(message: str, examples: np.ndarray, names: set[str]) -> list[str] | None:
+    vectors = await embeddings.embed_questions(parts(message))
+    if vectors is None:
+        return None
+    found = [_closest(vector, examples, names) for vector in _unit(vectors)]
+    # The best tool of the message and of each half first, then the others.
+    order = [tool for tools in found for tool in tools[:1]]
+    order += [tool for tools in found for tool in tools]
+    return list(dict.fromkeys(order))
+
+
+async def choose(message, previous, registry, configs, *, limit) -> set[str] | None:
+    """Tools to offer for a message, or None when the keywords have to decide.
+
+    *previous* is what the user wrote before, for replies that need it.
+    """
+    model = embeddings.get_embedding_model()
+    if not message.strip() or not embeddings.kind(model).chooses_tools:
+        return None
+    examples = _examples(model)
+    if examples is None:
+        return None
+    available = routing.enabled_tools(registry, configs)
+    # The user's own keywords decide alone about their tool.
+    by_meaning = EXAMPLES.keys() & available.keys() - routing.customized_tools(available, configs)
+    try:
+        async with asyncio.timeout(_TIMEOUT_SECONDS):
+            picked = await _pick(message, examples, by_meaning)
+            if picked == [] and previous and len(message.strip()) <= _SHORT_CHARACTERS:
+                picked = await _pick(f"{previous}\n{message}", examples, by_meaning)
+    except TimeoutError:
+        logger.info("The embedding model was busy; keywords choose the tools")
+        return None
+    if picked is None:
+        return None
+    chosen = routing.select_tools(message, registry, configs, limit=0)  # exact rules only
+    always = {name for name in available if configs.get(name, {}).get("always_load", False)}
+    # Tools without examples still come from the keywords, when there is room.
+    by_words = routing.select_tools(message, registry, configs, limit=limit)
+    for name in [*picked, *sorted(by_words - EXAMPLES.keys())]:
+        if len(chosen - always) >= limit:
+            break
+        chosen.add(name)
+    return chosen

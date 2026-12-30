@@ -57,7 +57,7 @@ from app.agent.tools.rag_search import configured_retrieval
 from app.agent.tools.search_images import classify_library_search
 from app.agent.tools.report_gen import generation_key as report_generation_key
 from app.agent.artifact_edit_state import ArtifactEditState
-from app.agent import routing
+from app.agent import routing, tool_meaning
 from app.agent.results import compact_result
 from app.agent.base import ToolArgumentError
 from app.services.agent_runtime.activity import activity_events
@@ -143,6 +143,26 @@ def _select_tools(user_message: str) -> Set[str]:
         config_store.get_all_tool_configs(),
         limit=settings.AGENT_TOOL_ROUTING_MAX_TOOLS,
     )
+
+
+async def _choose_tools(user_message: str, previous: str = "", *, voice: bool = False) -> Set[str]:
+    """Tools to offer: by meaning where that is possible, otherwise by keywords."""
+    # Commands name their tool, and in a call every moment before the answer is heard.
+    if settings.AGENT_TOOLS_BY_MEANING and not voice and not user_message.startswith("/"):
+        try:
+            chosen = await tool_meaning.choose(
+                user_message,
+                previous,
+                get_tool_registry(),
+                config_store.get_all_tool_configs(),
+                limit=settings.AGENT_TOOL_ROUTING_MAX_TOOLS,
+            )
+        except Exception:
+            logger.exception("Choosing tools by meaning failed")
+            chosen = None
+        if chosen is not None:
+            return chosen
+    return _select_tools(user_message)
 
 
 def _model_supports_native_tools(model_name: str) -> bool:
@@ -824,7 +844,13 @@ async def run_agent_stream(
         and isinstance(message.get("content"), str)
         and not (message.get("metadata") or {}).get("agent_context")
     ][-8:]
-    selected_tools = set(available_tools) if automated else _select_tools(last_user)
+    if automated:
+        selected_tools = set(available_tools)
+    else:
+        before = [m["content"] for m in image_search_history if m["role"] == "user"]
+        selected_tools = await _choose_tools(
+            last_user, before[-1] if before else "", voice=interaction_mode == "voice"
+        )
     if original_user_message.strip().split(maxsplit=1)[:1] == ["/imagine"]:
         selected_tools.add("use_image_gen")
         messages.append(
