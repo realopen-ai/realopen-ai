@@ -69,6 +69,8 @@ async def main():
     )
 
     tools = routing.enabled_tools(registry, configs)
+    for internal in ("discover_tools", "read_tool_result"):
+        tools.pop(internal, None)
     needs = json.loads(NEEDS.read_text(encoding="utf-8"))
     found = [(item, await tool_meaning.find(item["need"], tools)) for item in needs]
     print(f"Needs: {sum(tool == item['tool'] for item, tool in found)}/{len(needs)} right")
