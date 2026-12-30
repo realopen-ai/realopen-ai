@@ -58,7 +58,7 @@ The benchmark does not check factual accuracy, the quality of real tools, or the
 python -m benchmarks.tool_choice
 ```
 
-This compares the tools that keywords and meaning offer for the requests in [tool_requests.json](tool_requests.json), in several languages. It needs only the embedding model. To improve the choice, add requests to `app/agent/tool_examples.py`, but never the ones from this file.
+This compares the tools that keywords and meaning offer for the requests in [tool_requests.json](tool_requests.json), in several languages. It needs only the embedding model. What is offered is a head start for the first step: the agent loads the other tools as it reaches them, which the `many_tools` cases check with a chat model (`--keywords` runs them the old way). To improve the choice, add requests to `app/agent/tool_examples.py`, but never the ones from this file.
 
 ## Adding a case
 

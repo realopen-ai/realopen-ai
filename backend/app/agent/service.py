@@ -1617,16 +1617,46 @@ async def run_agent_stream(
     )
     _refresh_protocol()
 
+    async def tool_for(need):
+        """The tool with this name, or the one that does what these words say."""
+        # A known tool is never replaced: it may be disabled or forbidden here.
+        if registry.get(need):
+            return need
+        findable = {
+            name: tool
+            for name, tool in available_tools.items()
+            if name not in {"discover_tools", "read_tool_result"}
+        }
+        words = need.replace("_", " ")
+        found = None
+        if settings.AGENT_TOOLS_BY_MEANING:
+            try:
+                found = await tool_meaning.find(words, findable)
+            except Exception:
+                logger.exception("Finding a tool by meaning failed")
+        if not found:
+            keywords = routing.select_tools(words, registry, configs_snapshot, limit=1)
+            always = {n for n in keywords if configs_snapshot.get(n, {}).get("always_load")}
+            found = min((keywords - always) & findable.keys(), default=None)
+        if not found:
+            raise LookupError(
+                f"No available tool does {need[:80]!r}. Pick a name from the catalog, or "
+                "continue without it and tell the user what could not be done."
+            )
+        return found
+
     async def load_tools(names):
         nonlocal ollama_tools
         if (
             not isinstance(names, list)
             or not 1 <= len(names) <= 3
-            or any(not isinstance(name, str) for name in names)
+            or any(not isinstance(name, str) or not name.strip() for name in names)
         ):
             raise ToolArgumentError(
-                "Choose one to three exact names from the available-tools catalog."
+                "Choose one to three tools: names from the available-tools catalog, "
+                "or a few words saying what is needed."
             )
+        names = list(dict.fromkeys([await tool_for(name) for name in names]))
         if any(
             name not in available_tools
             or not registry.get(name)
@@ -1727,8 +1757,14 @@ async def run_agent_stream(
 
     # The command's initial tool call is application-driven and costs no model round.
     total_rounds = max_rounds + int(initial_tool is not None)
-    for round_number in range(total_rounds):
-        if round_number == total_rounds - 1:
+    # Rounds that only loaded tools do not count, so that a request for many tools
+    # is not cut short. Each tool is new once, which bounds them.
+    loading_rounds = 0
+    loaded_before = set(selected_tools)
+    round_number = -1
+    while round_number + 1 < total_rounds + loading_rounds:
+        round_number += 1
+        if round_number - loading_rounds == total_rounds - 1:
             app_metrics.record_agent_rounds(max_rounds)
         # Build Ollama request messages: stable system prefix + conversation
         # turns + dynamic context messages (memories/cross-session/datetime).
@@ -3332,6 +3368,13 @@ async def run_agent_stream(
                 # Outside the block of untrusted text, which the model must not follow.
                 message["content"] += _EXTRACT_HINT
             messages.append(message)
+
+        if selected_tools - loaded_before and all(
+            c.get("tool") == "discover_tools" or c["id"] in execution_state.deferred_call_ids
+            for c in tool_calls
+        ):
+            loading_rounds += 1
+        loaded_before |= selected_tools
 
         format_failures = (
             format_failures + 1

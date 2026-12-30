@@ -88,9 +88,9 @@ class CoderWebTools:
                 continue
             schema = _schema(self.tools[name])
             if name == "discover_tools":
-                schema["function"]["parameters"]["properties"]["names"]["items"][
-                    "enum"
-                ] = self.available
+                names = schema["function"]["parameters"]["properties"]["names"]
+                names["items"]["enum"] = self.available
+                names.pop("description", None)  # The coder only takes exact names.
             schemas.append(schema)
         return schemas
 

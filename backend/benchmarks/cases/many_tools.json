@@ -1,0 +1,369 @@
+[
+  {
+    "id": "two_tools_french",
+    "name": "Two tools, in French",
+    "message": "Regarde sur internet pourquoi les abeilles disparaissent, puis prépare-moi des cartes pour réviser, trois suffisent.",
+    "timeout": 420,
+    "tools": {
+      "use_websearch": [
+        {
+          "results": [
+            {
+              "title": "Honey bees and food",
+              "url": "https://example.org/bees",
+              "snippet": "About 75% of food crops depend at least partly on pollinators. A strong summer hive holds around 50,000 bees."
+            },
+            {
+              "title": "Why hives are lost",
+              "url": "https://example.edu/hive-loss",
+              "snippet": "The main causes of hive loss are varroa mites, pesticides and missing wild flowers."
+            }
+          ]
+        }
+      ],
+      "create_flashcard_deck": [
+        {
+          "output": "Flashcard deck saved: Honey bees (3 cards)."
+        }
+      ],
+      "use_webfetch": [
+        {
+          "output": "# Honey bees and food\n\nSource: https://example.org/bees\n\nAbout 75% of food crops depend at least partly on pollinators. A strong summer hive holds around 50,000 bees. Main causes of loss: varroa mites, pesticides, missing wild flowers."
+        }
+      ],
+      "read_artifact": [
+        {
+          "output": "Honey bees. Sections: Food crops; Causes of hive loss."
+        }
+      ],
+      "use_code_exec": [
+        {
+          "output": "322"
+        }
+      ]
+    },
+    "expect": {
+      "required_tools": [
+        "use_websearch",
+        "create_flashcard_deck"
+      ],
+      "allowed_tools": [
+        "use_websearch",
+        "create_flashcard_deck",
+        "use_webfetch",
+        "read_artifact",
+        "use_code_exec"
+      ],
+      "order": [
+        "use_websearch",
+        "create_flashcard_deck"
+      ],
+      "max_calls": {
+        "create_flashcard_deck": 1
+      }
+    }
+  },
+  {
+    "id": "three_tools",
+    "name": "Three tools",
+    "message": "Look up online why honey bees matter for food, make a short presentation about it, and then a 3-question quiz so I can check what I remember.",
+    "timeout": 600,
+    "tools": {
+      "use_websearch": [
+        {
+          "results": [
+            {
+              "title": "Honey bees and food",
+              "url": "https://example.org/bees",
+              "snippet": "About 75% of food crops depend at least partly on pollinators. A strong summer hive holds around 50,000 bees."
+            },
+            {
+              "title": "Why hives are lost",
+              "url": "https://example.edu/hive-loss",
+              "snippet": "The main causes of hive loss are varroa mites, pesticides and missing wild flowers."
+            }
+          ]
+        }
+      ],
+      "use_pptx_gen": [
+        {
+          "output": "Presentation created: bees.pptx.",
+          "artifact": {
+            "type": "presentation",
+            "format": "pptx",
+            "filename": "bees.pptx"
+          }
+        }
+      ],
+      "create_quiz": [
+        {
+          "output": "Quiz saved: Honey bees (3 questions)."
+        }
+      ],
+      "use_webfetch": [
+        {
+          "output": "# Honey bees and food\n\nSource: https://example.org/bees\n\nAbout 75% of food crops depend at least partly on pollinators. A strong summer hive holds around 50,000 bees. Main causes of loss: varroa mites, pesticides, missing wild flowers."
+        }
+      ],
+      "read_artifact": [
+        {
+          "output": "Honey bees. Sections: Food crops; Causes of hive loss."
+        }
+      ],
+      "use_code_exec": [
+        {
+          "output": "322"
+        }
+      ]
+    },
+    "expect": {
+      "required_tools": [
+        "use_websearch",
+        "use_pptx_gen",
+        "create_quiz"
+      ],
+      "allowed_tools": [
+        "use_websearch",
+        "use_pptx_gen",
+        "create_quiz",
+        "use_webfetch",
+        "read_artifact",
+        "use_code_exec"
+      ],
+      "order": [
+        "use_websearch",
+        "use_pptx_gen"
+      ],
+      "max_calls": {
+        "use_pptx_gen": 1,
+        "create_quiz": 1
+      }
+    }
+  },
+  {
+    "id": "five_tools",
+    "name": "Five tools",
+    "message": "Find out online why honey bees matter for food. Then write a Word report about it, make a short presentation, 3 flashcards, and a 3-question quiz.",
+    "timeout": 900,
+    "tools": {
+      "use_websearch": [
+        {
+          "results": [
+            {
+              "title": "Honey bees and food",
+              "url": "https://example.org/bees",
+              "snippet": "About 75% of food crops depend at least partly on pollinators. A strong summer hive holds around 50,000 bees."
+            },
+            {
+              "title": "Why hives are lost",
+              "url": "https://example.edu/hive-loss",
+              "snippet": "The main causes of hive loss are varroa mites, pesticides and missing wild flowers."
+            }
+          ]
+        }
+      ],
+      "use_report_gen": [
+        {
+          "output": "Report created: bees.docx.",
+          "artifact": {
+            "type": "report",
+            "format": "docx",
+            "filename": "bees.docx"
+          }
+        }
+      ],
+      "use_pptx_gen": [
+        {
+          "output": "Presentation created: bees.pptx.",
+          "artifact": {
+            "type": "presentation",
+            "format": "pptx",
+            "filename": "bees.pptx"
+          }
+        }
+      ],
+      "create_flashcard_deck": [
+        {
+          "output": "Flashcard deck saved: Honey bees (3 cards)."
+        }
+      ],
+      "create_quiz": [
+        {
+          "output": "Quiz saved: Honey bees (3 questions)."
+        }
+      ],
+      "use_webfetch": [
+        {
+          "output": "# Honey bees and food\n\nSource: https://example.org/bees\n\nAbout 75% of food crops depend at least partly on pollinators. A strong summer hive holds around 50,000 bees. Main causes of loss: varroa mites, pesticides, missing wild flowers."
+        }
+      ],
+      "read_artifact": [
+        {
+          "output": "Honey bees. Sections: Food crops; Causes of hive loss."
+        }
+      ],
+      "use_code_exec": [
+        {
+          "output": "322"
+        }
+      ]
+    },
+    "expect": {
+      "required_tools": [
+        "use_websearch",
+        "use_report_gen",
+        "use_pptx_gen",
+        "create_flashcard_deck",
+        "create_quiz"
+      ],
+      "allowed_tools": [
+        "use_websearch",
+        "use_report_gen",
+        "use_pptx_gen",
+        "create_flashcard_deck",
+        "create_quiz",
+        "use_webfetch",
+        "read_artifact",
+        "use_code_exec"
+      ],
+      "order": [],
+      "max_calls": {
+        "use_report_gen": 1,
+        "use_pptx_gen": 1,
+        "create_flashcard_deck": 1,
+        "create_quiz": 1
+      }
+    }
+  },
+  {
+    "id": "ten_tools",
+    "name": "Ten tools",
+    "message": "I'm preparing a day about honey bees for my club. Please do all of this: 1) search the web for why bees matter for food, 2) check in my uploaded documents how many hives we have and how much honey each one gave, 3) calculate our total honey with code, 4) remember that our club day is on 12 June, 5) write a Word report, 6) make a short presentation, 7) make an Excel file with our honey numbers, 8) save a study note, 9) make 3 flashcards, 10) make a 3-question quiz.",
+    "timeout": 1500,
+    "tools": {
+      "use_websearch": [
+        {
+          "results": [
+            {
+              "title": "Honey bees and food",
+              "url": "https://example.org/bees",
+              "snippet": "About 75% of food crops depend at least partly on pollinators. A strong summer hive holds around 50,000 bees."
+            },
+            {
+              "title": "Why hives are lost",
+              "url": "https://example.edu/hive-loss",
+              "snippet": "The main causes of hive loss are varroa mites, pesticides and missing wild flowers."
+            }
+          ]
+        }
+      ],
+      "rag_search": [
+        {
+          "output": "[Source 1: hive-log.pdf, document_id 6f1d2c1e-8a57-4c0e-9a3b-2f7f0f6b7c11, chunk_id 0b9e4a71-52d3-4f6a-8c1d-7e5a9b3c2d11, page 1]\nOur club keeps 14 hives. Each hive gave 23 kg of honey this summer.\n---"
+        }
+      ],
+      "use_code_exec": [
+        {
+          "output": "322"
+        }
+      ],
+      "manage_memory": [
+        {
+          "output": "Memory saved."
+        }
+      ],
+      "use_report_gen": [
+        {
+          "output": "Report created: bees.docx.",
+          "artifact": {
+            "type": "report",
+            "format": "docx",
+            "filename": "bees.docx"
+          }
+        }
+      ],
+      "use_pptx_gen": [
+        {
+          "output": "Presentation created: bees.pptx.",
+          "artifact": {
+            "type": "presentation",
+            "format": "pptx",
+            "filename": "bees.pptx"
+          }
+        }
+      ],
+      "use_excel_gen": [
+        {
+          "output": "Excel created: bees.xlsx.",
+          "artifact": {
+            "type": "excel",
+            "format": "xlsx",
+            "filename": "bees.xlsx"
+          }
+        }
+      ],
+      "create_study_note": [
+        {
+          "output": "Study note saved: Honey bees."
+        }
+      ],
+      "create_flashcard_deck": [
+        {
+          "output": "Flashcard deck saved: Honey bees (3 cards)."
+        }
+      ],
+      "create_quiz": [
+        {
+          "output": "Quiz saved: Honey bees (3 questions)."
+        }
+      ],
+      "use_webfetch": [
+        {
+          "output": "# Honey bees and food\n\nSource: https://example.org/bees\n\nAbout 75% of food crops depend at least partly on pollinators. A strong summer hive holds around 50,000 bees. Main causes of loss: varroa mites, pesticides, missing wild flowers."
+        }
+      ],
+      "read_artifact": [
+        {
+          "output": "Honey bees. Sections: Food crops; Causes of hive loss."
+        }
+      ]
+    },
+    "expect": {
+      "required_tools": [
+        "use_websearch",
+        "rag_search",
+        "use_code_exec",
+        "manage_memory",
+        "use_report_gen",
+        "use_pptx_gen",
+        "use_excel_gen",
+        "create_study_note",
+        "create_flashcard_deck",
+        "create_quiz"
+      ],
+      "allowed_tools": [
+        "use_websearch",
+        "rag_search",
+        "use_code_exec",
+        "manage_memory",
+        "use_report_gen",
+        "use_pptx_gen",
+        "use_excel_gen",
+        "create_study_note",
+        "create_flashcard_deck",
+        "create_quiz",
+        "use_webfetch",
+        "read_artifact"
+      ],
+      "order": [],
+      "max_calls": {
+        "use_report_gen": 1,
+        "use_pptx_gen": 1,
+        "use_excel_gen": 1,
+        "create_study_note": 1,
+        "create_flashcard_deck": 1,
+        "create_quiz": 1
+      }
+    }
+  }
+]

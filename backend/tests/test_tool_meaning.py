@@ -15,7 +15,7 @@ from app.agent.tool_examples import EXAMPLES, NO_TOOL
 from app.agent.tools import config_store
 from app.config import settings
 from app.services.retrieval import embeddings
-from benchmarks.tool_choice import REQUESTS
+from benchmarks.tool_choice import NEEDS, REQUESTS
 
 TOPICS = list(EXAMPLES)
 
@@ -75,10 +75,24 @@ async def test_a_request_gets_its_tool_without_any_keyword(model):
 
 
 @pytest.mark.asyncio
-async def test_each_half_of_a_request_may_ask_for_another_tool(model):
+async def test_the_message_is_compared_once_and_whole(model):
     await ready()
+    model.asked.clear()
     message = f"a b c d {WEB} e f g h i j k {SLIDES} l m n o"
-    assert {"use_websearch", "use_pptx_gen"} <= await offered(message)
+    assert await offered(message) == {"use_websearch", "use_pptx_gen"}
+    assert model.asked == [[message]]
+
+
+@pytest.mark.asyncio
+async def test_a_tool_is_found_by_saying_what_is_needed(model):
+    await ready()
+    tools = {tool.name: tool for tool in get_tool_registry().all_tools()}
+    assert await tool_meaning.find(f"faire un test {QUIZ}", tools) == "create_quiz"
+    # Without examples, its description counts.
+    assert await tool_meaning.find(tools["export_artifact"].description, tools)
+    assert await tool_meaning.find("hello", {"use_websearch": tools["use_websearch"]}) is None
+    model.down = True
+    assert await tool_meaning.find(WEB, tools) is None
 
 
 @pytest.mark.asyncio
@@ -171,10 +185,9 @@ async def test_calls_commands_and_other_models_go_by_keywords(model, monkeypatch
 
 
 def test_long_messages_are_cut_to_their_start_and_end():
-    text = tool_meaning.parts("ask " + "pasted " * 5000 + "end")
-    assert len(text) == 3 and all(len(part) <= 1300 for part in text)
-    assert text[0].startswith("ask") and text[0].endswith("end")
-    assert len(tool_meaning.parts("字" * 5000)[0]) <= 1300
+    text = tool_meaning._shortened("ask " + "pasted " * 5000 + "end")
+    assert text.startswith("ask") and text.endswith("end") and len(text) <= 1300
+    assert len(tool_meaning._shortened("字" * 5000)) <= 1300
 
 
 def test_examples_belong_to_tools_and_are_not_the_requests_of_the_comparison():
@@ -211,3 +224,12 @@ async def test_questions_are_asked_once_and_together(monkeypatch):
     assert await embeddings.get_embedding("a", question=True) == [1.0, 2.0]
     assert len(asked) == 1 and len(asked[0]) == 2
     embeddings.clear_embedding_cache()
+
+
+def test_described_needs_name_known_tools_and_are_not_examples():
+    register_tools()
+    known = {tool.name for tool in get_tool_registry().all_tools()}
+    texts = {text.casefold() for texts in EXAMPLES.values() for text in texts}
+    for item in json.loads(NEEDS.read_text(encoding="utf-8")):
+        assert item["tool"] is None or item["tool"] in known
+        assert item["need"].casefold() not in texts

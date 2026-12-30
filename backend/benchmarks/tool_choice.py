@@ -4,7 +4,8 @@
 
 Needs a running Ollama with the embedding model, and no chat model. The requests
 are in tool_requests.json: any_of counts when one of the tools is offered, all_of
-when all are, and an empty list when none is.
+when all are, and an empty list when none is. The agent can load missing tools
+later by saying what it needs; tool_needs.json checks which tool it then gets.
 """
 
 import asyncio
@@ -22,6 +23,7 @@ from app.config import settings
 from app.services.retrieval import embeddings
 
 REQUESTS = Path(__file__).with_name("tool_requests.json")
+NEEDS = Path(__file__).with_name("tool_needs.json")
 
 
 def is_right(request, offered):
@@ -65,6 +67,14 @@ async def main():
     print(
         f"Median {statistics.median(times) * 1000:.0f} ms. Not right by meaning:", *missed, sep="\n"
     )
+
+    tools = routing.enabled_tools(registry, configs)
+    needs = json.loads(NEEDS.read_text(encoding="utf-8"))
+    found = [(item, await tool_meaning.find(item["need"], tools)) for item in needs]
+    print(f"Needs: {sum(tool == item['tool'] for item, tool in found)}/{len(needs)} right")
+    for item, tool in found:
+        if tool != item["tool"]:
+            print(f"  {item['need']} -> {tool or 'none'}, not {item['tool'] or 'none'}")
 
 
 if __name__ == "__main__":

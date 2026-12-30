@@ -834,6 +834,69 @@ async def test_discovery_exposes_then_executes_only_requested_enabled_tools(
 
 
 @pytest.mark.asyncio
+async def test_ten_tools_are_loaded_and_run_one_after_another(agent, monkeypatch):
+    """More steps than the round limit, because loading a tool is not one."""
+    monkeypatch.setattr(service.settings, "AGENT_MAX_ROUNDS", 11)
+    registry = ToolRegistry()
+    registry.register(DiscoverToolsTool())
+    names = [f"echo{number}" for number in range(10)]
+    for name in names:
+        tool = type(agent)()
+        tool.name = name
+        tool.executed = agent.executed
+        registry.register(tool)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(service, "_select_tools", lambda _: {"discover_tools"})
+    rounds = []
+    for name in names:
+        rounds.append([{"tool_calls": [call({"names": [name]}, name="discover_tools")], "done": True}])
+        rounds.append([{"tool_calls": [call({"input": name}, name=name)], "done": True}])
+    captured = script(monkeypatch, [*rounds, [{"content": "Done", "done": True}]])
+    events = await run()
+    assert events[-1]["event"] == "done" and len(captured) == 21
+    assert agent.executed == [{"input": name} for name in names]
+
+
+@pytest.mark.asyncio
+async def test_loading_the_same_tool_again_counts_as_a_round(agent, monkeypatch):
+    monkeypatch.setattr(service.settings, "AGENT_MAX_ROUNDS", 4)
+    registry = ToolRegistry()
+    registry.register(agent)
+    registry.register(DiscoverToolsTool())
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(service, "_select_tools", lambda _: {"discover_tools"})
+    again = [{"tool_calls": [call({"names": ["echo"]}, name="discover_tools")], "done": True}]
+    captured = script(monkeypatch, [again] * 9)
+    await run()
+    assert len(captured) == 5
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("found", ["echo", None])
+async def test_a_tool_can_be_loaded_by_saying_what_it_does(agent, monkeypatch, found):
+    registry = ToolRegistry()
+    registry.register(agent)
+    registry.register(DiscoverToolsTool())
+    find = AsyncMock(return_value=found)
+    monkeypatch.setattr(service.settings, "AGENT_TOOLS_BY_MEANING", True)
+    monkeypatch.setattr(service.tool_meaning, "choose", AsyncMock(return_value={"discover_tools"}))
+    monkeypatch.setattr(service.tool_meaning, "find", find)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    captured = script(
+        monkeypatch,
+        [
+            [{"tool_calls": [call({"names": ["zzz_qqq"]}, name="discover_tools")], "done": True}],
+            [{"content": "Done", "done": True}],
+        ],
+    )
+    await run()
+    find.assert_awaited_once()
+    assert find.await_args.args[0] == "zzz qqq" and set(find.await_args.args[1]) == {"echo"}
+    offered = {schema["function"]["name"] for schema in captured[1]["tools"]}
+    assert offered == ({"discover_tools", "echo"} if found else {"discover_tools"})
+
+
+@pytest.mark.asyncio
 async def test_omitted_direct_call_loads_schema_but_never_executes_unseen_arguments(
     agent, monkeypatch
 ):

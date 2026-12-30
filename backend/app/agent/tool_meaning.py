@@ -1,5 +1,9 @@
 """Chooses the tools to offer by what a message means, not by the words in it.
 
+This is only a head start for the first step. A request may need any number of
+tools; the agent loads the others with discover_tools when it reaches them, by
+name or by saying what it needs (``find``).
+
 Each tool has example requests (tool_examples). The embedding model, which also
 finds documents and memories, turns them and the message into vectors, and the
 tools with the closest examples are offered. This works in the languages of that
@@ -104,25 +108,20 @@ def _examples(model: str) -> np.ndarray | None:
     return None
 
 
-def parts(message: str) -> list[str]:
-    """The message, and its halves: each may ask for another tool."""
+def _shortened(message: str) -> str:
     if len(message) > _MAX_CHARACTERS:
         half = _MAX_CHARACTERS // 2
         message = f"{message[:half]} {message[-half:]}"
     words = message.split()
     if len(words) > _MAX_WORDS:
         words = words[: _MAX_WORDS // 2] + words[-_MAX_WORDS // 2 :]
-    if len(words) < 8:
-        return [" ".join(words)]
-    middle = len(words) // 2
-    # Both halves hold the words in the middle, which may belong to either.
-    return [" ".join(words), " ".join(words[: middle + 1]), " ".join(words[middle - 1 :])]
+    return " ".join(words)
 
 
-def _closest(vector: np.ndarray, examples: np.ndarray, names: set[str]) -> list[str]:
+def _closest(vector, examples, names: set[str], owners=_names) -> list[str]:
     """Tools for one text, best first."""
     near: dict[str | None, list[float]] = {}
-    for name, value in zip(_names, examples @ vector):
+    for name, value in zip(owners, examples @ vector):
         if name is None or name in names:
             near.setdefault(name, []).append(float(value))
     scores = {
@@ -137,14 +136,38 @@ def _closest(vector: np.ndarray, examples: np.ndarray, names: set[str]) -> list[
 
 
 async def _pick(message: str, examples: np.ndarray, names: set[str]) -> list[str] | None:
-    vectors = await embeddings.embed_questions(parts(message))
+    vectors = await embeddings.embed_questions([_shortened(message)])
+    return None if vectors is None else _closest(_unit(vectors)[0], examples, names)
+
+
+async def find(need: str, available: dict) -> str | None:
+    """The one of the *available* tools that does what a few words describe.
+
+    None when no tool fits, or when the embedding model cannot tell.
+    """
+    model = embeddings.get_embedding_model()
+    examples = _examples(model) if embeddings.kind(model).chooses_tools else None
+    if examples is None or not need.strip():
+        return None
+    # A tool without examples is found by its own description.
+    others = sorted(available.keys() - EXAMPLES.keys())
+    try:
+        async with asyncio.timeout(_TIMEOUT_SECONDS):
+            vectors = await embeddings.embed_questions(
+                [_shortened(text) for text in (need, *(available[n].description for n in others))]
+            )
+    except TimeoutError:
+        return None
     if vectors is None:
         return None
-    found = [_closest(vector, examples, names) for vector in _unit(vectors)]
-    # The best tool of the message and of each half first, then the others.
-    order = [tool for tools in found for tool in tools[:1]]
-    order += [tool for tools in found for tool in tools]
-    return list(dict.fromkeys(order))
+    matrix = _unit(vectors)
+    found = _closest(
+        matrix[0],
+        np.concatenate([examples, matrix[1:]]),
+        set(available),
+        [*_names, *others],
+    )
+    return found[0] if found else None
 
 
 async def choose(message, previous, registry, configs, *, limit) -> set[str] | None:
