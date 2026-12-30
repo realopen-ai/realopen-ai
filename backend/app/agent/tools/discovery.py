@@ -13,7 +13,7 @@ from app.agent.base import (
 class DiscoverToolsTool(BaseTool):
     name = "discover_tools"
     display_name = "Discover tools"
-    description = "Load schemas for up to three enabled tools from the available-tools catalog, as often as needed. This does not execute them."
+    description = "Find and load up to three enabled tools when no name in the available-tools catalog clearly fits. A tool whose name is known can be called directly instead. This does not execute them."
     tool_type = ToolType.TOOL_ACCESS
 
     def get_parameters(self):
@@ -23,7 +23,7 @@ class DiscoverToolsTool(BaseTool):
                 "items": {"type": "string"},
                 "minItems": 1,
                 "maxItems": 3,
-                "description": "Names from the catalog, or a few words saying what is needed, in any language.",
+                "description": "A few words saying what is needed, in any language, or names from the catalog.",
             }
         }
 

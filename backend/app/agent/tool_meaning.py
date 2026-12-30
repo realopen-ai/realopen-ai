@@ -1,8 +1,9 @@
 """Chooses the tools to offer by what a message means, not by the words in it.
 
 This is only a head start for the first step. A request may need any number of
-tools; the agent loads the others with discover_tools when it reaches them, by
-name or by saying what it needs (``find``).
+tools: the agent calls the others by name when it reaches them, and the application
+loads them. For needs that no name fits, discover_tools takes a description
+(``find``).
 
 Each tool has example requests (tool_examples). The embedding model, which also
 finds documents and memories, turns them and the message into vectors, and the
