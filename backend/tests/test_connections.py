@@ -41,6 +41,8 @@ class Service:
         self.tools = [tool()]
         self.requests = []
         self.key = SECRET
+        self.calls = []
+        self.answer = {"content": [{"type": "text", "text": "Event created"}]}
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -113,6 +115,16 @@ class Service:
             if kind == "circle":
                 return await result({"tools": self.tools, "nextCursor": "again"})
             return await result({"tools": self.tools})
+        if method == "tools/call":
+            self.calls.append(message["params"])
+            if isinstance(self.answer, int):
+                return await reply(self.answer)
+            if self.answer == "lost":
+                return  # the connection closes without an answer
+            if "code" in self.answer:
+                error = {"jsonrpc": "2.0", "id": message["id"], "error": self.answer}
+                return await reply(200, json.dumps(error).encode())
+            return await result(self.answer)
         await reply(202)
 
 
@@ -393,6 +405,66 @@ def test_renaming_turning_off_and_removing(api, service, tmp_path):
     assert asyncio.run(approvals.list_always()) == []
     assert not [f for f in tmp_path.rglob("*") if f.is_file()]
     assert api.delete(path).status_code == 404
+
+
+def call(service, answer, **arguments):
+    service.answer = answer
+    return asyncio.run(
+        client.call_tool(f"{service.address}/ok", "Authorization", None, "create_event", arguments)
+    )
+
+
+def test_what_a_tool_answers(service):
+    assert call(service, service.answer, title="Lunch") == (True, "Event created")
+    assert service.calls[-1]["arguments"] == {"title": "Lunch"}
+    blocks = [
+        {"type": "text", "text": "Two results"},
+        {"type": "image", "data": "aGk=", "mimeType": "image/png"},
+        {"type": "resource_link", "uri": "https://example.com/1", "name": "First"},
+    ]
+    assert call(service, {"content": blocks}) == (
+        True,
+        "Two results\n[image left out: only text can be read]\nFirst: https://example.com/1",
+    )
+    assert call(service, {"content": [], "structuredContent": {"n": 1}}) == (True, '{"n": 1}')
+    failed = {"content": [{"type": "text", "text": "No such day"}], "isError": True}
+    assert call(service, failed) == (False, "No such day")
+    assert call(service, {"code": -32602, "message": "title is missing"}) == (
+        False,
+        "title is missing",
+    )
+
+
+@pytest.mark.parametrize("answer", ["lost", 500, 202, {"code": -32603, "message": "Oops"}])
+def test_an_action_without_a_clear_answer_is_sent_once(service, answer):
+    with pytest.raises(client.Unanswered):
+        call(service, answer)
+    assert len(service.calls) == 1
+
+
+@pytest.mark.parametrize("answer", [401, 429])
+def test_a_refused_action_was_not_done(service, answer):
+    with pytest.raises(ConnectionProblem) as problem:
+        call(service, answer)
+    assert not isinstance(problem.value, client.Unanswered)
+    assert len(service.calls) == 1
+
+
+def test_no_answer_in_time(service, monkeypatch):
+    monkeypatch.setattr(client, "CALL_SECONDS", 1)
+    service.answer = {"content": []}
+    slow = service.__class__.__call__
+
+    async def wait(self, scope, receive, send):
+        await slow(self, scope, receive, send if not self.calls else quiet)
+
+    async def quiet(event):
+        await asyncio.sleep(2)
+
+    monkeypatch.setattr(service.__class__, "__call__", wait)
+    service.calls.append({})  # from now on nothing is answered
+    with pytest.raises(ConnectionProblem, match="did not answer"):
+        call(service, {"content": []})
 
 
 def test_the_library_is_not_loaded_before_it_is_needed():

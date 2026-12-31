@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 class ToolType(str, Enum):
     TOOL_ACCESS = "tool_access"
     TOOL_OUTPUT = "tool_output"
+    CONNECTED = "connected"
     WEB_SEARCH = "websearch"
     WEB_FETCH = "webfetch"
     IMAGE_SEARCH = "image_search"
@@ -118,6 +119,8 @@ class BaseTool(ABC):
     # Routing metadata only; never overrides disabled/custom keyword settings.
     output_formats: tuple[str, ...] = ()
     provides_evidence: bool = False
+    # From a service the user connected, not part of the application.
+    connected: bool = False
     guidance_prompt: str = ""
     # Whether a call made before the schema was loaded may run when its
     # arguments are valid. Only for tools that read or compute; the ones that

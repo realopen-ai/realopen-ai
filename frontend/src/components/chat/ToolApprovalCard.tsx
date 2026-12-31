@@ -8,13 +8,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { useT } from "@/store/settingsStore";
 
-export function ApprovalDetails({ details }: { details: string }) {
-  const t = useT();
+export function ApprovalDetails({
+  details,
+  label,
+}: {
+  details: string;
+  label: string;
+}) {
   return (
     <div>
-      <p className="text-[11.5px] text-muted-foreground">
-        {t("approval.details")}
-      </p>
+      <p className="text-[11.5px] text-muted-foreground">{label}</p>
       <pre
         dir="ltr"
         tabIndex={0}
@@ -67,7 +70,10 @@ export function ToolApprovalCard({ approval }: { approval: ToolApproval }) {
         </div>
       </div>
       <div className="mt-3">
-        <ApprovalDetails details={approval.details} />
+        <ApprovalDetails
+          details={approval.details}
+          label={t("approval.details")}
+        />
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button

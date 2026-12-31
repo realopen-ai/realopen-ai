@@ -68,6 +68,7 @@ def agent(monkeypatch):
     )
     monkeypatch.setattr(service, "catalog", AsyncMock(return_value={"items": []}))
     monkeypatch.setattr(service, "for_conversation", AsyncMock(return_value=None))
+    monkeypatch.setattr(service.connected_tools, "for_request", AsyncMock(return_value={}))
     monkeypatch.setattr(service, "get_relevant_memories", AsyncMock(return_value=[]))
     monkeypatch.setattr(
         service, "build_cross_session_context", AsyncMock(return_value="")

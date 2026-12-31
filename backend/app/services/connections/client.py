@@ -18,6 +18,7 @@ from urllib.parse import urlsplit, urlunsplit
 logger = logging.getLogger(__name__)
 
 TIMEOUT_SECONDS = 30
+CALL_SECONDS = 120
 MAX_BYTES = 8 * 1024 * 1024
 MAX_TOOL_CHARS = 64 * 1024
 MAX_TOOLS = 500
@@ -27,6 +28,9 @@ DEFAULT_HEADER = "Authorization"
 _TOOL_NAME = re.compile(r"[A-Za-z0-9_./-]{1,128}")
 _HEADER_NAME = re.compile(r"[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}")
 _KEY = re.compile(r"[\x20-\x7e]{1,8192}")
+# Closed connection, timeout, internal error, unreadable and unexpected answers:
+# the library uses these codes itself when no answer came.
+_NO_ANSWER = {-32000, -32001, -32603, -32700, -32600}
 # Set by the connection itself.
 _RESERVED_HEADERS = {
     *("host", "connection", "content-length", "content-type", "content-encoding"),
@@ -49,6 +53,13 @@ TOO_LARGE = "The service sent more data than the app accepts."
 
 class ConnectionProblem(Exception):
     """Why a service could not be used, in words for the user."""
+
+    # The last answer of the service, when there was one.
+    status = 0
+
+
+class Unanswered(ConnectionProblem):
+    """The request was sent, but whether it was done is not known."""
 
 
 def check_address(url: str) -> str:
@@ -141,8 +152,9 @@ def _problem(seen: dict, key: str | None, error: BaseException) -> str:
 
 
 @asynccontextmanager
-async def connect(url: str, header: str, key: str | None):
+async def connect(url: str, header: str, key: str | None, *, seconds: float | None = None):
     """An open session. Failures inside become a ConnectionProblem."""
+    seconds = seconds or TIMEOUT_SECONDS
     check_key(header, key)
     parts = urlsplit(check_address(url))
     address, headers = _reachable(url)
@@ -172,7 +184,9 @@ async def connect(url: str, header: str, key: str | None):
             await self.stream.aclose()
 
     async def check(response):
-        seen["status"] = response.status_code
+        # Only messages count, not the closing of a session after them.
+        if response.request.method == "POST":
+            seen["status"] = response.status_code
         # A few packed bytes can unpack to gigabytes, and none were asked for.
         if response.headers.get("content-encoding", "identity").lower() != "identity":
             seen["too_large"] = True
@@ -185,16 +199,18 @@ async def connect(url: str, header: str, key: str | None):
         headers[header] = f"Bearer {plain}" if header.lower() == "authorization" else key
     headers["accept-encoding"] = "identity"
     try:
-        async with asyncio.timeout(TIMEOUT_SECONDS):
+        async with asyncio.timeout(seconds):
             async with (
                 httpx2.AsyncClient(
-                    headers=headers, timeout=TIMEOUT_SECONDS, event_hooks={"response": [check]}
+                    headers=headers, timeout=seconds, event_hooks={"response": [check]}
                 ) as http,
                 Client(
                     streamable_http_client(
                         address, http_client=http, keep_open_on_network_error=True
                     ),
                     cache=None,
+                    # Would ask for every tool again, and fail an action that was done.
+                    validate_tool_results=False,
                 ) as client,
             ):
                 yield client
@@ -206,7 +222,9 @@ async def connect(url: str, header: str, key: str | None):
             "Could not use the service at %s: %s (%s)",
             parts.hostname, problem, type(error).__name__,
         )
-        raise ConnectionProblem(problem) from None
+        raised = ConnectionProblem(problem)
+        raised.status = seen.get("status", 0)
+        raise raised from None
 
 
 def _fingerprint(definition: dict) -> str:
@@ -258,3 +276,43 @@ async def read_tools(url: str, header: str, key: str | None) -> tuple[list[dict]
             if not cursor or len(tools) >= MAX_TOOLS:
                 break
         return list(tools.values()), skipped
+
+
+def _text(result) -> str:
+    """What a model can read of an answer."""
+    parts = []
+    for block in result.content:
+        if block.type == "text":
+            parts.append(block.text)
+        elif block.type == "resource_link":
+            parts.append(f"{block.title or block.name}: {block.uri}")
+        elif block.type == "resource" and getattr(block.resource, "text", None) is not None:
+            parts.append(block.resource.text)
+        else:
+            parts.append(f"[{block.type} left out: only text can be read]")
+    if not parts and result.structured_content is not None:
+        parts.append(json.dumps(result.structured_content, ensure_ascii=False))
+    return "\n".join(parts)
+
+
+async def call_tool(
+    url: str, header: str, key: str | None, name: str, arguments: dict
+) -> tuple[bool, str]:
+    """Run a tool once. Whether it succeeded, and what the service said."""
+    sent = False
+    try:
+        async with connect(url, header, key, seconds=CALL_SECONDS) as session:
+            from mcp.shared.exceptions import MCPError
+
+            sent = True
+            try:
+                result = await session.call_tool(name, arguments)
+            except MCPError as error:
+                if error.code in _NO_ANSWER:
+                    raise
+                return False, error.message
+            return not result.is_error, _text(result)
+    except ConnectionProblem as problem:
+        if sent and not 400 <= problem.status < 500:
+            raise Unanswered(str(problem)) from None
+        raise

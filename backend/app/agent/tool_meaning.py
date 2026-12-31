@@ -136,6 +136,75 @@ def _closest(vector, examples, names: set[str], owners=_names) -> list[str]:
     return sorted((n for n, s in scores.items() if s >= least), key=lambda n: -scores[n])
 
 
+# Vectors of descriptions, of tools that have no examples. One text is about 3 KB.
+_described: dict[tuple[str, str], np.ndarray] = {}
+_describing: asyncio.Task | None = None
+_MAX_DESCRIBED = 5000
+
+
+async def _describe(model: str, texts: list[str]) -> None:
+    try:
+        missing = [text for text in dict.fromkeys(texts) if (model, text) not in _described]
+        if len(_described) + len(missing) > _MAX_DESCRIBED:
+            _described.clear()
+            missing = list(dict.fromkeys(texts))
+        for start in range(0, len(missing), _BATCH):
+            part = missing[start : start + _BATCH]
+            vectors = await embeddings.embed_questions(part)
+            if vectors is None:
+                return  # tried again with a later message
+            _described.update(zip(((model, text) for text in part), _unit(vectors)))
+    except Exception:
+        logger.exception("Tool descriptions could not be prepared")
+
+
+async def _descriptions(model: str, tools: dict) -> np.ndarray | None:
+    """One vector for each tool, or None while they are made in the background."""
+    global _describing
+    texts = [_shortened(tool.description) for tool in tools.values()]
+    if any((model, text) not in _described for text in texts):
+        if _describing is None or _describing.done():
+            _describing = asyncio.create_task(_describe(model, texts))
+        # Shielded: what is ready then helps the next message.
+        await asyncio.wait({_describing}, timeout=_TIMEOUT_SECONDS / 2)
+        if any((model, text) not in _described for text in texts):
+            return None
+    return np.stack([_described[model, text] for text in texts])
+
+
+async def choose_described(message: str, previous: str, available: dict) -> list[str] | None:
+    """Tools without examples that fit a message, best first.
+
+    They compete with the tools that have examples, so that a request for a
+    presentation is not taken for one to a connected service.
+    """
+    model = embeddings.get_embedding_model()
+    examples = _examples(model) if embeddings.kind(model).chooses_tools else None
+    others = {name: tool for name, tool in available.items() if tool.connected}
+    if examples is None or not others:
+        return None
+    vectors = await _descriptions(model, others)
+    if vectors is None:
+        return None
+    everything = np.concatenate([examples, vectors])
+    owners = [*_names, *others]
+    texts = [message]
+    if previous and len(message.strip()) <= _SHORT_CHARACTERS:
+        texts.append(f"{previous}\n{message}")
+    try:
+        async with asyncio.timeout(_TIMEOUT_SECONDS):
+            asked = await embeddings.embed_questions([_shortened(text) for text in texts])
+    except TimeoutError:
+        return None
+    if asked is None:
+        return None
+    for vector in _unit(asked):
+        found = _closest(vector, everything, set(available), owners)
+        if found:
+            return [name for name in found if name in others]
+    return []
+
+
 async def _pick(message: str, examples: np.ndarray, names: set[str]) -> list[str] | None:
     vectors = await embeddings.embed_questions([_shortened(message)])
     return None if vectors is None else _closest(_unit(vectors)[0], examples, names)
@@ -152,6 +221,12 @@ async def find(need: str, available: dict) -> str | None:
         return None
     # A tool without examples is found by its own description.
     others = sorted(available.keys() - EXAMPLES.keys())
+    connected = {name: available[name] for name in others if available[name].connected}
+    known = await _descriptions(model, connected) if connected else None
+    if known is not None:
+        others = [name for name in others if name not in connected]
+        examples = np.concatenate([examples, known])
+    owners = [*_names, *(connected if known is not None else ()), *others]
     try:
         async with asyncio.timeout(_TIMEOUT_SECONDS):
             vectors = await embeddings.embed_questions(
@@ -166,7 +241,7 @@ async def find(need: str, available: dict) -> str | None:
         matrix[0],
         np.concatenate([examples, matrix[1:]]),
         set(available),
-        [*_names, *others],
+        owners,
     )
     return found[0] if found else None
 

@@ -888,7 +888,10 @@ function ToolCallBlockView({
         >
           {tc.approval && (
             <div className="mb-2">
-              <ApprovalDetails details={tc.approval.details} />
+              <ApprovalDetails
+                details={tc.approval.details}
+                label={translate("approval.request")}
+              />
             </div>
           )}
           <ToolCallDetail

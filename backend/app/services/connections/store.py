@@ -8,7 +8,7 @@ expect their key, are kept as secrets and never sent to the page.
 
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit, urlunsplit
 
 from sqlalchemy import select
@@ -23,6 +23,9 @@ from app.services.secrets import clear_secret, get_secret, set_secret
 
 SECRETS = "connections"
 NOT_SAVED = "Could not store the credential"
+# A service may change its tools at any time, so they are looked at again before
+# a call when the last look is older than this.
+FRESH = timedelta(minutes=10)
 
 
 class ToolsChanged(Exception):
@@ -225,3 +228,47 @@ async def remove(ident: uuid.UUID) -> None:
             await approvals.forget_always(approvals.ident(approval(row, tool)))
         await db.delete(row)
     _forget_secrets(ident)
+
+
+async def usable(*, allowed_only: bool) -> list[tuple[Connection, dict]]:
+    """The tools a request may use, each with its service."""
+    async with async_session_factory() as db:
+        rows = list(
+            await db.scalars(
+                select(Connection)
+                .where(Connection.enabled.is_(True))
+                .order_by(Connection.created_at, Connection.id)
+            )
+        )
+    found = [(row, tool) for row in rows for tool in row.tools if not tool.get("off")]
+    if allowed_only and found:
+        allowed = await _allowed()
+        found = [pair for pair in found if approvals.ident(approval(*pair)) in allowed]
+    return found
+
+
+async def _current(ident: uuid.UUID, fingerprint: str) -> tuple[Connection, dict]:
+    async with async_session_factory() as db:
+        row = await db.get(Connection, ident)
+    if row is not None and row.enabled:
+        for tool in row.tools:
+            if tool["fingerprint"] == fingerprint and not tool.get("off"):
+                return row, tool
+    raise ToolsChanged
+
+
+async def call(ident: uuid.UUID, fingerprint: str, arguments: dict) -> tuple[bool, str]:
+    """Run exactly the tool that was offered, as long as it still is the same."""
+    row, tool = await _current(ident, fingerprint)
+    if _now() - row.checked_at > FRESH:
+        checked = await check(ident)
+        if checked["error"]:
+            raise ConnectionProblem(checked["error"])
+        row, tool = await _current(ident, fingerprint)
+    return await client.call_tool(
+        _full_address(row),
+        row.key_header,
+        get_secret(SECRETS, f"{ident}-key"),
+        tool["name"],
+        arguments,
+    )
