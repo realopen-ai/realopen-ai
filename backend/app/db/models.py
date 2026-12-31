@@ -857,6 +857,23 @@ class ToolConfig(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
+class Connection(Base):
+    """A service connected over MCP, without its key (see services/connections)."""
+
+    __tablename__ = "connections"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(80), nullable=False)
+    url = Column(Text, nullable=False)
+    key_header = Column(String(64), nullable=False)
+    enabled = Column(Boolean, nullable=False, default=True)
+    tools = Column(JSONB, nullable=False, default=list)
+    skipped_tools = Column(Integer, nullable=False, default=0)
+    error = Column(Text, nullable=True)  # Why the last check failed
+    checked_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
 class Template(Base):
     """A PPTX template for presentation generation.
 

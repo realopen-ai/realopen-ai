@@ -1,4 +1,5 @@
-export type BrainTab = "memories" | "history" | "skills" | "tools" | "models";
+export type BrainTab =
+  "memories" | "history" | "skills" | "tools" | "connections" | "models";
 export type WorkspaceSection =
   | "images"
   | "documents"
@@ -13,6 +14,7 @@ const brainTabs = new Set<BrainTab>([
   "history",
   "skills",
   "tools",
+  "connections",
   "models",
 ]);
 
@@ -52,14 +54,18 @@ export function isStudioRoute(pathname: string): boolean {
 
 export function getBrainRoute(pathname: string): {
   tab: BrainTab;
-  toolId: string | null;
+  /** The tool or connection that is open. */
+  itemId: string | null;
 } {
   const parts = pathname.split("/").filter(Boolean);
   const candidate = parts[1] as BrainTab | undefined;
   const tab = candidate && brainTabs.has(candidate) ? candidate : "memories";
   return {
     tab,
-    toolId: tab === "tools" && parts[2] ? decodeURIComponent(parts[2]) : null,
+    itemId:
+      (tab === "tools" || tab === "connections") && parts[2]
+        ? decodeURIComponent(parts[2])
+        : null,
   };
 }
 

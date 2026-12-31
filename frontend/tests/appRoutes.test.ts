@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -18,15 +19,19 @@ test("recognizes Brain routes and restores nested tab state", () => {
   assert.equal(isBrainRoute("/workspace"), false);
   assert.deepEqual(getBrainRoute("/brain"), {
     tab: "memories",
-    toolId: null,
+    itemId: null,
   });
   assert.deepEqual(getBrainRoute("/brain/history"), {
     tab: "history",
-    toolId: null,
+    itemId: null,
+  });
+  assert.deepEqual(getBrainRoute("/brain/connections/abc"), {
+    tab: "connections",
+    itemId: "abc",
   });
   assert.deepEqual(getBrainRoute("/brain/tools/use_websearch"), {
     tab: "tools",
-    toolId: "use_websearch",
+    itemId: "use_websearch",
   });
 });
 
@@ -59,4 +64,17 @@ test("old generation links open Studio while library searches stay in Workspace"
     "/studio?generation=saved",
   );
   assert.equal(legacyStudioUrl("/workspace/images", "?q=cat"), null);
+});
+
+test("every Brain tab has a page", () => {
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  for (const tab of [
+    "memories",
+    "history",
+    "skills",
+    "tools",
+    "connections",
+    "models",
+  ] as const)
+    assert.ok(app.includes(`path="${brainTabPath(tab)}"`), tab);
 });

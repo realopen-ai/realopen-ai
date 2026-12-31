@@ -222,7 +222,7 @@ async def test_automations_only_run_what_is_always_allowed(monkeypatch, tool):
     events = await run(answering("once"), interaction_mode="automation")
     assert set(statuses(events)) == {"unavailable"}
     assert tool.sent == []
-    await approvals._remember(ACTION)
+    await approvals.allow(ACTION)
     script(monkeypatch, [calls(ARGUMENTS), DONE])
     await run(answering("once"), interaction_mode="automation")
     assert tool.sent == [ARGUMENTS]
@@ -236,7 +236,7 @@ async def test_a_choice_that_cannot_be_saved_can_be_made_again(monkeypatch, data
         raise OSError
 
     with monkeypatch.context() as patch:
-        patch.setattr(approvals, "_remember", broken)
+        patch.setattr(approvals, "allow", broken)
         with pytest.raises(OSError):
             await approvals.answer(question.id, "always")
     assert await approvals.answer(question.id, "always")
@@ -261,7 +261,7 @@ def test_hidden_characters_are_shown():
 
 
 def test_api_lists_and_withdraws_permissions(database):
-    asyncio.run(approvals._remember(ACTION))
+    asyncio.run(approvals.allow(ACTION))
     app = FastAPI()
     app.include_router(router, prefix="/api")
     client = TestClient(app)

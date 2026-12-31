@@ -11,12 +11,13 @@ import { SkillsTab } from "@/components/brain/SkillsTab";
 import { HistoryTab } from "@/components/brain/HistoryTab";
 import { ModelsTab } from "@/components/brain/ModelsTab";
 import { ToolsTab } from "@/components/brain/ToolsTab";
+import { ConnectionsTab } from "@/components/brain/ConnectionsTab";
 import { brainTabPath, getBrainRoute, type BrainTab } from "@/lib/appRoutes";
 
 export function BrainPage() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { tab, toolId } = getBrainRoute(pathname);
+  const { tab, itemId } = getBrainRoute(pathname);
   const t = useT();
 
   const tabs: { key: BrainTab; label: string }[] = [
@@ -24,6 +25,7 @@ export function BrainPage() {
     { key: "history", label: t("brain.history") },
     { key: "skills", label: t("brain.skills") },
     { key: "tools", label: t("brain.tools") },
+    { key: "connections", label: t("connections.title") },
     { key: "models", label: t("models.title") },
   ];
 
@@ -51,9 +53,17 @@ export function BrainPage() {
           )}
           {tab === "skills" && <SkillsTab />}
           {tab === "models" && <ModelsTab />}
+          {tab === "connections" && (
+            <ConnectionsTab
+              selected={itemId}
+              onSelect={(id) =>
+                navigate(id ? `/brain/connections/${id}` : "/brain/connections")
+              }
+            />
+          )}
           {tab === "tools" && (
             <ToolsTab
-              selectedTool={toolId}
+              selectedTool={itemId}
               onSelectTool={(id) =>
                 navigate(
                   id
