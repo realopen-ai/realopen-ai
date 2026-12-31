@@ -33,6 +33,9 @@ from sqlalchemy.engine import Engine
 os.environ["DATABASE_URL"] = "postgresql+asyncpg://test:test@localhost:5432/test"
 # A port that nothing uses: tests must not reach the models of a running Ollama.
 os.environ["OLLAMA_BASE_URL"] = "http://127.0.0.1:9"
+# Tests of the agent expect the tools that keywords choose; test_tool_meaning.py
+# covers the choice by meaning.
+os.environ["AGENT_TOOLS_BY_MEANING"] = "false"
 os.environ.setdefault("HARDWARE_PROFILE", "cpu_small")
 
 # Make sure the backend app package is importable when running tests

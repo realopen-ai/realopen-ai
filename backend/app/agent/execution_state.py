@@ -54,6 +54,9 @@ def result_metadata(output, generated=None):
     return result
 
 
+MAX_FAILED_ROUNDS = 3
+
+
 class ExecutionState:
     def __init__(self):
         self.successes = []
@@ -64,8 +67,27 @@ class ExecutionState:
         self.deferred_call_ids = set()
         self.schema_loads = []
         self.skipped_actions = []
+        # Tools that were called and loaded, but have not run since, in order.
+        self.waiting = {}
+        self._round = {}
+        self._failed_rounds = {}
+
+    def end_round(self):
+        """Tools that only failed in their last rounds, and should not be tried again.
+
+        Counted in rounds, because several calls at once are not repeated attempts.
+        """
+        given_up = []
+        for name, succeeded in self._round.items():
+            self._failed_rounds[name] = 0 if succeeded else self._failed_rounds.get(name, 0) + 1
+            if self._failed_rounds[name] >= MAX_FAILED_ROUNDS:
+                given_up.append(name)
+                self.waiting.pop(name, None)
+        self._round = {}
+        return given_up
 
     def record_skipped(self, call, reason):
+        self.waiting.pop(call["tool"], None)
         self.skipped_actions.append(
             {
                 "call_id": call["id"],
@@ -77,6 +99,7 @@ class ExecutionState:
 
     def record_deferred(self, call):
         self.deferred_call_ids.add(call["id"])
+        self.waiting[call["tool"]] = True
         self.schema_loads.append(
             {
                 "call_id": call["id"],
@@ -88,6 +111,9 @@ class ExecutionState:
 
     def record(self, call, success, output, *, validation=False, generated=None):
         name = call["tool"]
+        self.waiting.pop(name, None)
+        if not validation:  # Rejected arguments have their own limit.
+            self._round[name] = success or self._round.get(name, False)
         counts = self.attempt_counts.setdefault(name, {"successful": 0, "failed": 0})
         counts["successful" if success else "failed"] += 1
         item = {"call_id": call["id"], "tool": name}

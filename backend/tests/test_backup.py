@@ -205,6 +205,7 @@ def test_all_folders_the_app_writes_are_known():
     """A new data folder must be added to the backup, or named here."""
     left_out = {
         "agent_traces",
+        "cache",  # made again when missing
         "image-generation",  # models and their programs
         "logs",
         "model-manager",

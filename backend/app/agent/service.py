@@ -57,7 +57,7 @@ from app.agent.tools.rag_search import configured_retrieval
 from app.agent.tools.search_images import classify_library_search
 from app.agent.tools.report_gen import generation_key as report_generation_key
 from app.agent.artifact_edit_state import ArtifactEditState
-from app.agent import routing
+from app.agent import routing, tool_meaning
 from app.agent.results import compact_result
 from app.agent.base import ToolArgumentError
 from app.services import approvals
@@ -144,6 +144,26 @@ def _select_tools(user_message: str) -> Set[str]:
         config_store.get_all_tool_configs(),
         limit=settings.AGENT_TOOL_ROUTING_MAX_TOOLS,
     )
+
+
+async def _choose_tools(user_message: str, previous: str = "", *, voice: bool = False) -> Set[str]:
+    """Tools to offer: by meaning where that is possible, otherwise by keywords."""
+    # Commands name their tool, and in a call every moment before the answer is heard.
+    if settings.AGENT_TOOLS_BY_MEANING and not voice and not user_message.startswith("/"):
+        try:
+            chosen = await tool_meaning.choose(
+                user_message,
+                previous,
+                get_tool_registry(),
+                config_store.get_all_tool_configs(),
+                limit=settings.AGENT_TOOL_ROUTING_MAX_TOOLS,
+            )
+        except Exception:
+            logger.exception("Choosing tools by meaning failed")
+            chosen = None
+        if chosen is not None:
+            return chosen
+    return _select_tools(user_message)
 
 
 def _model_supports_native_tools(model_name: str) -> bool:
@@ -832,7 +852,13 @@ async def run_agent_stream(
         and isinstance(message.get("content"), str)
         and not (message.get("metadata") or {}).get("agent_context")
     ][-8:]
-    selected_tools = set(available_tools) if automated else _select_tools(last_user)
+    if automated:
+        selected_tools = set(available_tools)
+    else:
+        before = [m["content"] for m in image_search_history if m["role"] == "user"]
+        selected_tools = await _choose_tools(
+            last_user, before[-1] if before else "", voice=interaction_mode == "voice"
+        )
     if original_user_message.strip().split(maxsplit=1)[:1] == ["/imagine"]:
         selected_tools.add("use_image_gen")
         messages.append(
@@ -1599,16 +1625,46 @@ async def run_agent_stream(
     )
     _refresh_protocol()
 
+    async def tool_for(need):
+        """The tool with this name, or the one that does what these words say."""
+        # A known tool is never replaced: it may be disabled or forbidden here.
+        if registry.get(need):
+            return need
+        findable = {
+            name: tool
+            for name, tool in available_tools.items()
+            if name not in {"discover_tools", "read_tool_result"}
+        }
+        words = need.replace("_", " ")
+        found = None
+        if settings.AGENT_TOOLS_BY_MEANING:
+            try:
+                found = await tool_meaning.find(words, findable)
+            except Exception:
+                logger.exception("Finding a tool by meaning failed")
+        if not found:
+            keywords = routing.select_tools(words, registry, configs_snapshot, limit=1)
+            always = {n for n in keywords if configs_snapshot.get(n, {}).get("always_load")}
+            found = min((keywords - always) & findable.keys(), default=None)
+        if not found:
+            raise LookupError(
+                f"No available tool does {need[:80]!r}. Pick a name from the catalog, or "
+                "continue without it and tell the user what could not be done."
+            )
+        return found
+
     async def load_tools(names):
         nonlocal ollama_tools
         if (
             not isinstance(names, list)
             or not 1 <= len(names) <= 3
-            or any(not isinstance(name, str) for name in names)
+            or any(not isinstance(name, str) or not name.strip() for name in names)
         ):
             raise ToolArgumentError(
-                "Choose one to three exact names from the available-tools catalog."
+                "Choose one to three tools: names from the available-tools catalog, "
+                "or a few words saying what is needed."
             )
+        names = list(dict.fromkeys([await tool_for(name) for name in names]))
         if any(
             name not in available_tools
             or not registry.get(name)
@@ -1651,9 +1707,8 @@ async def run_agent_stream(
     coder_attempted = False
     format_failures = 0
     blank_reply_retried = False
-    # A tool that was called, but only had its schema loaded so far.
-    pending_tool = None
-    pending_tool_retried = False
+    # Loaded tools that the model was already reminded to run.
+    reminded_tools = set()
     file_claim_checked = False
     step_checked = False
     turn_start = len(messages)
@@ -1711,8 +1766,14 @@ async def run_agent_stream(
 
     # The command's initial tool call is application-driven and costs no model round.
     total_rounds = max_rounds + int(initial_tool is not None)
-    for round_number in range(total_rounds):
-        if round_number == total_rounds - 1:
+    # Rounds that only loaded tools do not count, so that a request for many tools
+    # is not cut short. Each tool is new once, which bounds them.
+    loading_rounds = 0
+    loaded_before = set(selected_tools)
+    round_number = -1
+    while round_number + 1 < total_rounds + loading_rounds:
+        round_number += 1
+        if round_number - loading_rounds == total_rounds - 1:
             app_metrics.record_agent_rounds(max_rounds)
         # Build Ollama request messages: stable system prefix + conversation
         # turns + dynamic context messages (memories/cross-session/datetime).
@@ -1806,13 +1867,11 @@ async def run_agent_stream(
         native_parser_failures = 0
         retry_context = []
         streamed_before_retry = ""
-        # Small models sometimes invent the result of a call that never ran.
-        # Hold that one reply back until it is known to call the tool.
-        hold_reply = bool(
-            pending_tool
-            and not pending_tool_retried
-            and all(item["tool"] == "discover_tools" for item in execution_state.successes)
-        )
+        # Small models sometimes invent the result of a call that never ran, also
+        # after other calls did run. Hold a reply back while a tool is waiting,
+        # and ask once for each.
+        waiting_tools = [n for n in execution_state.waiting if n not in reminded_tools]
+        hold_reply = bool(waiting_tools)
         # At most two native attempts plus one execution-only text attempt.
         # Tool execution starts only after a complete successful generation.
         for protocol_attempt in range(3):
@@ -2239,11 +2298,13 @@ async def run_agent_stream(
         observe("parsed", tool_calls, native_tool_calls, full_response)
 
         if hold_reply and not tool_calls and not repair_schema and full_response.strip():
-            pending_tool_retried = True
+            reminded_tools.update(waiting_tools)
             messages.append(
                 {
                     "role": "user",
-                    "content": format_prompt("agent_tool_pending", tool_name=pending_tool),
+                    "content": format_prompt(
+                        "agent_tool_pending", tool_names=", ".join(waiting_tools)
+                    ),
                     "metadata": {"agent_context": True, "trusted": True},
                 }
             )
@@ -2395,7 +2456,6 @@ async def run_agent_stream(
                 "" if repair_schema else full_response, tool_calls, thinking_content
             )
         )
-        pending_tool = None
         # Execute tool calls
         for call in tool_calls:
             observe(
@@ -2486,7 +2546,6 @@ async def run_agent_stream(
                 await load_tools([tool_name])
                 if not ready_unloaded(tool, tool_args):
                     execution_state.record_deferred(call)
-                    pending_tool = tool_name
                     observe("end_tool", "deferred", error="schema loaded; call was not executed")
                     now = int(time.time() * 1000)
                     access_events = [
@@ -3384,6 +3443,25 @@ async def run_agent_stream(
                 # Outside the block of untrusted text, which the model must not follow.
                 message["content"] += _EXTRACT_HINT
             messages.append(message)
+
+        if selected_tools - loaded_before and all(
+            c.get("tool") == "discover_tools" or c["id"] in execution_state.deferred_call_ids
+            for c in tool_calls
+        ):
+            loading_rounds += 1
+        loaded_before |= selected_tools
+
+        for name in execution_state.end_round():
+            available_tools.pop(name, None)
+            selected_tools.discard(name)
+            ollama_tools = [s for s in ollama_tools if s["function"]["name"] != name]
+            messages.append(
+                {
+                    "role": "user",
+                    "content": format_prompt("agent_tool_given_up", tool_name=name),
+                    "metadata": {"agent_context": True, "trusted": True},
+                }
+            )
 
         format_failures = (
             format_failures + 1
