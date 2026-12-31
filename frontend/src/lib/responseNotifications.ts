@@ -15,6 +15,8 @@ export interface ResponseCompletion {
   conversationTitle: string;
   origin: ResponseOrigin;
   responsePreview?: string;
+  /** The chat waits for the user's permission instead of being done. */
+  waiting?: boolean;
 }
 
 export function completionPreview(content: string, maxLength = 180): string {
@@ -105,6 +107,32 @@ export function notifyResponseCompleted(response: ResponseCompletion) {
       // OS/browser notification failures must not affect the completed turn.
     }
   }
+}
+
+/** Tells the user that a chat they are not looking at needs their permission. */
+export function notifyApprovalWaiting(
+  chat: Pick<
+    ResponseCompletion,
+    "conversationId" | "conversationTitle" | "origin"
+  >,
+  approval: { id: string; action: string; service: string },
+) {
+  notifyResponseCompleted({
+    ...chat,
+    responseId: approval.id,
+    responsePreview: t("notifications.approvalWaiting", {
+      action: approval.action,
+      service: approval.service,
+    }),
+    waiting: true,
+  });
+}
+
+/** The question was answered, here or in another window. */
+export function closeApprovalNotification(approvalId: string) {
+  window.dispatchEvent(
+    new CustomEvent("response-completion-close", { detail: approvalId }),
+  );
 }
 
 export function openCompletedConversation(conversationId: string) {

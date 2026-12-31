@@ -52,6 +52,8 @@ import { responseTransportForStop } from "@/voice/responseControl";
 import { cn } from "@/lib/utils";
 import {
   completionPreview,
+  closeApprovalNotification,
+  notifyApprovalWaiting,
   notifyResponseCompleted,
 } from "@/lib/responseNotifications";
 import {
@@ -351,7 +353,17 @@ export function ChatArea({
       >();
       let thinkingStartedAt: number | null = null;
 
+      // Tool call → its open question, shown as a notification elsewhere.
+      const waitingApprovals = new Map<string, string>();
+      const closeWaitingApproval = (toolCallId: string) => {
+        const approvalId = waitingApprovals.get(toolCallId);
+        waitingApprovals.delete(toolCallId);
+        if (approvalId) closeApprovalNotification(approvalId);
+      };
+      const closeWaitingApprovals = () =>
+        [...waitingApprovals.keys()].forEach(closeWaitingApproval);
       const finishInterruptedThinking = () => {
+        closeWaitingApprovals();
         if (thinkingStartedAt === null) return;
         const duration = Math.max(
           1,
@@ -605,6 +617,24 @@ export function ChatArea({
               toolCallId,
               updates,
             );
+          const { approval } = updates;
+          if (approval?.status === "waiting" && approval.id) {
+            waitingApprovals.set(toolCallId, approval.id);
+            notifyApprovalWaiting(
+              {
+                conversationId: capturedConvId,
+                conversationTitle:
+                  useChatStore
+                    .getState()
+                    .conversations.find((item) => item.id === capturedConvId)
+                    ?.title || t("chat.newChat"),
+                origin,
+              },
+              { ...approval, id: approval.id },
+            );
+          } else if (approval || updates.status) {
+            closeWaitingApproval(toolCallId);
+          }
           if (
             updates.sandboxId &&
             useSandboxStore.getState().sandboxId !== updates.sandboxId
@@ -642,6 +672,7 @@ export function ChatArea({
           }
         },
         onDone: () => {
+          closeWaitingApprovals();
           const current = useChatStore
             .getState()
             .conversations.find((c) => c.id === capturedConvId)
