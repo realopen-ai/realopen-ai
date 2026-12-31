@@ -122,6 +122,8 @@ export interface ToolCallResult {
   refreshFiles?: boolean;
   sandboxId?: string;
   sandbox?: Sandbox;
+  /** The action the user was asked to allow. */
+  approval?: import("@/api/approvalsClient").ToolApproval;
   // Error
   error?: string;
   // RAG sources (for rag_search tool calls)

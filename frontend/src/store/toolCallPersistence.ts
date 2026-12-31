@@ -1,5 +1,6 @@
 import type { Sandbox } from "@/store/sandboxStore";
 import type { LensMatch } from "@/api/lensClient";
+import type { ToolApproval } from "@/api/approvalsClient";
 
 const DETAIL_FIELDS = [
   "agent",
@@ -16,6 +17,7 @@ const DETAIL_FIELDS = [
   "sandbox",
   "imageResults",
   "imageScope",
+  "approval",
 ] as const;
 
 type PersistedToolCall = {
@@ -33,6 +35,7 @@ type PersistedToolCall = {
   sandbox?: Sandbox;
   imageScope?: "chat" | "library";
   imageResults?: LensMatch[];
+  approval?: ToolApproval;
   unrelated?: string;
 };
 

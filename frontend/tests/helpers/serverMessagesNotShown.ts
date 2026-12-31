@@ -19,6 +19,8 @@ export const NOT_SHOWN: string[] = [
   "A conversation is required to regenerate",
   "Invalid conversation ID",
   "No active stream",
+  "This question is no longer open.",
+  "This action is not always allowed.",
   "No resumable stream",
   "Document thumbnail unavailable",
   "Invalid temporary conversation branch tree",

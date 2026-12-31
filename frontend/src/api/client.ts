@@ -303,6 +303,7 @@ export async function installModuleModels(
 
 /** Shape of a tool call as stored inside a block's `tool_call` field */
 export interface BackendToolCall {
+  approval?: import("./approvalsClient").ToolApproval;
   imageScope?: "chat" | "library";
   imageResults?: import("./lensClient").LensMatch[];
   progress?: { stage: string; completed: number; total: number };

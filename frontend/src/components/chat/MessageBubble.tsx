@@ -65,6 +65,11 @@ import {
   FileViewerModal,
   type ViewerFormat,
 } from "@/components/chat/FileViewerModal";
+import type { ToolApproval } from "@/api/approvalsClient";
+import {
+  ApprovalDetails,
+  ToolApprovalCard,
+} from "@/components/chat/ToolApprovalCard";
 import { cn } from "@/lib/utils";
 import { formatCodeExecOutput } from "@/lib/codeExecOutput";
 import {
@@ -459,8 +464,15 @@ function StatusDot({ status }: { status: string }) {
   return null;
 }
 
+function refusalLabel(status: ToolApproval["status"]): string {
+  return status === "expired" || status === "unavailable"
+    ? `approval.${status}`
+    : "approval.denied";
+}
+
 function ToolCallBlockView({
   block,
+  isStreaming,
   interrupted,
   conversationId,
   canViewPptx,
@@ -468,6 +480,7 @@ function ToolCallBlockView({
 }: {
   block: MessageBlock;
   conversationId: string;
+  isStreaming: boolean;
   /** The response was stopped, so a call left running is over too. */
   interrupted: boolean;
   canViewPptx: boolean;
@@ -486,6 +499,12 @@ function ToolCallBlockView({
   const tc: ToolCallResult = cutOff
     ? { ...block.toolCall, status: "warning" }
     : block.toolCall;
+  if (
+    tc.approval?.status === "waiting" &&
+    tc.status === "running" &&
+    isStreaming
+  )
+    return <ToolApprovalCard key={tc.approval.id} approval={tc.approval} />;
   const stagedOutputs = tc.genResults?.filter(
     (result) => result.type === "temporary_output",
   );
@@ -708,12 +727,14 @@ function ToolCallBlockView({
   }
 
   const activity = toolActivity(tc);
-  const { label, runningLabel } = activity
-    ? {
-        label: translate(`tool.activity.${activity}.done`),
-        runningLabel: translate(`tool.activity.${activity}.running`),
-      }
-    : (configs[effectiveType] ?? { label: tc.title, runningLabel: tc.title });
+  const { label, runningLabel } = tc.approval
+    ? { label: tc.approval.action, runningLabel: tc.approval.action }
+    : activity
+      ? {
+          label: translate(`tool.activity.${activity}.done`),
+          runningLabel: translate(`tool.activity.${activity}.running`),
+        }
+      : (configs[effectiveType] ?? { label: tc.title, runningLabel: tc.title });
 
   // Display label: "Generating..." while running, "Generated ..." when done
   const access =
@@ -727,9 +748,11 @@ function ToolCallBlockView({
     ? `${label} · ${translate("coderTask.status.interrupted")}`
     : tc.status === "warning"
       ? translate(
-          access?.readRequired
-            ? "tool.access.readRequired"
-            : "tool.access.deferred",
+          tc.approval
+            ? refusalLabel(tc.approval.status)
+            : access?.readRequired
+              ? "tool.access.readRequired"
+              : "tool.access.deferred",
         )
       : tc.status === "error"
         ? translate("chat.toolFailed")
@@ -741,20 +764,26 @@ function ToolCallBlockView({
 
   // Short target shown inline after the label (file path for file tools,
   // query for searches) — keeps the row scannable.
-  const shortTarget = access?.requested.length
-    ? access.requested.join(", ")
-    : outputPage
-      ? outputPage.sourceTitle || outputPage.sourceTool || outputPage.resultRef
-      : tc.type === "skill" && tc.skillName
-        ? `${tc.skillName} · ${tc.skillResource || "SKILL.md"}`
-        : tc.filePath && tc.filePath !== "/workspace"
-          ? tc.filePath
-          : tc.type === "websearch" ||
-              tc.type === "webfetch" ||
-              tc.type === "image_search" ||
-              tc.type === "deepsearch"
-            ? tc.query
-            : undefined;
+  const shortTarget = tc.approval
+    ? tc.status === "warning" && !cutOff
+      ? `${tc.approval.action} · ${tc.approval.service}`
+      : tc.approval.service
+    : access?.requested.length
+      ? access.requested.join(", ")
+      : outputPage
+        ? outputPage.sourceTitle ||
+          outputPage.sourceTool ||
+          outputPage.resultRef
+        : tc.type === "skill" && tc.skillName
+          ? `${tc.skillName} · ${tc.skillResource || "SKILL.md"}`
+          : tc.filePath && tc.filePath !== "/workspace"
+            ? tc.filePath
+            : tc.type === "websearch" ||
+                tc.type === "webfetch" ||
+                tc.type === "image_search" ||
+                tc.type === "deepsearch"
+              ? tc.query
+              : undefined;
 
   const resultCount =
     tc.imageResults?.length || tc.webResults?.length || tc.genResults?.length;
@@ -857,6 +886,11 @@ function ToolCallBlockView({
               "max-h-96 overflow-y-auto",
           )}
         >
+          {tc.approval && (
+            <div className="mb-2">
+              <ApprovalDetails details={tc.approval.details} />
+            </div>
+          )}
           <ToolCallDetail
             tc={tc}
             canViewPptx={canViewPptx}
@@ -2110,6 +2144,7 @@ function BlockView({
         <ToolCallBlockView
           block={block}
           conversationId={conversationId}
+          isStreaming={isStreaming}
           interrupted={interrupted}
           canViewPptx={canViewPptx}
           onViewPptx={onViewPptx}
