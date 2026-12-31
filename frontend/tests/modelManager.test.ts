@@ -11,7 +11,7 @@ test("Models is a native Brain destination", () => {
   assert.equal(brainTabPath("models"), "/brain/models");
   assert.deepEqual(getBrainRoute("/brain/models"), {
     tab: "models",
-    toolId: null,
+    itemId: null,
   });
 });
 test("model progress handles unknown sizes and bounds", () => {

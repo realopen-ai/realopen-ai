@@ -3,6 +3,27 @@ import { t } from "@/store/settingsStore";
 /** Server messages people can act on, grouped by what they mean. */
 const SERVER_MESSAGES = new Map(
   Object.entries({
+    "Enter the full address of the service, such as https://example.com/mcp.":
+      "connections.error.address",
+    "Use an https:// address. An http:// address only works on your own computer or network.":
+      "connections.error.plainHttp",
+    "This key contains characters that cannot be sent. Copy it again.":
+      "connections.error.keyText",
+    "This header name cannot be used.": "connections.error.header",
+    "This service needs a key. Signing in through the browser is not available yet.":
+      "connections.error.needsKey",
+    "The service refused this key.": "connections.error.refused",
+    "The service did not answer. Check the address and your connection.":
+      "connections.error.unreachable",
+    "The service has a problem right now. Try again later.":
+      "connections.error.broken",
+    "No MCP service was found at this address. Check it in the instructions of the service.":
+      "connections.error.notMcp",
+    "The service sent more data than the app accepts.":
+      "connections.error.tooLarge",
+    "These tools have changed. Look at them again.":
+      "connections.error.toolsChanged",
+    "Connection not found.": "errors.itemMissing",
     "Document not found": "errors.documentMissing",
     "Document file not found on disk": "errors.documentMissing",
     "File not found on disk": "errors.documentMissing",
