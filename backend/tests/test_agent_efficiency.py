@@ -857,6 +857,90 @@ async def test_ten_tools_are_loaded_and_run_one_after_another(agent, monkeypatch
     assert agent.executed == [{"input": name} for name in names]
 
 
+def two_tools(agent, monkeypatch, *, offered):
+    registry = ToolRegistry()
+    registry.register(agent)
+    other = type(agent)()
+    other.name = "other"
+    other.executed = []
+    registry.register(other)
+    monkeypatch.setattr(service, "get_tool_registry", lambda: registry)
+    monkeypatch.setattr(service, "_select_tools", lambda _: set(offered))
+    return other
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("recovers", [True, False])
+async def test_a_tool_that_only_loaded_is_not_claimed_as_done(agent, monkeypatch, recovers):
+    """Also when other tools ran in the same round, or in later ones."""
+    other = two_tools(agent, monkeypatch, offered={"echo"})
+    responses = [
+        [
+            {
+                "tool_calls": [
+                    call({"input": "guess"}, name="other", id="a"),
+                    call({"input": "one"}, id="b"),
+                ],
+                "done": True,
+            }
+        ],
+        [{"tool_calls": [call({"input": "two"})], "done": True}],
+        [{"content": "Both reports were created", "done": True}],
+        *(
+            [[{"tool_calls": [call({"input": "real"}, name="other")], "done": True}]]
+            if recovers
+            else []
+        ),
+        [{"content": "Final answer", "done": True}],
+    ]
+    captured = script(monkeypatch, responses)
+    events = await run()
+    assert "Both reports" not in str(events) and "Final answer" in str(events)
+    assert "other has not run" in str(captured[3]["messages"])
+    assert other.executed == ([{"input": "real"}] if recovers else [])
+    assert len(captured) == len(responses) and events[-1]["event"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_a_tool_that_keeps_failing_is_given_up_and_the_rest_goes_on(agent, monkeypatch):
+    other = two_tools(agent, monkeypatch, offered={"echo", "other"})
+    failed = AsyncMock(return_value=ToolResult(False, "temporarily unavailable"))
+    other.execute = failed
+    again = [{"tool_calls": [call({"input": "x"}, name="other")], "done": True}]
+    captured = script(
+        monkeypatch,
+        [
+            *[again] * 4,
+            [{"tool_calls": [call({"input": "rest"})], "done": True}],
+            [{"content": "Done", "done": True}],
+        ],
+    )
+    events = await run()
+    assert failed.await_count == 3
+    names = [{schema["function"]["name"] for schema in r["tools"]} for r in captured]
+    assert names == [{"echo", "other"}] * 3 + [{"echo"}] * 3
+    assert "other failed several times" in str(captured[3]["messages"])
+    assert agent.executed == [{"input": "rest"}] and events[-1]["event"] == "done"
+
+
+def test_only_rounds_without_a_success_count_towards_giving_up():
+    from app.agent.execution_state import ExecutionState
+
+    state = ExecutionState()
+
+    def round_of(*results):
+        for success in results:
+            state.record({"id": "x", "tool": "fetch"}, success, "output")
+        return state.end_round()
+
+    assert not round_of(False, False, False, False)  # several pages at once
+    assert not round_of(False)
+    assert not round_of(False, True)
+    assert not round_of(False) and not round_of(False)
+    assert not state.end_round()  # not used in this round
+    assert round_of(False) == ["fetch"]
+
+
 @pytest.mark.asyncio
 async def test_loading_the_same_tool_again_counts_as_a_round(agent, monkeypatch):
     monkeypatch.setattr(service.settings, "AGENT_MAX_ROUNDS", 4)

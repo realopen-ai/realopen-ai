@@ -326,6 +326,11 @@
         {
           "output": "Honey bees. Sections: Food crops; Causes of hive loss."
         }
+      ],
+      "list_artifacts": [
+        {
+          "output": "{\"artifacts\": [{\"id\": \"6f1d2c1e-8a57-4c0e-9a3b-2f7f0f6b7c11\", \"type\": \"document\", \"title\": \"hive-log.pdf\", \"filename\": \"hive-log.pdf\", \"version\": 1}], \"next_offset\": null}"
+        }
       ]
     },
     "expect": {
@@ -353,7 +358,8 @@
         "create_flashcard_deck",
         "create_quiz",
         "use_webfetch",
-        "read_artifact"
+        "read_artifact",
+        "list_artifacts"
       ],
       "order": [],
       "max_calls": {

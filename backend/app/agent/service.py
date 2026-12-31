@@ -1699,9 +1699,8 @@ async def run_agent_stream(
     coder_attempted = False
     format_failures = 0
     blank_reply_retried = False
-    # A tool that was called, but only had its schema loaded so far.
-    pending_tool = None
-    pending_tool_retried = False
+    # Loaded tools that the model was already reminded to run.
+    reminded_tools = set()
     file_claim_checked = False
     step_checked = False
     turn_start = len(messages)
@@ -1858,13 +1857,11 @@ async def run_agent_stream(
         native_parser_failures = 0
         retry_context = []
         streamed_before_retry = ""
-        # Small models sometimes invent the result of a call that never ran.
-        # Hold that one reply back until it is known to call the tool.
-        hold_reply = bool(
-            pending_tool
-            and not pending_tool_retried
-            and all(item["tool"] == "discover_tools" for item in execution_state.successes)
-        )
+        # Small models sometimes invent the result of a call that never ran, also
+        # after other calls did run. Hold a reply back while a tool is waiting,
+        # and ask once for each.
+        waiting_tools = [n for n in execution_state.waiting if n not in reminded_tools]
+        hold_reply = bool(waiting_tools)
         # At most two native attempts plus one execution-only text attempt.
         # Tool execution starts only after a complete successful generation.
         for protocol_attempt in range(3):
@@ -2291,11 +2288,13 @@ async def run_agent_stream(
         observe("parsed", tool_calls, native_tool_calls, full_response)
 
         if hold_reply and not tool_calls and not repair_schema and full_response.strip():
-            pending_tool_retried = True
+            reminded_tools.update(waiting_tools)
             messages.append(
                 {
                     "role": "user",
-                    "content": format_prompt("agent_tool_pending", tool_name=pending_tool),
+                    "content": format_prompt(
+                        "agent_tool_pending", tool_names=", ".join(waiting_tools)
+                    ),
                     "metadata": {"agent_context": True, "trusted": True},
                 }
             )
@@ -2447,7 +2446,6 @@ async def run_agent_stream(
                 "" if repair_schema else full_response, tool_calls, thinking_content
             )
         )
-        pending_tool = None
         # Execute tool calls
         for call in tool_calls:
             observe(
@@ -2538,7 +2536,6 @@ async def run_agent_stream(
                 await load_tools([tool_name])
                 if not ready_unloaded(tool, tool_args):
                     execution_state.record_deferred(call)
-                    pending_tool = tool_name
                     observe("end_tool", "deferred", error="schema loaded; call was not executed")
                     now = int(time.time() * 1000)
                     access_events = [
@@ -3375,6 +3372,18 @@ async def run_agent_stream(
         ):
             loading_rounds += 1
         loaded_before |= selected_tools
+
+        for name in execution_state.end_round():
+            available_tools.pop(name, None)
+            selected_tools.discard(name)
+            ollama_tools = [s for s in ollama_tools if s["function"]["name"] != name]
+            messages.append(
+                {
+                    "role": "user",
+                    "content": format_prompt("agent_tool_given_up", tool_name=name),
+                    "metadata": {"agent_context": True, "trusted": True},
+                }
+            )
 
         format_failures = (
             format_failures + 1
