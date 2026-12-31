@@ -60,6 +60,7 @@ from app.agent.artifact_edit_state import ArtifactEditState
 from app.agent import routing
 from app.agent.results import compact_result
 from app.agent.base import ToolArgumentError
+from app.services import approvals
 from app.services.agent_runtime.activity import activity_events
 from app.config import settings
 from app.core.logger import is_debug
@@ -717,6 +718,13 @@ AUTOMATION_TOOLS = frozenset(
 
 
 # ── Main agent loop ──
+NOT_ALLOWED = {
+    "denied": "the user did not allow it.",
+    "expired": "the user did not answer in time.",
+    "unavailable": "it needs the user's permission, and nobody can answer in an automation.",
+}
+
+
 @traced_execution
 @agent_settings.with_snapshot
 async def run_agent_stream(
@@ -1652,6 +1660,8 @@ async def run_agent_stream(
     execution_state = ExecutionState()
     repair_plans = {}
     count_checked = set()
+    # Actions the user did not allow, never asked twice in one answer.
+    refused_actions = set()
     # Tools that saved a set with fewer items than asked for in this request.
     saved_short = set()
     exhausted_tool = None
@@ -2845,6 +2855,27 @@ async def run_agent_stream(
                     }
                 )
 
+            approval = tool.approval(deepcopy(tool_args))
+            approved_args = deepcopy(tool_args) if approval else None
+            question = None
+            if approval:
+                if approval.key in refused_actions:
+                    decision = "denied"
+                elif await approvals.always_allowed(approval):
+                    decision = "always"
+                elif automated:
+                    decision = "unavailable"  # nobody is there to answer
+                else:
+                    decision = "waiting"
+                    question = approvals.open_question(approval)
+                # Kept apart: an outside tool may have arguments named like the
+                # fields of the event, such as "id" or "title".
+                ui_args = {
+                    "approval": approvals.view(
+                        approval, approved_args, decision, question and question.id
+                    )
+                }
+
             # Notify frontend that tool is starting
             if on_tool_call_start:
                 on_tool_call_start(
@@ -2871,6 +2902,49 @@ async def run_agent_stream(
                     }
                 },
             )
+
+            if question:
+                decision = await approvals.wait(question)
+            if approval and decision not in {"once", "always"}:
+                refused_actions.add(approval.key)
+                reason = NOT_ALLOWED[decision]
+                execution_state.record_skipped(call, reason)
+                observe("end_tool", "skipped", error=reason)
+                now = int(time.time() * 1000)
+                refused = {
+                    "id": tc_id,
+                    "type": tool.tool_type.value,
+                    "status": "warning",
+                    "title": tool.get_display_name(),
+                    "approval": approvals.view(approval, approved_args, decision),
+                    "startedAt": tool_started_at_ms,
+                    "completedAt": now,
+                    "durationMs": 0,
+                }
+                if on_tool_call_update:
+                    on_tool_call_update(tc_id, refused)
+                yield _sse_event("tool_call", {"tool_call": refused})
+                feedback = format_prompt(
+                    "agent_action_not_allowed", tool_name=tool_name, reason=reason
+                )
+                messages.append(tool_result_message(call, feedback, application_feedback=True))
+                continue
+            if question:
+                # The time the user took is not the time of the tool.
+                tool_started_at = time.time()
+                tool_started_monotonic = time.monotonic()
+                tool_started_at_ms = int(tool_started_at * 1000)
+                allowed = {
+                    "id": tc_id,
+                    "type": tool.tool_type.value,
+                    "status": "running",
+                    "title": f"Calling {tool_name}",
+                    "startedAt": tool_started_at_ms,
+                    "approval": approvals.view(approval, approved_args, decision),
+                }
+                if on_tool_call_update:
+                    on_tool_call_update(tc_id, allowed)
+                yield _sse_event("tool_call", {"tool_call": allowed})
 
             # Execute the tool (with error handling)
             #
@@ -2945,6 +3019,10 @@ async def run_agent_stream(
                 model_override = None
             if model_override:
                 exec_args.setdefault("model", model_override)
+            if approval:
+                # Exactly what the user saw, and what the application itself adds.
+                internal = {k: v for k, v in exec_args.items() if k.startswith("_")}
+                exec_args = {**internal, **approved_args}
             report_token = None
             if temporary_chat and tool_name in {
                 "use_report_gen",

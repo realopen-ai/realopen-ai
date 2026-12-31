@@ -835,6 +835,13 @@ export function dispatchAgentEvent(
     if (tc.progress && tc.id) {
       callbacks.onToolCallUpdate(tcId, { progress: tc.progress });
     }
+    // The answer to a question arrives for a call that is already shown.
+    if (tc.approval && tc.id && tc.status === "running") {
+      callbacks.onToolCallUpdate(tcId, {
+        approval: tc.approval,
+        startedAt: epochMilliseconds(tc.startedAt),
+      });
+    }
     if (tc.refreshFiles === true && tc.id && !tc.status) {
       callbacks.onToolCallUpdate(tcId, {
         refreshFiles: true,

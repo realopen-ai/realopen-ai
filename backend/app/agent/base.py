@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Dict, List, Optional
 
+from app.services.approvals import Approval
+
 logger = logging.getLogger(__name__)
 
 
@@ -169,6 +171,14 @@ class BaseTool(ABC):
     # (list parameter, item field that identifies an entry) for tools with a
     # requested_count parameter.
     counted_items: Optional[tuple] = None
+
+    def approval(self, kwargs: dict) -> Optional[Approval]:
+        """What to ask the user before this call runs. None: runs without asking.
+
+        Override it for tools that send, change or delete something outside the
+        app. The user sees these arguments, and exactly these are executed.
+        """
+        return None
 
     def accepts(self, kwargs: dict) -> bool:
         """Whether complete arguments pass the tool's own validation."""
