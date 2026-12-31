@@ -92,7 +92,7 @@ async def answer(ident: str, decision: str) -> bool:
         return False
     if decision == "always":
         try:
-            await _remember(question.approval)
+            await allow(question.approval)
         except Exception:
             if not question.answer.done():
                 _waiting[ident] = question
@@ -103,11 +103,16 @@ async def answer(ident: str, decision: str) -> bool:
     return True
 
 
+def ident(approval: Approval) -> str:
+    return hashlib.sha256(approval.key.encode()).hexdigest()
+
+
 def _state_key(approval: Approval) -> str:
-    return ALWAYS_PREFIX + hashlib.sha256(approval.key.encode()).hexdigest()
+    return ALWAYS_PREFIX + ident(approval)
 
 
-async def _remember(approval: Approval) -> None:
+async def allow(approval: Approval) -> None:
+    """Run this action from now on without asking."""
     values = {
         "value": json.dumps({"service": approval.service, "action": approval.action}),
         "updated_at": datetime.now(timezone.utc).replace(tzinfo=None),
