@@ -93,7 +93,7 @@ def test_steps_are_ticked_by_results_and_failed_ones_wait():
     plan.record("other", True)
     assert [step.status for step in plan.steps] == ["done", "failed", "to do", "to do"]
     assert plan.next_tools(TOOLS) == ["one", "three", "two"]
-    assert "2. [failed] b (two)" in plan.message()["content"]
+    assert "- [failed] b (two)" in plan.message()["content"]
     for tool in ("one", "two", "three"):
         plan.record(tool, True)
     assert not plan.left and "Every step has run" in plan.message()["content"]
@@ -158,7 +158,7 @@ async def test_the_next_tools_are_loaded_together_and_progress_is_shown(three, m
     ]
     lists = [progress(request) for request in captured]
     assert all(len(shown) == 1 for shown in lists)
-    assert "2. [to do] do second" in lists[1][0] and "1. [done] do first" in lists[1][0]
+    assert "- [to do] do second" in lists[1][0] and "- [done] do first" in lists[1][0]
     assert "Every step has run" in lists[-1][0]
 
 

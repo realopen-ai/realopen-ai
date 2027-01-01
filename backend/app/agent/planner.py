@@ -57,10 +57,8 @@ class Plan:
         ]
 
     def message(self) -> dict:
-        lines = [
-            f"{number}. [{step.status}] {step.task} ({step.tool})"
-            for number, step in enumerate(self.steps, 1)
-        ]
+        # Without numbers: the model would speak of "step 2" to the user.
+        lines = [f"- [{step.status}] {step.task} ({step.tool})" for step in self.steps]
         prompt = "agent_plan" if self.left else "agent_plan_done"
         return {
             "role": "user",
