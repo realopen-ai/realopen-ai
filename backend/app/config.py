@@ -657,6 +657,8 @@ class Settings(BaseSettings):
     AGENT_TOOL_ROUTING_MAX_TOOLS: int = 4
     # Offer tools by the meaning of a message; False goes by keywords only.
     AGENT_TOOLS_BY_MEANING: bool = True
+    # Split requests for several things into steps first, and keep track of them.
+    AGENT_PLANNER: bool = True
     AGENT_MAX_ROUNDS: int = 15
     AGENT_TOOL_RESULT_MAX_CHARS: int = 6000
     AGENT_TOOL_VALIDATION_MAX_FAILURES: int = 3  # Initial attempt + two repairs, per tool/request.
