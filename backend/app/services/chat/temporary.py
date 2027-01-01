@@ -22,7 +22,8 @@ from fastapi import HTTPException
 
 from app.db.models import Artifact, ArtifactVersion, Document, DocumentChunk, Memory
 from app.services.artifacts.sources import sections_for
-from app.services.documents.extraction import extract
+from app.services.documents.formats import extract_content_async
+from app.services.documents.reader import extract
 from app.services.documents.file_check import UnreadableFile, check_image
 from app.services.lens.encoders import image_mime
 from app.services.memory.store import MemoryManager
@@ -47,7 +48,7 @@ async def _read_pages(data: bytes, filename: str, progress=None):
     except UnreadableFile:
         raise
     except ValueError:  # over the limits of scanned files: read the written text
-        result = await rag.extract_content_async(data, filename)
+        result = await extract_content_async(data, filename)
         return result.pages
     scanned = {part.get("page") for part in snapshot["sections"] if part["method"] == "ocr"}
     # The words of a scanned page were already read with the pictures on it.
@@ -344,7 +345,7 @@ class TemporaryChat:
                 # Reuse the saved attachment bytes at promotion time. Temporary
                 # chats only keep text chunks while they are staged.
                 extracted = (
-                    await rag.extract_content_async(item.data, item.filename)
+                    await extract_content_async(item.data, item.filename)
                 ).images
                 for index, image in enumerate(extracted, start=0):
                     chunk = await rag.save_extracted_image_chunk(

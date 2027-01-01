@@ -690,6 +690,8 @@ class Settings(BaseSettings):
     # Directory (under data/) where raw uploaded files are stored.
     # Each document gets a subdirectory named after its UUID.
     RAG_DOCUMENTS_DIR: str = "documents"
+    # Read documents in a program of its own, which gives its memory back.
+    DOCUMENT_READER_PROCESS: bool = True
 
     # Adaptive chunking — chunk size depends on total document length so
     # short docs get fine-grained chunks (better Q&A precision) while

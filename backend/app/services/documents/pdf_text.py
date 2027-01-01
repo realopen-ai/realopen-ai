@@ -12,6 +12,7 @@ from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
@@ -444,11 +445,11 @@ def _find_tables(plumber_page: Any) -> List[_Table]:
     ]
 
 
-def _open_for_tables(buf: bytes) -> Any:
+def _open_for_tables(source: bytes | Path) -> Any:
     import pdfplumber
 
     try:
-        return pdfplumber.open(io.BytesIO(buf))
+        return pdfplumber.open(source if isinstance(source, Path) else io.BytesIO(source))
     except Exception as error:
         logger.warning("PDF tables could not be read: %s", error)
         return None
@@ -458,7 +459,7 @@ _on_pages: ContextVar[Optional[Callable[[int, int], None]]] = ContextVar("on_pag
 
 
 @contextmanager
-def watch_pages(callback: Callable[[int, int], None]):
+def watch_pages(callback: Optional[Callable[[int, int], None]]):
     """Call *callback* with the pages read and their total, from the reading thread."""
     token = _on_pages.set(callback)
     try:
@@ -486,11 +487,11 @@ def _join_split_words(pages: List[str]) -> List[str]:
     return [_SPLIT_WORD.sub(written, page).replace(_LINE_HYPHEN, "-") for page in pages]
 
 
-def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
+def pdf_pages(source: bytes | Path, limit: Optional[int] = None) -> List[str]:
     """The text of each page, or of the first *limit*. A page that cannot be read is empty."""
     import pypdfium2
 
-    plumber = _open_for_tables(buf)
+    plumber = _open_for_tables(source)
     searched = 0  # pages searched for tables since the file was opened
     document = None
     pages: List[str] = []
@@ -498,7 +499,7 @@ def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
     on_pages = _on_pages.get()
     try:
         with _PDFIUM_LOCK:
-            document = pypdfium2.PdfDocument(buf)
+            document = pypdfium2.PdfDocument(source)
             count = min(len(document), limit or len(document))
         # One page at a time: the letters of a whole book, with their places,
         # take more memory than a small computer has.
@@ -509,10 +510,10 @@ def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
             if number and number % _PAGES_AT_ONCE == 0:
                 with _PDFIUM_LOCK:
                     document.close()
-                    document = pypdfium2.PdfDocument(buf)
+                    document = pypdfium2.PdfDocument(source)
             if plumber is not None and searched == _PAGES_AT_ONCE:
                 plumber.close()
-                plumber, searched = _open_for_tables(buf), 0
+                plumber, searched = _open_for_tables(source), 0
             with _PDFIUM_LOCK:
                 try:
                     page = _with_form_values(document, number)

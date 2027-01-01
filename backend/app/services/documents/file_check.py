@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import mmap
 import re
 import zipfile
 import zlib
 from io import BytesIO
+from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
 
@@ -38,7 +40,7 @@ OLD_OFFICE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 _ENCRYPTED = "EncryptedPackage".encode("utf-16-le")
 
 # Read as text, a renamed PDF, Office file or picture would be saved as gibberish.
-_PLAIN_TEXT = {"txt", "md", "markdown", "csv", "tsv"}
+PLAIN_TEXT = {"txt", "md", "markdown", "csv", "tsv"}
 _NOT_TEXT = (b"%PDF-", b"PK\x03\x04", b"\x89PNG\r\n", b"\xff\xd8\xff", b"GIF89a", OLD_OFFICE)
 
 # A large table packs 16 times, or 29 with the same sentence in every cell.
@@ -120,12 +122,21 @@ def pdf_unpacks_too_large(buf: bytes) -> bool:
     return False
 
 
-def check_file(buf: bytes, filename: str) -> None:
+def check_file(source: bytes | Path, filename: str) -> None:
     """Raise UnreadableFile for empty and locked files, before reading them."""
+    if not isinstance(source, Path):
+        return _check(source, source, filename)
+    if not source.stat().st_size:
+        raise UnreadableFile(EMPTY)
+    with open(source, "rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as buf:
+        _check(buf, source, filename)
+
+
+def _check(buf: bytes | mmap.mmap, source: bytes | Path, filename: str) -> None:
     if not buf:
         raise UnreadableFile(EMPTY)
     extension = filename.lower().rpartition(".")[2]
-    if extension in _PLAIN_TEXT and buf.startswith(_NOT_TEXT):
+    if extension in PLAIN_TEXT and buf.startswith(_NOT_TEXT):
         raise UnreadableFile(DAMAGED)
     if extension in {"docx", "xlsx", "pptx", "docm", "xlsm", "pptm"} and buf.startswith(OLD_OFFICE):
         raise UnreadableFile(LOCKED if _ENCRYPTED in buf else DAMAGED)
@@ -134,12 +145,12 @@ def check_file(buf: bytes, filename: str) -> None:
     if extension in {"docx", "xlsx", "pptx", *READ_AS} and _unpacks_too_large(buf):
         raise UnreadableFile(UNPACKS_TOO_LARGE)
     if extension == "pdf":
-        import pymupdf
+        from app.services.documents.pdf_images import open_pdf
 
         if pdf_unpacks_too_large(buf):
             raise UnreadableFile(UNPACKS_TOO_LARGE)
         try:
-            with pymupdf.open(stream=buf, filetype="pdf") as document:
+            with open_pdf(source) as document:
                 locked = bool(document.needs_pass)
         except Exception:
             return  # another reader may still open it

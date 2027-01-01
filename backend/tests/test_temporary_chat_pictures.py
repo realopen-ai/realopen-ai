@@ -5,7 +5,7 @@ import asyncio
 import pytest
 
 from app.services.chat import temporary
-from app.services.retrieval.rag import ExtractedImage, ExtractedPage, ExtractionResult
+from app.services.documents.formats import ExtractedImage, ExtractedPage, ExtractionResult
 
 
 def _read(monkeypatch, texts, images, methods=None, reader=None):

@@ -15,7 +15,8 @@ from app.db.session import async_session_factory
 from app.learn.notebooks import selected_document_ids
 from app.services.artifacts.excel_recalc import with_results
 from app.services.documents.data_tables import DataTable, tables_in
-from app.services.documents.extraction import extract
+from app.services.documents.formats import extract_content_async
+from app.services.documents.reader import extract
 from app.services.retrieval import rag
 
 SHEETS = ("xlsx", "xlsm", "xls", "ods", "csv", "tsv")
@@ -120,7 +121,7 @@ async def pages_of(source: Source) -> List[tuple]:
         data = source.data
         if source.filename.lower().endswith((".xlsx", ".xlsm")):
             data = await with_results(data)
-        result = await rag.extract_content_async(data, source.filename)
+        result = await extract_content_async(data, source.filename)
         return [(page.page_number, page.text) for page in result.pages]
     # Text that was read from scans took minutes, so it is not read again.
     saved = source.path.parent / "extraction.json"
@@ -135,7 +136,7 @@ async def pages_of(source: Source) -> List[tuple]:
         raise ValueError("The file of this document is missing.")
     if source.path.stat().st_size > _MAX_FILE:
         raise ValueError("Tables can be read from files up to 50 MB.")
-    result, _ = await extract(await asyncio.to_thread(source.path.read_bytes), source.filename)
+    result, _ = await extract(source.path, source.filename)
     return [(page.page_number, page.text) for page in result.pages]
 
 

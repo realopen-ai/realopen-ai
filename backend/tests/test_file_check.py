@@ -26,7 +26,8 @@ from app.services.documents.file_check import (
     UnreadableFile,
     check_file,
 )
-from app.services.retrieval.rag import ExtractedPage, _has_text, extract_content_async
+from app.services.documents.formats import ExtractedPage, extract_content_async
+from app.services.retrieval.rag import _has_text
 
 OLD_OFFICE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 600
 
