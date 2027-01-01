@@ -27,6 +27,9 @@ def parse(argv=None):
     run.add_argument(
         "--think", action=argparse.BooleanOptionalAction, help="force thinking on or off"
     )
+    run.add_argument(
+        "--keywords", action="store_true", help="choose tools by keywords instead of by meaning"
+    )
     run.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     again = commands.add_parser("rescore", help="apply the current checks to a saved run")
     again.add_argument("directory", type=Path, help="a directory in benchmarks/results")
@@ -76,10 +79,12 @@ def rescore_saved(directory, cases):
 async def benchmark(args, cases):
     # Imported here: the environment must be prepared before the app loads.
     from app.agent.bootstrap import register_tools
+    from app.agent import tool_meaning
     from app.agent.base import get_tool_registry
     from app.config import settings
     from app.services.agent_runtime import settings as agent_settings
     from app.services.inference import providers
+    from app.services.retrieval import embeddings
     from benchmarks.evaluator import EVALUATOR_VERSION
     from benchmarks.report import render, summarize
     from benchmarks.runner import run_suite, warm_up
@@ -93,6 +98,14 @@ async def benchmark(args, cases):
         raise SystemExit(f"Ollama has no models or is not reachable at {args.ollama_url}")
     if model not in installed:
         raise SystemExit(f"{model} is not installed. Run: ollama pull {model}")
+
+    settings.AGENT_TOOLS_BY_MEANING = not args.keywords
+    if settings.AGENT_TOOLS_BY_MEANING:
+        # The app does this in the background; here the first case would miss it.
+        embedder = embeddings.get_embedding_model()
+        await tool_meaning._prepare(embedder)
+        if tool_meaning._examples(embedder) is None:
+            raise SystemExit(f"{embedder} did not answer. Install it, or pass --keywords")
 
     started = datetime.now(UTC)
     directory = (
@@ -127,6 +140,7 @@ async def benchmark(args, cases):
         "agent": {
             **agent_settings.effective().model_dump(),
             "max_rounds": settings.AGENT_MAX_ROUNDS,
+            "tools_by_meaning": settings.AGENT_TOOLS_BY_MEANING,
         },
         "versions": {
             "evaluator": EVALUATOR_VERSION,

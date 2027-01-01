@@ -55,6 +55,7 @@ import asyncio
 import hashlib
 import logging
 import os
+import time
 from collections import OrderedDict
 from dataclasses import dataclass
 from typing import List, Optional
@@ -77,13 +78,19 @@ class Kind:
     related: float = 0.65
     # From this one on, a memory does even when they share no word.
     certain: float = 0.8
+    # The distances in app/agent/tool_meaning.py were measured with it.
+    chooses_tools: bool = False
 
 
 # EmbeddingGemma: chats about the subject of a question scored 0.35 to 0.65, and
 # others 0.26 at most, in English, French and Arabic.
 _KINDS = {
     "embeddinggemma": Kind(
-        "title: none | text: ", "task: search result | query: ", related=0.3, certain=0.4
+        "title: none | text: ",
+        "task: search result | query: ",
+        related=0.3,
+        certain=0.4,
+        chooses_tools=True,
     )
 }
 
@@ -307,6 +314,37 @@ async def embed_with(model: str, texts: List[str]) -> List[Optional[List[float]]
         )
         response.raise_for_status()
         return response.json()["embeddings"]
+
+
+async def embed_questions(texts: List[str]) -> Optional[List[List[float]]]:
+    """Vectors of several questions in one request, or None when one is missing.
+
+    Saved like those of ``get_embedding``, so that a search for the same question
+    does not ask again.
+    """
+    _ensure_resolved()
+    texts = [kind().question + text for text in texts]
+    missing = [text for text in dict.fromkeys(texts) if _cache_get(text) is None]
+    found = {text: _cache_get(text) for text in texts}
+    if missing:
+        if not _ollama_url or (_ollama_embed_down and time.monotonic() < _ollama_down_until):
+            return None
+        try:
+            async with _get_semaphore(), httpx.AsyncClient(timeout=60.0) as client:
+                response = await client.post(
+                    f"{_ollama_url}/api/embed", json={"model": _resolved_model, "input": missing}
+                )
+                response.raise_for_status()
+                vectors = response.json()["embeddings"]
+        except Exception as e:
+            _log("ollama embedding failed for %d questions: %s", len(missing), e)
+            return None
+        if len(vectors) != len(missing) or not all(vectors):
+            return None
+        for text, vector in zip(missing, vectors):
+            _cache_put(text, vector)
+            found[text] = vector
+    return [found[text] for text in texts]
 
 
 async def get_embedding(text: str, question: bool = False) -> Optional[List[float]]:
