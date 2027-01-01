@@ -359,7 +359,7 @@ export interface DocumentPagesManifest {
 }
 
 /** Page-image manifest for the document preview viewer (renders on demand
- *  server-side: LibreOffice / PyMuPDF / PIL depending on the format). */
+ *  server-side: LibreOffice / PDFium / PIL depending on the format). */
 export async function getDocumentPages(
   id: string,
   signal?: AbortSignal,

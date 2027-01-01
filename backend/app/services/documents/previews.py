@@ -149,7 +149,7 @@ async def convert_pptx_to_slide_images(
     """Render every slide of a PPTX as JPEG images (full + thumbnail).
 
     Pipeline: PPTX → PDF (LibreOffice, cached next to the PPTX) → per-page
-    JPEGs (PyMuPDF primary, pdftoppm fallback) → manifest.json (which also
+    JPEGs (PDFium primary, pdftoppm fallback) → manifest.json (which also
     embeds the per-slide speaker notes extracted from the PPTX).
 
     A fresh cache is written to {cache_dir}; any previous partial cache is
@@ -193,12 +193,12 @@ async def convert_pptx_to_slide_images(
             return None
         pdf_path = converted
 
-    # Step 2: PDF → per-page JPEGs (try fitz, fall back to pdftoppm).
+    # Step 2: PDF → per-page JPEGs (try PDFium, fall back to pdftoppm).
     pages = await asyncio.to_thread(
-        rendering._render_pdf_pages_with_fitz, pdf_path, cache_dir, max_width, thumb_width
+        rendering._render_pdf_pages, pdf_path, cache_dir, max_width, thumb_width
     )
     if pages is None:
-        preview_cache._log("fitz renderer failed — falling back to pdftoppm")
+        preview_cache._log("PDFium renderer failed — falling back to pdftoppm")
         pages = await asyncio.to_thread(
             rendering._render_pdf_pages_with_pdftoppm,
             pdf_path,
@@ -240,10 +240,10 @@ async def _rasterize_pdf_into_cache(
     Returns the manifest dict, or None when no rasterizer worked.
     """
     pages = await asyncio.to_thread(
-        rendering._render_pdf_pages_with_fitz, pdf_path, cache_dir, max_width, thumb_width
+        rendering._render_pdf_pages, pdf_path, cache_dir, max_width, thumb_width
     )
     if pages is None:
-        preview_cache._log("fitz renderer failed — falling back to pdftoppm")
+        preview_cache._log("PDFium renderer failed — falling back to pdftoppm")
         pages = await asyncio.to_thread(
             rendering._render_pdf_pages_with_pdftoppm,
             pdf_path,
@@ -275,7 +275,7 @@ async def convert_document_to_page_images(
 
       - .pptx → the dedicated PPTX pipeline (soffice → PDF next to the
         source, per-slide speaker notes in the manifest).
-      - .pdf  → rasterize directly (PyMuPDF / pdftoppm). No LibreOffice.
+      - .pdf  → rasterize directly (PDFium / pdftoppm). No LibreOffice.
       - .docx → soffice converts to PDF *inside the cache dir*, then
         rasterizes. Requires LibreOffice.
       - .xlsx → identical to .docx: soffice converts the workbook to PDF
@@ -500,10 +500,10 @@ async def render_document_pages(
 
     # PDF (native or soffice-produced) → per-page JPEGs.
     pages = await asyncio.to_thread(
-        rendering._render_pdf_pages_with_fitz, pdf_path, cache_dir, max_width, thumb_width
+        rendering._render_pdf_pages, pdf_path, cache_dir, max_width, thumb_width
     )
     if pages is None:
-        preview_cache._log("fitz renderer failed — falling back to pdftoppm")
+        preview_cache._log("PDFium renderer failed — falling back to pdftoppm")
         pages = await asyncio.to_thread(
             rendering._render_pdf_pages_with_pdftoppm, pdf_path, cache_dir, max_width, thumb_width
         )

@@ -15,6 +15,7 @@ from PIL import Image
 
 from app.services.chat import temporary
 from app.services.documents import extraction, ocr
+from app.services.documents.pdfium import open_pdf
 
 FOOTER = "Page 1 of 3 - Confidential - Scanned with OfficeScan"
 PARAGRAPH = "The monthly rent is 950 euros and the deposit is two months."
@@ -211,13 +212,16 @@ async def test_arabic_is_looked_for_on_a_few_pages(monkeypatch, engine, arabic):
 
 
 def test_the_scan_is_taken_from_the_file_as_it_is():
-    with fitz.open(stream=_scan(size=(1200, 1600)), filetype="pdf") as pdf:
-        picture = extraction._scanned_picture(pdf, pdf[0])
-        assert Image.open(io.BytesIO(picture)).size == (1200, 1600)
+    def taken(file):
+        with open_pdf(file) as pdf:
+            return extraction._scanned_picture(pdf[0])
+
+    scan = _scan(size=(1200, 1600))
+    assert Image.open(io.BytesIO(taken(scan))).size == (1200, 1600)
+    with fitz.open(stream=scan, filetype="pdf") as pdf:
         pdf[0].set_rotation(90)
-        assert extraction._scanned_picture(pdf, pdf[0]) is None
-    with fitz.open(stream=_scan(size=(600, 800)), filetype="pdf") as pdf:
-        assert extraction._scanned_picture(pdf, pdf[0]) is None  # drawn larger instead
+        assert taken(pdf.tobytes()) is None
+    assert taken(_scan(size=(600, 800))) is None  # drawn larger instead
 
 
 @pytest.mark.asyncio

@@ -39,7 +39,8 @@ pillow = ">=12.2,<14.0"
 weasyprint = ">=69,<71"
 markdown-it-py = "^4.3.0"
 python-pptx = "^1.0.2"
-pymupdf = ">=1.28.2,<3.0.0"
+# Writes the PDF files of the converter
+pikepdf = ">=10.21,<12"
 arxiv = "^4.0.1"
 trafilatura = ">=2.3,<3"
 markdownify = ">=1.2,<2"
@@ -59,6 +60,8 @@ pyobjc-framework-vision = { version = ">=11,<14", markers = "sys_platform == 'da
 pytest = ">=8.3,<10.0"
 pytest-asyncio = ">=0.24,<1.6"
 pytest-cov = ">=6.1,<8.0"
+# Makes the PDF files that tests read. Its licence (AGPL) keeps it out of the app.
+pymupdf = ">=1.28.2,<3.0.0"
 ruff = "0.17.8"
 
 [tool.pytest.ini_options]

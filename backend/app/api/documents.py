@@ -473,7 +473,7 @@ async def get_document_thumbnail(document_id: str):
     """Card thumbnail (first page) for any document type.
 
     Renders via LibreOffice (office formats incl. legacy .doc/.xls/.ppt),
-    PyMuPDF (PDF), or PIL (plain text fallback) — cached at
+    PDFium (PDF), or PIL (plain text fallback) — cached at
     data/documents/{id}/{stem}_pages/thumb.jpg, invalidated by the
     source file's mtime. The frontend uses this URL in <img> tags with
     onError fallback to a file-type icon, so a 404 degrades gracefully.

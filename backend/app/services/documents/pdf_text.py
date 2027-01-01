@@ -7,7 +7,6 @@ import io
 import logging
 import math
 import re
-import threading
 from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -23,13 +22,11 @@ from app.services.documents.mixed_lines import (
     line_direction,
     same_line,
 )
+from app.services.documents.pdfium import LOCK
 
 logger = logging.getLogger(__name__)
 
 Box = Tuple[float, float, float, float]  # left, top, right, bottom, from the page's top
-
-# PDFium must not run in two threads at once.
-_PDFIUM_LOCK = threading.Lock()
 
 _ARABIC_RE = re.compile(r"[\u0620-\u064a\u0671-\u06d3]")
 _ALEFS = "اأإآٱ"
@@ -559,7 +556,7 @@ def pdf_pages(source: bytes | Path, limit: Optional[int] = None) -> List[str]:
     unfinished: Optional[_Unfinished] = None
     on_pages = _on_pages.get()
     try:
-        with _PDFIUM_LOCK:
+        with LOCK:
             document = pypdfium2.PdfDocument(source)
             count = min(len(document), limit or len(document))
         # One page at a time: the letters of a whole book, with their places,
@@ -569,13 +566,13 @@ def pdf_pages(source: bytes | Path, limit: Optional[int] = None) -> List[str]:
             # Both readers keep what they have read until the file is closed: a
             # scanned book of 1,000 pages would take gigabytes.
             if number and number % _PAGES_AT_ONCE == 0:
-                with _PDFIUM_LOCK:
+                with LOCK:
                     document.close()
                     document = pypdfium2.PdfDocument(source)
             if plumber is not None and searched == _PAGES_AT_ONCE:
                 plumber.close()
                 plumber, searched = _open_for_tables(source), 0
-            with _PDFIUM_LOCK:
+            with LOCK:
                 try:
                     page = _with_form_values(document, number)
                     text_page = _text_page(page)
@@ -602,7 +599,7 @@ def pdf_pages(source: bytes | Path, limit: Optional[int] = None) -> List[str]:
                 on_pages(len(pages), count)
     finally:
         if document is not None:
-            with _PDFIUM_LOCK:
+            with LOCK:
                 document.close()
         if plumber is not None:
             plumber.close()

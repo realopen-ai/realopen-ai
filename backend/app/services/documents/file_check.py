@@ -145,14 +145,14 @@ def _check(buf: bytes | mmap.mmap, source: bytes | Path, filename: str) -> None:
     if extension in {"docx", "xlsx", "pptx", *READ_AS} and _unpacks_too_large(buf):
         raise UnreadableFile(UNPACKS_TOO_LARGE)
     if extension == "pdf":
-        from app.services.documents.pdf_images import open_pdf
+        from app.services.documents.pdfium import is_locked, open_pdf
 
         if pdf_unpacks_too_large(buf):
             raise UnreadableFile(UNPACKS_TOO_LARGE)
         try:
-            with open_pdf(source) as document:
-                locked = bool(document.needs_pass)
-        except Exception:
-            return  # another reader may still open it
-        if locked:
-            raise UnreadableFile(LOCKED)
+            with open_pdf(source):
+                pass
+        except Exception as error:
+            # Another reader may still open one that is only damaged.
+            if is_locked(error):
+                raise UnreadableFile(LOCKED) from error
