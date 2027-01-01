@@ -42,6 +42,7 @@ from app.api.model_manager import router as model_manager_router  # noqa: E402
 from app.api.models import router as models_router  # noqa: E402
 from app.api.modules import router as modules_router  # noqa: E402
 from app.api.interface_settings import router as interface_settings_router  # noqa: E402
+from app.api.studio_saved import router as studio_saved_router  # noqa: E402
 from app.api.network import router as network_router  # noqa: E402
 from app.api.approvals import router as approvals_router  # noqa: E402
 from app.api.connections import router as connections_router  # noqa: E402
@@ -500,6 +501,7 @@ app.include_router(network_router, prefix="/api")
 app.include_router(approvals_router, prefix="/api")
 app.include_router(connections_router, prefix="/api")
 app.include_router(interface_settings_router, prefix="/api")
+app.include_router(studio_saved_router, prefix="/api")
 app.include_router(setup_router, prefix="/api", tags=["setup"])
 app.include_router(memory_router, prefix="/api", tags=["memory"])
 app.include_router(documents_router, prefix="/api", tags=["documents"])

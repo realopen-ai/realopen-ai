@@ -32,6 +32,7 @@ import {
   StudioViewSwitch,
 } from "./StudioFrame";
 import { Select } from "@/components/ui/select";
+import { useSharedDraft } from "@/hooks/useSharedDraft";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
@@ -144,6 +145,12 @@ function SpeechStudio({
     }, 300);
     return () => clearTimeout(timer);
   }, [text]);
+  useSharedDraft(
+    "speech-draft",
+    text,
+    (value) => value,
+    (saved) => typeof saved === "string" && setText(saved.slice(0, 4000)),
+  );
   useEffect(() => {
     const changed = () => setRetry((value) => value + 1);
     window.addEventListener("realopen-voices-changed", changed);
