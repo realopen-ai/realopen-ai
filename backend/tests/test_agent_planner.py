@@ -157,7 +157,7 @@ async def test_the_next_tools_are_loaded_together_and_progress_is_shown(three, m
         {"first", "fifth"},
     ]
     lists = [progress(request) for request in captured]
-    assert all(len(shown) == 1 for shown in lists)
+    assert [len(shown) for shown in lists] == [0, 1, 1, 1, 1, 1]
     assert "2. [to do] do second" in lists[1][0] and "1. [done] do first" in lists[1][0]
     assert "Every step has run" in lists[-1][0]
 

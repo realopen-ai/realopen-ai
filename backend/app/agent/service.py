@@ -1889,7 +1889,9 @@ async def run_agent_stream(
         ledger = execution_state.message()
         if ledger:
             messages.append(ledger)
-        if plan and not repair_schema:
+        # Not before something has run: with the list right after the request, a 4B
+        # model often ended its turn without a call (7 of 11 times, never without it).
+        if plan and ledger and not repair_schema:
             messages.append(plan.message())
         inference_messages = without_rejected_calls(messages, execution_state.rejected_call_ids)
         if repair_schema:

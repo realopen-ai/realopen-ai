@@ -63,7 +63,6 @@ class Plan:
         ]
 
     def message(self) -> dict:
-        # Numbered: with a plain list, a 4B model often ended its turn without a call.
         lines = [
             f"{number}. [{step.status}] {step.task} ({step.tool})"
             for number, step in enumerate(self.steps, 1)
