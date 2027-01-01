@@ -15,6 +15,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, List, Optional, Tuple
 
+from app.services.documents.mixed_lines import (
+    LTR,
+    RTL,
+    in_written_order,
+    is_level,
+    line_direction,
+    same_line,
+)
+
 logger = logging.getLogger(__name__)
 
 Box = Tuple[float, float, float, float]  # left, top, right, bottom, from the page's top
@@ -192,6 +201,58 @@ def _mixed_lines(chars: List[_Char]) -> List[bool]:
             mixed += [both] * len(line)
             line = []
     return mixed[: len(chars)]
+
+
+def _lines(chars: List[_Char]) -> List[Tuple[List[_Char], List[_Char]]]:
+    """Each line with its end."""
+    lines: List[Tuple[List[_Char], List[_Char]]] = [([], [])]
+    for char in chars:
+        if char.box is None and char.text in "\r\n":
+            lines[-1][1].append(char)
+        else:
+            if lines[-1][1]:
+                lines.append(([], []))
+            lines[-1][0].append(char)
+    return lines
+
+
+def _order_mixed_lines(chars: List[_Char]) -> List[_Char]:
+    """Put the lines with both Arabic and Latin words in the order they were written.
+
+    With French on one side and Arabic on the other, PDFium ends the line inside
+    the Arabic words. These pieces become one line again.
+    """
+    if not any(_ARABIC_RE.match(char.text) for char in chars):
+        return chars
+    boxes = [char.box for char in chars if char.box and char.text.strip()]
+    if not boxes:
+        return chars
+    left, right = min(box[0] for box in boxes), max(box[2] for box in boxes)
+    letters = [char.text for char in chars if char.text.isalpha()]
+    arabic_letters = sum(bool(_ARABIC_RE.match(letter)) for letter in letters)
+    sides_from = RTL if arabic_letters * 2 > len(letters) else LTR
+    groups: List[Tuple[List[List[_Char]], List[_Char]]] = []
+    for line, end in _lines(chars):
+        if groups:
+            pieces, _ = groups[-1]
+            arabic = any(_ARABIC_RE.match(char.text) for char in [*pieces[-1], *line])
+            if arabic and same_line(pieces, line):
+                groups[-1] = ([*pieces, line], end)
+                continue
+        groups.append(([line], end))
+    ordered: List[_Char] = []
+    for pieces, end in groups:
+        line = [char for piece in pieces for char in piece]
+        tail = [line.pop()] if line and line[-1].text == _LINE_HYPHEN else []
+        # A letter without a place can only stay where it is.
+        placed = all(char.box or char.text.isspace() for char in line)
+        if placed and (len(pieces) > 1 or any(_mixed_lines(line))) and is_level(line):
+            base = line_direction(line, left, right)
+            line = in_written_order(line, base, sides_from, lambda: _Char(" "))
+        elif len(pieces) > 1:
+            line = [char for piece in pieces for char in [*piece, _Char("\n")]][:-1]
+        ordered += line + tail + end
+    return ordered
 
 
 def _order_cell_line(chars: List[_Char]) -> List[_Char]:
@@ -518,7 +579,7 @@ def pdf_pages(source: bytes | Path, limit: Optional[int] = None) -> List[str]:
                 try:
                     page = _with_form_values(document, number)
                     text_page = _text_page(page)
-                    chars = _order_arabic(_chars(page, text_page))
+                    chars = _order_mixed_lines(_order_arabic(_chars(page, text_page)))
                     drawn = _has_drawings(page)
                     text_page.close()
                     page.close()
