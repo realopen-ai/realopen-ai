@@ -36,6 +36,8 @@ os.environ["OLLAMA_BASE_URL"] = "http://127.0.0.1:9"
 # Tests of the agent expect the tools that keywords choose; test_tool_meaning.py
 # covers the choice by meaning.
 os.environ["AGENT_TOOLS_BY_MEANING"] = "false"
+# Planning is another call of the model; test_agent_planner.py turns it on.
+os.environ["AGENT_PLANNER"] = "false"
 os.environ.setdefault("HARDWARE_PROFILE", "cpu_small")
 
 # Make sure the backend app package is importable when running tests

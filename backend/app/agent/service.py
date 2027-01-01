@@ -58,7 +58,7 @@ from app.agent.tools.rag_search import configured_retrieval
 from app.agent.tools.search_images import classify_library_search
 from app.agent.tools.report_gen import generation_key as report_generation_key
 from app.agent.artifact_edit_state import ArtifactEditState
-from app.agent import routing, tool_meaning
+from app.agent import planner, routing, tool_meaning
 from app.agent.results import compact_result
 from app.agent.base import ToolArgumentError
 from app.services import approvals
@@ -1720,6 +1720,39 @@ async def run_agent_stream(
             _refresh_protocol()
             _dbg("Model override after tool call → %s", resolved_model)
 
+    execution_state = ExecutionState()
+    # Commands, calls and automations already know what they do.
+    plan = None
+    plan_tools = set()
+    plan_checked = False
+    if (
+        settings.AGENT_PLANNER
+        and interaction_mode == "text"
+        and initial_tool is None
+        and not explicit_sources
+        and not original_user_message.lstrip().startswith("/")
+        and selected_tools - {"discover_tools", "load_skill"}
+        and planner.worth_planning(last_user)
+    ):
+        plan, answer = await planner.make_plan(last_user, available_tools, resolved_model)
+        observe("plan", [vars(step) for step in plan.steps] if plan else None, answer)
+
+    async def load_planned_tools():
+        """Have the tools of the next steps ready, in place of those of finished ones."""
+        nonlocal ollama_tools
+        following = plan.next_tools(available_tools)
+        if not following or following[0] in selected_tools:
+            return
+        finished = plan_tools - {step.tool for step in plan.left}
+        selected_tools.difference_update(finished)
+        ollama_tools = [s for s in ollama_tools if s["function"]["name"] not in finished]
+        plan_tools.difference_update(finished)
+        new = [name for name in following if name not in selected_tools]
+        try:
+            plan_tools.update(await load_tools(new))
+        except ToolArgumentError:
+            pass  # Given up or switched off meanwhile; the list still shows the step.
+
     max_rounds = settings.AGENT_MAX_ROUNDS
     observe("limits", max_rounds)
     coder_attempted = False
@@ -1730,7 +1763,6 @@ async def run_agent_stream(
     file_claim_checked = False
     step_checked = False
     turn_start = len(messages)
-    execution_state = ExecutionState()
     repair_plans = {}
     count_checked = set()
     # Actions the user did not allow, never asked twice in one answer.
@@ -1835,6 +1867,8 @@ async def run_agent_stream(
                 for item in pending_tool_contexts
             )
             pending_tool_contexts.clear()
+        if plan:
+            await load_planned_tools()
 
         # Repairs concern the rejected call, not a new task. Avoid distracting
         # schemas and give its complete structure room in the context budget.
@@ -1866,11 +1900,17 @@ async def run_agent_stream(
             _refresh_protocol()
         # Rebuild from application records, never from a generated summary.
         messages = [
-            m for m in messages if not (m.get("metadata") or {}).get("agent_execution_state")
+            m
+            for m in messages
+            if not {"agent_execution_state", "agent_plan"} & (m.get("metadata") or {}).keys()
         ]
         ledger = execution_state.message()
         if ledger:
             messages.append(ledger)
+        # Not before something has run: with the list right after the request, a 4B
+        # model often ended its turn without a call (7 of 11 times, never without it).
+        if plan and ledger and not repair_schema:
+            messages.append(plan.message())
         inference_messages = without_rejected_calls(messages, execution_state.rejected_call_ids)
         if repair_schema:
             inference_messages = rebuild_view(
@@ -2447,6 +2487,32 @@ async def run_agent_stream(
                     {
                         "role": "user",
                         "content": format_prompt("agent_step_not_done"),
+                        "metadata": {"agent_context": True, "trusted": True},
+                    },
+                ]
+            )
+            yield _sse_event("message", {"message": {"role": "assistant", "content": "\n\n"}})
+            continue
+
+        if (
+            not tool_calls
+            and plan
+            and plan.waiting
+            and not plan_checked
+            and exhausted_tool is None
+            # A question waits for the user's answer.
+            and not full_response.rstrip().endswith(("?", "؟", "？"))
+        ):
+            plan_checked = True
+            messages.extend(
+                [
+                    {"role": "assistant", "content": full_response},
+                    {
+                        "role": "user",
+                        "content": format_prompt(
+                            "agent_plan_unfinished",
+                            steps="\n".join(f"- {s.task} ({s.tool})" for s in plan.waiting),
+                        ),
                         "metadata": {"agent_context": True, "trusted": True},
                     },
                 ]
@@ -3171,6 +3237,8 @@ async def run_agent_stream(
                     await _switch_model(model_override)
             except Exception as e:
                 execution_state.record(call, False, type(e).__name__ + ": " + str(e))
+                if plan:
+                    plan.record(tool_name, False)
                 observe(
                     "end_tool",
                     "failed",
@@ -3435,6 +3503,8 @@ async def run_agent_stream(
                     result.output,
                     generated=(result.tool_call.gen_results if result.tool_call else None),
                 )
+                if plan:
+                    plan.record(tool_name, result.success)
             if tool_name == "delegate_to_coder" and not result.success and ollama_tools:
                 # A failed coding run is expensive and may have partially
                 # changed the workspace. Never let the main model blindly

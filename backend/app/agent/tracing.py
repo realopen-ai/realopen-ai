@@ -222,6 +222,9 @@ class Trace:
     def resolved_model(self, model):
         self.data["model"]["resolved"] = model
 
+    def plan(self, steps, answer):
+        self.data["plan"] = self.safe({"steps": steps, "answer": answer})
+
     def limits(self, max_rounds):
         self.data["max_rounds"] = max_rounds
 
