@@ -275,9 +275,10 @@ def test_rag_py_uses_asyncio_to_thread():
         "asyncio.to_thread" in src
     ), "rag.py must use asyncio.to_thread to offload blocking I/O"
     # The async wrapper around extract_content must exist
-    assert (
-        "extract_content_async" in src
-    ), "rag.py must expose an async wrapper around extract_content"
+    formats = src_path.parents[1] / "documents" / "formats.py"
+    assert "await asyncio.to_thread(extract_content, buf, filename)" in formats.read_text(
+        encoding="utf-8"
+    ), "formats.py must expose an async wrapper around extract_content"
     # The async wrapper around save_image_file must exist
     assert (
         "save_image_file_async" in src
@@ -294,15 +295,15 @@ def test_docx_extractor_uses_top_level_document_import():
     """
     from pathlib import Path
 
-    src_path = Path(__file__).resolve().parent.parent / "app" / "services" / "retrieval" / "rag.py"
+    src_path = Path(__file__).resolve().parent.parent / "app" / "services" / "documents" / "formats.py"
     src = src_path.read_text(encoding="utf-8")
 
     # The correct import must be present
     assert (
         "from docx import Document as _DocxDocument" in src
-    ), "rag.py must use `from docx import Document` for DOCX extraction"
+    ), "formats.py must use `from docx import Document` for DOCX extraction"
     # The buggy import must NOT be present
     assert "from docx.document import Document as _DocxDocument" not in src, (
-        "rag.py must NOT use `from docx.document import Document` — that's "
+        "formats.py must NOT use `from docx.document import Document` — that's "
         "the base class which requires a `part` argument"
     )
