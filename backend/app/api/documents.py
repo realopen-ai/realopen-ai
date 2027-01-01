@@ -186,11 +186,11 @@ async def upload_document(
             detail="conversation_id is required when scope is 'private'",
         )
 
-    file_bytes = await file.read()
+    file_path = await rag_service.receive_upload(file)
     _log(
         "upload filename=%s size=%d scope=%s conv=%s",
         file.filename,
-        len(file_bytes),
+        file_path.stat().st_size,
         scope,
         conv_id,
     )
@@ -200,7 +200,7 @@ async def upload_document(
             _log("starting digestion for %s", file.filename)
             doc = await rag_service.digest_document(
                 db,
-                file_bytes=file_bytes,
+                file_path=file_path,
                 filename=file.filename or "upload",
                 scope=scope,
                 conversation_id=conv_id,
@@ -210,6 +210,8 @@ async def upload_document(
         except Exception as e:
             _log("upload failed: %s", e)
             raise HTTPException(status_code=500, detail=f"Digestion failed: {e}")
+        finally:
+            file_path.unlink(missing_ok=True)  # a duplicate, or it failed
 
 
 # ---------------------------------------------------------------------------
@@ -245,12 +247,12 @@ async def upload_document_stream(
             detail="conversation_id is required when scope is 'private'",
         )
 
-    file_bytes = await file.read()
+    file_path = await rag_service.receive_upload(file)
     filename = file.filename or "upload"
     _log(
         "upload/stream filename=%s size=%d scope=%s conv=%s",
         filename,
-        len(file_bytes),
+        file_path.stat().st_size,
         scope,
         conv_id,
     )
@@ -289,7 +291,7 @@ async def upload_document_stream(
                 async with async_session_factory() as db:
                     doc = await rag_service.digest_document(
                         db,
-                        file_bytes=file_bytes,
+                        file_path=file_path,
                         filename=filename,
                         scope=scope,
                         conversation_id=conv_id,
@@ -299,6 +301,7 @@ async def upload_document_stream(
             except Exception as e:
                 digestion_error[0] = e
             finally:
+                file_path.unlink(missing_ok=True)  # a duplicate, or it failed
                 # Always push the sentinel so the generator's drain loop
                 # terminates even on error.
                 try:

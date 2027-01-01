@@ -19,7 +19,7 @@ from pptx.opc.packuri import PackURI as SlidePackURI
 from app.services.documents import file_text
 from app.services.documents.file_text import decode_text
 from app.services.documents.rendering import _read_text_bytes
-from app.services.retrieval.rag import extract_content
+from app.services.documents.formats import extract_content
 
 
 def _text(source, name: str, page: int = 0) -> str:

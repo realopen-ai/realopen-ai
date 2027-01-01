@@ -165,7 +165,7 @@ async def client(tmp_path):
     async def fake_get_document(db, doc_id):
         return doc if str(doc_id) == str(doc.id) else None
 
-    async def fake_digest(db, file_bytes, filename, scope, conversation_id,
+    async def fake_digest(db, file_path, filename, scope, conversation_id,
                           progress=None):
         if progress:
             progress(
@@ -368,7 +368,7 @@ async def test_upload_private_with_conversation(client, monkeypatch):
     conv_id = uuid.uuid4()
     captured = {}
 
-    async def fake_digest(db, file_bytes, filename, scope, conversation_id,
+    async def fake_digest(db, file_path, filename, scope, conversation_id,
                           progress=None):
         captured.update(scope=scope, conversation_id=conversation_id)
         return doc

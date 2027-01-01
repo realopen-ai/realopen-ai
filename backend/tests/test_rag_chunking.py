@@ -13,6 +13,7 @@ These tests pin down:
   - Multi-page chunking (page boundaries are respected)
 """
 
+from app.services.documents import formats
 from app.services.retrieval import rag
 
 # ─── Adaptive chunk size selection ──────────────────────────────────
@@ -41,7 +42,7 @@ def test_pick_chunk_size_large_doc():
 
 def test_chunk_single_sentence():
     """A single sentence fits in one chunk."""
-    pages = [rag.ExtractedPage(page_number=1, text="Hello world.")]
+    pages = [formats.ExtractedPage(page_number=1, text="Hello world.")]
     chunks = rag.chunk_pages(pages, chunk_size=500, overlap_ratio=0.2)
     assert len(chunks) == 1
     assert chunks[0].text == "Hello world."
@@ -56,13 +57,13 @@ def test_chunk_empty_pages():
 
 def test_chunk_empty_page_text():
     """Page with empty text → no chunks (no sentences)."""
-    pages = [rag.ExtractedPage(page_number=1, text="")]
+    pages = [formats.ExtractedPage(page_number=1, text="")]
     assert rag.chunk_pages(pages, chunk_size=500, overlap_ratio=0.2) == []
 
 
 def test_chunk_whitespace_only_text():
     """Page with only whitespace → no chunks."""
-    pages = [rag.ExtractedPage(page_number=1, text="   \n  \t  ")]
+    pages = [formats.ExtractedPage(page_number=1, text="   \n  \t  ")]
     assert rag.chunk_pages(pages, chunk_size=500, overlap_ratio=0.2) == []
 
 
@@ -72,7 +73,7 @@ def test_chunk_whitespace_only_text():
 def test_chunk_multiple_sentences_one_chunk():
     """Multiple sentences under chunk_size stay together."""
     text = "First sentence. Second sentence. Third one!"
-    pages = [rag.ExtractedPage(page_number=1, text=text)]
+    pages = [formats.ExtractedPage(page_number=1, text=text)]
     chunks = rag.chunk_pages(pages, chunk_size=500, overlap_ratio=0.2)
     assert len(chunks) == 1
     assert "First sentence" in chunks[0].text
@@ -86,7 +87,7 @@ def test_chunk_split_across_chunks():
     # multiple chunks.
     sentences = [f"Sentence number {i}." for i in range(1, 21)]
     text = " ".join(sentences)
-    pages = [rag.ExtractedPage(page_number=1, text=text)]
+    pages = [formats.ExtractedPage(page_number=1, text=text)]
     chunks = rag.chunk_pages(pages, chunk_size=80, overlap_ratio=0.2)
     assert len(chunks) >= 2
     # Every chunk should have non-empty text
@@ -98,7 +99,7 @@ def test_chunk_overlap_preserves_context():
     """Consecutive chunks share some sentences (overlap)."""
     sentences = [f"Sentence number {i} is here." for i in range(1, 30)]
     text = " ".join(sentences)
-    pages = [rag.ExtractedPage(page_number=1, text=text)]
+    pages = [formats.ExtractedPage(page_number=1, text=text)]
     chunks = rag.chunk_pages(pages, chunk_size=100, overlap_ratio=0.3)
     assert len(chunks) >= 2
     # Check overlap: last sentence of chunk[0] should appear in chunk[1]
@@ -116,7 +117,7 @@ def test_chunk_long_sentence_hard_split():
     """A single sentence longer than chunk_size gets hard-split."""
     long_sentence = "word " * 200  # ~1000 chars, no period
     text = long_sentence + "."
-    pages = [rag.ExtractedPage(page_number=1, text=text)]
+    pages = [formats.ExtractedPage(page_number=1, text=text)]
     chunks = rag.chunk_pages(pages, chunk_size=200, overlap_ratio=0.2)
     assert len(chunks) >= 4  # ~1000 chars / (200 - 40 overlap) ≈ 6
     # All chunks should have content
@@ -133,9 +134,9 @@ def test_chunk_long_sentence_hard_split():
 def test_chunk_multiple_pages_separate_page_numbers():
     """Chunks from page 2 carry page_number=2 in their metadata."""
     pages = [
-        rag.ExtractedPage(page_number=1, text="Page one content here."),
-        rag.ExtractedPage(page_number=2, text="Page two content here."),
-        rag.ExtractedPage(page_number=3, text="Page three content here."),
+        formats.ExtractedPage(page_number=1, text="Page one content here."),
+        formats.ExtractedPage(page_number=2, text="Page two content here."),
+        formats.ExtractedPage(page_number=3, text="Page three content here."),
     ]
     chunks = rag.chunk_pages(pages, chunk_size=500, overlap_ratio=0.2)
     assert len(chunks) == 3
@@ -154,7 +155,7 @@ def test_chunk_multiple_pages_separate_page_numbers():
 def test_chunk_line_ranges_set():
     """Chunks have line_start and line_end set for citation."""
     text = "Line one.\nLine two.\nLine three.\nLine four."
-    pages = [rag.ExtractedPage(page_number=1, text=text)]
+    pages = [formats.ExtractedPage(page_number=1, text=text)]
     chunks = rag.chunk_pages(pages, chunk_size=500, overlap_ratio=0.2)
     assert len(chunks) >= 1
     for c in chunks:
@@ -169,7 +170,7 @@ def test_chunk_line_ranges_set():
 def test_chunk_index_sequential():
     """Chunk indices start at 0 and increment by 1."""
     text = ". ".join(f"Sentence {i}" for i in range(50))
-    pages = [rag.ExtractedPage(page_number=1, text=text)]
+    pages = [formats.ExtractedPage(page_number=1, text=text)]
     chunks = rag.chunk_pages(pages, chunk_size=100, overlap_ratio=0.2)
     for i, c in enumerate(chunks):
         assert c.chunk_index == i
@@ -181,7 +182,7 @@ def test_chunk_index_sequential():
 def test_chunk_default_chunk_size_for_small_doc():
     """If chunk_size is None, the chunker picks based on doc length."""
     text = "Short sentence. " * 10  # ~170 chars, well under small threshold
-    pages = [rag.ExtractedPage(page_number=1, text=text)]
+    pages = [formats.ExtractedPage(page_number=1, text=text)]
     chunks = rag.chunk_pages(pages)  # chunk_size=None → adaptive
     assert len(chunks) >= 1
     # For a small doc, chunk size should be the small setting

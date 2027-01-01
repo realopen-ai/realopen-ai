@@ -9,7 +9,7 @@ import pytest
 
 from app.services.documents import extraction, ocr, pdf_images
 from app.services.documents.pdf_images import pdf_pictures
-from app.services.retrieval.rag import extract_content
+from app.services.documents.formats import extract_content
 
 
 def picture(mode="RGB", kind="PNG", size=(200, 120), **options):

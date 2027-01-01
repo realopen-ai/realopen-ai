@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Iterator, NamedTuple
 
 from PIL import Image
@@ -26,13 +27,22 @@ MAX_FULL_PAGES = 50
 _PAGES_AT_ONCE = 25
 
 
-def each_page(buf: bytes) -> Iterator[fitz.Page]:
+def open_pdf(source: bytes | Path) -> fitz.Document:
+    """A PDF from memory, or from disk: a large one is then read piece by piece."""
+    import fitz
+
+    if isinstance(source, Path):
+        return fitz.open(str(source), filetype="pdf")
+    return fitz.open(stream=source, filetype="pdf")
+
+
+def each_page(source: bytes | Path) -> Iterator[fitz.Page]:
     """The pages of a PDF, without holding a whole scanned book in memory."""
     import fitz
 
     start, count = 0, 1
     while start < count:
-        with fitz.open(stream=buf, filetype="pdf") as document:
+        with open_pdf(source) as document:
             count = document.page_count
             for number in range(start, min(start + _PAGES_AT_ONCE, count)):
                 yield document[number]
@@ -98,14 +108,14 @@ def _read(document: fitz.Document, xref: int, mask: int) -> tuple[bytes, str]:
     return out.getvalue(), "PNG"
 
 
-def pdf_pictures(buf: bytes) -> Iterator[Picture]:
+def pdf_pictures(source: bytes | Path) -> Iterator[Picture]:
     """Each picture once, on the first page that shows it."""
     import fitz
 
     seen_xrefs: set[int] = set()
     seen: set[str] = set()
     pictures = full_pages = 0
-    for page in each_page(buf):
+    for page in each_page(source):
         document = page.parent
         try:
             images = page.get_images(full=True)
