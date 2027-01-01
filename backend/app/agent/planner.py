@@ -41,6 +41,12 @@ class Plan:
     def left(self) -> list[Step]:
         return [step for step in self.steps if step.status != "done"]
 
+    @property
+    def waiting(self) -> list[Step]:
+        """Steps that never ran. One that failed had its turn: what it was for may
+        have been found another way, and the answer should not wait for it."""
+        return [step for step in self.steps if step.status == "to do"]
+
     def record(self, tool: str, success: bool) -> None:
         """Note the result of a tool on its first open step."""
         for step in self.left:
@@ -59,7 +65,7 @@ class Plan:
     def message(self) -> dict:
         # Without numbers: the model would speak of "step 2" to the user.
         lines = [f"- [{step.status}] {step.task} ({step.tool})" for step in self.steps]
-        prompt = "agent_plan" if self.left else "agent_plan_done"
+        prompt = "agent_plan" if self.waiting else "agent_plan_done"
         return {
             "role": "user",
             "content": format_prompt(prompt, steps="\n".join(lines)),

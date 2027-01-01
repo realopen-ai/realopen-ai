@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.agent import planner, service
-from app.agent.base import ToolRegistry
+from app.agent.base import ToolRegistry, ToolResult
 from app.agent.planner import Plan, Step, make_plan, worth_planning
 from app.agent.tools.discovery import DiscoverToolsTool
 from test_agent_protocol import agent as agent_fixture
@@ -171,6 +171,21 @@ async def test_an_early_answer_is_reminded_once(three, monkeypatch):
     assert "- do second (second)" in captured[2]["messages"][-2]["content"] or any(
         "- do second (second)" in message["content"] for message in captured[2]["messages"]
     )
+
+
+@pytest.mark.asyncio
+async def test_a_failed_step_does_not_hold_back_the_answer(three, monkeypatch):
+    async def fail(self, **_):
+        return ToolResult(success=False, output="Not available")
+
+    tool = service.get_tool_registry().get("first")
+    monkeypatch.setattr(tool, "execute", fail.__get__(tool))
+    answer(monkeypatch, steps(("do first", "first"), ("do second", "second")))
+    captured = script(monkeypatch, [use("first"), use("second"), say("Here it is."), say("unused")])
+    events = await run([{"role": "user", "content": LONG}])
+    assert events[-1]["event"] == "done" and len(captured) == 3
+    assert "- [failed] do first" in progress(captured[2])[0]
+    assert "Every step has run" in progress(captured[2])[0]
 
 
 @pytest.mark.asyncio

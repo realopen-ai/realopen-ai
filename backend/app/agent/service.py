@@ -2477,7 +2477,7 @@ async def run_agent_stream(
         if (
             not tool_calls
             and plan
-            and plan.left
+            and plan.waiting
             and not plan_checked
             and exhausted_tool is None
             # A question waits for the user's answer.
@@ -2491,7 +2491,7 @@ async def run_agent_stream(
                         "role": "user",
                         "content": format_prompt(
                             "agent_plan_unfinished",
-                            steps="\n".join(f"- {s.task} ({s.tool})" for s in plan.left),
+                            steps="\n".join(f"- {s.task} ({s.tool})" for s in plan.waiting),
                         ),
                         "metadata": {"agent_context": True, "trusted": True},
                     },
