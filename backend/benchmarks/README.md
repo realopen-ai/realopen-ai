@@ -60,6 +60,14 @@ python -m benchmarks.tool_choice
 
 This compares the tools that keywords and meaning offer for the requests in [tool_requests.json](tool_requests.json), in several languages. It needs only the embedding model. What is offered is a head start for the first step: the agent loads the other tools as it reaches them, which the `many_tools` cases check with a chat model (`--keywords` runs them the old way). To improve the choice, add requests to `app/agent/tool_examples.py`, but never the ones from this file.
 
+## Which requests are planned
+
+```sh
+python -m benchmarks.plan_choice --model qwen3.5:4b-mlx
+```
+
+This compares ways to decide whether a request needs a list of steps, for the requests in [plan_requests.json](plan_requests.json). The `many_tools` cases check the steps themselves; `--no-planner` runs them without.
+
 ## Adding a case
 
 Add an entry to a JSON file in `cases/`; the file name is its category. Unknown fields and tool names are rejected.

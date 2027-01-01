@@ -30,6 +30,9 @@ def parse(argv=None):
     run.add_argument(
         "--keywords", action="store_true", help="choose tools by keywords instead of by meaning"
     )
+    run.add_argument(
+        "--no-planner", action="store_true", help="do not plan requests for several things"
+    )
     run.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     again = commands.add_parser("rescore", help="apply the current checks to a saved run")
     again.add_argument("directory", type=Path, help="a directory in benchmarks/results")
@@ -100,6 +103,7 @@ async def benchmark(args, cases):
         raise SystemExit(f"{model} is not installed. Run: ollama pull {model}")
 
     settings.AGENT_TOOLS_BY_MEANING = not args.keywords
+    settings.AGENT_PLANNER = not args.no_planner
     if settings.AGENT_TOOLS_BY_MEANING:
         # The app does this in the background; here the first case would miss it.
         embedder = embeddings.get_embedding_model()
@@ -141,6 +145,7 @@ async def benchmark(args, cases):
             **agent_settings.effective().model_dump(),
             "max_rounds": settings.AGENT_MAX_ROUNDS,
             "tools_by_meaning": settings.AGENT_TOOLS_BY_MEANING,
+            "planner": settings.AGENT_PLANNER,
         },
         "versions": {
             "evaluator": EVALUATOR_VERSION,
