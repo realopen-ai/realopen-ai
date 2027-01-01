@@ -4,6 +4,7 @@
  * for any value.
  */
 export const NOT_SHOWN: string[] = [
+  "This is too large to keep",
   "{} requested item(s) missing",
   "Invalid artifact source",
   "Pinned artifact previews require a saved chat",
