@@ -4,6 +4,7 @@ import asyncio
 import json
 from datetime import timedelta
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import numpy as np
 import pytest
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.agent import routing, service as agent_service, tool_meaning
 from app.agent.base import ToolRegistry
 from app.agent.tools import connected
+from app.agent.tools.discovery import DiscoverToolsTool
 from app.agent.tools.connected import ConnectedTool, RequestTools, simple_schema
 from app.db.models import Connection
 from app.services import approvals
@@ -299,6 +301,33 @@ def test_words_choose_when_the_meaning_cannot_be_asked(monkeypatch):
     tools |= {f"list{i}": fake(f"list{i}", "List", "Shows days") for i in range(9)}
     found = chosen("Add an appointment to my calendar")
     assert "event" in found and len(found) == 4
+
+
+@pytest.mark.parametrize("by_meaning", [True, False])
+def test_a_service_is_found_by_its_name(monkeypatch, by_meaning):
+    if by_meaning:
+        Meaning(monkeypatch)
+    tools = {f"page{i}": fake(f"page{i}", description="Pages", service="Team notes") for i in range(8)}
+    tools["issue"] = fake("issue", description="Open an issue", service="Team notes")
+    tools["event"] = fake("event", description="calendar entry", service="Agenda")
+
+    def found(name):
+        return asyncio.run(connected.of_service(name, "open an issue", tools))
+
+    assert found("team_notes")[0] == "issue" and len(found("Team Notes")) == 4
+    assert found("agenda") == ["event"]
+    assert found("write a note") == []
+
+
+def test_asking_for_a_service_loads_its_tools(chat, monkeypatch):
+    agent_service.get_tool_registry().register(DiscoverToolsTool())
+    monkeypatch.setattr(agent_service, "_select_tools", lambda _: {"discover_tools"})
+    monkeypatch.setattr(connected, "choose", AsyncMock(return_value=set()))
+    asked = [{"type": "tool_calls", "tool_calls": [call({"names": ["Calendar"]}, "discover_tools")]}]
+    _, requests = asyncio.run(run(monkeypatch, asked, calls(EVENT)))
+    assert NAME not in offered(requests[0])
+    assert {NAME, "calendar_list_events"} <= offered(requests[1])
+    assert len(chat.service.calls) == 1
 
 
 def test_request_tools_do_not_reach_the_application_registry():

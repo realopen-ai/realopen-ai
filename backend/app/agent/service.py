@@ -1675,7 +1675,14 @@ async def run_agent_stream(
                 "Choose one to three tools: names from the available-tools catalog, "
                 "or a few words saying what is needed."
             )
-        names = list(dict.fromkeys([await tool_for(name) for name in names]))
+        found = []
+        for name in names:
+            # "Notes" means the tools of that service, not one with a similar meaning.
+            of_service = None
+            if not registry.get(name):
+                of_service = await connected_tools.of_service(name, last_user, available_tools)
+            found += of_service or [await tool_for(name)]
+        names = list(dict.fromkeys(found))
         if any(
             name not in available_tools
             or not registry.get(name)

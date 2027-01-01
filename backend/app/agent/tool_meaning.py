@@ -205,6 +205,25 @@ async def choose_described(message: str, previous: str, available: dict) -> list
     return []
 
 
+async def rank(message: str, tools: dict) -> list[str] | None:
+    """All of these *tools*, the closest to a message first."""
+    model = embeddings.get_embedding_model()
+    if not embeddings.kind(model).chooses_tools:
+        return None
+    known = await _descriptions(model, tools)
+    if known is None:
+        return None
+    try:
+        async with asyncio.timeout(_TIMEOUT_SECONDS):
+            asked = await embeddings.embed_questions([_shortened(message)])
+    except TimeoutError:
+        return None
+    if asked is None:
+        return None
+    close = dict(zip(tools, known @ _unit(asked)[0]))
+    return sorted(tools, key=lambda name: -close[name])
+
+
 async def _pick(message: str, examples: np.ndarray, names: set[str]) -> list[str] | None:
     vectors = await embeddings.embed_questions([_shortened(message)])
     return None if vectors is None else _closest(_unit(vectors)[0], examples, names)

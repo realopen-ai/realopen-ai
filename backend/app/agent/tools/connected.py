@@ -231,6 +231,29 @@ async def choose(message: str, previous: str, available: dict) -> set[str]:
     return _by_words(message, connected, limit)
 
 
+async def of_service(name: str, message: str, available: dict) -> list[str]:
+    """The tools of the service with this *name* that fit the message best."""
+    wanted = routing.words(name.replace("_", " "))
+    tools = {
+        key: tool
+        for key, tool in available.items()
+        if tool.connected and routing.words(tool.service) == wanted
+    }
+    limit = settings.AGENT_TOOL_ROUTING_MAX_TOOLS
+    if len(tools) <= limit:
+        return list(tools)
+    if settings.AGENT_TOOLS_BY_MEANING:
+        try:
+            if ranked := await tool_meaning.rank(message, tools):
+                return ranked[:limit]
+        except Exception:
+            logger.exception("Ranking the tools of a service by meaning failed")
+    asked = set(routing.words(message))
+    return sorted(
+        tools, key=lambda key: -len(asked & set(routing.words(tools[key].description)))
+    )[:limit]
+
+
 def _by_words(message: str, tools: dict[str, ConnectedTool], limit: int) -> set[str]:
     """Without meanings, a word of the service's name or the tool's title asks for it."""
     asked = {word for word in routing.words(message) if len(word) >= 4}
