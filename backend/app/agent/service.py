@@ -58,7 +58,7 @@ from app.agent.tools.rag_search import configured_retrieval
 from app.agent.tools.search_images import classify_library_search
 from app.agent.tools.report_gen import generation_key as report_generation_key
 from app.agent.artifact_edit_state import ArtifactEditState
-from app.agent import planner, routing, tool_meaning
+from app.agent import earlier_results, planner, routing, tool_meaning
 from app.agent.results import compact_result
 from app.agent.base import ToolArgumentError
 from app.services import approvals
@@ -1429,6 +1429,29 @@ async def run_agent_stream(
     except Exception as e:
         logger.debug("Cross-session context injection failed: %s", e)
         _dbg("Cross-session context injection failed: %s", e)
+
+    # What tools found for the messages before this one. A notebook or a command
+    # with chosen files answers from those sources only.
+    if notebook is None and not automated and not explicit_sources:
+        try:
+            earlier = await earlier_results.for_chat(
+                async_session_factory, conversation_id, messages[: request_index or 0]
+            )
+            if earlier:
+                room = min(
+                    settings.AGENT_EARLIER_RESULTS_MAX_CHARS,
+                    context_budget(resolved_model).window // 4,
+                )
+                context_messages.append(
+                    untrusted_context_message(
+                        "tools already used in this chat and what they returned",
+                        earlier_results.describe(
+                            earlier, room // 4 if interaction_mode == "voice" else room
+                        ),
+                    )
+                )
+        except Exception:
+            logger.exception("Could not load earlier tool results")
 
     # Current datetime — volatile, so it's a tail context message (not
     # in the system prompt). Wrapped as untrusted for consistency though
