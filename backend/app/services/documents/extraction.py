@@ -11,10 +11,12 @@ import time
 from pathlib import Path
 from app.services.documents import ocr
 from app.services.documents.file_check import DAMAGED, READ_AS, UnreadableFile, check_file
-from app.services.documents.pdf_images import (
-    MAX_PICTURES,
+from app.services.documents.pdf_images import MAX_PICTURES, is_empty, stored_jpeg
+from app.services.documents.pdfium import (
+    area,
+    draw,
     each_page,
-    is_empty,
+    hidden_share,
     open_pdf,
     shown_pictures,
 )
@@ -53,10 +55,8 @@ def _letters(text: str) -> str:
 
 def _is_picture(page) -> bool:
     """True when images cover most of the page, as in a scan."""
-    import fitz
-
-    covered = sum(abs(fitz.Rect(image["bbox"]) & page.rect) for image in page.get_image_info())
-    return covered >= abs(page.rect) / 2
+    covered = sum(area(picture.box) for picture in shown_pictures(page))
+    return covered >= area(page.get_cropbox()) / 2
 
 
 def _is_scan(page) -> bool:
@@ -64,13 +64,7 @@ def _is_scan(page) -> bool:
 
     Printed text on a background picture is visible, and exact as it is.
     """
-    hidden = shown = 0
-    for span in page.get_texttrace():
-        if span["type"] == 3:
-            hidden += len(span["chars"])
-        else:
-            shown += len(span["chars"])
-    return hidden > 9 * shown
+    return hidden_share(page) > 0.9
 
 
 def _pixels(data: bytes) -> int:
@@ -81,28 +75,20 @@ def _pixels(data: bytes) -> int:
         return 0
 
 
-def _scanned_picture(pdf, page) -> bytes | None:
+def _scanned_picture(page) -> bytes | None:
     """The scan as it is stored, when it shows the whole page and is upright."""
-    import fitz
-
-    shown = [
-        image
-        for image in shown_pictures(page, page.get_images(full=True))
-        if abs(fitz.Rect(image["bbox"]) & page.rect) > 0.01 * abs(page.rect)
-    ]
-    if len(shown) != 1 or page.rotation or not shown[0]["xref"]:
+    whole = area(page.get_cropbox())
+    shown = [picture for picture in shown_pictures(page) if area(picture.box) > 0.01 * whole]
+    if len(shown) != 1 or page.get_rotation():
         return None
-    image = shown[0]
-    a, b, c, d = image["transform"][:4]
-    ratio = (a / image["width"]) / (d / image["height"]) if d > 0 else 0
-    if b or c or not 0.97 < ratio < 1.03 or abs(fitz.Rect(image["bbox"])) > 1.1 * abs(page.rect):
+    image, matrix = shown[0].image, shown[0].matrix
+    width, height = image.get_px_size()
+    ratio = (matrix.a / width) / (matrix.d / height) if matrix.d > 0 else 0
+    if matrix.b or matrix.c or not 0.97 < ratio < 1.03 or matrix.a * matrix.d > 1.1 * whole:
         return None
-    if not 1000 <= max(image["width"], image["height"]) <= 4000:
+    if not 1000 <= max(width, height) <= 4000:
         return None
-    stored = pdf.extract_image(image["xref"])
-    if stored.get("ext") != "jpeg" or stored.get("colorspace") not in (1, 3):
-        return None
-    return stored["image"]
+    return stored_jpeg(image)
 
 
 def _with_recognized(text: str, recognized: ocr.OCRResult) -> str | None:
@@ -167,13 +153,13 @@ async def extract(
     pictures: set[int] = set()
     scans: set[int] = set()
     if filename.lower().endswith(".pdf"):
-        import fitz  # with the first PDF, to start with less memory
+        from pypdfium2 import PdfiumError  # with the first PDF, to start with less memory
 
         def check_pages():
             with open_pdf(buf) as pdf:
-                if pdf.page_count > MAX_PDF_PAGES:
+                if len(pdf) > MAX_PDF_PAGES:
                     raise ValueError(TOO_LONG)
-            for number, page in enumerate(each_page(buf), 1):
+            for number, page in enumerate(each_page(buf, at_once=5), 1):
                 try:
                     if _is_picture(page):
                         pictures.add(number)
@@ -184,7 +170,7 @@ async def extract(
 
         try:
             await asyncio.to_thread(check_pages)
-        except fitz.FileDataError as error:
+        except PdfiumError as error:
             raise UnreadableFile(DAMAGED) from error
     draft = draft and len(scans) >= DRAFT_PAGES
     if draft:
@@ -199,18 +185,18 @@ async def extract(
     if filename.lower().endswith(".pdf"):
 
         def render(page_number):
-            try:
-                with open_pdf(buf) as pdf:
-                    page = pdf[page_number - 1]
-                    if page_number in scans and (picture := _scanned_picture(pdf, page)):
+            with open_pdf(buf, forms=True) as pdf:
+                page = pdf[page_number - 1]
+                try:
+                    if page_number in scans and (picture := _scanned_picture(page)):
                         return picture
-                    size = max(1, page.rect.width * page.rect.height)
-                    scale = min(2, (20_000_000 / size) ** 0.5)
-                    pixels = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
-                    return pixels.tobytes("png")
-            finally:
-                # Pictures of the pages before would stay in memory.
-                fitz.TOOLS.store_shrink(100)
+                    size = max(1, page.get_width() * page.get_height())
+                    pixels = draw(page, min(2, (20_000_000 / size) ** 0.5))
+                finally:
+                    page.close()
+            out = io.BytesIO()
+            pixels.save(out, "PNG", compress_level=1)  # only for the text recognition
+            return out.getvalue()
 
         deadline = time.monotonic() + (OCR_SECONDS if ocr_seconds is None else ocr_seconds)
         methods = {page.page_number: "native" for page in result.pages}

@@ -1,4 +1,4 @@
-"""Rasterize PDFs and text pages with PyMuPDF, Poppler, and Pillow fallbacks."""
+"""Rasterize PDFs and text pages with PDFium, Poppler, and Pillow fallbacks."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Optional
 from app.services.documents import preview_cache
 from app.services.documents.file_text import decode_text
+from app.services.documents.pdfium import draw, open_pdf
 
 
 def _resize_to_jpeg(png_path: Path, max_width: int) -> Optional[bytes]:
@@ -84,33 +85,24 @@ def _pil_to_jpeg_bytes(img, max_width: int, quality: int) -> tuple[bytes, int, i
     return buf.getvalue(), img.size[0], img.size[1]
 
 
-def _render_pdf_pages_with_fitz(
+def _render_pdf_pages(
     pdf_path: Path,
     cache_dir: Path,
     max_width: int,
     thumb_width: int,
 ) -> Optional[list[dict]]:
-    """Render every PDF page to slide_NNN.jpg (+ _t thumb) using PyMuPDF.
+    """Render every PDF page to slide_NNN.jpg (+ _t thumb) using PDFium.
 
     Returns a list of {"index", "width", "height"} dicts, or None on failure.
     Runs synchronously — call via asyncio.to_thread().
     """
-    try:
-        import fitz  # PyMuPDF
-        from PIL import Image
-    except ImportError as e:
-        preview_cache._log("PyMuPDF/Pillow unavailable for rendering: %s", e)
-        return None
-
     pages: list[dict] = []
     try:
-        doc = fitz.open(str(pdf_path))
-        with doc:
+        with open_pdf(pdf_path, forms=True) as doc:
             for page in doc:
                 # Scale so the page renders ≈ max_width pixels wide.
-                zoom = max_width / max(page.rect.width, 1.0)
-                pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
-                img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+                img = draw(page, max_width / max(page.get_width(), 1.0))
+                page.close()
 
                 full, fw, fh = _pil_to_jpeg_bytes(img, max_width, _SLIDE_JPEG_QUALITY)
                 thumb, _, _ = _pil_to_jpeg_bytes(img, thumb_width, _THUMB_JPEG_QUALITY)
@@ -121,7 +113,7 @@ def _render_pdf_pages_with_fitz(
                 pages.append({"index": i, "width": fw, "height": fh})
         return pages or None
     except Exception as e:
-        preview_cache._log("fitz page rendering failed: %s", e)
+        preview_cache._log("PDF page rendering failed: %s", e)
         return None
 
 
@@ -133,7 +125,7 @@ def _render_pdf_pages_with_pdftoppm(
 ) -> Optional[list[dict]]:
     """Fallback renderer using poppler's pdftoppm CLI.
 
-    Produces slide_NNN.jpg (+ _t thumb) like the fitz path. Returns the same
+    Produces slide_NNN.jpg (+ _t thumb) like the PDFium path. Returns the same
     shape, or None if pdftoppm is missing / fails.
     """
     import subprocess
@@ -209,12 +201,12 @@ def _render_pdf_pages_with_pdftoppm(
 def can_rasterize_pdf() -> bool:
     """True when at least one PDF rasterizer is available.
 
-    PyMuPDF (fitz) is a bundled pip dependency (preferred); poppler's
+    PDFium is a bundled pip dependency (preferred); poppler's
     pdftoppm CLI is the fallback. Used to give a friendly 404 detail
     when neither is importable — no LibreOffice involvement.
     """
     try:
-        import fitz  # noqa: F401
+        import pypdfium2  # noqa: F401
 
         return True
     except ImportError:
@@ -352,27 +344,21 @@ def _render_text_pages_sync(
 def _render_pdf_first_page_sync(pdf_path: Path, max_width: int):
     """Render ONLY page 1 of a PDF as a PIL image (cheap card thumbnails)."""
     try:
-        import fitz  # PyMuPDF
-        from PIL import Image
-    except ImportError as e:
-        preview_cache._log("PyMuPDF/Pillow unavailable for first-page render: %s", e)
-        return None
-    try:
-        doc = fitz.open(str(pdf_path))
-        with doc:
-            if doc.page_count < 1:
+        with open_pdf(pdf_path, forms=True) as doc:
+            if not len(doc):
                 return None
             page = doc[0]
-            zoom = max_width / max(page.rect.width, 1.0)
-            pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
-            return Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+            try:
+                return draw(page, max_width / max(page.get_width(), 1.0))
+            finally:
+                page.close()
     except Exception as e:
-        preview_cache._log("fitz first-page render failed for %s: %s", pdf_path, e)
+        preview_cache._log("PDF first-page render failed for %s: %s", pdf_path, e)
         return None
 
 
 def _first_page_image_sync(pdf_path: Path, max_width: int):
-    """Page-1 PIL image via fitz, falling back to pdftoppm."""
+    """Page-1 PIL image via PDFium, falling back to pdftoppm."""
     img = _render_pdf_first_page_sync(pdf_path, max_width)
     if img is not None:
         return img

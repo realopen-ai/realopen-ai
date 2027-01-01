@@ -1103,7 +1103,7 @@ version = "25.12.19"
 description = "The FlatBuffers serialization format for Python"
 optional = false
 python-versions = "*"
-groups = ["main"]
+groups = ["main", "dev"]
 files = [
     {file = "flatbuffers-25.12.19-py2.py3-none-any.whl", hash = "sha256:7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4"},
 ]
@@ -2093,7 +2093,7 @@ version = "3.6"
 description = "Python package for creating and manipulating graphs and networks"
 optional = false
 python-versions = ">=3.11"
-groups = ["main"]
+groups = ["dev"]
 markers = "python_version == \"3.14\""
 files = [
     {file = "networkx-3.6-py3-none-any.whl", hash = "sha256:cdb395b105806062473d3be36458d8f1459a4e4b98e236a66c3a48996e07684f"},
@@ -2117,7 +2117,7 @@ version = "3.6.1"
 description = "Python package for creating and manipulating graphs and networks"
 optional = false
 python-versions = "!=3.14.1,>=3.11"
-groups = ["main"]
+groups = ["dev"]
 markers = "python_version < \"3.13\""
 files = [
     {file = "networkx-3.6.1-py3-none-any.whl", hash = "sha256:d47fbf302e7d9cbbb9e2555a0d267983d2aa476bac30e90dfbe5669bd57f3762"},
@@ -2141,7 +2141,7 @@ version = "3.7"
 description = "Python package for creating and manipulating graphs and networks"
 optional = false
 python-versions = "!=3.14.1,>=3.12"
-groups = ["main"]
+groups = ["dev"]
 markers = "python_version >= \"3.15\" or python_version == \"3.13\""
 files = [
     {file = "networkx-3.7-py3-none-any.whl", hash = "sha256:e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0"},
@@ -2165,7 +2165,7 @@ version = "2.4.6"
 description = "Fundamental package for array computing in Python"
 optional = false
 python-versions = ">=3.11"
-groups = ["main"]
+groups = ["main", "dev"]
 files = [
     {file = "numpy-2.4.6-cp311-cp311-macosx_10_9_x86_64.whl", hash = "sha256:0280e0356c0829a18d9de1cb7eee50ec22ca639878d7240307ca0943d73cd2c4"},
     {file = "numpy-2.4.6-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:110f8b71aacb688ec69062bb7f6938a0f8acb01b7c1c4beb453c65b6d234584d"},
@@ -2247,7 +2247,7 @@ version = "1.32.0"
 description = "ONNX Runtime is a runtime accelerator for Machine Learning models"
 optional = false
 python-versions = ">=3.11"
-groups = ["main"]
+groups = ["main", "dev"]
 files = [
     {file = "onnxruntime-1.32.0-cp311-cp311-macosx_14_0_arm64.whl", hash = "sha256:366b9e53d07812cc5c92822cecf7563b76a8a0f32ba3bb8dd232a206ac3bcb6c"},
     {file = "onnxruntime-1.32.0-cp311-cp311-manylinux_2_28_aarch64.whl", hash = "sha256:2303372a85299b6757b0e11e1cbf13e410ddf7e10c37f4b37e99d1c90e7daf7c"},
@@ -2478,6 +2478,67 @@ files = [
 ]
 
 [[package]]
+name = "pikepdf"
+version = "10.21.0"
+description = "Read, write, repair, and transform PDFs in Python, powered by qpdf"
+optional = false
+python-versions = ">=3.11"
+groups = ["main"]
+files = [
+    {file = "pikepdf-10.21.0-cp311-cp311-macosx_15_0_arm64.whl", hash = "sha256:d3a3e3a25cc5838473bb73e352d279233e45adc49ef844da4154a70d572bfe9c"},
+    {file = "pikepdf-10.21.0-cp311-cp311-manylinux_2_28_aarch64.whl", hash = "sha256:b76232b9688a205983817745cc1dc4f83773d65d2dbec5f6cc5c4aaa04982674"},
+    {file = "pikepdf-10.21.0-cp311-cp311-manylinux_2_28_x86_64.whl", hash = "sha256:2ae69216a42e436260d4f00463a778e401d08460de4ec863053299c525642580"},
+    {file = "pikepdf-10.21.0-cp311-cp311-musllinux_1_2_aarch64.whl", hash = "sha256:1e820fdce57f0b15a7f93b233add8f9633d4feee1aa5c418641957f10a2d1dfa"},
+    {file = "pikepdf-10.21.0-cp311-cp311-musllinux_1_2_x86_64.whl", hash = "sha256:6e02df176dae66c2c20e658e769e439c448add28316dc63485aa2ca2ede0c79b"},
+    {file = "pikepdf-10.21.0-cp311-cp311-win_amd64.whl", hash = "sha256:b79cad7a5af8be20050164ee42b99fb88d45b29b600b20bfbc88abb2a77ab7a7"},
+    {file = "pikepdf-10.21.0-cp311-cp311-win_arm64.whl", hash = "sha256:fd55e863f732851bb3cca68a4ae65e8e174e6f290cf7ecfcc19601babe7bf8d3"},
+    {file = "pikepdf-10.21.0-cp312-cp312-macosx_15_0_arm64.whl", hash = "sha256:aa9e1a6f412ee352b4b0e11a66859c62843e9b213ea367bb4dcee084a271eb2a"},
+    {file = "pikepdf-10.21.0-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:34ab365fccea1bf15864f8abed6805b373a56491fa0ca0549a763175ef646086"},
+    {file = "pikepdf-10.21.0-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:b8264ff91cafb69c54cd09c6dab168a959475d40cdf427dc9d68c5b58c0509cd"},
+    {file = "pikepdf-10.21.0-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:113643a5c9caa7bbd338a2e177eef7ff796d5d45b3bf954babc0d41947b11183"},
+    {file = "pikepdf-10.21.0-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:cd5326d5eca9916f79763ff5bb16c9d39de0a25a8233530b75ccf280c6d5b02a"},
+    {file = "pikepdf-10.21.0-cp312-cp312-win_amd64.whl", hash = "sha256:966ea58d3a7c5e8b958f0220bfc785eb7e8ec16ce9b9509a347ef3e4305f5043"},
+    {file = "pikepdf-10.21.0-cp312-cp312-win_arm64.whl", hash = "sha256:37079801cc625da4a88899eba829825df87dfc9c7a570a59d89fb4b582f0b4e9"},
+    {file = "pikepdf-10.21.0-cp313-cp313-macosx_15_0_arm64.whl", hash = "sha256:832dbb71d0a06e075835d979f828788f02394a7142067548fe8824eac006660a"},
+    {file = "pikepdf-10.21.0-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:5fbacaa79a202761abc8526c28c701203f30213d6ebd18a6ed419c5927fcb860"},
+    {file = "pikepdf-10.21.0-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:fabe1d28b5150206bfc7ce68d655ed458f26a66b84a05713a7cff625feb4fb4e"},
+    {file = "pikepdf-10.21.0-cp313-cp313-musllinux_1_2_aarch64.whl", hash = "sha256:e8fbcabf596c88fce6c7cb8ba199d4c90b8f8d70444f91dba19cd63f6a215c90"},
+    {file = "pikepdf-10.21.0-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:a57a2920bc591a3f44f296264a7ca7f2de58bc3055280f58e018c7db5ada2a41"},
+    {file = "pikepdf-10.21.0-cp313-cp313-win_amd64.whl", hash = "sha256:6014f226eeccbe5119e47dcfe721196bf903d2457cec3789240dc68344e682ee"},
+    {file = "pikepdf-10.21.0-cp313-cp313-win_arm64.whl", hash = "sha256:835852c6b0d8d412e9de082393c1a1d3dd1c7b13d0178f4b08df1f32ffbec2c3"},
+    {file = "pikepdf-10.21.0-cp314-abi3-macosx_15_0_arm64.whl", hash = "sha256:b5d0581124bebd9fade228034b17810c135223a7f1b9ec440f58b9fb5cd2e6b9"},
+    {file = "pikepdf-10.21.0-cp314-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:b828cd6063fae42453849069244dd08f12e5970068301ce95746e33fa19d9ec8"},
+    {file = "pikepdf-10.21.0-cp314-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:03932ddfa76623dd013ab2c6c70eab4225814c0fb3b9bcc785b8e3086202f095"},
+    {file = "pikepdf-10.21.0-cp314-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:e32ecd1d470f1d760afc120712d05ea35091fcaf27c2c2a0ca25d9b6eeba6a9e"},
+    {file = "pikepdf-10.21.0-cp314-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:cc98a32742c8ceca5b00efd7a3a2b377b3b9a9e3d9bc638e423393421f3cde61"},
+    {file = "pikepdf-10.21.0-cp314-abi3-win_amd64.whl", hash = "sha256:dd128d71baec9cf07215e0a39eacd3783a10206973c86f6747ad63fc5f3e90c6"},
+    {file = "pikepdf-10.21.0-cp314-abi3-win_arm64.whl", hash = "sha256:27632e9f4c76d6827657b58daa75341621b4bced3be5b27b3dc5b4982869bc39"},
+    {file = "pikepdf-10.21.0-cp314-cp314t-macosx_15_0_arm64.whl", hash = "sha256:b14f402b0b422af6fb0241f6eb88985bbd016e2f7e3824cafc6cccf9b93d8248"},
+    {file = "pikepdf-10.21.0-cp314-cp314t-manylinux_2_28_aarch64.whl", hash = "sha256:2df8629557b94ede770dd86a71d968becea32ef69c97b22a0c7ee76cd4600aae"},
+    {file = "pikepdf-10.21.0-cp314-cp314t-manylinux_2_28_x86_64.whl", hash = "sha256:6f9f2805c079642f5cd82e1b4ed44adacc723d23ba016d8797536e7c9d35a2f4"},
+    {file = "pikepdf-10.21.0-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:8f8c2e3ae0e2c6974f3136af61d19fd3ccdfca0ad14e42b79cba40727b774a54"},
+    {file = "pikepdf-10.21.0-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:2dff6bac8d98994f2de23667cae3dbd5360c5dae9d252858b6591f5151d87e73"},
+    {file = "pikepdf-10.21.0-cp314-cp314t-win_amd64.whl", hash = "sha256:ac9153ebe7449408f3d4026caf78af461dbaf569c3668cb354f40c8138b27064"},
+    {file = "pikepdf-10.21.0-cp314-cp314t-win_arm64.whl", hash = "sha256:ab416c4b00f41db08b2589928cfcb5d601e237cbf733f97f86102bdf71647803"},
+    {file = "pikepdf-10.21.0-cp315-cp315t-macosx_15_0_arm64.whl", hash = "sha256:9e507e70f1c7c42cdfda5b6689413982085c87b96f6e167fb3ea28ad1c634974"},
+    {file = "pikepdf-10.21.0-cp315-cp315t-manylinux_2_28_aarch64.whl", hash = "sha256:8146fb05513a758f4a7a52978b7311bdea596053bb0ac5cdf56f94ad307f5af9"},
+    {file = "pikepdf-10.21.0-cp315-cp315t-manylinux_2_28_x86_64.whl", hash = "sha256:f7f7f2a886c9de97cafb881cf0b68b2e7212ab6e418919b00f94a272366fc1a9"},
+    {file = "pikepdf-10.21.0-cp315-cp315t-musllinux_1_2_aarch64.whl", hash = "sha256:089d5c1ea086a2f94401ecc41d12ec4a19fd2f8d476d334f155a43b73ccd77b6"},
+    {file = "pikepdf-10.21.0-cp315-cp315t-musllinux_1_2_x86_64.whl", hash = "sha256:5fc213791bf310a858238406c8452579513fbb41649d6efd69bb6f7b799e72f7"},
+    {file = "pikepdf-10.21.0-cp315-cp315t-win_amd64.whl", hash = "sha256:63ed0984823171a99e69db20248d4dbf18198636eabb3b5ba092846a1aaad933"},
+    {file = "pikepdf-10.21.0-cp315-cp315t-win_arm64.whl", hash = "sha256:2945e2f934e603b24fbecd254e34c3894da711e01b97021e81adc2d1e182506f"},
+    {file = "pikepdf-10.21.0.tar.gz", hash = "sha256:174153d629dcc51951b3fe459bf709e4f332cb18a363122631c6731cd0fe6640"},
+]
+
+[package.dependencies]
+lxml = ">=4.8"
+packaging = "*"
+Pillow = ">=13.0.0"
+
+[package.extras]
+pdfa = ["fonttools (>=4.40)", "jsonschema (>=4.18)", "referencing"]
+
+[[package]]
 name = "pillow"
 version = "13.0.0"
 description = "Python Imaging Library (fork)"
@@ -2633,7 +2694,7 @@ version = "7.36.2"
 description = ""
 optional = false
 python-versions = ">=3.10"
-groups = ["main"]
+groups = ["main", "dev"]
 files = [
     {file = "protobuf-7.36.2-cp310-abi3-macosx_10_9_universal2.whl", hash = "sha256:cbc70b17ee27e28894c7fee8bb04be1abead49e936bc70eb60052531eee2079e"},
     {file = "protobuf-7.36.2-cp310-abi3-manylinux2014_aarch64.whl", hash = "sha256:e11e1f0180583a2af89db6a2ecd9e8dc40aa6d2988ca175bfd0e6d12ea72d74e"},
@@ -2651,7 +2712,7 @@ version = "7.2.2"
 description = "Cross-platform lib for process and system monitoring."
 optional = false
 python-versions = ">=3.6"
-groups = ["main"]
+groups = ["dev"]
 files = [
     {file = "psutil-7.2.2-cp313-cp313t-macosx_10_13_x86_64.whl", hash = "sha256:2edccc433cbfa046b980b0df0171cd25bcaeb3a68fe9022db0979e7aa74a826b"},
     {file = "psutil-7.2.2-cp313-cp313t-macosx_11_0_arm64.whl", hash = "sha256:e78c8603dcd9a04c7364f1a3e670cea95d51ee865e4efb3556a3a63adef958ea"},
@@ -2948,7 +3009,7 @@ version = "2.3"
 description = "A high performance Python library for data extraction, analysis, conversion & manipulation of PDF (and other) documents."
 optional = false
 python-versions = ">=3.11"
-groups = ["main"]
+groups = ["dev"]
 files = [
     {file = "pymupdf-2.3-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:95bab182464023035ad5cefa78b467fa53c296161e928c278645f0badc12bfae"},
     {file = "pymupdf-2.3-cp311-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:5044773c007da38aa8060570145ce93623fcf332fc63cf3dc3484b3d30570d67"},
@@ -2974,7 +3035,7 @@ version = "2.3"
 description = ""
 optional = false
 python-versions = ">=3.11"
-groups = ["main"]
+groups = ["dev"]
 files = [
     {file = "pymupdf_layout-2.3-py3-none-any.whl", hash = "sha256:224f4a876d68bbec91a560c1dd279ee6fa1364353225c67364cb34a6c2229f7d"},
 ]
@@ -2989,7 +3050,7 @@ version = "2.3"
 description = ""
 optional = false
 python-versions = ">=3.11"
-groups = ["main"]
+groups = ["dev"]
 files = [
     {file = "pymupdf4llm-2.3-py3-none-any.whl", hash = "sha256:aa7d6925e5d0955a6eaaec41c4e8a50248c80fadc9a4ff6a80e16b781f4818e2"},
 ]
@@ -3375,7 +3436,7 @@ version = "6.0.5"
 description = "YAML parser and emitter for Python"
 optional = false
 python-versions = ">=3.10"
-groups = ["main"]
+groups = ["main", "dev"]
 files = [
     {file = "pyyaml-6.0.5-cp310-cp310-macosx_10_15_x86_64.whl", hash = "sha256:7ee8c95b9882fd00cc32ef3bb61a1cce63d373f70ccc486b669ae2b97a87516e"},
     {file = "pyyaml-6.0.5-cp310-cp310-macosx_11_0_arm64.whl", hash = "sha256:4669bbe5e38dc123de3f08337093f3e611152519c271209ba8fcd3d7ffc5e783"},
@@ -4138,7 +4199,7 @@ version = "0.10.0"
 description = "Pretty-print tabular data"
 optional = false
 python-versions = ">=3.10"
-groups = ["main"]
+groups = ["dev"]
 files = [
     {file = "tabulate-0.10.0-py3-none-any.whl", hash = "sha256:f0b0622e567335c8fabaaa659f1b33bcb6ddfe2e496071b743aa113f8774f2d3"},
     {file = "tabulate-0.10.0.tar.gz", hash = "sha256:e2cfde8f79420f6deeffdeda9aaec3b6bc5abce947655d17ac662b126e48a60d"},
@@ -4725,4 +4786,4 @@ test = ["pytest"]
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.11"
-content-hash = "e8643e00a42c8436fbe7966157e99a06722300e5bb7e5ac1872e009f6791697c"
+content-hash = "ee45e282cac013e7da4d551d6ed6641d2338b928c4ce3590f27bf4c89e85ed4a"

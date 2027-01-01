@@ -248,7 +248,7 @@ async def get_report_slides(
         setup, which excel_gen writes as landscape + fit-to-width +
         repeated header rows)
       - pdf                — no LibreOffice needed (rasterized directly
-                             with PyMuPDF / poppler)
+                             with PDFium / poppler)
 
     The `?v=` cache-buster is the source file's mtime, so a regenerated
     document gets fresh URLs and stale browser cache entries are
@@ -299,7 +299,7 @@ async def get_report_slides(
                     status_code=404,
                     detail=(
                         "PDF preview unavailable — no PDF renderer "
-                        "(PyMuPDF/poppler) is available on the server. "
+                        "(PDFium/poppler) is available on the server. "
                         "You can still download the .pdf file."
                     ),
                 )

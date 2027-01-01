@@ -201,6 +201,63 @@ def test_an_unreachable_pdf_size_is_explained(client):
     assert event["event"] == "error" and "that small" in event["message"]
 
 
+def looks(data):
+    """The colors of each page, at a few places."""
+    with pymupdf.open(stream=data, filetype="pdf") as document:
+        pages = [page.get_pixmap() for page in document]
+        return [[page.pixel(x, 60) for x in (20, 60, 100, 140, 180)] for page in pages]
+
+
+@real
+def test_compressing_a_pdf_keeps_masks_and_the_colors_of_print(client):
+    noise = Image.effect_noise((1200, 720), 40).convert("RGB")
+    left = Image.new("RGB", (600, 720), (200, 60, 30))
+    noise.paste(Image.blend(noise.crop((0, 0, 600, 720)), left, 0.9), (0, 0))
+
+    def stored(kind, mode="RGB", **options):
+        data = io.BytesIO()
+        noise.convert(mode).save(data, kind, **options)
+        return data.getvalue()
+
+    fading = io.BytesIO()
+    Image.linear_gradient("L").rotate(90).resize((1200, 720)).save(fading, "PNG")
+    with pymupdf.open() as document:
+        for data, mask in (
+            (stored("PNG"), None),
+            (stored("PNG"), fading.getvalue()),
+            (stored("JPEG", "CMYK"), None),
+            (stored("TIFF", "CMYK"), None),
+            (stored("PNG", "L"), None),
+        ):
+            page = document.new_page(width=200, height=120)
+            page.insert_image(page.rect, stream=data, mask=mask)
+        original = document.tobytes()
+    _, small = convert(client, upload(client, original, "a.pdf"), "pdf", quality="balanced")
+    assert len(small) < len(original) / 4
+    with pymupdf.open(stream=small, filetype="pdf") as document:
+        for page in document:
+            [picture] = page.get_images()
+            assert (picture[2], picture[8]) == (417, "DCTDecode")
+    for before, after in zip(looks(original), looks(small)):
+        for one, other in zip(before, after):
+            assert max(abs(a - b) for a, b in zip(one, other)) < 45
+
+
+@real
+def test_a_logo_stored_on_each_page_is_kept_once(client):
+    logo = photo()
+    with pymupdf.open() as document:
+        for _ in range(4):
+            with pymupdf.open() as one:
+                page = one.new_page()
+                page.insert_image(pymupdf.Rect(40, 40, 140, 140), stream=logo)
+                document.insert_pdf(one)
+        original = document.tobytes()
+    _, small = convert(client, upload(client, original, "a.pdf"), "pdf", quality="high")
+    with pymupdf.open(stream=small, filetype="pdf") as document:
+        assert len({page.get_images()[0][0] for page in document}) == 1
+
+
 @real
 def test_already_compact_pictures_are_left_alone(client):
     with pymupdf.open() as document:
