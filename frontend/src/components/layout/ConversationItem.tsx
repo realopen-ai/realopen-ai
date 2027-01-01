@@ -10,6 +10,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  ShieldQuestion,
   Trash2,
 } from "lucide-react";
 import {
@@ -28,7 +29,10 @@ import { useChatStore, type Conversation } from "@/store/chatStore";
 import { useT } from "@/store/settingsStore";
 import { cn } from "@/lib/utils";
 import { exportConversation } from "@/lib/conversationExport";
-import { isConversationStreaming } from "@/lib/conversationActivity";
+import {
+  isConversationStreaming,
+  isWaitingForApproval,
+} from "@/lib/conversationActivity";
 
 interface ConversationItemProps {
   conv: Conversation;
@@ -99,12 +103,21 @@ export function ConversationItem({
     setDraftTitle(conv.title);
   };
 
+  const activityIcon = isWaitingForApproval(conv) ? (
+    <ShieldQuestion
+      className="size-4 shrink-0 text-primary"
+      aria-label={t("sidebar.waitingForApproval")}
+    />
+  ) : (
+    <Loader2
+      className="size-4 shrink-0 animate-spin text-primary"
+      aria-label={t("sidebar.generating")}
+    />
+  );
+
   const leadIcon =
     isStreaming && collapsed ? (
-      <Loader2
-        className="size-4 shrink-0 animate-spin text-primary"
-        aria-label={t("sidebar.generating")}
-      />
+      activityIcon
     ) : conv.temporary ? (
       <Clock
         className="size-4 shrink-0 text-primary"
@@ -214,10 +227,7 @@ export function ConversationItem({
             </span>
           )}
           {isStreaming || conv.saving ? (
-            <Loader2
-              className="size-4 shrink-0 animate-spin text-primary"
-              aria-label={t("sidebar.generating")}
-            />
+            activityIcon
           ) : (
             <DropdownMenu
               open={menuOpen}

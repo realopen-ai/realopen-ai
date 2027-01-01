@@ -82,6 +82,7 @@ def isolated(case, trace_dir, seed):
             (service, "_document_tables", AsyncMock(return_value=(False, ""))),
             (service, "build_cross_session_context", AsyncMock(return_value="")),
             (service.skill_store, "routing_catalog", lambda _role: ""),
+            (service.connected_tools, "for_request", AsyncMock(return_value={})),
             (providers, "stream_chat", seeded_stream),
             (providers, "chat_once", seeded_chat),
             (tracing, "enqueue", capture),

@@ -48,6 +48,7 @@ export interface ToolCallResult {
     | "skill"
     | "tool_access"
     | "tool_output"
+    | "connected"
     | "flashcards"
     | "notes"
     | "quizzes"

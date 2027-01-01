@@ -53,6 +53,7 @@ from app.agent.argument_repair import (
     without_rejected_calls,
 )
 from app.agent.tools import config_store
+from app.agent.tools import connected as connected_tools
 from app.agent.tools.rag_search import configured_retrieval
 from app.agent.tools.search_images import classify_library_search
 from app.agent.tools.report_gen import generation_key as report_generation_key
@@ -190,13 +191,13 @@ def ready_unloaded(tool, arguments) -> bool:
 
 
 # ── Tool format conversion ──
-async def _build_ollama_tools(tool_names: Set[str]) -> List[Dict]:
+async def _build_ollama_tools(tool_names: Set[str], registry=None) -> List[Dict]:
     """Build OpenAI-style tool schemas for Ollama's /api/chat tools param.
 
     Async because some tools (e.g. use_pptx_gen) have dynamic descriptions
     that query the DB for available templates.
     """
-    registry = get_tool_registry()
+    registry = registry or get_tool_registry()
     tools = []
     for name in sorted(tool_names):
         tool = registry.get(name)
@@ -788,12 +789,20 @@ async def run_agent_stream(
     transient_text_models = set()
     observe("resolved_model", resolved_model)
     registry = get_tool_registry()
+    automated = interaction_mode == "automation"
+    if not temporary:
+        connected = await connected_tools.for_request(
+            registry, allowed_only=automated or interaction_mode == "voice"
+        )
+        if connected:
+            registry = connected_tools.RequestTools(registry, connected)
     configs_snapshot = deepcopy(config_store.get_all_tool_configs())
     available_tools = routing.enabled_tools(registry, configs_snapshot)
-    automated = interaction_mode == "automation"
     if automated:
         available_tools = {
-            name: tool for name, tool in available_tools.items() if name in AUTOMATION_TOOLS
+            name: tool
+            for name, tool in available_tools.items()
+            if name in AUTOMATION_TOOLS or tool.connected
         }
     if temporary:
         available_tools = {
@@ -852,13 +861,15 @@ async def run_agent_stream(
         and isinstance(message.get("content"), str)
         and not (message.get("metadata") or {}).get("agent_context")
     ][-8:]
+    before = [m["content"] for m in image_search_history if m["role"] == "user"]
+    previous = before[-1] if before else ""
     if automated:
-        selected_tools = set(available_tools)
+        selected_tools = {name for name, tool in available_tools.items() if not tool.connected}
     else:
-        before = [m["content"] for m in image_search_history if m["role"] == "user"]
         selected_tools = await _choose_tools(
-            last_user, before[-1] if before else "", voice=interaction_mode == "voice"
+            last_user, previous, voice=interaction_mode == "voice"
         )
+    selected_tools |= await connected_tools.choose(last_user, previous, available_tools)
     if original_user_message.strip().split(maxsplit=1)[:1] == ["/imagine"]:
         selected_tools.add("use_image_gen")
         messages.append(
@@ -1559,7 +1570,7 @@ async def run_agent_stream(
     context_messages.extend(pending_tool_contexts)
     pending_tool_contexts.clear()
     # Build sorted static schemas once; mutable resource lists live in context.
-    ollama_tools = await _build_ollama_tools(selected_tools)
+    ollama_tools = await _build_ollama_tools(selected_tools, registry)
     system_prompt = await _build_system_prompt(
         selected_tools,
         interaction_mode,
@@ -1664,7 +1675,14 @@ async def run_agent_stream(
                 "Choose one to three tools: names from the available-tools catalog, "
                 "or a few words saying what is needed."
             )
-        names = list(dict.fromkeys([await tool_for(name) for name in names]))
+        found = []
+        for name in names:
+            # "Notes" means the tools of that service, not one with a similar meaning.
+            of_service = None
+            if not registry.get(name):
+                of_service = await connected_tools.of_service(name, last_user, available_tools)
+            found += of_service or [await tool_for(name)]
+        names = list(dict.fromkeys(found))
         if any(
             name not in available_tools
             or not registry.get(name)
@@ -1678,7 +1696,7 @@ async def run_agent_stream(
             )
         selected_tools.update(names)
         existing = {schema["function"]["name"]: schema for schema in ollama_tools}
-        for schema in await _build_ollama_tools(set(names) - existing.keys()):
+        for schema in await _build_ollama_tools(set(names) - existing.keys(), registry):
             existing[schema["function"]["name"]] = schema
         ollama_tools = [existing[name] for name in sorted(existing)]
         await add_resource_context(names)

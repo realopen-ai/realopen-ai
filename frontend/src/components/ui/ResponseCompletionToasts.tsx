@@ -1,32 +1,36 @@
 import { useEffect, useState } from "react";
-import { Check, X } from "lucide-react";
+import { Check, ShieldQuestion, X } from "lucide-react";
 import {
   openCompletedConversation,
   type ResponseCompletion,
 } from "@/lib/responseNotifications";
 import { useT } from "@/store/settingsStore";
 
-type ToastItem = ResponseCompletion & { timeout: number };
+type ToastItem = ResponseCompletion & { timeout?: number };
 
 export function ResponseCompletionToasts() {
   const [items, setItems] = useState<ToastItem[]>([]);
   const t = useT();
 
   useEffect(() => {
+    const remove = (id: string) =>
+      setItems((current) => current.filter((item) => item.responseId !== id));
+    const onClose = (event: Event) =>
+      remove((event as CustomEvent<string>).detail);
     const onToast = (event: Event) => {
       const detail = (event as CustomEvent<ResponseCompletion>).detail;
-      const timeout = window.setTimeout(
-        () =>
-          setItems((current) =>
-            current.filter((item) => item.responseId !== detail.responseId),
-          ),
-        6500,
-      );
+      // A question stays until it is answered.
+      const timeout = detail.waiting
+        ? undefined
+        : window.setTimeout(() => remove(detail.responseId), 6500);
       setItems((current) => [...current, { ...detail, timeout }]);
     };
     window.addEventListener("response-completion-toast", onToast);
-    return () =>
+    window.addEventListener("response-completion-close", onClose);
+    return () => {
       window.removeEventListener("response-completion-toast", onToast);
+      window.removeEventListener("response-completion-close", onClose);
+    };
   }, []);
 
   const dismiss = (item: ToastItem) => {
@@ -48,9 +52,15 @@ export function ResponseCompletionToasts() {
             openCompletedConversation(item.conversationId);
           }}
         >
-          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-success/10 text-success">
-            <Check className="h-4 w-4" />
-          </span>
+          {item.waiting ? (
+            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <ShieldQuestion className="h-4 w-4" />
+            </span>
+          ) : (
+            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-success/10 text-success">
+              <Check className="h-4 w-4" />
+            </span>
+          )}
           <div className="min-w-0 flex-1">
             {/* A click anywhere opens the chat; this one is for the keyboard. */}
             <button

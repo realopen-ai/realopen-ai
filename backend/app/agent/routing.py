@@ -374,9 +374,30 @@ def select_tools(query, registry, configs, *, limit=4):
     }
 
 
+# A service can have a hundred tools. Their names alone would fill a small model.
+_LISTED_CONNECTED = 12
+
+
 def catalog(available, selected):
-    return [
-        {"name": name, "description": tool.description.splitlines()[0][:140]}
+    others = {
+        name: tool
         for name, tool in sorted(available.items())
         if name not in selected and name not in {"discover_tools", "read_tool_result"}
+    }
+    services = Counter(tool.service for tool in others.values() if tool.connected)
+    grouped = sum(services.values()) > _LISTED_CONNECTED
+    listed = [
+        {"name": name, "description": tool.description.splitlines()[0][:140]}
+        for name, tool in others.items()
+        if not (grouped and tool.connected)
     ]
+    if grouped:
+        listed += [
+            {
+                "service": service,
+                "more_tools": count,
+                "how": f"Call discover_tools and say what is needed in {service}.",
+            }
+            for service, count in sorted(services.items())
+        ]
+    return listed
