@@ -63,8 +63,11 @@ class Plan:
         ]
 
     def message(self) -> dict:
-        # Without numbers: the model would speak of "step 2" to the user.
-        lines = [f"- [{step.status}] {step.task} ({step.tool})" for step in self.steps]
+        # Numbered: with a plain list, a 4B model often ended its turn without a call.
+        lines = [
+            f"{number}. [{step.status}] {step.task} ({step.tool})"
+            for number, step in enumerate(self.steps, 1)
+        ]
         prompt = "agent_plan" if self.waiting else "agent_plan_done"
         return {
             "role": "user",
