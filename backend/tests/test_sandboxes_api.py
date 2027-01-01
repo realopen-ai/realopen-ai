@@ -1300,5 +1300,39 @@ async def test_starting_and_deleting_say_that_docker_is_needed(env, monkeypatch)
         assert answer.status_code == 503
         assert answer.json()["detail"] == sandboxes.NEEDS_DOCKER
     shown = (await client.get(f"/api/sandboxes/{sb.id}")).json()
-    assert (shown["status"], shown["error"]) == ("error", sandboxes.NEEDS_DOCKER)
+    assert (shown["status"], shown["error"]) == ("stopped", sandboxes.NEEDS_DOCKER)
     assert sb.id in db.sandboxes
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("saved", "answer", "shown"),
+    [
+        ("running", "yes", "running"),
+        ("stopped", "yes", "running"),
+        ("running", "no", "stopped"),
+        ("error", "no", "stopped"),
+        ("creating", "no", "creating"),
+        ("running", _refusal(503), "stopped"),  # Docker is off
+        ("running", _refusal(None), "error"),  # the host helper is off
+        ("stopped", _refusal(None), "stopped"),
+    ],
+)
+async def test_lists_show_what_really_runs(env, monkeypatch, saved, answer, shown):
+    client, db = env
+    sb = _make_sandbox(status=saved)
+    conv = _make_conversation(sandbox_id=sb.id)
+    db.sandboxes[sb.id] = sb
+    db.conversations[conv.id] = conv
+    db.execute_results.append(FakeResult([sb]))
+
+    async def running():
+        if isinstance(answer, Exception):
+            raise answer
+        return {str(sb.id)} if answer == "yes" else set()
+
+    monkeypatch.setattr(sandboxes.sandbox_host, "running", running)
+    (listed,) = (await client.get("/api/sandboxes")).json()["sandboxes"]
+    linked = (await client.get(f"/api/sandboxes/conversation/{conv.id}")).json()["sandbox"]
+    assert listed["status"] == linked["status"] == shown
+    assert sb.status == saved

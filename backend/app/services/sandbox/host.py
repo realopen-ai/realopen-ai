@@ -69,6 +69,14 @@ async def call(
         raise
 
 
+async def running() -> set[str]:
+    """The ids of the sandboxes that run now."""
+    async with httpx.AsyncClient(timeout=5) as client:
+        response = await client.get(f"{base_url()}/v1/sandboxes/running")
+        response.raise_for_status()
+        return set(response.json()["running"])
+
+
 async def preview_get(sandbox: Sandbox, port: int, path: str, query: str = ""):
     params = {
         "volume_name": sandbox.volume_name,
