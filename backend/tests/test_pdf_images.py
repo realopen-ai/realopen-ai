@@ -9,7 +9,7 @@ import pytest
 
 from app.services.documents import extraction, ocr, pdf_images
 from app.services.documents.pdf_images import pdf_pictures
-from app.services.retrieval.rag import extract_content
+from app.services.documents.formats import extract_content
 
 
 def picture(mode="RGB", kind="PNG", size=(200, 120), **options):
@@ -131,19 +131,32 @@ def test_scans_do_not_take_the_place_of_pictures(monkeypatch):
     ]
 
 
-def test_a_scan_is_not_decoded_to_find_its_number(monkeypatch):
-    asked = []
-    original = fitz.Page.get_image_info
+def test_a_photo_is_taken_from_the_file_as_it_is():
+    photo = picture(kind="JPEG")
+    (found,) = pdf_pictures(pdf([(photo, BOX)]))
+    assert (found.data, found.format) == (photo, "JPEG")
 
-    def info(page, hashes=False, xrefs=False):
-        asked.append(xrefs)
-        return original(page, hashes=hashes, xrefs=xrefs)
 
-    monkeypatch.setattr(fitz.Page, "get_image_info", info)
-    one = pdf([(picture(), BOX)])
-    two = pdf([(picture(), BOX), (picture(size=(90, 90)), (100, 400, 200, 500))])
-    assert len(list(pdf_pictures(one))) == 1 and asked == [False]
-    assert len(list(pdf_pictures(two))) == 2 and asked == [False, True]
+def test_a_see_through_photo_is_shown_on_white():
+    photo = Image.open(io.BytesIO(picture(size=(200, 120)))).convert("RGB")
+    jpeg, mask = io.BytesIO(), io.BytesIO()
+    photo.save(jpeg, "JPEG")
+    Image.linear_gradient("L").resize((200, 120)).save(mask, "PNG")
+    with fitz.open() as document:
+        page = document.new_page(width=600, height=800)
+        page.insert_image(fitz.Rect(BOX), stream=jpeg.getvalue(), mask=mask.getvalue())
+        (found,) = pdf_pictures(document.tobytes())
+    with Image.open(io.BytesIO(found.data)) as image:
+        above, below = (image.convert("RGB").getpixel((30, y)) for y in (5, 114))
+    assert min(above) > 220 and below[0] > 220 and below[1] < 40
+
+
+def test_pictures_inside_a_group_are_found():
+    with fitz.open() as document, fitz.open(stream=pdf([(picture(), BOX)])) as other:
+        page = document.new_page(width=600, height=800)
+        page.show_pdf_page(fitz.Rect(0, 0, 300, 400), other, 0)
+        found = list(pdf_pictures(document.tobytes()))
+    assert [(item.page_number, item.fills_page) for item in found] == [(1, False)]
 
 
 def drawn(draw=lambda pen: None, background="white", size=(400, 300)):

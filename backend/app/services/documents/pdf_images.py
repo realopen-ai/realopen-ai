@@ -5,12 +5,15 @@ from __future__ import annotations
 import hashlib
 import io
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Iterator, NamedTuple
 
 from PIL import Image
 
+from app.services.documents.pdfium import area, each_page, shown_pictures
+
 if TYPE_CHECKING:
-    import fitz  # with the first PDF, to start with less memory
+    import pypdfium2  # with the first PDF, to start with less memory
 
 logger = logging.getLogger(__name__)
 
@@ -20,24 +23,6 @@ _MIN_PIXELS = 32
 MAX_PICTURES = 200
 # Scans and backgrounds only count when their page has no text.
 MAX_FULL_PAGES = 50
-
-
-# MuPDF keeps what it has read until the file is closed.
-_PAGES_AT_ONCE = 25
-
-
-def each_page(buf: bytes) -> Iterator[fitz.Page]:
-    """The pages of a PDF, without holding a whole scanned book in memory."""
-    import fitz
-
-    start, count = 0, 1
-    while start < count:
-        with fitz.open(stream=buf, filetype="pdf") as document:
-            count = document.page_count
-            for number in range(start, min(start + _PAGES_AT_ONCE, count)):
-                yield document[number]
-        fitz.TOOLS.store_shrink(100)
-        start += _PAGES_AT_ONCE
 
 
 def is_empty(data: bytes) -> bool:
@@ -56,16 +41,6 @@ def is_empty(data: bytes) -> bool:
     return different <= 10
 
 
-def shown_pictures(page: fitz.Page, images: list) -> list[dict]:
-    """The pictures on a page with their places and numbers."""
-    if len(images) == 1:
-        # Asking for the numbers decodes every picture, which is slow for scans.
-        found = page.get_image_info()
-        if all((item["width"], item["height"]) == images[0][2:4] for item in found):
-            return [{**item, "xref": images[0][0]} for item in found]
-    return page.get_image_info(xrefs=True)
-
-
 class Picture(NamedTuple):
     page_number: int
     data: bytes
@@ -73,64 +48,77 @@ class Picture(NamedTuple):
     fills_page: bool
 
 
-def _read(document: fitz.Document, xref: int, mask: int) -> tuple[bytes, str]:
-    """The picture as JPEG or PNG, with see-through parts on white."""
-    import fitz
+def stored_jpeg(picture: pypdfium2.PdfImage) -> bytes | None:
+    """The picture as its file holds it, when any program can show it like that."""
+    if picture.get_filters() != ["DCTDecode"]:
+        return None
+    data = bytes(picture.get_data())
+    with Image.open(io.BytesIO(data)) as image:
+        return data if image.mode in ("L", "RGB") else None
 
-    if not mask:
-        stored = document.extract_image(xref)
-        if stored.get("ext") == "jpeg" and stored.get("colorspace") in (1, 3):
-            return stored["image"], "JPEG"
-    pixels = fitz.Pixmap(document, xref)
-    if pixels.colorspace is None:
+
+def _is_see_through(picture: pypdfium2.PdfImage) -> bool:
+    """PDFium does not tell which pictures have a mask, but draws them with it."""
+    image = picture.get_bitmap(render=True).to_pil()  # at the size of the page
+    if image.mode != "RGBA" or min(image.size) < 8:
+        return False
+    # The edge of any picture is soft.
+    inside = image.getchannel("A").crop((2, 2, image.width - 2, image.height - 2))
+    return inside.getextrema()[0] < 250
+
+
+def _read(picture: pypdfium2.PdfImage) -> tuple[bytes, str]:
+    """The picture as JPEG or PNG, with see-through parts on white."""
+    import pypdfium2.raw as raw
+
+    details = picture.get_metadata()
+    if details.colorspace == raw.FPDF_COLORSPACE_UNKNOWN and details.bits_per_pixel == 1:
         raise ValueError("a mask, not a picture")
-    if pixels.colorspace.n != 3:
-        pixels = fitz.Pixmap(fitz.csRGB, pixels)
-    if mask:
-        pixels = fitz.Pixmap(fitz.Pixmap(pixels, 0), fitz.Pixmap(document, mask))
-    image = Image.open(io.BytesIO(pixels.tobytes("png")))
-    if image.mode == "RGBA":
+    see_through = _is_see_through(picture)
+    if not see_through and (data := stored_jpeg(picture)):
+        return data, "JPEG"
+    image = picture.get_bitmap(render=see_through, scale_to_original=True).to_pil()
+    if image.mode in ("RGBA", "LA", "RGBX"):
+        image = image.convert("RGBA")
         white = Image.new("RGB", image.size, "white")
         white.paste(image, mask=image.getchannel("A"))
         image = white
     out = io.BytesIO()
-    image.save(out, format="PNG")
+    image.convert("RGB").save(out, format="PNG")
     return out.getvalue(), "PNG"
 
 
-def pdf_pictures(buf: bytes) -> Iterator[Picture]:
+def pdf_pictures(source: bytes | Path) -> Iterator[Picture]:
     """Each picture once, on the first page that shows it."""
-    import fitz
-
-    seen_xrefs: set[int] = set()
+    seen_stored: set[bytes] = set()
     seen: set[str] = set()
     pictures = full_pages = 0
-    for page in each_page(buf):
-        document = page.parent
+    for number, page in enumerate(each_page(source), 1):
         try:
-            images = page.get_images(full=True)
-            masks = {image[0]: image[1] for image in images}
-            shown = shown_pictures(page, images) if images else []
+            shown = shown_pictures(page)
+            whole = area(page.get_cropbox())
         except Exception as error:
-            logger.warning("pictures of PDF page %d skipped: %s", page.number + 1, error)
+            logger.warning("pictures of PDF page %d skipped: %s", number, error)
             continue
         for item in shown:
-            xref, box = item["xref"], fitz.Rect(item["bbox"]) & page.rect
+            left, bottom, right, top = item.box
             if (
-                not xref
-                or xref in seen_xrefs
-                or min(box.width, box.height) < _MIN_SIDE
-                or min(item["width"], item["height"]) < _MIN_PIXELS
+                min(right - left, top - bottom) < _MIN_SIDE
+                or min(item.image.get_px_size()) < _MIN_PIXELS
             ):
                 continue
-            fills_page = abs(box) >= 0.8 * abs(page.rect)
+            fills_page = area(item.box) >= 0.8 * whole
             if fills_page and full_pages >= MAX_FULL_PAGES:
                 continue
-            seen_xrefs.add(xref)
             try:
-                data, kind = _read(document, xref, masks.get(xref, 0))
+                # Without decoding it: a logo can stand on every page.
+                stored = hashlib.sha256(item.image.get_data()).digest()
+                if stored in seen_stored:
+                    continue
+                seen_stored.add(stored)
+                data, kind = _read(item.image)
             except Exception as error:
-                logger.warning("a picture on PDF page %d skipped: %s", page.number + 1, error)
+                logger.warning("a picture on PDF page %d skipped: %s", number, error)
                 continue
             digest = hashlib.sha256(data).hexdigest()
             if digest in seen:
@@ -138,7 +126,7 @@ def pdf_pictures(buf: bytes) -> Iterator[Picture]:
             seen.add(digest)
             full_pages += fills_page
             pictures += not fills_page
-            yield Picture(page.number + 1, data, kind, fills_page)
+            yield Picture(number, data, kind, fills_page)
             if pictures >= MAX_PICTURES:
                 logger.warning("only the first %d pictures of a PDF are read", MAX_PICTURES)
                 return

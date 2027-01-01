@@ -34,7 +34,7 @@ export type ViewerFormat = "pptx" | "pdf" | "docx" | "xlsx";
  * Modal for viewing documents (PPTX / PDF / DOCX / XLSX) as page images.
  *
  * The backend renders every page as a JPEG (PPTX/DOCX/XLSX via LibreOffice,
- * PDF directly via PyMuPDF — all cached server-side) and exposes:
+ * PDF directly via PDFium — all cached server-side) and exposes:
  *   GET /api/reports/{reportId}/slides?format=pptx|pdf|docx|xlsx → manifest
  *   GET /api/reports/{reportId}/slides/{n}                 → page JPEG
  *   GET /api/reports/{reportId}/slides/{n}?variant=thumb   → thumbnail

@@ -61,6 +61,7 @@ import { Select } from "@/components/ui/select";
 import { imageItems, videoItems } from "@/lib/studioMedia";
 import { MediaPicker } from "./MediaPicker";
 import { ModelDot } from "./ModelDot";
+import { useSharedDraft } from "@/hooks/useSharedDraft";
 import { useT } from "@/store/settingsStore";
 const field = cn(fieldClass, "w-full min-w-0 py-2");
 const panel = "space-y-3 rounded-2xl border border-border/70 bg-card p-4";
@@ -216,27 +217,27 @@ const trimInitial: ConvertOptions = {
   fps: 12,
   gif_seconds: 10,
 };
+function videoDraft(saved: unknown) {
+  const v = (saved && typeof saved === "object" ? saved : {}) as Record<
+    string,
+    unknown
+  >;
+  const seed = typeof v.seed === "string" ? v.seed : "";
+  return {
+    model: typeof v.model === "string" ? v.model : "",
+    prompt: typeof v.prompt === "string" ? v.prompt.slice(0, 2000) : "",
+    seconds: validVideoDuration(Number(v.seconds)) ? Number(v.seconds) : 2,
+    seed: seed || "42",
+    random: typeof v.random === "boolean" ? v.random : !seed,
+  };
+}
 function stored() {
   try {
-    const v = JSON.parse(localStorage.getItem("studio-video-draft") || "{}");
-    return {
-      model: typeof v.model === "string" ? v.model : "",
-      prompt: typeof v.prompt === "string" ? v.prompt.slice(0, 2000) : "",
-      seconds: validVideoDuration(v.seconds) ? Number(v.seconds) : 2,
-      seed: typeof v.seed === "string" && v.seed ? v.seed : "42",
-      random:
-        typeof v.random === "boolean"
-          ? v.random
-          : !(typeof v.seed === "string" && v.seed),
-    };
+    return videoDraft(
+      JSON.parse(localStorage.getItem("studio-video-draft") || "{}"),
+    );
   } catch {
-    return {
-      model: "",
-      prompt: "",
-      seconds: 2,
-      seed: "42",
-      random: true,
-    };
+    return videoDraft(null);
   }
 }
 export function VideoStudio({ active }: { active: boolean }) {
@@ -329,6 +330,12 @@ export function VideoStudio({ active }: { active: boolean }) {
       /* Draft persistence is optional. */
     }
   }, [draft]);
+  useSharedDraft(
+    "video-draft",
+    draft,
+    (value) => value.prompt,
+    (saved) => setDraft(videoDraft(saved)),
+  );
   useEffect(() => {
     const id = params.get("video");
     if (!id || !active || selected?.id === id) return;

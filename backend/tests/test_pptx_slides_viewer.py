@@ -426,12 +426,12 @@ def _make_synthetic_pdf(path: Path, pages: int = 3) -> Path:
 
 
 @pytest.mark.skipif(not _fitz_available(), reason="PyMuPDF not installed")
-def test_fitz_renderer_produces_slides_and_thumbs(tmp_path):
+def test_pdf_renderer_produces_slides_and_thumbs(tmp_path):
     pdf = _make_synthetic_pdf(tmp_path / "deck.pdf", pages=3)
     cache = tmp_path / "cache"
     cache.mkdir()
 
-    pages = document_rendering._render_pdf_pages_with_fitz(
+    pages = document_rendering._render_pdf_pages(
         pdf, cache, document_cache.SLIDE_MAX_WIDTH, document_cache.SLIDE_THUMB_WIDTH
     )
 

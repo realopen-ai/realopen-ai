@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { fieldClass } from "@/components/ui/field";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BookmarkPlus, Trash2 } from "lucide-react";
 import type { ConvertOptions, OutputFormat } from "@/api/converterClient";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import {
   loadPresets,
   matchesPreset,
   PRESET_NAME_LIMIT,
+  sharePresets,
   storePresets,
   withPreset,
   type ConverterPreset,
@@ -18,7 +19,7 @@ import { useT } from "@/store/settingsStore";
 
 const field = cn(fieldClass, "min-w-0 flex-1 py-2");
 
-/** Named conversion settings, kept in this browser. */
+/** Named conversion settings, the same in every browser. */
 export function ConverterPresets({
   options,
   formats,
@@ -41,15 +42,30 @@ export function ConverterPresets({
     (item) => item.name === chosen && matchesPreset(item, options),
   );
 
-  function keep(next: ConverterPreset[]) {
+  useEffect(() => {
+    let live = true;
+    sharePresets()
+      .then((all) => live && setPresets(all))
+      .catch(() => {}); // those of this browser still work
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  function keep(change: (presets: ConverterPreset[]) => ConverterPreset[]) {
+    // Another tab may have changed the list in the meantime.
+    const next = change(loadPresets());
     setPresets(next);
-    setFailed(!storePresets(next));
+    const stored = storePresets(next);
+    setFailed(false);
+    sharePresets(change)
+      .then(setPresets)
+      .catch(() => setFailed(!stored));
+    return next;
   }
   function save() {
     if (!name.trim() || !canSave) return;
-    // Another tab may have changed the list in the meantime.
-    const next = withPreset(loadPresets(), name, options);
-    keep(next);
+    const next = keep((presets) => withPreset(presets, name, options));
     setChosen(next[0].name);
     setNaming(false);
     setName("");
@@ -85,8 +101,8 @@ export function ConverterPresets({
               aria-label={t("studio.convert.presets.delete")}
               title={t("studio.convert.presets.delete")}
               onClick={() => {
-                keep(
-                  loadPresets().filter((item) => item.name !== current.name),
+                keep((presets) =>
+                  presets.filter((item) => item.name !== current.name),
                 );
                 setChosen("");
               }}

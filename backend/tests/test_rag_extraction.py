@@ -14,7 +14,7 @@ import io
 
 import pytest
 
-from app.services.retrieval import rag
+from app.services.documents import formats
 
 # ─── TXT ─────────────────────────────────────────────────────────────
 
@@ -22,7 +22,7 @@ from app.services.retrieval import rag
 def test_extract_txt_basic():
     """Plain text becomes a single page with the full content."""
     buf = b"Hello world\nThis is a test document."
-    result = rag.extract_content(buf, "test.txt")
+    result = formats.extract_content(buf, "test.txt")
     assert result.mime_type == "text/plain"
     assert len(result.pages) == 1
     assert "Hello world" in result.pages[0].text
@@ -34,7 +34,7 @@ def test_extract_txt_basic():
 def test_extract_txt_utf8():
     """UTF-8 text with non-ASCII characters survives extraction."""
     buf = "Café résumé naïve — 日本語".encode("utf-8")
-    result = rag.extract_content(buf, "unicode.txt")
+    result = formats.extract_content(buf, "unicode.txt")
     assert "Café" in result.pages[0].text
     assert "日本語" in result.pages[0].text
 
@@ -43,7 +43,7 @@ def test_extract_txt_latin1_fallback():
     """Non-UTF-8 bytes fall back to latin-1 decoding (no exception)."""
     # 0xff is not valid as the first byte of a UTF-8 sequence
     buf = b"\xff\xfeHello"
-    result = rag.extract_content(buf, "latin1.txt")
+    result = formats.extract_content(buf, "latin1.txt")
     assert len(result.pages) == 1
     # The text may have replacement chars but should not raise
     assert "Hello" in result.pages[0].text
@@ -55,7 +55,7 @@ def test_extract_txt_latin1_fallback():
 def test_extract_markdown_treated_as_text():
     """Markdown is extracted as plain text — we don't render it."""
     buf = b"# Title\n\nSome **bold** text and [a link](https://example.com)."
-    result = rag.extract_content(buf, "doc.md")
+    result = formats.extract_content(buf, "doc.md")
     assert len(result.pages) == 1
     assert "# Title" in result.pages[0].text
     assert "**bold**" in result.pages[0].text
@@ -67,7 +67,7 @@ def test_extract_markdown_treated_as_text():
 def test_extract_csv_basic():
     """CSV is kept as text — one page."""
     buf = b"name,age\nAlice,30\nBob,25\n"
-    result = rag.extract_content(buf, "data.csv")
+    result = formats.extract_content(buf, "data.csv")
     assert result.mime_type == "text/csv"
     assert len(result.pages) == 1
     assert "Alice" in result.pages[0].text
@@ -77,7 +77,7 @@ def test_extract_csv_basic():
 def test_extract_tsv_uses_csv_extractor():
     """TSV falls through to the CSV extractor (same shape)."""
     buf = b"name\tage\nAlice\t30\n"
-    result = rag.extract_content(buf, "data.tsv")
+    result = formats.extract_content(buf, "data.tsv")
     assert len(result.pages) == 1
     assert "Alice" in result.pages[0].text
 
@@ -100,7 +100,7 @@ def test_extract_xlsx_multiple_sheets():
 
     buf = io.BytesIO()
     wb.save(buf)
-    result = rag.extract_content(buf.getvalue(), "wb.xlsx")
+    result = formats.extract_content(buf.getvalue(), "wb.xlsx")
     assert len(result.pages) == 2
     assert "Sheet1" in result.pages[0].text
     assert "Alice" in result.pages[0].text
@@ -159,7 +159,7 @@ def test_extract_docx_text_and_images():
     buf = io.BytesIO()
     doc.save(buf)
 
-    result = rag.extract_content(buf.getvalue(), "test.docx")
+    result = formats.extract_content(buf.getvalue(), "test.docx")
     assert len(result.pages) == 1
     assert "Hello from DOCX" in result.pages[0].text
     assert "Second paragraph" in result.pages[0].text
@@ -188,7 +188,7 @@ def test_extract_pdf_text():
     c.showPage()
     c.save()
 
-    result = rag.extract_content(buf.getvalue(), "test.pdf")
+    result = formats.extract_content(buf.getvalue(), "test.pdf")
     assert result.mime_type == "application/pdf"
     assert len(result.pages) >= 2
     all_text = " ".join(p.text for p in result.pages)
@@ -202,7 +202,7 @@ def test_extract_pdf_text():
 def test_unknown_extension_falls_back_to_text():
     """Unknown ext → fall back to text extraction (logged warning)."""
     buf = b"Hello unknown format."
-    result = rag.extract_content(buf, "file.unknownext")
+    result = formats.extract_content(buf, "file.unknownext")
     assert len(result.pages) == 1
     assert "Hello unknown format" in result.pages[0].text
 
@@ -212,7 +212,7 @@ def test_unknown_extension_falls_back_to_text():
 
 def test_extract_empty_txt():
     """Empty TXT yields a single empty page (no crash)."""
-    result = rag.extract_content(b"", "empty.txt")
+    result = formats.extract_content(b"", "empty.txt")
     assert len(result.pages) == 1
     assert result.pages[0].text == ""
 
@@ -232,7 +232,7 @@ def test_extract_pptx_preserves_picture_and_slide_number():
     presentation_buffer = io.BytesIO()
     presentation.save(presentation_buffer)
 
-    result = rag.extract_content(presentation_buffer.getvalue(), "slides.pptx")
+    result = formats.extract_content(presentation_buffer.getvalue(), "slides.pptx")
     assert len(result.images) == 1
     assert result.images[0].page_number == 2
     assert result.images[0].image_bytes == picture_bytes

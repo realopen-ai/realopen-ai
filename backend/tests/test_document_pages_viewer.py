@@ -247,7 +247,7 @@ def test_pdf_cache_short_circuit(tmp_path, monkeypatch):
     def boom(*a, **kw):
         raise AssertionError("renderer must not run on a fresh cache")
 
-    monkeypatch.setattr(document_rendering, "_render_pdf_pages_with_fitz", boom)
+    monkeypatch.setattr(document_rendering, "_render_pdf_pages", boom)
     monkeypatch.setattr(document_rendering, "_render_pdf_pages_with_pdftoppm", boom)
 
     m2 = asyncio.run(document_previews.convert_document_to_page_images(pdf))

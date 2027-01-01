@@ -30,7 +30,7 @@ from fastapi import (  # noqa: E402
     WebSocket,
     WebSocketDisconnect,
 )
-from fastapi.responses import StreamingResponse  # noqa: E402
+from fastapi.responses import JSONResponse, StreamingResponse  # noqa: E402
 import httpx  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
@@ -43,6 +43,7 @@ from app.voice import idle as speech_idle  # noqa: E402
 from app.services.voice import catalog as voice_catalog  # noqa: E402
 from sandbox_runtime import (  # noqa: E402
     PREVIEW_PORTS,
+    DockerGone,
     FileConflictError,
     SandboxRuntime,
     SandboxSpec,
@@ -94,6 +95,14 @@ app.include_router(model_host_router(model_jobs))
 app.include_router(diffusion_router)
 app.include_router(video_router)
 app.include_router(alignment_router)
+
+
+@app.exception_handler(DockerGone)
+async def docker_gone(_request: Request, _exc: DockerGone) -> JSONResponse:
+    """Docker ended after the first use: say the same as when it never ran."""
+    return JSONResponse({"detail": "Docker does not answer"}, 503)
+
+
 sandbox_runtime = None
 search_runtime = (
     NativeSearchRuntime() if settings.REALOPEN_RUNTIME == "native" else SearchRuntime()
@@ -252,6 +261,13 @@ async def health() -> dict:
         "docker": docker_ready,
         "runtime": settings.REALOPEN_RUNTIME,
     }
+
+
+@app.get("/v1/sandboxes/running")
+async def sandboxes_running() -> dict:
+    if not await _docker_ready():
+        raise HTTPException(503, "Docker does not answer")
+    return {"running": await asyncio.to_thread(_sandboxes().running)}
 
 
 @app.post("/v1/sandboxes/create")

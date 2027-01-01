@@ -1320,3 +1320,16 @@ def test_an_older_image_that_cannot_be_updated_does_not_start(tmp_path, monkeypa
     with pytest.raises(RuntimeError, match="Connect to the internet"):
         _start(tmp_path, monkeypatch, client)
     assert client.events == ["build"]
+
+
+def test_running_asks_docker_once_for_all_sandboxes():
+    asked = []
+
+    def containers(**options):
+        asked.append(options)
+        return [{"Labels": {MODULE.LABEL: "one"}}, {"Labels": {MODULE.LABEL: "two"}}]
+
+    runtime = object.__new__(MODULE.SandboxRuntime)
+    runtime.client = SimpleNamespace(api=SimpleNamespace(containers=containers))
+    assert runtime.running() == ["one", "two"]
+    assert asked == [{"filters": {"label": MODULE.LABEL, "status": "running"}}]

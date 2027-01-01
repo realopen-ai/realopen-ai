@@ -13,7 +13,7 @@ from app.services.documents.pdf_text import (
     _order_cell_line,
     pdf_pages,
 )
-from app.services.retrieval.rag import extract_content
+from app.services.documents.formats import extract_content
 
 STYLE = "td, th {border: 1px solid black; padding: 4px}"
 TABLE_LINES = [
@@ -145,7 +145,7 @@ def test_the_older_readers_take_over(monkeypatch):
     def broken(buf):
         raise ValueError("cannot open")
 
-    monkeypatch.setattr("app.services.retrieval.rag.pdf_pages", broken)
+    monkeypatch.setattr("app.services.documents.formats.pdf_pages", broken)
     assert extract_content(_pdf(None, "<p>Kept</p>"), "a.pdf").pages[0].text.strip() == "Kept"
 
 

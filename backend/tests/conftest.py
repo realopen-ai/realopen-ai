@@ -38,6 +38,8 @@ os.environ["OLLAMA_BASE_URL"] = "http://127.0.0.1:9"
 os.environ["AGENT_TOOLS_BY_MEANING"] = "false"
 # Planning is another call of the model; test_agent_planner.py turns it on.
 os.environ["AGENT_PLANNER"] = "false"
+# Tests replace parts of the reading; test_document_reader.py uses the program.
+os.environ["DOCUMENT_READER_PROCESS"] = "false"
 os.environ.setdefault("HARDWARE_PROFILE", "cpu_small")
 
 # Make sure the backend app package is importable when running tests

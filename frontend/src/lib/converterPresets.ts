@@ -1,4 +1,10 @@
 import {
+  fetchSaved,
+  knownVersion,
+  putSaved,
+  rememberVersion,
+} from "./studioSaved.ts";
+import {
   outputFormats,
   TARGET_MAX_MB,
   TARGET_MIN_MB,
@@ -14,6 +20,7 @@ export interface ConverterPreset {
 export const PRESET_LIMIT = 20;
 export const PRESET_NAME_LIMIT = 40;
 const KEY = "studio-converter-presets";
+const NAME = "converter-presets";
 const between = (value: unknown, min: number, max: number) =>
   typeof value === "number" && value >= min && value <= max;
 
@@ -39,12 +46,12 @@ function valid(value: unknown): value is ConverterPreset {
   );
 }
 
+const validPresets = (value: unknown): ConverterPreset[] =>
+  Array.isArray(value) ? value.filter(valid).slice(0, PRESET_LIMIT) : [];
+
 export function loadPresets(): ConverterPreset[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(KEY) || "[]");
-    return Array.isArray(value)
-      ? value.filter(valid).slice(0, PRESET_LIMIT)
-      : [];
+    return validPresets(JSON.parse(localStorage.getItem(KEY) || "[]"));
   } catch {
     return [];
   }
@@ -57,6 +64,39 @@ export function storePresets(presets: ConverterPreset[]) {
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Bring the presets of this browser and of the app together, and make a change
+ * to them. Throws when the app does not answer.
+ */
+export async function sharePresets(
+  change: (presets: ConverterPreset[]) => ConverterPreset[] = (all) => all,
+): Promise<ConverterPreset[]> {
+  const own = loadPresets();
+  try {
+    const saved = await fetchSaved(NAME);
+    const theirs = validPresets(saved.value);
+    const names = new Set(theirs.map((item) => item.name.toLowerCase()));
+    // Once shared, the list of the app counts: a preset missing there was deleted.
+    const all =
+      knownVersion(NAME) === null
+        ? [
+            ...theirs,
+            ...own.filter((item) => !names.has(item.name.toLowerCase())),
+          ].slice(0, PRESET_LIMIT)
+        : theirs;
+    const next = change(all);
+    if (JSON.stringify(next) !== JSON.stringify(theirs))
+      await putSaved(NAME, next);
+    else rememberVersion(NAME, saved.version);
+    storePresets(next);
+    return next;
+  } catch (reason) {
+    // What changed here meanwhile is added the next time.
+    rememberVersion(NAME, null);
+    throw reason;
   }
 }
 

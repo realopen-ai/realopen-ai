@@ -7,19 +7,26 @@ import io
 import logging
 import math
 import re
-import threading
 from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, List, Optional, Tuple
+
+from app.services.documents.mixed_lines import (
+    LTR,
+    RTL,
+    in_written_order,
+    is_level,
+    line_direction,
+    same_line,
+)
+from app.services.documents.pdfium import LOCK
 
 logger = logging.getLogger(__name__)
 
 Box = Tuple[float, float, float, float]  # left, top, right, bottom, from the page's top
-
-# PDFium must not run in two threads at once.
-_PDFIUM_LOCK = threading.Lock()
 
 _ARABIC_RE = re.compile(r"[\u0620-\u064a\u0671-\u06d3]")
 _ALEFS = "اأإآٱ"
@@ -191,6 +198,58 @@ def _mixed_lines(chars: List[_Char]) -> List[bool]:
             mixed += [both] * len(line)
             line = []
     return mixed[: len(chars)]
+
+
+def _lines(chars: List[_Char]) -> List[Tuple[List[_Char], List[_Char]]]:
+    """Each line with its end."""
+    lines: List[Tuple[List[_Char], List[_Char]]] = [([], [])]
+    for char in chars:
+        if char.box is None and char.text in "\r\n":
+            lines[-1][1].append(char)
+        else:
+            if lines[-1][1]:
+                lines.append(([], []))
+            lines[-1][0].append(char)
+    return lines
+
+
+def _order_mixed_lines(chars: List[_Char]) -> List[_Char]:
+    """Put the lines with both Arabic and Latin words in the order they were written.
+
+    With French on one side and Arabic on the other, PDFium ends the line inside
+    the Arabic words. These pieces become one line again.
+    """
+    if not any(_ARABIC_RE.match(char.text) for char in chars):
+        return chars
+    boxes = [char.box for char in chars if char.box and char.text.strip()]
+    if not boxes:
+        return chars
+    left, right = min(box[0] for box in boxes), max(box[2] for box in boxes)
+    letters = [char.text for char in chars if char.text.isalpha()]
+    arabic_letters = sum(bool(_ARABIC_RE.match(letter)) for letter in letters)
+    sides_from = RTL if arabic_letters * 2 > len(letters) else LTR
+    groups: List[Tuple[List[List[_Char]], List[_Char]]] = []
+    for line, end in _lines(chars):
+        if groups:
+            pieces, _ = groups[-1]
+            arabic = any(_ARABIC_RE.match(char.text) for char in [*pieces[-1], *line])
+            if arabic and same_line(pieces, line):
+                groups[-1] = ([*pieces, line], end)
+                continue
+        groups.append(([line], end))
+    ordered: List[_Char] = []
+    for pieces, end in groups:
+        line = [char for piece in pieces for char in piece]
+        tail = [line.pop()] if line and line[-1].text == _LINE_HYPHEN else []
+        # A letter without a place can only stay where it is.
+        placed = all(char.box or char.text.isspace() for char in line)
+        if placed and (len(pieces) > 1 or any(_mixed_lines(line))) and is_level(line):
+            base = line_direction(line, left, right)
+            line = in_written_order(line, base, sides_from, lambda: _Char(" "))
+        elif len(pieces) > 1:
+            line = [char for piece in pieces for char in [*piece, _Char("\n")]][:-1]
+        ordered += line + tail + end
+    return ordered
 
 
 def _order_cell_line(chars: List[_Char]) -> List[_Char]:
@@ -444,11 +503,11 @@ def _find_tables(plumber_page: Any) -> List[_Table]:
     ]
 
 
-def _open_for_tables(buf: bytes) -> Any:
+def _open_for_tables(source: bytes | Path) -> Any:
     import pdfplumber
 
     try:
-        return pdfplumber.open(io.BytesIO(buf))
+        return pdfplumber.open(source if isinstance(source, Path) else io.BytesIO(source))
     except Exception as error:
         logger.warning("PDF tables could not be read: %s", error)
         return None
@@ -458,7 +517,7 @@ _on_pages: ContextVar[Optional[Callable[[int, int], None]]] = ContextVar("on_pag
 
 
 @contextmanager
-def watch_pages(callback: Callable[[int, int], None]):
+def watch_pages(callback: Optional[Callable[[int, int], None]]):
     """Call *callback* with the pages read and their total, from the reading thread."""
     token = _on_pages.set(callback)
     try:
@@ -486,19 +545,19 @@ def _join_split_words(pages: List[str]) -> List[str]:
     return [_SPLIT_WORD.sub(written, page).replace(_LINE_HYPHEN, "-") for page in pages]
 
 
-def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
+def pdf_pages(source: bytes | Path, limit: Optional[int] = None) -> List[str]:
     """The text of each page, or of the first *limit*. A page that cannot be read is empty."""
     import pypdfium2
 
-    plumber = _open_for_tables(buf)
+    plumber = _open_for_tables(source)
     searched = 0  # pages searched for tables since the file was opened
     document = None
     pages: List[str] = []
     unfinished: Optional[_Unfinished] = None
     on_pages = _on_pages.get()
     try:
-        with _PDFIUM_LOCK:
-            document = pypdfium2.PdfDocument(buf)
+        with LOCK:
+            document = pypdfium2.PdfDocument(source)
             count = min(len(document), limit or len(document))
         # One page at a time: the letters of a whole book, with their places,
         # take more memory than a small computer has.
@@ -507,17 +566,17 @@ def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
             # Both readers keep what they have read until the file is closed: a
             # scanned book of 1,000 pages would take gigabytes.
             if number and number % _PAGES_AT_ONCE == 0:
-                with _PDFIUM_LOCK:
+                with LOCK:
                     document.close()
-                    document = pypdfium2.PdfDocument(buf)
+                    document = pypdfium2.PdfDocument(source)
             if plumber is not None and searched == _PAGES_AT_ONCE:
                 plumber.close()
-                plumber, searched = _open_for_tables(buf), 0
-            with _PDFIUM_LOCK:
+                plumber, searched = _open_for_tables(source), 0
+            with LOCK:
                 try:
                     page = _with_form_values(document, number)
                     text_page = _text_page(page)
-                    chars = _order_arabic(_chars(page, text_page))
+                    chars = _order_mixed_lines(_order_arabic(_chars(page, text_page)))
                     drawn = _has_drawings(page)
                     text_page.close()
                     page.close()
@@ -540,7 +599,7 @@ def pdf_pages(buf: bytes, limit: Optional[int] = None) -> List[str]:
                 on_pages(len(pages), count)
     finally:
         if document is not None:
-            with _PDFIUM_LOCK:
+            with LOCK:
                 document.close()
         if plumber is not None:
             plumber.close()

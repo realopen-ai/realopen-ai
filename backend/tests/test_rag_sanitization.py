@@ -23,6 +23,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.services.documents import formats
 from app.services.retrieval import rag
 
 # ─── _sanitize_text_for_pg unit tests ───────────────────────────────
@@ -105,20 +106,20 @@ class TestExtractionSanitization:
         """_extract_txt MUST strip NUL bytes from decoded text."""
         # A text file with embedded NUL bytes (simulates a corrupt upload)
         buf = b"hello\x00world\nsecond line\x00"
-        result = rag._extract_txt(buf)
+        result = formats._extract_txt(buf)
         assert "\x00" not in result.pages[0].text
         assert "helloworld" in result.pages[0].text
 
     def test_extract_csv_strips_null_bytes(self):
         """_extract_csv MUST strip NUL bytes."""
         buf = b"col1,col2\nval1\x00,val2"
-        result = rag._extract_csv(buf)
+        result = formats._extract_csv(buf)
         assert "\x00" not in result.pages[0].text
 
     def test_extract_markdown_strips_null_bytes(self):
         """_extract_markdown delegates to _extract_txt, which sanitizes."""
         buf = b"# Header\x00\n\nText with \x00 null"
-        result = rag._extract_markdown(buf)
+        result = formats._extract_markdown(buf)
         assert "\x00" not in result.pages[0].text
 
     def test_extract_pdf_strips_null_bytes(self, monkeypatch):
@@ -152,7 +153,7 @@ class TestExtractionSanitization:
 
         # Patch pdfplumber.open at the module level
         with patch("pdfplumber.open", return_value=fake_pdf):
-            result = rag._extract_pdf(b"fake pdf bytes")
+            result = formats._extract_pdf(b"fake pdf bytes")
 
         assert len(result.pages) == 1
         assert "\x00" not in result.pages[0].text
@@ -170,7 +171,7 @@ class TestExtractionSanitization:
         buf = io.BytesIO()
         doc.save(buf)
 
-        result = rag._extract_docx(buf.getvalue())
+        result = formats._extract_docx(buf.getvalue())
         # Sanity: normal DOCX text passes through
         assert "Hello world" in result.pages[0].text
         # No NUL bytes in output (this is trivially true here since
@@ -190,7 +191,7 @@ class TestExtractionSanitization:
         buf = io.BytesIO()
         wb.save(buf)
 
-        result = rag._extract_xlsx(buf.getvalue())
+        result = formats._extract_xlsx(buf.getvalue())
         assert "\x00" not in result.pages[0].text
         assert "Hello" in result.pages[0].text
 
@@ -395,10 +396,10 @@ class TestBatchedPersistence:
             "app.services.retrieval.rag.save_uploaded_file",
             new=AsyncMock(return_value="documents/x/f.pdf"),
         ), patch(
-            "app.services.retrieval.rag.extract_content_async",
+            "app.services.documents.formats.extract_content_async",
             new=AsyncMock(
-                return_value=rag.ExtractionResult(
-                    pages=[rag.ExtractedPage(page_number=1, text="x" * 100)],
+                return_value=formats.ExtractionResult(
+                    pages=[formats.ExtractedPage(page_number=1, text="x" * 100)],
                     images=[],
                 )
             ),
@@ -491,8 +492,8 @@ class TestDbSessionReleasedDuringCpuWork:
             await asyncio.sleep(0.1)
             commits_after = commit_call_count["n"]
             commits_during_extraction["n"] += commits_after - commits_before
-            return rag.ExtractionResult(
-                pages=[rag.ExtractedPage(page_number=1, text="content")],
+            return formats.ExtractionResult(
+                pages=[formats.ExtractedPage(page_number=1, text="content")],
                 images=[],
             )
 
@@ -520,7 +521,7 @@ class TestDbSessionReleasedDuringCpuWork:
         with patch(
             "app.services.retrieval.rag.save_uploaded_file",
             new=AsyncMock(return_value="documents/x/f.pdf"),
-        ), patch("app.services.retrieval.rag.extract_content_async", new=slow_extract), patch(
+        ), patch("app.services.documents.formats.extract_content_async", new=slow_extract), patch(
             "app.services.retrieval.rag.chunk_pages",
             return_value=[
                 rag.Chunk(

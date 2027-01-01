@@ -21,7 +21,8 @@ from app.services.artifacts.limits import MAX_SOURCE
 from app.services.inference import providers, model_prefs
 from app.services.artifacts.summary import summarize_sections
 from app.learn.notebooks import permits_artifact, source_catalog
-from app.services.documents.extraction import extract, save_snapshot
+from app.services.documents.extraction import save_snapshot
+from app.services.documents.reader import extract
 from app.services.artifacts.report_gen import _generate_pdf, _generate_docx
 from app.services.artifacts.pptx_gen import _parse_slides, _resolve_theme, _build_pptx
 from app.services.artifacts.excel_gen import validate_workbook_spec, _build_xlsx, _normalize_spec
@@ -138,9 +139,7 @@ async def get_version(db, artifact, number=None):
                 raise HTTPException(
                     413, "Artifact extraction supports files up to 50 MB"
                 )
-            _, snapshot = await extract(
-                await asyncio.to_thread(path.read_bytes), document.filename
-            )
+            _, snapshot = await extract(path, document.filename)
             await asyncio.to_thread(save_snapshot, cache, snapshot)
         source = "\n\n".join(section["content"] for section in snapshot["sections"])
         if len(source) > MAX_SOURCE:
@@ -167,7 +166,7 @@ async def get_version(db, artifact, number=None):
             raise HTTPException(404, "Historical output not found")
         if path.stat().st_size > 50 * 1024 * 1024:
             raise HTTPException(413, "Artifact extraction supports files up to 50 MB")
-        _, snapshot = await extract(await asyncio.to_thread(path.read_bytes), path.name)
+        _, snapshot = await extract(path, path.name)
         version.source = "\n\n".join(part["content"] for part in snapshot["sections"])
         if len(version.source) > MAX_SOURCE:
             raise HTTPException(413, "Extracted artifact exceeds source limit")

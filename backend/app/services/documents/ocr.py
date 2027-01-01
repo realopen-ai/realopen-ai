@@ -205,6 +205,13 @@ async def recognize(image: bytes, language="eng", *, engine: OCREngine | None = 
     if len(image) > MAX_IMAGE_BYTES:
         raise ValueError("OCR image exceeds byte limit")
     async with _slots:
+        if engine is None and isinstance(default_engine, MacEngine):
+            # It stays in the memory of the program that used it once. Tesseract
+            # is a program of its own already.
+            from app.services.documents import reader
+
+            if reader.enabled():
+                return await reader.recognize(image, language)
         return await asyncio.to_thread((engine or default_engine).recognize, image, language)
 
 

@@ -24,6 +24,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.services.documents import formats
 from app.services.retrieval import rag
 
 
@@ -114,13 +115,13 @@ async def test_extract_content_async_runs_in_thread_pool():
     def slow_extractor(buf, filename):
         # Simulate a slow PDF extraction
         time.sleep(0.3)
-        return rag.ExtractionResult(
-            pages=[rag.ExtractedPage(page_number=1, text="extracted text")],
+        return formats.ExtractionResult(
+            pages=[formats.ExtractedPage(page_number=1, text="extracted text")],
             images=[],
             mime_type="application/pdf",
         )
 
-    with patch("app.services.retrieval.rag.extract_content", side_effect=slow_extractor):
+    with patch("app.services.documents.formats.extract_content", side_effect=slow_extractor):
         # Start an asyncio task that increments a counter every 50ms.
         # If the event loop is free, this runs ~6 times during the 0.3s
         # extraction. If blocked, it runs 0 times during extraction.
@@ -134,7 +135,7 @@ async def test_extract_content_async_runs_in_thread_pool():
         ticker_task = asyncio.create_task(ticker())
 
         # Run extraction (this should NOT block the ticker)
-        result = await rag.extract_content_async(b"fake pdf bytes", "test.pdf")
+        result = await formats.extract_content_async(b"fake pdf bytes", "test.pdf")
 
         # Stop the ticker
         ticker_task.cancel()
@@ -174,8 +175,8 @@ async def test_digest_progress_events_fire_during_digestion(mock_db, conv_id):
 
     async def slow_extract(buf, filename):
         await asyncio.sleep(0.05)
-        return rag.ExtractionResult(
-            pages=[rag.ExtractedPage(page_number=1, text="content")],
+        return formats.ExtractionResult(
+            pages=[formats.ExtractedPage(page_number=1, text="content")],
             images=[],
             mime_type="text/plain",
         )
@@ -248,8 +249,8 @@ async def test_digest_does_not_block_concurrent_tasks(mock_db, conv_id):
     async def slow_extract(buf, filename):
         # Keep this concurrency test independent of optional PDF/OCR libraries.
         await asyncio.sleep(0.5)
-        return rag.ExtractionResult(
-            pages=[rag.ExtractedPage(page_number=1, text="content")],
+        return formats.ExtractionResult(
+            pages=[formats.ExtractedPage(page_number=1, text="content")],
             images=[],
             mime_type="application/pdf",
         )
@@ -362,6 +363,6 @@ def test_extract_docx_uses_correct_document_class():
     buf = io.BytesIO()
     doc.save(buf)
 
-    result = rag._extract_docx(buf.getvalue())
+    result = formats._extract_docx(buf.getvalue())
     assert len(result.pages) == 1
     assert "Hello world from DOCX" in result.pages[0].text

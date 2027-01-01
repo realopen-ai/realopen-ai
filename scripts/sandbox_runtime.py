@@ -21,9 +21,14 @@ from dataclasses import dataclass, field
 try:
     import docker
     from docker.errors import NotFound
+    from requests.exceptions import ConnectionError as DockerGone
 except ImportError:  # reported through /health rather than breaking voice
     docker = None
     NotFound = Exception
+
+    class DockerGone(Exception):
+        """Never raised without the Docker library."""
+
 
 
 LABEL = "ai.realopen.sandbox"
@@ -344,6 +349,11 @@ LABEL {FIREWALL_LABEL}=1
             self.client.volumes.get(spec.volume_name).remove(force=True)
         except NotFound:
             pass
+
+    def running(self) -> list[str]:
+        """The sandboxes that run now, with one question for all of them."""
+        containers = self.client.api.containers(filters={"label": LABEL, "status": "running"})
+        return [item["Labels"][LABEL] for item in containers]
 
     def status(self, spec: SandboxSpec) -> dict:
         container = self._container(spec.container_name)

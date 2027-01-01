@@ -9,6 +9,7 @@ import { TranscriptionQueuePanel } from "./TranscriptionQueuePanel";
 import { confirmDialog } from "@/lib/appDialogs";
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -97,8 +98,16 @@ import { audioQueue } from "@/lib/audioQueue";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { formatNumber } from "@/lib/format";
 import { jobText } from "@/lib/jobText";
+import { useSharedDraft } from "@/hooks/useSharedDraft";
 
 const field = cn(fieldClass, "w-full min-w-0 py-2.5 disabled:opacity-50");
+/** The draft without uploaded pictures, which stay in the open page. */
+const keptDraft = (draft: Draft): Draft => ({
+  ...draft,
+  references: draft.references?.some((ref) => ref.image)
+    ? []
+    : draft.references,
+});
 const draftKey = "realopen-ai-image-studio";
 function savedDraft(): Draft {
   try {
@@ -393,21 +402,20 @@ function CreateImages({
   useEffect(() => {
     const timer = window.setTimeout(() => {
       try {
-        localStorage.setItem(
-          draftKey,
-          JSON.stringify({
-            ...draft,
-            references: draft.references?.some((ref) => ref.image)
-              ? []
-              : draft.references,
-          }),
-        );
+        localStorage.setItem(draftKey, JSON.stringify(keptDraft(draft)));
       } catch {
         /* Optional persistence. */
       }
     }, 300);
     return () => window.clearTimeout(timer);
   }, [draft]);
+  const shared = useMemo(() => keptDraft(draft), [draft]);
+  useSharedDraft(
+    "image-draft",
+    shared,
+    (value) => value.prompt,
+    (saved) => setDraft(normalizeDraft(saved, config ?? undefined)),
+  );
   useEffect(() => {
     mounted.current = true;
     const controller = new AbortController();

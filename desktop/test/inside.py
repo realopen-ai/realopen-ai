@@ -72,19 +72,19 @@ def check_programs(cfg):
 
 
 def check_documents():
-    import pymupdf
-    from PIL import Image
+    import pikepdf
+    import pypdfium2
     from weasyprint import HTML
 
     page = "<h1 style='font-size:60px'>Invoice 2041</h1><p style='font-size:40px'>مرحبا بالعالم</p>"
     pdf = HTML(string=page).write_pdf()
-    document = pymupdf.open(stream=pdf)
-    assert "Invoice 2041" in document[0].get_text()
-    fonts = {font[3] for font in document[0].get_fonts()}
+    page = pypdfium2.PdfDocument(pdf)[0]
+    assert "Invoice 2041" in page.get_textpage().get_text_range()
+    with pikepdf.open(io.BytesIO(pdf)) as document:
+        fonts = {str(font.BaseFont) for font in document.pages[0].Resources.Font.values()}
     assert len(fonts) > 1, f"No font for Arabic: {fonts}"
     picture = io.BytesIO()
-    pixels = document[0].get_pixmap(dpi=150)
-    Image.frombytes("RGB", (pixels.width, pixels.height), pixels.samples).save(picture, "PNG")
+    page.render(scale=150 / 72).to_pil().save(picture, "PNG")
 
     from app.services.documents.ocr import recognize
 

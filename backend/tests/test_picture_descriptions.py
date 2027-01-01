@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from app.services.documents import ocr
+from app.services.documents import formats
 from app.services.retrieval import rag
 
 
@@ -84,7 +85,7 @@ async def test_the_labels_of_a_picture_are_saved_with_it(monkeypatch, words, kep
     monkeypatch.setattr(ocr, "default_language", lambda: "eng")
     monkeypatch.setattr(rag, "_normalize_image", lambda data, size: data)
     monkeypatch.setattr(rag, "save_image_file_async", save)
-    image = rag.ExtractedImage(image_bytes=b"picture", page_number=3, format_hint="PNG")
+    image = formats.ExtractedImage(image_bytes=b"picture", page_number=3, format_hint="PNG")
     chunk = await rag.save_extracted_image_chunk(image, uuid.uuid4(), "a.pdf", 0, 0, "A drawing.")
     expected = "[Image on page 3 of a.pdf]\nA drawing."
     assert chunk.text == expected + (f"\nText in the image:\n{text}" if kept else "")
