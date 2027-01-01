@@ -661,6 +661,9 @@ class Settings(BaseSettings):
     AGENT_PLANNER: bool = True
     AGENT_MAX_ROUNDS: int = 15
     AGENT_TOOL_RESULT_MAX_CHARS: int = 6000
+    # Results of earlier replies shown again for a follow-up, at most a quarter as many
+    # characters as the context window has tokens.
+    AGENT_EARLIER_RESULTS_MAX_CHARS: int = 4000
     AGENT_TOOL_VALIDATION_MAX_FAILURES: int = 3  # Initial attempt + two repairs, per tool/request.
 
     # ── Excel generation (use_excel_gen tool) ──────────────────────────
