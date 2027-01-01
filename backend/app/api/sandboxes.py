@@ -88,6 +88,27 @@ async def touch(db: AsyncSession, item: Sandbox) -> None:
     await db.flush()
 
 
+async def as_shown(items: list[Sandbox]) -> list[dict]:
+    """The sandboxes with their state of now: Docker can end without the app knowing."""
+    shown = [as_dict(item) for item in items]
+    if not shown:
+        return shown
+    try:
+        running = await sandbox_host.running()
+    except Exception as exc:
+        logger.warning("Could not ask which sandboxes run: %s", exc)
+        for item in shown:
+            if item["status"] == "running":
+                item["status"] = "stopped" if _needs_docker(exc) else "error"
+        return shown
+    for item in shown:
+        if item["id"] in running:
+            item["status"] = "running"
+        elif item["status"] in {"running", "error"}:
+            item["status"] = "stopped"
+    return shown
+
+
 @router.get("")
 async def list_sandboxes(db: AsyncSession = Depends(get_db)):
     rows = (
@@ -95,7 +116,7 @@ async def list_sandboxes(db: AsyncSession = Depends(get_db)):
         .scalars()
         .all()
     )
-    return {"sandboxes": [as_dict(row) for row in rows]}
+    return {"sandboxes": await as_shown(rows)}
 
 
 NEEDS_DOCKER = "The workspace needs Docker. Start Docker, then try again."
@@ -154,9 +175,14 @@ async def get_sandbox(sandbox_id: uuid.UUID, db: AsyncSession = Depends(get_db))
         item.error = None
     except Exception as exc:
         logger.warning("Sandbox status failed: %s", exc)
-        item.status, item.error = "error", "Host sandbox runtime unavailable. Check server logs."
         if _needs_docker(exc):
-            item.error = NEEDS_DOCKER
+            # Nothing runs without Docker.
+            item.status, item.error = "stopped", NEEDS_DOCKER
+        else:
+            item.status, item.error = (
+                "error",
+                "Host sandbox runtime unavailable. Check server logs.",
+            )
     return as_dict(item)
 
 
@@ -242,13 +268,10 @@ async def conversation_sandbox(
     conversation = await db.get(Conversation, conversation_id)
     if not conversation:
         raise HTTPException(404, "Conversation not found")
-    return {
-        "sandbox": (
-            as_dict(await get_one(db, conversation.sandbox_id))
-            if conversation.sandbox_id
-            else None
-        )
-    }
+    if not conversation.sandbox_id:
+        return {"sandbox": None}
+    (shown,) = await as_shown([await get_one(db, conversation.sandbox_id)])
+    return {"sandbox": shown}
 
 
 @router.post("/{sandbox_id}/exec")
