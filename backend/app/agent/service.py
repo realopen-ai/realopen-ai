@@ -32,6 +32,7 @@ from app.agent.protocol import (
 )
 from app.agent.tracing import observe, traced_execution, timestamp
 from app.agent.execution_state import ExecutionState
+from app.agent import offered_tools
 from app.agent.validation import (
     argument_errors,
     argument_issues,
@@ -191,15 +192,16 @@ def ready_unloaded(tool, arguments) -> bool:
 
 
 # ── Tool format conversion ──
-async def _build_ollama_tools(tool_names: Set[str], registry=None) -> List[Dict]:
+async def _build_ollama_tools(tool_names, registry=None) -> List[Dict]:
     """Build OpenAI-style tool schemas for Ollama's /api/chat tools param.
 
+    A list keeps its order, a set is sorted: the order is part of the prompt.
     Async because some tools (e.g. use_pptx_gen) have dynamic descriptions
     that query the DB for available templates.
     """
     registry = registry or get_tool_registry()
     tools = []
-    for name in sorted(tool_names):
+    for name in sorted(tool_names) if isinstance(tool_names, (set, frozenset)) else tool_names:
         tool = registry.get(name)
         if not tool:
             continue
@@ -863,13 +865,26 @@ async def run_agent_stream(
     ][-8:]
     before = [m["content"] for m in image_search_history if m["role"] == "user"]
     previous = before[-1] if before else ""
+    is_command = original_user_message.lstrip().startswith("/")
+    steady = not automated and not explicit_sources and not is_command
+    tools_before = offered_tools.earlier(conversation_id) if steady else ()
+    goes_on = bool(tools_before) and tool_meaning.is_short(last_user)
     if automated:
         selected_tools = {name for name, tool in available_tools.items() if not tool.connected}
+    elif goes_on:
+        # "Yes, do it" goes on with the tools at hand. A tool it names is added,
+        # and the model can call any other by its name.
+        selected_tools = {
+            *tools_before,
+            *_select_tools(last_user),
+            *connected_tools.named(last_user, available_tools),
+        }
     else:
         selected_tools = await _choose_tools(
             last_user, previous, voice=interaction_mode == "voice"
         )
-    selected_tools |= await connected_tools.choose(last_user, previous, available_tools)
+    if not goes_on:
+        selected_tools |= await connected_tools.choose(last_user, previous, available_tools)
     if original_user_message.strip().split(maxsplit=1)[:1] == ["/imagine"]:
         selected_tools.add("use_image_gen")
         messages.append(
@@ -1566,11 +1581,20 @@ async def run_agent_stream(
                 except Exception:
                     logger.debug("Could not load resource metadata for %s", name, exc_info=True)
 
+    always = {
+        name
+        for name in available_tools
+        if configs_snapshot.get(name, {}).get("always_load", False)
+    }
+    offer = offered_tools.keep(selected_tools, tools_before, available_tools, always)
+    selected_tools.update(offer)
     await add_resource_context(selected_tools)
     context_messages.extend(pending_tool_contexts)
     pending_tool_contexts.clear()
-    # Build sorted static schemas once; mutable resource lists live in context.
-    ollama_tools = await _build_ollama_tools(selected_tools, registry)
+    # Build static schemas once, in a steady order; mutable resource lists live in context.
+    ollama_tools = await _build_ollama_tools(offer, registry)
+    if steady:
+        offered_tools.remember(conversation_id, offer)
     system_prompt = await _build_system_prompt(
         selected_tools,
         interaction_mode,
@@ -1698,7 +1722,10 @@ async def run_agent_stream(
         existing = {schema["function"]["name"]: schema for schema in ollama_tools}
         for schema in await _build_ollama_tools(set(names) - existing.keys(), registry):
             existing[schema["function"]["name"]] = schema
-        ollama_tools = [existing[name] for name in sorted(existing)]
+        # New ones go last: what stands before them was read already.
+        ollama_tools = list(existing.values())
+        if steady:
+            offered_tools.remember(conversation_id, existing)
         await add_resource_context(names)
         return sorted(set(names))
 

@@ -109,6 +109,10 @@ def _examples(model: str) -> np.ndarray | None:
     return None
 
 
+def is_short(message: str) -> bool:
+    return 0 < len(message.strip()) <= _SHORT_CHARACTERS
+
+
 def _shortened(message: str) -> str:
     if len(message) > _MAX_CHARACTERS:
         half = _MAX_CHARACTERS // 2
@@ -189,7 +193,7 @@ async def choose_described(message: str, previous: str, available: dict) -> list
     everything = np.concatenate([examples, vectors])
     owners = [*_names, *others]
     texts = [message]
-    if previous and len(message.strip()) <= _SHORT_CHARACTERS:
+    if previous and is_short(message):
         texts.append(f"{previous}\n{message}")
     try:
         async with asyncio.timeout(_TIMEOUT_SECONDS):
@@ -282,7 +286,7 @@ async def choose(message, previous, registry, configs, *, limit) -> set[str] | N
     try:
         async with asyncio.timeout(_TIMEOUT_SECONDS):
             picked = await _pick(message, examples, by_meaning)
-            if picked == [] and previous and len(message.strip()) <= _SHORT_CHARACTERS:
+            if picked == [] and previous and is_short(message):
                 picked = await _pick(f"{previous}\n{message}", examples, by_meaning)
     except TimeoutError:
         logger.info("The embedding model was busy; keywords choose the tools")
