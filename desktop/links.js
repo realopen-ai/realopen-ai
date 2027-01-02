@@ -9,7 +9,11 @@ function destination(target, app) {
     return "block";
   }
   if (url.protocol === "blob:") return url.origin === app ? "app" : "block";
-  if (app && url.origin === app) return "app";
+  // Signing in to a service belongs in the user's own browser, where they are known.
+  if (app && url.origin === app)
+    return /^\/api\/connections\/sign-in\/\w+\/open$/.test(url.pathname)
+      ? "browser"
+      : "app";
   // Never file: or an app's own scheme; an answer may contain any link.
   return ["http:", "https:", "mailto:"].includes(url.protocol)
     ? "browser"

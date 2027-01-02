@@ -43,8 +43,10 @@ PLAIN_HTTP = (
 )
 BAD_KEY = "This key contains characters that cannot be sent. Copy it again."
 BAD_HEADER = "This header name cannot be used."
-NEEDS_KEY = "This service needs a key. Signing in through the browser is not available yet."
+NEEDS_KEY = "This service needs a key."
+SIGN_IN_AGAIN = "The access to this service has ended. Sign in again under Brain → Connections."
 KEY_REFUSED = "The service refused this key."
+NOT_ALLOWED = "Your sign-in does not allow this at the service."
 UNREACHABLE = "The service did not answer. Check the address and your connection."
 HAS_PROBLEM = "The service has a problem right now. Try again later."
 NOT_MCP = "No MCP service was found at this address. Check it in the instructions of the service."
@@ -108,7 +110,7 @@ def _in_docker() -> bool:
     return Path("/.dockerenv").exists()
 
 
-def _reachable(url: str) -> tuple[str, dict[str, str]]:
+def reachable(url: str) -> tuple[str, dict[str, str]]:
     """Inside Docker, "localhost" is the container and not the user's computer."""
     parts = urlsplit(url)
     if parts.hostname not in ("localhost", "127.0.0.1", "::1") or not _in_docker():
@@ -128,14 +130,26 @@ async def _limited(stream, seen: dict):
         yield chunk
 
 
+def _causes(error):
+    yield error
+    for inner in (*getattr(error, "exceptions", ()), error.__cause__):
+        if inner is not None:
+            yield from _causes(inner)
+
+
+def _access_problem(seen: dict, error: BaseException) -> str | None:
+    """Why the access of a sign-in was not enough, if that is what went wrong."""
+    from mcp.client.oauth import AuthorizationRequiredError
+
+    needed = [cause for cause in _causes(error) if isinstance(cause, AuthorizationRequiredError)]
+    if seen.get("status") == 403 or any(x.reason == "insufficient_scope" for x in needed):
+        return NOT_ALLOWED
+    return SIGN_IN_AGAIN if needed or seen.get("status") == 401 else None
+
+
 def _problem(seen: dict, key: str | None, error: BaseException) -> str:
     import httpx2
-
-    def causes(error):
-        yield error
-        for inner in (*getattr(error, "exceptions", ()), error.__cause__):
-            if inner is not None:
-                yield from causes(inner)
+    from mcp.client.oauth import OAuthUnavailableError
 
     status = seen.get("status", 0)
     if seen.get("too_large"):
@@ -145,19 +159,25 @@ def _problem(seen: dict, key: str | None, error: BaseException) -> str:
     if status == 429 or status >= 500:
         return HAS_PROBLEM
     if isinstance(error, TimeoutError) or any(
-        isinstance(cause, httpx2.TransportError) for cause in causes(error)
+        isinstance(cause, (httpx2.TransportError, OAuthUnavailableError))
+        for cause in _causes(error)
     ):
         return UNREACHABLE
     return NOT_MCP
 
 
 @asynccontextmanager
-async def connect(url: str, header: str, key: str | None, *, seconds: float | None = None):
-    """An open session. Failures inside become a ConnectionProblem."""
+async def connect(
+    url: str, header: str, key: str | None, *, auth=None, seconds: float | None = None
+):
+    """An open session, with a key or with the *auth* of a sign-in.
+
+    Failures inside become a ConnectionProblem.
+    """
     seconds = seconds or TIMEOUT_SECONDS
     check_key(header, key)
     parts = urlsplit(check_address(url))
-    address, headers = _reachable(url)
+    address, headers = reachable(url)
     if parts.scheme == "http" and not headers:
         await _check_unencrypted(parts.hostname, parts.port or 80)
 
@@ -202,7 +222,10 @@ async def connect(url: str, header: str, key: str | None, *, seconds: float | No
         async with asyncio.timeout(seconds):
             async with (
                 httpx2.AsyncClient(
-                    headers=headers, timeout=seconds, event_hooks={"response": [check]}
+                    headers=headers,
+                    timeout=seconds,
+                    event_hooks={"response": [check]},
+                    auth=auth,
                 ) as http,
                 Client(
                     streamable_http_client(
@@ -217,13 +240,17 @@ async def connect(url: str, header: str, key: str | None, *, seconds: float | No
     except ConnectionProblem:
         raise
     except Exception as error:
-        problem = _problem(seen, key, error)
+        refused = _access_problem(seen, error) if auth is not None else None
+        problem = refused or _problem(seen, key, error)
         logger.warning(
             "Could not use the service at %s: %s (%s)",
-            parts.hostname, problem, type(error).__name__,
+            parts.hostname,
+            problem,
+            type(error).__name__,
         )
         raised = ConnectionProblem(problem)
-        raised.status = seen.get("status", 0)
+        # Without access nothing was done, whatever was answered before.
+        raised.status = 401 if refused else seen.get("status", 0)
         raise raised from None
 
 
@@ -256,9 +283,9 @@ def _describe(tool) -> dict | None:
     }
 
 
-async def read_tools(url: str, header: str, key: str | None) -> tuple[list[dict], int]:
+async def read_tools(url: str, header: str, key: str | None, auth=None) -> tuple[list[dict], int]:
     """The tools of a service, and how many of them cannot be used."""
-    async with connect(url, header, key) as client:
+    async with connect(url, header, key, auth=auth) as client:
         if client.server_capabilities.tools is None:
             return [], 0
         tools: dict[str, dict] = {}
@@ -296,12 +323,12 @@ def _text(result) -> str:
 
 
 async def call_tool(
-    url: str, header: str, key: str | None, name: str, arguments: dict
+    url: str, header: str, key: str | None, name: str, arguments: dict, auth=None
 ) -> tuple[bool, str]:
     """Run a tool once. Whether it succeeded, and what the service said."""
     sent = False
     try:
-        async with connect(url, header, key, seconds=CALL_SECONDS) as session:
+        async with connect(url, header, key, auth=auth, seconds=CALL_SECONDS) as session:
             from mcp.shared.exceptions import MCPError
 
             sent = True

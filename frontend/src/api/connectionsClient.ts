@@ -21,6 +21,9 @@ export interface Connection {
   url: string;
   key_header: string;
   has_key: boolean;
+  /** Access comes from a sign-in in the browser. */
+  signed_in: boolean;
+  access_ended: boolean;
   enabled: boolean;
   /** Why the last check failed. */
   error: string | null;
@@ -29,6 +32,19 @@ export interface Connection {
   skipped_tools: number;
   tools: ConnectionTool[];
 }
+
+export interface SignIn {
+  id: string;
+  /** The site where the user signs in. */
+  site: string;
+  /** To be opened in the user's browser. */
+  open: string;
+}
+
+export type SignInState =
+  | { state: "waiting" }
+  | { state: "done"; connection: Connection }
+  | { state: "failed"; error: string };
 
 export const DEFAULT_KEY_HEADER = "Authorization";
 
@@ -59,7 +75,19 @@ export const connectionsClient = {
     url: string;
     key: string | null;
     key_header: string;
-  }) => request<Connection>("", "POST", input),
+  }) => request<Connection | { sign_in: string }>("", "POST", input),
+  startSignIn: (input: { name: string; url: string; language: string }) =>
+    request<SignIn>("/sign-in", "POST", {
+      ...input,
+      origin: window.location.origin,
+    }),
+  signInAgain: (id: string, language: string) =>
+    request<SignIn>(`/${id}/sign-in`, "POST", {
+      language,
+      origin: window.location.origin,
+    }),
+  signInState: (id: string) => request<SignInState>(`/sign-in/${id}`),
+  leaveSignIn: (id: string) => request<void>(`/sign-in/${id}`, "DELETE"),
   update: (id: string, changes: { name?: string; enabled?: boolean }) =>
     request<Connection>(`/${id}`, "PATCH", changes),
   changeKey: (id: string, key: string | null, key_header: string) =>
