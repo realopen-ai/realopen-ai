@@ -24,6 +24,8 @@ export interface Connection {
   /** Access comes from a sign-in in the browser. */
   signed_in: boolean;
   access_ended: boolean;
+  /** Where the user chooses what the app may read, if that is a page of its own. */
+  repositories_url: string | null;
   enabled: boolean;
   /** Why the last check failed. */
   error: string | null;
@@ -39,6 +41,8 @@ export interface SignIn {
   site: string;
   /** To be opened in the user's browser. */
   open: string;
+  /** What the user enters there, when the service works with a code. */
+  code: string | null;
 }
 
 export type SignInState =

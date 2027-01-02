@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  ExternalLink,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -621,6 +622,23 @@ function ConnectionDetail({
                 </div>
               )}
             </div>
+            {connection.repositories_url && (
+              <SettingRow
+                label={t("connections.repositories")}
+                help={t("connections.repositoriesHelp")}
+              >
+                <Button asChild variant="outline" size="sm">
+                  <a
+                    href={connection.repositories_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <ExternalLink />
+                    {t("connections.chooseRepositories")}
+                  </a>
+                </Button>
+              </SettingRow>
+            )}
             <SettingRow
               label={t("connections.lastCheck")}
               help={
