@@ -29,6 +29,7 @@ import {
   type ConnectionTool,
   type ToolPermission,
 } from "@/api/connectionsClient";
+import { SignInPanel } from "@/components/brain/SignInPanel";
 import { SettingRow } from "@/components/brain/ToolsTab";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
@@ -45,7 +46,7 @@ import { confirmDialog } from "@/lib/appDialogs";
 import { errorText } from "@/lib/errorText";
 import { formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useT } from "@/store/settingsStore";
+import { useSettingsStore, useT } from "@/store/settingsStore";
 
 const LONG_DESCRIPTION = 160;
 
@@ -159,6 +160,8 @@ function AddConnection({
   const [url, setUrl] = useState("");
   const [secret, setSecret] = useState("");
   const [header, setHeader] = useState(DEFAULT_KEY_HEADER);
+  const [signingIn, setSigningIn] = useState(false);
+  const language = useSettingsStore((state) => state.language);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -167,18 +170,18 @@ function AddConnection({
     setBusy(true);
     setError(null);
     try {
-      onAdded(
-        await connectionsClient.add({
-          name: name.trim(),
-          url: url.trim(),
-          key: secret.trim() || null,
-          key_header: header.trim() || DEFAULT_KEY_HEADER,
-        }),
-      );
+      const added = await connectionsClient.add({
+        name: name.trim(),
+        url: url.trim(),
+        key: secret.trim() || null,
+        key_header: header.trim() || DEFAULT_KEY_HEADER,
+      });
+      if (!("sign_in" in added)) return onAdded(added);
+      setSigningIn(true);
     } catch (cause) {
       setError(errorText(cause, t("connections.addFailed")));
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   return (
@@ -208,6 +211,7 @@ function AddConnection({
         <input
           autoFocus
           required
+          disabled={signingIn}
           maxLength={80}
           dir="auto"
           className={cn(fieldClass, "h-9 w-full")}
@@ -222,6 +226,7 @@ function AddConnection({
       >
         <input
           required
+          disabled={signingIn}
           inputMode="url"
           dir="ltr"
           spellCheck={false}
@@ -233,27 +238,46 @@ function AddConnection({
           onChange={(event) => setUrl(event.target.value)}
         />
       </Field>
-      <KeyFields
-        secret={secret}
-        header={header}
-        onSecret={setSecret}
-        onHeader={setHeader}
-        help={t("connections.keyHelp")}
-      />
-      {error && (
-        <p role="alert" className="text-[13px] text-danger">
-          {error}
-        </p>
+      {signingIn ? (
+        <SignInPanel
+          start={() =>
+            connectionsClient.startSignIn({
+              name: name.trim(),
+              url: url.trim(),
+              language,
+            })
+          }
+          onDone={onAdded}
+          onCancel={() => setSigningIn(false)}
+        />
+      ) : (
+        <>
+          <KeyFields
+            secret={secret}
+            header={header}
+            onSecret={setSecret}
+            onHeader={setHeader}
+            help={t("connections.keyHelp")}
+          />
+          {error && (
+            <p role="alert" className="text-[13px] text-danger">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={onCancel}>
+              {t("workspace.cancel")}
+            </Button>
+            <Button
+              type="submit"
+              disabled={busy || !name.trim() || !url.trim()}
+            >
+              {busy && <Loader2 className="animate-spin" />}
+              {t(busy ? "connections.connecting" : "connections.connect")}
+            </Button>
+          </div>
+        </>
       )}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onCancel}>
-          {t("workspace.cancel")}
-        </Button>
-        <Button type="submit" disabled={busy || !name.trim() || !url.trim()}>
-          {busy && <Loader2 className="animate-spin" />}
-          {t(busy ? "connections.connecting" : "connections.connect")}
-        </Button>
-      </div>
     </form>
   );
 }
@@ -359,6 +383,8 @@ function ConnectionDetail({
   const t = useT();
   const [name, setName] = useState(connection.name);
   const [editingKey, setEditingKey] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const language = useSettingsStore((state) => state.language);
   const [secret, setSecret] = useState("");
   const [header, setHeader] = useState(connection.key_header);
   const [busy, setBusy] = useState<string | null>(null);
@@ -553,6 +579,46 @@ function ConnectionDetail({
                     </Button>
                   </div>
                 </form>
+              )}
+            </div>
+            <div className="py-3.5">
+              <SettingRow
+                className="py-0"
+                label={t("connections.signIn")}
+                help={t(
+                  connection.access_ended
+                    ? "connections.signInEnded"
+                    : connection.signed_in
+                      ? "connections.signedIn"
+                      : "connections.signInHelp",
+                )}
+              >
+                {!signingIn && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy !== null}
+                    onClick={() => setSigningIn(true)}
+                  >
+                    {t(
+                      connection.signed_in
+                        ? "connections.signInAgain"
+                        : "connections.signInStart",
+                    )}
+                  </Button>
+                )}
+              </SettingRow>
+              {signingIn && (
+                <div className="mt-4">
+                  <SignInPanel
+                    start={() => connectionsClient.signInAgain(id, language)}
+                    onDone={(changed) => {
+                      setSigningIn(false);
+                      onChange(changed);
+                    }}
+                    onCancel={() => setSigningIn(false)}
+                  />
+                </div>
               )}
             </div>
             <SettingRow

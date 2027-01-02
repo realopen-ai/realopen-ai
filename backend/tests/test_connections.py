@@ -328,13 +328,13 @@ def test_headers_that_cannot_be_sent(header, key):
 
 
 def test_localhost_inside_docker(monkeypatch):
-    assert client._reachable("http://localhost:3000/mcp") == ("http://localhost:3000/mcp", {})
+    assert client.reachable("http://localhost:3000/mcp") == ("http://localhost:3000/mcp", {})
     monkeypatch.setattr(client, "_in_docker", lambda: True)
-    assert client._reachable("http://localhost:3000/mcp") == (
+    assert client.reachable("http://localhost:3000/mcp") == (
         "http://host.docker.internal:3000/mcp",
         {"host": "localhost:3000"},
     )
-    assert client._reachable("https://example.com/mcp") == ("https://example.com/mcp", {})
+    assert client.reachable("https://example.com/mcp") == ("https://example.com/mcp", {})
 
 
 def permit(api, connection, permission, *tools):

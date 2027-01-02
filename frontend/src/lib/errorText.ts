@@ -10,8 +10,23 @@ const SERVER_MESSAGES = new Map(
     "This key contains characters that cannot be sent. Copy it again.":
       "connections.error.keyText",
     "This header name cannot be used.": "connections.error.header",
-    "This service needs a key. Signing in through the browser is not available yet.":
-      "connections.error.needsKey",
+    "This service needs a key.": "connections.error.needsKey",
+    "The access to this service has ended. Sign in again under Brain → Connections.":
+      "connections.error.signInAgain",
+    "Your sign-in does not allow this at the service.":
+      "connections.error.notAllowed",
+    "Signing in only works in a browser on the computer that runs the app. Open the app there.":
+      "connections.error.ownComputer",
+    "This app cannot sign in to this service. Use a key instead.":
+      "connections.error.noSignIn",
+    "The sign-in page of the service did not answer. Try again later.":
+      "connections.error.signInPage",
+    "The service did not give access. Sign in again if this was a mistake.":
+      "connections.error.declined",
+    "The sign-in did not work. Start it again.":
+      "connections.error.signInFailed",
+    "This sign-in is no longer open. Start it again.":
+      "connections.error.signInExpired",
     "The service refused this key.": "connections.error.refused",
     "The service did not answer. Check the address and your connection.":
       "connections.error.unreachable",

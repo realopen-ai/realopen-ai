@@ -10,6 +10,10 @@ const APP = "http://127.0.0.1:8000";
 test("only the app itself opens in the window", () => {
   assert.equal(destination(`${APP}/studio`, APP), "app");
   assert.equal(destination(`blob:${APP}/1`, APP), "app");
+  assert.equal(
+    destination(`${APP}/api/connections/sign-in/0a1b/open`, APP),
+    "browser",
+  );
   assert.equal(destination("https://example.org/a", APP), "browser");
   assert.equal(destination("http://127.0.0.1:6767/", APP), "browser");
   assert.equal(destination("mailto:a@example.org", APP), "browser");
