@@ -92,7 +92,8 @@ async def add_connection(body: NewConnection, response: Response) -> dict:
 
 
 def _started(item: sign_in.SignIn) -> dict:
-    return {"id": item.id, "site": item.site, "open": f"{sign_in.PATH}/{item.id}/open"}
+    address = item.address if item.code else f"{sign_in.PATH}/{item.id}/open"
+    return {"id": item.id, "site": item.site, "open": address, "code": item.code}
 
 
 @router.post("/connections/sign-in")
@@ -111,6 +112,7 @@ async def sign_in_state(ident: str) -> dict:
         item = sign_in.find(ident)
     except LookupError:
         return {"state": "failed", "error": sign_in.EXPIRED}
+    await store.follow_sign_in(item)
     if item.error:
         return {"state": "failed", "error": item.error}
     if item.result:
@@ -132,6 +134,8 @@ async def open_sign_in(ident: str, request: Request) -> Response:
     """Marks the browser before it leaves: only that one may bring the answer."""
     try:
         item = sign_in.find(ident)
+        if item.code:
+            raise LookupError  # nothing to come back from
     except LookupError:
         return _page(False, _browser_language(request))
     response = RedirectResponse(item.address, 303, headers=_PRIVATE)

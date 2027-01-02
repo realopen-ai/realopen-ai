@@ -1,7 +1,7 @@
 /** Signing in to a service in the browser, followed here until it ended. */
 
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Loader2 } from "lucide-react";
+import { Check, Copy, ExternalLink, Loader2 } from "lucide-react";
 import {
   connectionsClient,
   type Connection,
@@ -9,6 +9,7 @@ import {
 } from "@/api/connectionsClient";
 import { Button } from "@/components/ui/button";
 import { errorText } from "@/lib/errorText";
+import { copyText } from "@/lib/insecurePage";
 import { useT } from "@/store/settingsStore";
 
 const LOOK_AGAIN_MS = 1500;
@@ -26,6 +27,7 @@ export function SignInPanel({
   const [attempt, setAttempt] = useState(0);
   const [signIn, setSignIn] = useState<SignIn | null>(null);
   const [opened, setOpened] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef({ start, onDone, t });
   useEffect(() => {
@@ -93,11 +95,34 @@ export function SignInPanel({
           <p>
             {signIn
               ? t(
-                  opened ? "connections.signInWaiting" : "connections.signInAt",
+                  opened
+                    ? "connections.signInWaiting"
+                    : signIn.code
+                      ? "connections.signInCode"
+                      : "connections.signInAt",
                   { site: signIn.site },
                 )
               : t("connections.signInPreparing")}
           </p>
+        </div>
+      )}
+      {signIn?.code && !error && (
+        <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-hover px-4 py-2.5">
+          <code
+            dir="ltr"
+            className="select-all text-lg font-semibold tracking-[0.12em] text-foreground"
+          >
+            {signIn.code}
+          </code>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => void copyText(signIn.code!).then(setCopied)}
+          >
+            {copied ? <Check /> : <Copy />}
+            {t(copied ? "common.copied" : "common.copy")}
+          </Button>
         </div>
       )}
       <div className="flex flex-wrap justify-end gap-2">
@@ -111,6 +136,7 @@ export function SignInPanel({
             onClick={() => {
               setError(null);
               setOpened(false);
+              setCopied(false);
               setAttempt(attempt + 1);
             }}
           >

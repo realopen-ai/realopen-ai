@@ -17,7 +17,7 @@ from app.db.models import Connection
 from app.db.session import async_session_factory
 from app.services import approvals
 from app.services.approvals import Approval, visible
-from app.services.connections import client, sign_in
+from app.services.connections import client, github, sign_in
 from app.services.connections.client import ConnectionProblem
 from app.services.secrets import clear_secret, get_secret, set_secret
 
@@ -63,6 +63,10 @@ def _view(row: Connection, allowed: set[str]) -> dict:
         "key_header": row.key_header,
         "has_key": get_secret(SECRETS, f"{row.id}-key") is not None,
         "signed_in": sign_in.current(row.id) is not None,
+        # What the app may read is chosen there, and not by signing in.
+        "repositories_url": github.REPOSITORIES
+        if sign_in.current(row.id) and github.is_github(row.url)
+        else None,
         "access_ended": row.error == client.SIGN_IN_AGAIN,
         "enabled": row.enabled,
         "error": row.error,
@@ -159,12 +163,29 @@ async def start_sign_in_again(
 
 
 async def finish_sign_in(item: sign_in.SignIn, browser: str, issuer_hash: str, query: str) -> None:
+    await _finish(item, lambda: sign_in.finish(item, browser, issuer_hash, query))
+
+
+async def follow_sign_in(item: sign_in.SignIn) -> None:
+    """With a code nobody comes back, so the service is asked while the page waits."""
+    if item.result or item.error or item.busy:
+        return
+    try:
+        found = await sign_in.look(item)
+    except ConnectionProblem as problem:
+        item.error = str(problem)
+        return
+    if found:
+        await _finish(item, lambda: sign_in.keep(item, found))
+
+
+async def _finish(item: sign_in.SignIn, get_access) -> None:
     """Use the access only after the service has answered with it."""
     if item.result or item.error or item.busy:
         return  # the page of the answer was loaded again
     item.busy = True
     try:
-        await sign_in.finish(item, browser, issuer_hash, query)
+        await get_access()
         access = sign_in.unsaved_auth(item)
         tools, skipped = await client.read_tools(item.url, client.DEFAULT_HEADER, None, access)
         sign_in.find(item.id)  # the user may have stopped it meanwhile

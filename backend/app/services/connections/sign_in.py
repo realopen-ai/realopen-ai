@@ -20,6 +20,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from app.services import secrets
+from app.services.connections import github
 from app.services.connections.client import ConnectionProblem, check_address, reachable
 from app.services.safe_paths import confined_path
 
@@ -58,6 +59,11 @@ class SignIn:
     address: str = ""
     state: str = ""
     site: str = ""
+    # Only when the user enters a code at the service instead of coming back.
+    code: str | None = None
+    device: str = ""
+    interval: int = 0
+    next_look: float = 0
     error: str | None = None
     result: dict | None = None
     busy: bool = False
@@ -80,7 +86,7 @@ def current(connection) -> str | None:
     return secrets.get_secret(SCOPE, f"{connection}-sign-in")
 
 
-def _app(ident: str | None, origin: str | None = None):
+def _app(ident: str | None, url: str, origin: str | None = None):
     from mcp.client.oauth import FileOAuthStore, InMemoryOAuthStore, OAuthApp
 
     for name in ("httpx2", "httpcore2", "mcp"):  # these log whole addresses
@@ -91,13 +97,14 @@ def _app(ident: str | None, origin: str | None = None):
         if ident
         else InMemoryOAuthStore(),
         redirect_uri=f"{origin}{PATH}/{{issuer_hash}}/callback" if origin else None,
+        server_settings={reachable(url)[0]: github.settings()} if github.is_github(url) else None,
     )
 
 
 def auth(connection, url: str):
     """What adds the access to requests, or None without a sign-in."""
     ident = current(connection)
-    return _app(ident).auth(reachable(url)[0], user_id=_USER) if ident else None
+    return _app(ident, url).auth(reachable(url)[0], user_id=_USER) if ident else None
 
 
 def check_origin(origin: str) -> str:
@@ -126,9 +133,11 @@ async def offered(url: str) -> str | None:
     """The site where the user signs in, when this app can register itself there."""
     from mcp.client.oauth import OAuthError
 
+    if github.is_github(url):
+        return "github.com"
     try:
         async with asyncio.timeout(30):
-            found = await _app(None).auth(reachable(url)[0], user_id=_USER).discover()
+            found = await _app(None, url).auth(reachable(url)[0], user_id=_USER).discover()
     except (OAuthError, TimeoutError):
         return None
     server = found.authorization_server
@@ -160,9 +169,10 @@ def _tidy() -> None:
 async def start(
     url: str, origin: str, language: str, name: str, connection: uuid.UUID | None
 ) -> SignIn:
-    from mcp.client.oauth import OAuthError
-
-    origin, url = check_origin(origin), check_address(url)
+    url = check_address(url)
+    with_code = github.is_github(url)  # works from any device
+    if not with_code:
+        origin = check_origin(origin)
     _tidy()
     if len(_open) >= MAX_OPEN:
         raise ConnectionProblem(FAILED)
@@ -177,11 +187,61 @@ async def start(
         until=time.time() + LIFETIME_SECONDS,
     )
     _open[item.id] = item
+    await (_start_with_code if with_code else _start)(item)
+    return item
+
+
+async def _start_with_code(item: SignIn) -> None:
+    try:
+        found = await github.start()
+    except Exception as error:
+        logger.warning("Could not start a sign-in at GitHub: %s", type(error).__name__)
+        drop(item.id)
+        raise ConnectionProblem(NOT_ANSWERED) from None
+    item.code, item.device = found["code"], found["device"]
+    item.interval = found["interval"]
+    item.next_look = time.time() + item.interval
+    item.until = time.time() + found["seconds"]
+    item.address, item.site = f"{github.LOGIN}/device", "github.com"
+
+
+async def look(item: SignIn) -> dict | None:
+    """Ask GitHub whether the code was entered, as often as it allows."""
+    now = time.time()
+    if not item.code or now < item.next_look:
+        return None
+    item.next_look = now + github.TIMEOUT_SECONDS + item.interval  # one question at a time
+    try:
+        found, item.interval = await github.look(item.device, item.interval)
+    except github.Declined:
+        raise ConnectionProblem(DECLINED) from None
+    except github.Expired:
+        raise ConnectionProblem(EXPIRED) from None
+    except Exception as error:  # the next question may be answered
+        logger.warning("GitHub could not be asked: %s", type(error).__name__)
+        found = None
+    item.next_look = time.time() + item.interval
+    return found
+
+
+async def keep(item: SignIn, found: dict) -> None:
+    from mcp.client.oauth import OAuthError
+
+    try:
+        await github.keep(unsaved_auth(item), found)
+    except (OAuthError, ValueError) as error:
+        logger.warning("A sign-in could not be kept: %s", getattr(error, "reason", "value"))
+        raise ConnectionProblem(FAILED) from None
+
+
+async def _start(item: SignIn) -> None:
+    from mcp.client.oauth import OAuthError
+
     try:
         async with asyncio.timeout(60):
             request = await (
-                _app(item.id, origin)
-                .auth(reachable(url)[0], user_id=_USER)
+                _app(item.id, item.url, item.origin)
+                .auth(reachable(item.url)[0], user_id=_USER)
                 .start_authorization(session_id=item.browser)
             )
     except (OAuthError, TimeoutError) as error:
@@ -193,7 +253,6 @@ async def start(
         raise
     item.address, item.state = request.url, request.state
     item.site = urlsplit(request.url).hostname or ""
-    return item
 
 
 def find(ident: str) -> SignIn:
@@ -231,7 +290,7 @@ async def finish(item: SignIn, browser: str, issuer_hash: str, query: str) -> No
     address = f"{item.origin}{PATH}/{issuer_hash}/callback?{query}"
     try:
         async with asyncio.timeout(60):
-            await _app(item.id, item.origin).finish_authorization(
+            await _app(item.id, item.url, item.origin).finish_authorization(
                 address, user_id=_USER, session_id=browser
             )
     except (OAuthError, TimeoutError) as error:
@@ -241,7 +300,7 @@ async def finish(item: SignIn, browser: str, issuer_hash: str, query: str) -> No
 
 def unsaved_auth(item: SignIn):
     """The access of a sign-in that no connection uses yet."""
-    return _app(item.id).auth(reachable(item.url)[0], user_id=_USER)
+    return _app(item.id, item.url).auth(reachable(item.url)[0], user_id=_USER)
 
 
 async def use(connection, item: SignIn) -> bool:
@@ -265,7 +324,10 @@ async def end(connection, url: str) -> None:
 async def _end(ident: str, url: str) -> None:
     try:
         async with asyncio.timeout(REVOKE_SECONDS):
-            await _app(ident).auth(reachable(url)[0], user_id=_USER).delete_tokens()
+            access = _app(ident, url).auth(reachable(url)[0], user_id=_USER)
+            if github.is_github(url) and (tokens := await access.get_tokens()):
+                await github.revoke(tokens)
+            await access.delete_tokens()
     except Exception as error:  # deleted here in any case
         logger.warning("A service could not be told about the end: %s", type(error).__name__)
     finally:
