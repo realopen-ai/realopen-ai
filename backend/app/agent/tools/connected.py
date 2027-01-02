@@ -254,6 +254,12 @@ async def of_service(name: str, message: str, available: dict) -> list[str]:
     )[:limit]
 
 
+def named(message: str, available: dict) -> set[str]:
+    """The connected tools that the words of a message ask for."""
+    connected = {name: tool for name, tool in available.items() if tool.connected}
+    return _by_words(message, connected, settings.AGENT_TOOL_ROUTING_MAX_TOOLS)
+
+
 def _by_words(message: str, tools: dict[str, ConnectedTool], limit: int) -> set[str]:
     """Without meanings, a word of the service's name or the tool's title asks for it."""
     asked = {word for word in routing.words(message) if len(word) >= 4}
